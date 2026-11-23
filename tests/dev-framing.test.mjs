@@ -25,7 +25,7 @@ test('only development previews permit loopback frame ancestors', async t => {
     const policy = response.headers['content-security-policy'];
     const ancestors = policy.split(';').find(part => part.trim().startsWith('frame-ancestors')).trim();
     assert.equal(ancestors, devFraming ? "frame-ancestors 'self' http://127.0.0.1:* http://localhost:*" : "frame-ancestors 'self'");
-    assert.match(policy, /frame-src http:\/\/127\.0\.0\.1:\*/);
+    assert.match(policy, /frame-src 'self' http:\/\/127\.0\.0\.1:\*/);
     assert.equal((await request(server, { origin: 'https://foreign.example' })).status, 403);
     assert.equal((await request(server, { host: 'foreign.example' })).status, 403);
   }

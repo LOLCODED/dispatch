@@ -42,20 +42,28 @@ const resultText = (op, reply) => {
   return `${head}${errors}\n${reply.snapshot ?? ''}`.trim();
 };
 
+const captureOperations = new Set(['navigate', 'click', 'type', 'select', 'press', 'hover', 'resize', 'scroll', 'back', 'screenshot']);
+const originOf = url => { try { return new URL(url).origin; } catch { return null; } };
+
 // Runs one browser tool call through the session and records it as a replayable step with its screenshot.
-export async function browserCall({ run, name, args, session, resolveUrl, evidence, steps, log }) {
+export async function browserCall({ run, name, args, session, resolveUrl, captureTrees, evidence, steps, log }) {
   const { op, args: clean } = validateBrowserArgs(name, args);
   if (op === 'navigate' && /^app:/i.test(clean.url)) clean.url = await resolveUrl(clean.url);
   const started = Date.now();
+  const before = captureTrees && captureOperations.has(op) ? await captureTrees() : null;
   let reply, error = null;
   try { reply = await session.call(op, clean); } catch (failure) { error = String(failure.message ?? failure).slice(0, 2000); reply = failure.observed ?? {}; }
-  const screenshot = reply.screenshot ? evidence.keepStep(run, { data: reply.screenshot, mimeType: 'image/jpeg' }) : null;
+  const origin = originOf(reply.url);
+  const prior = before?.get(origin);
+  const after = prior?.revision && !error && (reply.screenshot || reply.image) ? (await captureTrees())?.get(origin) : null;
+  const revision = after?.revision === prior?.revision && after?.repository === prior?.repository ? after : null;
+  const screenshot = reply.screenshot ? evidence.keepStep(run, { data: reply.screenshot, mimeType: 'image/jpeg', ...revision }) : null;
   const step = steps.append(run, { kind: 'browser.step', tool: name, args: clean, url: reply.url ?? null, title: reply.title ?? null, target: reply.target ?? null, screenshotAfter: screenshot?.id ?? null, screenshotSkipped: reply.screenshot && !screenshot ? 'budget' : null, elements: boundElements(reply.elements), consoleErrors: (reply.consoleErrors ?? []).slice(-20), durationMs: Date.now() - started, error, bytes: screenshot?.size ?? 0 });
   if (screenshot) screenshot.stepId = step.id;
   if (reply.screenshot && !screenshot) log?.('browser', 'Browser step screenshots reached their budget; later steps keep no pixels.');
   if (error) throw new Error(error);
   if (op === 'screenshot' && reply.image) {
-    const image = evidence.keepStep(run, { data: reply.image, mimeType: 'image/jpeg', stepId: step.id });
+    const image = evidence.keepStep(run, { data: reply.image, mimeType: 'image/jpeg', stepId: step.id, ...revision });
     return { content: [{ type: 'image', data: reply.image, mimeType: 'image/jpeg' }, { type: 'text', text: image ? `Screenshot ID: ${image.id}. Use it in dispatch_browser_review with a caption.` : 'Screenshot was not retained (image or storage limit); no review ID is available.' }], artifactIds: image ? [image.id] : [] };
   }
   return { content: [{ type: 'text', text: resultText(op, reply).slice(0, stepLimits.snapshot) }] };

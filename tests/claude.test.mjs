@@ -125,6 +125,25 @@ test('Claude resumes the exact session and fails closed on mismatches, errors an
   assert.equal((await adapter(encode([init, done('DISPATCH_BLOCKED: Which policy?')])).run({ sessionId: session, prompt: 'x' })).outcome, 'blocked');
 });
 
+test('a Claude usage rejection is distinct from a warning, another session or cancellation', async () => {
+  const rejection = { type: 'rate_limit_event', session_id: session, rate_limit_info: { status: 'rejected', resetsAt: 1790783400 } };
+  const limit = await adapter(encode([init, rejection, done('Limit reached')])).run({ sessionId: session, prompt: 'x' });
+  assert.equal(limit.outcome, 'failed');
+  assert.equal(limit.failureKind, 'usage_limit');
+  assert.equal(limit.retryAt, '2026-09-30T15:50:00.000Z');
+  assert.equal(limit.sessionId, session);
+  const warning = { ...rejection, rate_limit_info: { status: 'allowed_warning' } };
+  for (const events of [[init, warning, done()], [init, { ...rejection, session_id: 'other' }, done()], [init, rejection, warning, done()]]) {
+    assert.equal((await adapter(encode(events)).run({ sessionId: session, prompt: 'x' })).outcome, 'completed');
+  }
+  const neverStarted = await adapter(encode([rejection]), { exitCode: 1 }).run({ sessionId: session, prompt: 'x' });
+  assert.equal(neverStarted.failureKind, 'usage_limit');
+  assert.equal(neverStarted.sessionId, null);
+  const cancelled = await adapter(encode([init, rejection]), { cancelled: true }).run({ sessionId: session, prompt: 'x' });
+  assert.equal(cancelled.outcome, 'cancelled');
+  assert.equal(cancelled.failureKind, undefined);
+});
+
 test('interactive Claude turns expose dispatch tools through a private MCP config removed after the turn', async () => {
   let config;
   const result = await adapter(encode([init, done()]), {}, (args, options) => {

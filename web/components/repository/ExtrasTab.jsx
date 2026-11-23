@@ -153,7 +153,7 @@ function Network({ form, update }) {
   </section>;
 }
 
-export const extrasOn = form => [form.review, form.browser, form.memory, form.trackRemote, form.dispatchCoAuthor, form.allowSensitiveFiles, form.repositoryPolicy, ...Object.values(form.connectors ?? {}).map(connector => connector?.enabled)].filter(Boolean).length;
+export const extrasOn = form => [form.review, form.verify, form.browser, form.memory, form.trackRemote, form.dispatchCoAuthor, form.allowSensitiveFiles, form.repositoryPolicy, ...Object.values(form.connectors ?? {}).map(connector => connector?.enabled)].filter(Boolean).length;
 
 function ConnectorSetting({ form, connector, setting, update }) {
   const value = settingValue(form.connectors, connector, setting), change = next => update({ connectors: setSetting(form.connectors, connector, setting, next) });
@@ -176,6 +176,7 @@ export function ExtrasTab({ form, update }) {
   return <>
     <section className="tab-section"><ul className="row-list">
       <li><SwitchRow label="Second opinion" description="After checks pass, a separate read-only agent reviews the change." checked={form.review} onChange={review => update({ review })}/></li>
+      <li><SwitchRow label="Verify changed behavior" description="Ask the task’s agent to demonstrate the change and exercise a nearby regression case. Walkthrough shows evidence from the configured checks." checked={form.verify} onChange={verify => update({ verify })}/></li>
       <li><SwitchRow label="Live browser" description="The agent gets a browser to show you UI changes while it works." checked={form.browser} onChange={browser => update({ browser })}/></li>
       {form.browser && <li className="nested"><SwitchRow label="Show the browser window" description="Also open a real window on this machine." checked={form.headed} onChange={headed => update({ headed })}/></li>}
       <li><SwitchRow label="Remember things" description="Keep notes from earlier tasks and reuse them. Stored outside the repository." checked={form.memory} onChange={memory => update({ memory })}/></li>

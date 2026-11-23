@@ -1,0 +1,105 @@
+import { useEffect, useRef, useState } from 'react';
+import { ListControls, Pager, useListControls } from '@/components/ListControls';
+import { BranchQuestion } from '@/components/work/BranchQuestion';
+import { Button } from '@/components/ui/button';
+import { useTheme } from '@/lib/theme';
+import { api, Link } from '@/lib/workspace';
+
+export const extensionPath = view => `/extensions/${view.connector}/${view.id}`;
+const sorts = [{ value: 'default', label: 'Board order' }, { value: 'title', label: 'Title' }];
+const appearanceTokens = ['background', 'foreground', 'card', 'primary', 'primary-foreground', 'secondary', 'muted-foreground', 'border', 'success', 'danger', 'attention', 'active', 'mono'];
+
+export function ExtensionFrame({ view, scope, heading }) {
+  const frame = useRef(null), alive = useRef(false), waiting = useRef(false);
+  const [pending, setPending] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [result, setResult] = useState(null), [list, setList] = useState(null), [page, setPage] = useState(0);
+  const controls = useListControls(sorts);
+  const { resolved } = useTheme();
+  const endpoint = `/api${extensionPath(view)}`, context = new URLSearchParams(scope).toString();
+  const reply = (target, data) => { if (alive.current && target === frame.current?.contentWindow) target.postMessage(data, '*'); };
+  const complete = (message, value, error) => reply(message.source, { dispatch: 'response', id: message.id, value, error });
+  const submit = async (message, selection = {}) => {
+    waiting.current = true; setBusy(true); setError('');
+    try {
+      const value = await api(endpoint, { ...message.payload, ...selection, ...scope });
+      if (message.payload.kind === 'intake' && alive.current) {
+        setResult(value.runId);
+        setPending(null);
+        document.dispatchEvent(new Event('dispatch-refresh'));
+      }
+      complete(message, value);
+    } catch (failure) {
+      if (alive.current && ['repository', 'branch'].includes(failure.question?.kind) && message.payload.kind === 'intake') {
+        setPending({ message, selection, question: failure.question });
+        return;
+      }
+      if (message.payload.kind === 'intake' && alive.current) { setPending(null); setError(failure.message); }
+      complete(message, undefined, failure.message);
+    } finally { waiting.current = false; if (alive.current) setBusy(false); }
+  };
+  const sendList = () => reply(frame.current?.contentWindow, { dispatch: 'list', query: controls.query, sort: controls.sort, page });
+  const sendAppearance = () => {
+    const styles = getComputedStyle(document.documentElement);
+    const tokens = Object.fromEntries(appearanceTokens.map(name => [name, styles.getPropertyValue(`--${name}`).trim()]));
+    reply(frame.current?.contentWindow, { dispatch: 'appearance', theme: resolved, tokens });
+  };
+
+  useEffect(() => {
+    alive.current = true;
+    const receive = event => {
+      if (event.origin !== 'null' || event.source !== frame.current?.contentWindow) return;
+      const data = event.data;
+      if (data?.dispatch === 'list' && Number.isSafeInteger(data.pages) && data.pages >= 0 && data.pages <= 10000) {
+        setList(data.pages);
+        setPage(current => data.reset === true ? 0 : Math.min(current, Math.max(0, data.pages - 1)));
+        return;
+      }
+      if (data?.dispatch !== 'request' || typeof data.id !== 'string' || !['context', 'action', 'intake'].includes(data.payload?.kind)) return;
+      // The frame chooses its operation only. The parent fixes repository and run scope.
+      const message = { id: data.id, source: event.source, payload: {} };
+      for (const key of ['kind', 'action', 'operation', 'args', 'ticket']) if (Object.hasOwn(data.payload, key)) message.payload[key] = data.payload[key];
+      if (message.payload.kind === 'intake' && (waiting.current || pending)) {
+        complete(message, undefined, 'Finish the current submission first.');
+        return;
+      }
+      if (message.payload.kind === 'intake') void submit(message);
+      else api(endpoint, { ...message.payload, ...scope }).then(value => complete(message, value), failure => complete(message, undefined, failure.message));
+    };
+    window.addEventListener('message', receive);
+    return () => { alive.current = false; window.removeEventListener('message', receive); };
+  }, [endpoint, context, pending]);
+
+  useEffect(sendList, [controls.query, controls.sort, page, list !== null]);
+  useEffect(() => {
+    const request = requestAnimationFrame(sendAppearance);
+    return () => cancelAnimationFrame(request);
+  }, [resolved, endpoint, context]);
+  const choose = selection => submit(pending.message, { ...pending.selection, ...selection });
+  const cancel = () => { complete(pending.message, undefined, 'Submission cancelled.'); setPending(null); };
+  const listControls = {
+    ...controls,
+    setQuery: query => { controls.setQuery(query); setPage(0); },
+    setSort: sort => { controls.setSort(sort); setPage(0); },
+  };
+  return <div className="extension-surface">
+    {(heading || list !== null) && <div className="extension-toolbar">
+      {heading}
+      {list !== null && <div className="extension-list">
+        <ListControls controls={listControls} sorts={sorts} searchLabel="Search board tickets"/>
+        <Pager paged={{ page, pages: list, setPage }} label="Board pages"/>
+      </div>}
+    </div>}
+    {pending?.question.kind === 'repository' && <section className="extension-question" aria-label="Destination repository">
+      <p role="status">{pending.question.text}</p>
+      {pending.question.candidates.map(({ id, name }) => <Button key={id} type="button" size="sm" variant="outline" disabled={busy} onClick={() => choose({ destination: id })}>{name}</Button>)}
+      <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={cancel}>Cancel</Button>
+    </section>}
+    {pending?.question.kind === 'branch' && <section className="extension-question">
+      <BranchQuestion question={pending.question} busy={busy} onChoose={branch => choose({ branch })}/>
+      <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={cancel}>Cancel</Button>
+    </section>}
+    {error && <p role="alert" className="error">{error}</p>}
+    {result && <p role="status" className="extension-result">Ticket linked to a Dispatch run. <Link href={`/runs/${result}`}>Open run</Link></p>}
+    <iframe ref={frame} title={view.title} sandbox="allow-scripts" src={`${endpoint}?${context}`} onLoad={() => { sendList(); sendAppearance(); }}/>
+  </div>;
+}

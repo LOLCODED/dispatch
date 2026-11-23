@@ -49,7 +49,23 @@ export class BaseChecks {
         const setup = await this.live.execute(run, step, signal, false, null, workspace);
         if (setup.exitCode !== 0 || setup.timedOut || setup.cancelled) return 'unknown';
       }
-      const result = await this.live.execute(run, origin.step, signal, false, null, workspace);
+      const capture = this.live.browserEvidence.shouldCapture(origin.step);
+      const readGit = args => git(workspace, args, { signal }).catch(() => null);
+      const revision = capture && await readGit(['status', '--porcelain']) === '' &&
+        await readGit(['rev-parse', 'HEAD']) === origin.baseSha ? await readGit(['rev-parse', 'HEAD^{tree}']) : null;
+      const start = run.artifacts?.length ?? 0;
+      const result = await this.live.execute(run, origin.step, signal, Boolean(revision), null, workspace, revision);
+      if (revision) {
+        const images = (run.artifacts ?? []).slice(start);
+        for (const artifact of images) artifact.source = 'base-check';
+        if (images.length && !signal.aborted && !result.cancelled && !result.timedOut && Number.isInteger(result.exitCode) &&
+          await readGit(['rev-parse', 'HEAD']) === origin.baseSha && await readGit(['status', '--porcelain']) === '') {
+          for (const artifact of images) artifact.baseline = {
+            commit: origin.baseSha, check: failure.name, recipe: failure.recipeDigest,
+            repository: origin.projectId, status: result.exitCode === 0 ? 'passed' : 'failed',
+          };
+        }
+      }
       if (signal.aborted || result.cancelled) return 'unknown';
       return result.exitCode === 0 && !result.timedOut ? 'passed' : 'failed';
     } catch { return 'unknown'; }

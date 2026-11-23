@@ -44,12 +44,14 @@ function applyPreview(state, [action, tile]) {
 // A scripted run for the settings preview: which tiles show, which fills the run area, and whether the answer bar is up.
 export function previewLayout(mode, step) {
   const policy = layoutPolicy(mode);
+  const ready = step === previewSteps.length - 1;
   let state = { order: policy.order, open: policy.open, full: null };
   for (let index = 0; index <= step; index++) {
     const events = index === technicalDiffStep && policy.diff === 'changes' ? ['diff'] : stepEvents[index];
     for (const event of events) for (const action of layoutReaction(policy, event, { full: state.full })) state = applyPreview(state, action);
   }
-  const available = relevantTiles(policy, { canDiff: true, hasChanges: step >= 1, checks: step >= 6, driving: step === 2 || step === 3, browsed: step >= 2 });
+  const available = relevantTiles(policy, { canDiff: true, hasChanges: step >= 1, checks: ready, driving: step === 2 || step === 3, browsed: step >= 2 });
+  if (ready) return { visible: ['walkthrough'], available: [...available, 'walkthrough'], ratio: policy.ratio, bar: false, asking: false };
   const visible = state.full && available.includes(state.full) ? [state.full] : state.order.filter(tile => available.includes(tile) && state.open.includes(tile));
   return { visible: visible.length ? visible : ['chat'], available, ratio: policy.ratio, bar: step === 4 && policy.question === 'bar', asking: step === 4 };
 }

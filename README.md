@@ -26,6 +26,7 @@ dispatch sits around your agent, not in place of it.
 
 - **Your CLI, as it is.** Codex is on by default. Claude Code, Cursor, OpenCode and pi are opt-in per provider. Each keeps its own login, sandbox and session. dispatch copies no credentials.
 - **Local models too.** Point Claude Code, OpenCode or pi at Ollama, LM Studio, llama.cpp or vLLM. The agent loop is still the CLI's, so a local model gets the same worktree, checks and questions.
+- **Continue after a usage limit.** When Claude Code or Codex reports a usage limit that stops a change, review the task and choose to retry or continue in the same worktree with another enabled provider.
 - **No agent loop here.** dispatch never prompts a model to route, plan or manage. Which checks run comes from the diff, and repairs and follow-ups go back to the same CLI session.
 
 ## Task tracking that keeps up with you
@@ -38,6 +39,8 @@ Every task lives on one board, grouped by where it stands: **Needs decision**, *
 - **Answer from the list.** Questions show their options inline. Pick one and the agent continues in the same session.
 - **Pause, resume, archive, mark done.** Save ideas as Todo with `/todo` or `dispatch add "…"` from any terminal, and start them when you're ready.
 - **Know when you're needed.** The tab title counts what needs you, with an optional ping when a question or result arrives.
+
+Connectors can contribute workspace views and tiles inside a run. A tracker view can send a ticket to the existing intake queue and link back to its run. Repository settings govern what the view can read or change.
 
 ## Questions you can actually test
 
@@ -54,10 +57,13 @@ Your answer goes back to the same session. "Looks good" sends the run on to its 
 
 While it works, you can watch the agent's browser live inside the run, step by step. Afterwards the Timeline replays every action with its screenshot, plus check videos and Playwright traces.
 
+When a change is ready, **Walkthrough** opens with what changed, the tested revision, and the recorded checks. It shows behavior examples from checks on the tested tree, any verification still open, and the files in the saved change. When a browser check captured both revisions, it shows before and after. Download a standalone HTML copy to share. The run keeps the available pull request and landing actions together, and **Ask for changes** opens Chat for written feedback.
+
 ## Every result is checked
 
 - **Isolated worktrees.** Every task gets its own branch from a freshly fetched base. Your checkout is never touched. A folder without Git works too: the agent edits it in place and dispatch still checks the exact tree it produced.
 - **Checks decide "done", not the model.** Your tests, lint and build run against the exact tree the agent produced. The diff decides which checks run: a docs tweak skips your e2e suite.
+- **Behavior verification by default.** The implementation owner exercises the change and a nearby regression using the repository’s approved checks and fixtures. Walkthrough shows recorded results and available screenshots. Repositories can opt out in Extras.
 - **One repair, same session.** A failing check goes back to the agent that wrote the code, with bounded failure output.
 - **Delivery when you want it.** Land tasks onto a branch, or push and open a draft PR with `gh`. Every outside write is off until you turn it on for a repository.
 - **Honest numbers.** Provider-reported tokens and per-phase timings for every run. Unknown stays unknown.
@@ -117,8 +123,8 @@ Follow-ups, answers and repairs reuse the same session and worktree, and re-run 
 
 dispatch is early and says so. Every feature is labelled **live-verified** (run against a real provider) or **tested with doubles** (automated tests with controlled CLIs and real Git and Chromium).
 
-- **Live-verified:** Codex runs, repairs, follow-ups, questions and review; Claude Code runs; local models through Ollama with Claude Code, OpenCode and pi; the dispatch browser on Codex and Claude Code; tasks across several repositories; check scopes; the browser smoke check; new repositories.
-- **Tested with doubles:** AFK mode; asking to allow hosts the sandbox refused; Cursor, and OpenCode and pi with hosted models; Claude Code questions and review; UI review questions with screenshots and the live app; the live browser stage; the GitHub connector; ticket connectors (intake, comment writeback, state moves) and run-event notifications; connector agent tools; repository memory; following a repository's AGENTS.md over the brief.
+- **Live-verified:** Codex runs, repairs, follow-ups, questions and review; Claude Code runs; recovery from a Claude Code usage limit through an approved switch to Codex; read-only Azure Boards ticket intake through an external connector; local models through Ollama with Claude Code, OpenCode and pi; the dispatch browser on Codex and Claude Code; tasks across several repositories; check scopes; the browser smoke check; new repositories.
+- **Tested with doubles:** AFK mode; asking to allow hosts the sandbox refused; Cursor, and OpenCode and pi with hosted models; Claude Code questions and review; usage-limit recovery with partial edits and other provider choices; UI review questions with screenshots and the live app; the live browser stage; offline walkthrough export and contributed workspace views and run tiles; the GitHub connector; ticket comment writeback, state moves and run-event notifications; connector agent tools; repository memory; following a repository's AGENTS.md over the brief.
 
 ## Docs
 

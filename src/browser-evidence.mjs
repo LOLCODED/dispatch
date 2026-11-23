@@ -58,13 +58,13 @@ export class BrowserEvidence {
     }
     return saved;
   }
-  keepStep(run, { data, mimeType = 'image/jpeg', stepId = null }) {
+  keepStep(run, { data, mimeType = 'image/jpeg', stepId = null, revision = null, repository }) {
     const decoded = decodeImage({ data, mimeType });
     const kept = run.artifacts.filter(artifact => artifact.source === 'browser'), bytes = kept.reduce((sum, artifact) => sum + (artifact.size ?? 0), 0);
     if (!decoded || kept.length >= maxStepArtifacts || bytes + decoded.bytes.length > maxStepBytes) return null;
     const id = randomUUID(); mkdirSync(this.directory(run), { recursive: true });
     writeFileSync(join(this.directory(run), id + decoded.extension), decoded.bytes, { flag: 'wx', mode: 0o600 });
-    const artifact = { id, name: `Browser step ${kept.length + 1}${decoded.extension}`, extension: decoded.extension, mimeType, size: decoded.bytes.length, sha256: createHash('sha256').update(decoded.bytes).digest('hex'), attempt: run.attempt, revision: null, source: 'browser', check: 'dispatch browser', capturedAt: new Date().toISOString(), ...(stepId && { stepId }) };
+    const artifact = { id, name: `Browser step ${kept.length + 1}${decoded.extension}`, extension: decoded.extension, mimeType, size: decoded.bytes.length, sha256: createHash('sha256').update(decoded.bytes).digest('hex'), attempt: run.attempt, revision, source: 'browser', check: 'dispatch browser', capturedAt: new Date().toISOString(), ...(repository && { repository }), ...(stepId && { stepId }) };
     run.artifacts.push(artifact); return artifact;
   }
   keepToolImages(run, images, tool) {

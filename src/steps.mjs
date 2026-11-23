@@ -37,12 +37,15 @@ export class StepLog {
     this.store?.saveSoon();
     return record;
   }
+  async *lines(runId) {
+    const path = this.path(runId);
+    if (!existsSync(path)) return;
+    for await (const line of createInterface({ input: createReadStream(path, 'utf8'), crlfDelay: Infinity })) if (line.trim()) yield line;
+  }
   async read(runId, { after = 0, limit = 200 } = {}) {
-    const path = this.path(runId), max = Math.min(Math.max(1, limit), limits.page), steps = [];
-    if (!existsSync(path)) return { steps, next: null, total: 0 };
+    const max = Math.min(Math.max(1, limit), limits.page), steps = [];
     let total = 0;
-    for await (const line of createInterface({ input: createReadStream(path, 'utf8'), crlfDelay: Infinity })) {
-      if (!line.trim()) continue;
+    for await (const line of this.lines(runId)) {
       total++;
       if (total <= after || steps.length >= max) continue;
       try { steps.push(JSON.parse(line)); } catch { steps.push({ seq: total, kind: 'overflow', message: 'Unreadable step.' }); }

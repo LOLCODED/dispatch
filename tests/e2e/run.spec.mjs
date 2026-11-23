@@ -12,6 +12,7 @@ test('central composer drives a real worktree, streams checks, shows diff and co
   const runPage = page.locator('main.run-page');
   await expect(page.locator('dialog')).toHaveCount(0);
   await expect(page.locator('.run-state')).toContainText('Ready for review');
+  await view(page, 'Chat');
   await expect(page.getByRole('region', { name: 'Chat', exact: true })).toBeVisible();
   await expect(page.getByLabel('Conversation history')).toContainText('Mandatory check');
   await expect(page.getByLabel('Conversation history')).toContainText('passed');
@@ -23,6 +24,7 @@ test('central composer drives a real worktree, streams checks, shows diff and co
   const followup = await followupResponse.json(); await expect(runPage).toHaveAttribute('data-run-id', followup.id);
   await expect(page.locator('.run-state')).toContainText('Ready for review');
   await page.reload(); await expect(page.locator('.run-state')).toContainText('Ready for review');
+  await view(page, 'Chat');
   await expect(page.getByLabel('Turn 1', { exact: true })).toContainText('Historical evidence');
   await expect(page.getByLabel('Turn 2', { exact: true })).toContainText('Check this once more');
   await expect(page.getByLabel('Turn 1', { exact: true })).toContainText('Mandatory check');
@@ -48,6 +50,7 @@ test('a working turn shows live progress and can be interrupted with new instruc
   const next = await response.json(); expect(next.sessionId).toBe('browser-session');
   await expect(page.locator('main.run-page')).toHaveAttribute('data-run-id', next.id);
   await expect(page.locator('.run-state')).toContainText('Ready for review');
+  await view(page, 'Diff');
   await expect(page.getByRole('region', { name: 'Diff', exact: true })).toBeVisible();
   const previous = await exportRun(request, first.id);
   expect(previous.status).toBe('cancelled'); expect(previous.handoff).toBeNull();
@@ -59,11 +62,13 @@ test('retains screenshots and traces from browser checks', { tag: '@run' }, asyn
   await page.goto('/'); await page.getByRole('button', { name: /^Tasks/ }).click(); await page.getByRole('link', { name: /Watch a browser check/ }).click();
   await expect(page.locator('.run-state')).toContainText('Ready for review', { timeout: 20000 });
   await expect(page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Browser', exact: true })).toHaveCount(0);
+  await view(page, 'Chat');
   const history = page.getByLabel('Conversation history');
   await expect(history).toContainText(/Browser evidence · .+ · attempt 1 · 2 files/);
   await expect(history.getByRole('button', { name: 'Preview test-results/result.png', includeHidden: true })).toBeAttached();
   await expect(history.getByRole('link', { name: /Download .*trace\.zip/, includeHidden: true })).toBeAttached();
   await page.reload();
+  await view(page, 'Chat');
   await expect(history.getByRole('link', { name: /Download .*trace\.zip/, includeHidden: true })).toBeAttached();
   await view(page, 'Checks');
   await page.getByRole('button', { name: 'Open in Timeline', exact: true }).click();
@@ -95,7 +100,7 @@ test('run pages support direct links, back/forward and mobile without dialogs', 
   await page.goForward(); await expect(page).toHaveURL('/');
   await page.goto(`/runs/${run.id}`); await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('group', { name: 'Tiles', exact: true })).toBeVisible();
-  await expect.poll(async () => (await page.locator('.tile-chat').boundingBox()).width).toBe(390);
+  await expect.poll(async () => (await page.locator('.tile-walkthrough').boundingBox())?.width).toBe(390);
   await view(page, 'Result');
   await expect(page.getByRole('complementary', { name: 'Result' })).toBeVisible();
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -111,7 +116,8 @@ test('follow-up drafts survive reload and a follow-up that changes nothing reuse
   await page.goto('/');
   await page.getByLabel('Ticket or instructions').fill('Update the value for a draft'); await answerRepository(page, state.projects[0].name); await page.getByRole('button', { name: 'dispatch', exact: true }).click();
   await expect(page.locator('.run-state')).toContainText('Ready for review');
-  await page.getByLabel('Continue this ticket').fill('Tighten the change'); await page.reload(); await expect(page.getByLabel('Continue this ticket')).toHaveValue('Tighten the change');
+  await view(page, 'Chat');
+  await page.getByLabel('Continue this ticket').fill('Tighten the change'); await page.reload(); await view(page, 'Chat'); await expect(page.getByLabel('Continue this ticket')).toHaveValue('Tighten the change');
   await expect(page.getByLabel('Follow-up mode', { exact: true })).toHaveCount(0);
   const [followupResponse] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/followup') && response.status() === 201), page.getByRole('button', { name: 'Continue', exact: true }).click()]);
   const followup = await followupResponse.json(); await expect(page.locator('main.run-page')).toHaveAttribute('data-run-id', followup.id);
@@ -127,6 +133,7 @@ test('the chat composer shows the model, and a switch changes the next turn’s 
   const run = await readyRun(request, 'Show and switch the model');
   const target = run.execution.model === 'test-luna' ? 'test-sol' : 'test-luna';
   await page.goto(`/runs/${run.id}`);
+  await view(page, 'Chat');
   await expect(page.getByLabel('Next turn model', { exact: true })).toBeEnabled();
   const [switched] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/model') && response.status() === 200), selectChoice(page, 'Next turn model', `codex:${target}`)]);
   const { nextExecution } = await switched.json(); expect(nextExecution).toMatchObject({ provider: 'codex', model: target, mode: 'manual' });
@@ -183,6 +190,7 @@ test('blocked worker questions survive reload and answers continue the original 
   const [nextResponse] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/followup') && response.status() === 201), page.getByRole('button', { name: 'Send answer', exact: true }).click()]);
   const next = await nextResponse.json(); expect(next.sessionId).toBe('browser-session'); expect(next.workspace).toBe(first.workspace);
   await expect(page.locator('.run-state')).toContainText('Ready for review');
+  await view(page, 'Chat');
   await expect(page.getByLabel('Turn 1', { exact: true })).toContainText('Which value policy');
   await expect(page.getByLabel('Turn 2', { exact: true })).toContainText('Use changed');
   await expect(page.getByRole('group', { name: 'Tiles', exact: true })).toBeVisible();
@@ -192,6 +200,7 @@ test('agent browser screenshots are retained with their observation label', { ta
   const state = await (await request.get('/api/state')).json();
   const run = await (await request.post('/api/runs', { data: { mode: 'live', projectId: state.projects[0].id, input: 'Use the agent browser' } })).json();
   await page.goto(`/runs/${run.id}`); await expect(page.locator('.run-state')).toContainText('Ready for review');
+  await view(page, 'Chat');
   const history = page.getByLabel('Conversation history');
   const thumb = history.locator('button[aria-label="Preview Agent browser 1.png"]').first();
   await expect(thumb).toBeAttached(); await thumb.evaluate(element => element.click());
@@ -222,6 +231,7 @@ test('the verdict leads with the outcome, flags test and SQL changes, shows the 
   const run = await readyRun(request, 'Add a table and a test');
   expect(run.flags.testsChanged).toEqual(['value.test.js']); expect(run.flags.sqlChanged).toEqual(['db/001_table.sql']);
   await page.goto(`/runs/${run.id}`);
+  await view(page, 'Result');
   const verdict = page.getByRole('complementary', { name: 'Result' }).getByRole('region', { name: 'Verdict' });
   await expect(verdict.getByRole('heading', { name: 'Ready to hand off' })).toBeVisible();
   await expect(verdict).toContainText('2 passed against'); await expect(verdict).toContainText('Review'); await expect(verdict).toContainText('3 files changed');
@@ -248,6 +258,8 @@ test('the worker decides a question needs no change: the task ends as an answer 
   await expect(composer).toHaveAttribute('placeholder', 'Make this change.'); await composer.focus(); await page.keyboard.press('Tab'); await expect(composer).toHaveValue('Make this change.');
   const [response] = await Promise.all([page.waitForResponse(item => item.url().endsWith('/followup') && item.status() === 201), page.getByRole('button', { name: 'Continue', exact: true }).click()]);
   const change = await response.json(); await expect(page.locator('main.run-page')).toHaveAttribute('data-run-id', change.id);
+  await expect(page.locator('.run-state')).toContainText('Ready for review');
+  await view(page, 'Result');
   await expect(page.getByRole('region', { name: 'Verdict' }).getByRole('heading', { name: 'Ready to hand off' })).toBeVisible();
   expect((await exportRun(request, change.id)).checks.length).toBeGreaterThan(0);
 });
@@ -277,6 +289,7 @@ test('pasting a tracker link offers to enable the connector, and a ready run wit
   const run = await (await request.post('/api/runs', { data: { mode: 'live', projectId: tracker.id, input: 'https://tracker.example/demo/issues/400' } })).json();
   await expect.poll(async () => (await exportRun(request, run.id)).status, { timeout: 20000 }).toBe('ready');
   await page.goto(`/runs/${run.id}`);
+  await view(page, 'Result');
   const offer = page.getByLabel('Move the work item');
   await expect(offer).toContainText('Move EX-400 from Active to');
   await offer.getByRole('button', { name: 'Resolved', exact: true }).click();

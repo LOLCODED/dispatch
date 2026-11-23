@@ -48,6 +48,9 @@ test('shortcuts are rebound from the Keyboard settings, refuse conflicts and app
 test('tiles stack, promote, resize and persist their layout, and the default layout opens the diff once a task is ready', { tag: '@ui' }, async ({ page, request }) => {
   const run = await readyRun(request, 'Minimal interface check');
   await page.goto(`/runs/${run.id}`);
+  await expect(tile(page, 'Walkthrough')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tile(page, 'Walkthrough')).toHaveCount(0);
   await expect(tile(page, 'Chat')).toBeVisible(); await expect(tile(page, 'Diff')).toBeVisible();
   await page.keyboard.press('Alt+3'); await expect(tile(page, 'Checks')).toBeVisible();
   await page.getByRole('button', { name: 'Make Checks primary', exact: true }).click();
@@ -57,6 +60,9 @@ test('tiles stack, promote, resize and persist their layout, and the default lay
   await expect(gutter).toHaveAttribute('aria-valuenow', String(before + 4));
   await page.getByRole('button', { name: 'Close Diff', exact: true }).click(); await expect(tile(page, 'Diff')).toHaveCount(0);
   await page.reload();
+  await expect(tile(page, 'Walkthrough')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tile(page, 'Walkthrough')).toHaveCount(0);
   await expect(page.locator('.tile.is-primary')).toHaveClass(/tile-checks/); await expect(tile(page, 'Diff')).toBeVisible();
   await page.getByRole('button', { name: 'Close Diff', exact: true }).click(); await expect(tile(page, 'Diff')).toHaveCount(0);
   await view(page, 'Diff'); await view(page, 'Chat');
@@ -68,6 +74,9 @@ test('tiles stack, promote, resize and persist their layout, and the default lay
 test('dragging a tile by its title bar onto another tile swaps them', { tag: '@ui' }, async ({ page, request }) => {
   const run = await readyRun(request, 'Minimal interface check');
   await page.goto(`/runs/${run.id}`);
+  await expect(tile(page, 'Walkthrough')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tile(page, 'Walkthrough')).toHaveCount(0);
   await expect(tile(page, 'Chat')).toBeVisible(); await expect(tile(page, 'Diff')).toBeVisible();
   await expect(page.locator('.tile.is-primary')).toHaveClass(/tile-chat/);
   await tile(page, 'Diff').locator('.tile-bar').dragTo(tile(page, 'Chat'));
@@ -99,7 +108,7 @@ test('long diffs and check output scroll inside their tiles, and diff lines beco
   await line3.focus(); await page.keyboard.press('Enter');
   await expect(page.getByLabel('Continue this ticket')).toHaveValue('large.txt:3\n> page-line-002 xxxxxxxxxxxx\n');
   await expect(page.getByLabel('Continue this ticket')).toBeFocused();
-  await page.reload(); await expect(page.getByLabel('Continue this ticket')).toHaveValue(/large\.txt:3/);
+  await page.reload(); await view(page, 'Chat'); await expect(page.getByLabel('Continue this ticket')).toHaveValue(/large\.txt:3/);
   await page.getByLabel('Continue this ticket').fill('');
   await expect(page.locator('.diff-output')).toHaveClass(/diff-split/);
   await page.getByLabel('Reference large.txt line 4 in chat', { exact: true }).locator('code').dragTo(page.getByLabel('Continue this ticket'));

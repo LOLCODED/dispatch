@@ -147,6 +147,7 @@ test('turning on another provider checks it, lists its models and routes a dispa
   const [response] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/api/runs') && response.status() === 201), page.getByRole('button', { name: 'dispatch', exact: true }).click()]);
   const run = await response.json(); expect(run.provider).toBe('claude'); expect(run.execution).toMatchObject({ provider: 'claude', model: 'opus', effort: null });
   await expect(page.locator('.run-state')).toContainText('Ready for review');
+  if (await page.getByRole('region', { name: 'Review result', exact: true }).count()) await view(page, 'Chat');
   await expect(page.getByLabel('Conversation history')).toContainText('Claude Code');
   await request.post('/api/providers', { data: { id: 'claude', enabled: false } });
   await page.goto('/'); await expect(page.getByLabel('Model', { exact: true })).not.toContainText('Claude Code');

@@ -11,6 +11,7 @@ test('a plain folder task works in place: the diff and checks show, and there is
   expect(run.checks.map(check => [check.name, check.status, check.revision])).toEqual([['unit', 'passed', run.revision]]);
   await page.goto(`/runs/${run.id}`);
   await expect(page.locator('.run-state')).toContainText('Ready for review');
+  await view(page, 'Result');
   const verdict = page.getByRole('complementary', { name: 'Result' }).getByRole('region', { name: 'Verdict' });
   await expect(verdict.getByRole('heading', { name: 'Ready in the folder' })).toBeVisible();
   await expect(verdict).toContainText('folder snapshot'); await expect(verdict).toContainText('1 passed against');

@@ -26,6 +26,7 @@ test('a repository created at a missing path starts with the smoke check, and a 
   const [created] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/api/runs') && response.status() === 201), page.getByRole('button', { name: 'dispatch', exact: true }).click()]);
   const run = await created.json(); expect(run.access).toBe('full');
   await expect(page.locator('.run-state')).toContainText('Ready for review', { timeout: 30000 });
+  await view(page, 'Chat');
   await expect(page.getByLabel('Conversation history')).toContainText('scripts are now the protected baseline');
   await view(page, 'Checks');
   await expect(page.locator('.check-result').filter({ hasText: 'browser-smoke' })).toContainText('passed');

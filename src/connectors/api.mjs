@@ -8,7 +8,7 @@ import { tableChanges } from '../table-changes.mjs';
 
 export function connectorApi({ runProcess = defaultRunProcess } = {}) {
   return Object.freeze({
-    contractVersion, runProcess, localEnvironment, plainText, describeChange, withView, parseDelimited, tableChanges,
+    contractVersion, uiVersion: 1, runProcess, localEnvironment, plainText, describeChange, withView, parseDelimited, tableChanges,
     git: (cwd, args, options = {}) => git(cwd, args, options, runProcess),
   });
 }

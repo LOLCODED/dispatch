@@ -22,6 +22,16 @@ function basic(request, emit, turn = () => {}) {
   if (request.method === 'turn/start') { emit({ id: request.id, result: { turn: { id: 'turn-1' } } }); emit({ method: 'turn/started', params: { threadId: 'session-1', turn: { id: 'turn-1' } } }); turn(request, emit); }
 }
 const complete = emit => { emit({ method: 'item/completed', params: { threadId: 'session-1', turnId: 'turn-1', item: { id: 'message', type: 'agentMessage', text: 'Done ✓' } } }); emit({ method: 'turn/completed', params: { threadId: 'session-1', turn: { id: 'turn-1', status: 'completed' } } }); };
+
+test('Codex classifies only typed terminal usage-limit errors as a usage stop', async () => {
+  for (const [info, failureKind] of [['usageLimitExceeded', 'usage_limit'], ['contextWindowExceeded', undefined]]) {
+    const result = await runAppServer({ workspace: '/tmp', prompt: 'task', spawnProcess: transport((request, emit) => basic(request, emit, () => {
+      emit({ method: 'turn/completed', params: { threadId: 'session-1', turn: { id: 'turn-1', status: 'failed', error: { message: 'Unavailable', codexErrorInfo: info } } } });
+    })) });
+    assert.equal(result.outcome, 'failed');
+    assert.equal(result.failureKind, failureKind);
+  }
+});
 test('native worker resumes explicitly, decodes UTF-8, streams text and reports only provider usage', async () => {
   const events = [], progress = [], seen = [];
   const spawnProcess = transport((request, emit) => {

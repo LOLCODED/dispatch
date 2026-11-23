@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Settings2 } from 'lucide-react';
+import { PanelsTopLeft, Settings2 } from 'lucide-react';
+import { extensionPath } from '@/components/ExtensionFrame';
 import { Logo } from '@/components/Logo';
 import { IconButton, Tooltip } from '@/components/IconButton';
 import { showsLanding, StateMark } from '@/components/work/StateDot';
@@ -44,6 +45,7 @@ export function AppHeader({ path }) {
     </div>
     <nav aria-label="Workspace">
       {!connected && <span className="connection-lost" role="status">Server disconnected · retrying</span>}
+      {state.extensions?.filter(view => view.kind === 'workspace').map(view => <Link key={extensionPath(view)} className="extension-nav" href={extensionPath(view)} aria-current={path === extensionPath(view) ? 'page' : undefined}><PanelsTopLeft size={14} aria-hidden="true"/><span>{view.title}</span></Link>)}
       <IconButton label="Settings" icon={Settings2} href="/setup" aria-current={inSettings ? 'page' : undefined}/>
     </nav>
   </header>;

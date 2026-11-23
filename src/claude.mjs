@@ -81,7 +81,10 @@ export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrow
       if (event.session_id !== sessionId) { state.mismatch = true; return; }
       state.session = event.session_id; onSession?.(event.session_id);
     }
-    if (event.type === 'rate_limit_event' && event.rate_limit_info) onLimits?.(claudeLimits(event.rate_limit_info));
+    if (event.type === 'rate_limit_event' && event.rate_limit_info && !event.parent_tool_use_id && (!event.session_id || event.session_id === sessionId)) {
+      state.rateLimit = event.rate_limit_info;
+      onLimits?.(claudeLimits(state.rateLimit));
+    }
     const parentId = event.parent_tool_use_id ?? null;
     if (event.type === 'stream_event' && !parentId) {
       if (event.event?.type === 'message_start') state.progress = '';
@@ -105,6 +108,11 @@ export function claudeOutcome({ result, state, sessionId }) {
   const report = state.result, usage = claudeUsage(report?.usage);
   if (result.cancelled) return { outcome: 'cancelled', sessionId, summary: state.summary, usage };
   if (result.timedOut) return { outcome: 'failed', sessionId, summary: 'Claude Code execution timed out.', usage };
+  if (!result.malformed && !state.mismatch && state.rateLimit?.status === 'rejected') {
+    const seconds = state.rateLimit.resetsAt;
+    const retryAt = Number.isFinite(seconds) && seconds > 0 && seconds < 8.64e12 ? new Date(seconds * 1000).toISOString() : null;
+    return { outcome: 'failed', failureKind: 'usage_limit', sessionId: state.session, summary: 'Claude Code reached its usage limit.', usage, retryAt };
+  }
   if (result.exitCode !== 0 || result.malformed || state.mismatch || !state.session || !report || report.is_error || report.subtype !== 'success') {
     return { outcome: 'failed', sessionId, summary: `Claude Code did not complete a valid turn. ${String(report?.result ?? report?.subtype ?? result.output.slice(-2000)).slice(0, 2000)}`, usage };
   }

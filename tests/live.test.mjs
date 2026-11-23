@@ -9,6 +9,7 @@ import { LiveService } from '../src/live.mjs';
 import { git, plainText } from '../src/local-tools.mjs';
 import { exampleTracker, issueUrl, parseIssueRef } from './tracker-double.mjs';
 import { completesWithFiles, liveFixture, settle, until } from './live-double.mjs';
+import { verificationBrief } from '../src/verification.mjs';
 import { Tasks } from '../src/tasks.mjs';
 import { taskState } from '../src/board-state.mjs';
 import { changeFacts, describeChange } from '../src/change-summary.mjs';
@@ -622,7 +623,8 @@ test('the worker brief stays short and adds notes and browser guidance only when
   const prompts = [];
   const { live, engine, project } = await fixture(t, async options => { prompts.push(options.prompt); return completesWithFiles(options); });
   const run = await live.create({ projectId: project.id, input: 'Fix a typo' }); await settle(engine, run);
-  assert.equal(run.status, 'ready'); assert.ok(run.workerTurns[0].promptCharacters < 2625, String(run.workerTurns[0].promptCharacters));
+  assert.equal(run.status, 'ready'); assert.ok(verificationBrief.length < 600);
+  assert.ok(run.workerTurns[0].promptCharacters - verificationBrief.length < 2625, String(run.workerTurns[0].promptCharacters));
   assert.doesNotMatch(prompts[0], /Follow repository instructions|write outside the worktree/); assert.match(prompts[0], /Notes for next time/); assert.match(prompts[0], /own port/); assert.doesNotMatch(prompts[0], /browser checks/);
   await live.saveProject({ ...project, confirmed: true, memory: false, validation: [...project.validation, { id: 'e2e', command: process.execPath, args: ['-e', ''], browser: true }] }, project.id);
   const browser = await live.create({ projectId: project.id, input: 'Fix another typo' }); await settle(engine, browser);
@@ -706,7 +708,7 @@ test('operator instructions ride every turn including follow-ups, remembering ap
   live.interactions.answer(run.id, { requestId: run.interactions[0].id, answers: { q1: ' docker ' } });
   await settle(engine, run); assert.equal(run.status, 'ready', JSON.stringify(run.events));
   assert.deepEqual(run.interactions[0].answers, { q1: 'docker' }); assert.equal(run.interactions[0].status, 'answered');
-  assert.match(prompts[0], /OPERATOR INSTRUCTIONS \(standing rules[^\n]*\n- Prefer staging\.\n- Never use Prisma\.\n\nTICKET:/); assert.match(prompts[0], /Never run migrations or DDL/); assert.match(prompts[0], /Do not edit existing tests unless the ticket asks/);
+  assert.match(prompts[0], /OPERATOR INSTRUCTIONS \(standing rules[^\n]*\n- Prefer staging\.\n- Never use Prisma\.\n\nTICKET:/); assert.match(prompts[0], /Never run migrations or DDL/); assert.match(prompts[0], /Preserve existing test assertions unless the ticket asks/);
   live.addInstruction(project.id, { text: 'Use the local docker db.' });
   const next = await live.followup(run.id, { input: 'Also rename the file' }); await settle(engine, next);
   assert.equal(next.status, 'ready'); assert.match(prompts.at(-1), /- Never use Prisma\.\n- Use the local docker db\.\n\nFOLLOW-UP:\nAlso rename the file/);

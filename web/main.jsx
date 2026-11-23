@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { AppHeader } from '@/components/AppHeader';
 import { WhatsNew } from '@/components/ChangelogDialog';
 import { Setup } from '@/pages/Setup';
+import { Extension } from '@/pages/Extension';
 import { Work } from '@/pages/Work';
 import { Run } from '@/pages/Run';
 import { Admin } from '@/pages/Admin';
@@ -20,6 +21,8 @@ import './styles.css';
 
 function route(path, finishSetup) {
   const run = path.match(/^\/runs\/([a-f0-9-]+)$/), project = path.match(/^\/admin\/projects\/([a-f0-9-]+)$/);
+  const extension = path.match(/^\/extensions\/([a-z][a-z0-9]{1,30})\/([a-zA-Z][a-zA-Z0-9]{0,39})$/);
+  if (extension) return <Extension key={path} connector={extension[1]} id={extension[2]}/>;
   if (path === '/') return <Work/>;
   if (path === '/welcome') return <Welcome onFinish={finishSetup}/>;
   if (path === '/setup') return <Setup/>;

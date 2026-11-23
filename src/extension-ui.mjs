@@ -1,0 +1,69 @@
+import { InputError } from './engine.mjs';
+
+export class ExtensionUI {
+  constructor(live) {
+    this.live = live;
+    this.pending = new Map();
+  }
+
+  catalog() {
+    return this.live.registry.list.flatMap(connector => Object.entries(connector.ui ?? {}).flatMap(([id, view]) => {
+      const projects = this.live.savedProjects().filter(project => this.live.connectors.allowsUI(project, connector, view.requires));
+      return projects.length ? [{ connector: connector.id, id, kind: view.kind, title: view.title, projects: projects.map(({ id, name }) => ({ id, name })) }] : [];
+    }));
+  }
+
+  resolve(connectorId, id, { projectId, runId }) {
+    const connector = this.live.registry.get(connectorId);
+    const view = connector && Object.hasOwn(connector.ui ?? {}, id) && connector.ui[id];
+    if (!view) throw new InputError('Extension view not found.', 404);
+    const run = view.kind === 'run' && typeof runId === 'string' ? this.live.engine.get(runId) : null;
+    if (view.kind === 'run' ? !run || projectId !== undefined : runId !== undefined) throw new InputError('Choose the scope of this extension view.');
+    const project = this.live.savedProjects().find(item => item.id === (run?.projectId ?? projectId));
+    if (!project || !this.live.connectors.allowsUI(project, connector, view.requires)) throw new InputError('This extension view is switched off for the repository.', 403);
+    return { connector, view, project, run };
+  }
+
+  async request(connectorId, id, input) {
+    const { connector, view, project, run } = this.resolve(connectorId, id, input);
+    if (input.kind === 'context') {
+      return { actions: view.actions.filter(action => this.live.connectors.allowsUI(project, connector, action)), ...(run && { run: { id: run.id, status: run.status } }) };
+    }
+    if (input.kind === 'intake' && view.intake) return this.intake(connector, project, input);
+    const { action, operation, args } = input;
+    const operations = view.actions.includes(action) && connector.actions[action].ui;
+    if (input.kind !== 'action' || !operations || !Object.hasOwn(operations, operation)) throw new InputError('Unknown extension operation.', 404);
+    const ticket = run?.ticket?.tracker === connectorId ? { id: run.ticket.id, sourceUrl: run.ticket.sourceUrl } : null;
+    try { return await this.live.connectors.callUI(project, connector, action, operations[operation], args, { ...(run && { run: { id: run.id, status: run.status, ticket } }) }) ?? null; }
+    catch (error) { throw new InputError(error.message, error.status ?? 502); }
+  }
+
+  async intake(connector, project, { ticket, destination, branch }) {
+    const live = this.live;
+    if (!live.connectors.allows(project, connector.id, 'ticket.read')) throw new InputError('Reading tickets is switched off for this repository.', 403);
+    if (typeof ticket !== 'string' || ticket.length > 12000 || !/^https?:\/\/\S+$/.test(ticket)) throw new InputError('Choose a valid ticket link.');
+    let detected;
+    try {
+      const link = new URL(ticket);
+      if (link.username || link.password) throw new Error();
+      detected = live.connectors.detect(ticket, project);
+    } catch { throw new InputError('Choose a valid ticket link.'); }
+    if (detected?.connector !== connector) throw new InputError('Choose a ticket owned by this connector.');
+    const readers = live.readers(connector.id).filter(candidate => live.savedProjects().includes(candidate));
+    if (!readers.length) throw new InputError('No saved repository is allowed to read this ticket.', 403);
+    if (destination !== undefined && !readers.some(candidate => candidate.id === destination)) throw new InputError('Choose a repository allowed to read this ticket.', 403);
+    if (destination === undefined && readers.length > 1) {
+      const error = new InputError('Choose a destination repository.', 409);
+      error.question = { kind: 'repository', text: error.message, candidates: readers.map(({ id, name }) => ({ id, name })) };
+      throw error;
+    }
+    const key = JSON.stringify([connector.id, detected.ref.sourceUrl ?? ticket, destination ?? readers[0].id]);
+    if (!this.pending.has(key)) {
+      const queued = live.create({ input: ticket, projectId: destination ?? readers[0].id, branch }, { extensionIntake: connector.id })
+        .finally(() => this.pending.delete(key));
+      this.pending.set(key, queued);
+    }
+    const result = await this.pending.get(key);
+    return { runId: result.id };
+  }
+}

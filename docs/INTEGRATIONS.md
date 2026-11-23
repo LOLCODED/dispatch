@@ -239,3 +239,17 @@ The delivery example is GitHub: [`src/connectors/github/index.mjs`](../src/conne
 ### Testing a connector
 
 A connector's tests live in its own folder (`src/connectors/<name>/test/*.test.mjs` for built-in ones; `npm run test:unit` runs them). Build a fake `dispatch` object (a recording `runProcess`, a `git` that fails the way dispatch's does, a stub `describeChange`), call `createConnector` with it, and call hooks directly with a `ctx`. [`src/connectors/github/test/github.test.mjs`](../src/connectors/github/test/github.test.mjs) does exactly that and imports nothing from dispatch.
+
+### Workspace views and run tiles
+
+When the connector factory receives `dispatch.uiVersion === 1`, it can return a `ui` object keyed by contribution ID. Omit the contributions and their UI-only actions on older hosts. Each entry has `kind: 'workspace' | 'run'`, a `title`, a self-contained `html` document, an `actions` array of connector action IDs, and `requires`, one of those IDs with read access. Workspace views can also set `intake: true` if the connector supports ticket intake. Each action can declare `ui: { operation(args, context) {} }` alongside its hooks or tools. Dispatch only offers a view for repositories using its connector with the required action enabled. A run tile uses the run's primary repository.
+
+Dispatch frames the HTML with an opaque origin and disallows network requests, form submissions, and popups. Inline scripts and styles are supported. The frame sends `parent.postMessage({ dispatch: 'request', id, payload }, '*')` with a unique string ID. It should accept replies only from `parent` with `dispatch: 'response'` and a matching ID. The reply has `value` or `error`. Supported payloads are:
+
+- `{ kind: 'context' }` returns the currently permitted action IDs and the run ID and status for a run tile.
+- `{ kind: 'action', action, operation, args }` calls the named handler after checking repository consent and action permission. Handlers receive the usual connector context plus `run: { id, status, ticket }` for run tiles. The ticket contains its ID and source URL when owned by that connector. Render external data as text.
+- `{ kind: 'intake', ticket }` requests a change run for an HTTP(S) ticket URL owned by the connector. Dispatch asks for a destination if multiple repositories are eligible, honors the branch preference, and shows a link to the resulting run. Repeated submissions for the same ticket link to existing work.
+
+A board can post `{ dispatch: 'list', pages }` to turn on Dispatch's search, sort, and pager controls. The host sends `{ dispatch: 'list', query, sort, page }`; the board applies the filters and sends the resulting page count. Pages are zero-based in the host message, and sort is `default` or `title`. Keep write operations under their own write actions. Dispatch rechecks permissions even if the UI showed a control before access changed.
+
+The host sends `{ dispatch: 'appearance', theme, tokens }` when the frame loads and whenever the resolved appearance changes. `theme` is `light` or `dark`. The token names match Dispatch's CSS variables without the leading `--`, so a contribution can use the workspace palette while keeping its own layout. Accept these messages only from `parent`. A list can include `reset: true` when a local filter changes and the pager should return to the first page.

@@ -47,9 +47,9 @@ test('questions bring the chat forward except in vibe, which pins an answer bar 
 test('the settings preview follows the same rules as the run page', () => {
   assert.deepEqual(previewLayout('default', 2).visible, ['browser']);
   assert.deepEqual(previewLayout('default', 3).visible, ['chat', 'browser']);
-  assert.deepEqual(previewLayout('default', 6).visible, ['chat', 'diff']);
+  assert.deepEqual(previewLayout('default', 6).visible, ['walkthrough']);
   assert.deepEqual(previewLayout('technical', 1).visible, ['diff', 'chat']);
   assert.deepEqual(previewLayout('technical', 2).visible, ['diff', 'chat', 'browser']);
   assert.equal(previewLayout('vibe', 4).bar, true);
-  assert.deepEqual(previewLayout('vibe', 6).visible, ['browser']);
+  assert.deepEqual(previewLayout('vibe', 6).visible, ['walkthrough']);
 });

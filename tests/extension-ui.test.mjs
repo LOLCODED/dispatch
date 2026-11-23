@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ExtensionUI } from '../src/extension-ui.mjs';
+import { Store } from '../src/store.mjs';
+import { liveFixture } from './live-double.mjs';
+import { boardDouble } from './extension-double.mjs';
+
+test('extension scope and consent are checked per operation, including after the view loaded', async t => {
+  const connector = boardDouble(), { live, project } = await liveFixture(t, { services: { connectors: [connector] } });
+  const ui = new ExtensionUI(live);
+  assert.deepEqual(ui.catalog(), []);
+  const scope = { projectId: project.id };
+  await assert.rejects(ui.request('sample', 'board', { ...scope, kind: 'context' }), { status: 403 });
+  live.setConnector(project.id, { sample: { enabled: true } });
+  assert.deepEqual(await ui.request('sample', 'board', { ...scope, kind: 'context' }), { actions: ['read'] });
+  await assert.rejects(ui.request('sample', 'board', { ...scope, kind: 'action', action: 'state', operation: 'move' }), { status: 409 });
+  live.setConnector(project.id, { sample: { actions: { state: true } } });
+  const change = { kind: 'action', action: 'state', operation: 'move', args: { destination: 'Active' } };
+  assert.equal(await ui.request('sample', 'board', { ...scope, ...change }), 'Active');
+  const run = live.newRun(project, { tracker: 'sample', id: '701', title: 'Example' }, 'Example');
+  live.engine.runs.push(run);
+  await assert.rejects(ui.request('sample', 'tile', { runId: run.id, ...change }), { status: 404 });
+  await assert.rejects(ui.request('sample', 'tile', { ...scope, runId: run.id, kind: 'context' }), { status: 400 });
+  live.setConnector(project.id, { sample: { enabled: false } });
+  await assert.rejects(ui.request('sample', 'board', { ...scope, ...change }), { status: 403 });
+});
+
+test('intake coalesces simultaneous submissions and persists a retryable link before work starts', async t => {
+  const connector = boardDouble(), { live, project } = await liveFixture(t, { services: { connectors: [connector] } });
+  live.engine.hold();
+  live.setConnector(project.id, { sample: { enabled: true } });
+  const ui = new ExtensionUI(live), submit = { kind: 'intake', projectId: project.id, ticket: 'https://board.example/demo/issues/701' };
+  await assert.rejects(ui.request('sample', 'board', { ...submit, ticket: 'https://invalid.example/issue' }), { status: 400 });
+  const submissions = await Promise.all([ui.request('sample', 'board', submit), ui.request('sample', 'board', submit)]);
+  assert.equal(submissions[0].runId, submissions[1].runId);
+  const persisted = new Store(live.engine.dataDir).state.runs;
+  assert.equal(persisted.length, 1);
+  assert.equal(persisted[0].id, submissions[0].runId);
+  assert.equal(persisted[0].status, 'queued');
+  assert.deepEqual(await new ExtensionUI(live).request('sample', 'board', submit), submissions[0]);
+});

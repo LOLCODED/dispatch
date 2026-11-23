@@ -47,7 +47,7 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, workspac
       if (closing || signal?.aborted) kill('SIGKILL');
       for (const item of pending.values()) { clearTimeout(item.timer); item.reject(new Error('Codex connection closed.')); } pending.clear();
       onProgress?.('');
-      resolve({ outcome: failure || !terminalResult ? 'failed' : terminalResult.outcome, sessionId: threadId, summary: failure || (!terminalResult ? `Codex ended without a completed turn (exit ${code ?? 'unknown'}).` : summary), usage });
+      resolve({ outcome: failure || !terminalResult ? 'failed' : terminalResult.outcome, sessionId: threadId, summary: failure || (!terminalResult ? `Codex ended without a completed turn (exit ${code ?? 'unknown'}).` : summary), usage, ...(!failure && terminalResult?.failureKind && { failureKind: terminalResult.failureKind }) });
     });
     const belongs = params => !params?.threadId || params.threadId === threadId;
     const notification = event => {
@@ -91,10 +91,19 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, workspac
         if (!turnId || !p.turn?.id || p.turn.id !== turnId || activeRequests) { fail('Codex returned a mismatched or premature completed turn.'); return; }
         const status = p.turn.status;
         terminalResult = { outcome: status === 'completed' ? blockedOutcome(summary) : status === 'interrupted' ? 'cancelled' : 'failed' };
-        if (status === 'failed') summary = p.turn.error?.message ?? 'Codex turn failed.';
+        if (status === 'failed') {
+          summary = p.turn.error?.message ?? 'Codex turn failed.';
+          if (p.turn.error?.codexErrorInfo === 'usageLimitExceeded') terminalResult.failureKind = 'usage_limit';
+        }
         stop();
       }
-      if (event.method === 'error' && p.willRetry !== true) fail(p.error?.message ?? 'Codex app-server reported an error.');
+      if (event.method === 'error' && p.willRetry !== true) {
+        if (turnId && p.error?.codexErrorInfo === 'usageLimitExceeded') {
+          terminalResult = { outcome: 'failed', failureKind: 'usage_limit' };
+          summary = p.error.message ?? 'Codex reached its usage limit.';
+          stop();
+        } else fail(p.error?.message ?? 'Codex app-server reported an error.');
+      }
     };
     const handleRequest = async event => {
       try {

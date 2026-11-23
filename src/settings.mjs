@@ -22,6 +22,7 @@ const repositoryFields = [
   ['name', text, 'Display name.'], ['baseBranch', text, 'Branch every task starts from.'], ['targetBranches', json, 'Other branches offered when landing or opening pull requests.'],
   ['validation', json, 'Checks the agent can choose, as [{ id, command, args, timeoutSeconds }].'], ['setup', json, 'Commands run before each task.'], ['checkScopes', json, 'Path patterns and the checks they need.'],
   ['risk', json, 'How tests are chosen: { mode: agent | ask | off, minimumChecks, guidance }.'], ['browser', json, 'Live browser: { enabled, headed }.'], ['review', boolean, 'Second-opinion review after checks pass.'],
+  ['verify', boolean, 'Ask the implementation owner to capture evidence for the changed behavior and nearby regressions (on by default).'],
   ['memory', boolean, 'Keep notes from earlier tasks.'], ['trackRemote', boolean, 'Start from the remote base branch.'], ['dispatchCoAuthor', boolean, 'Add dispatch as co-author on commits.'],
   ['allowSensitiveFiles', boolean, 'Let the agent write files such as .npmrc without asking.'], ['access', enumOf(['inherit', 'full']), 'Agent access for this repository.'],
   ['repositoryPolicy', boolean, 'Let the repository\'s AGENTS.md decide the checks the agent runs, the documentation, roadmap and journal updates it makes, and where the repository\'s own tools write.'],
@@ -83,7 +84,7 @@ export class SettingsRegistry {
   }
 
   repository(project) {
-    return repositoryFields.map(([field, shape, description]) => ({ key: `repository.${field}`, ...shape, field, description, get: () => this.masked(field, project[field], project), set: value => this.saveField(project, field, value) }));
+    return repositoryFields.map(([field, shape, description]) => ({ key: `repository.${field}`, ...shape, field, description, get: () => this.masked(field, field === 'verify' ? project.verify !== false : project[field], project), set: value => this.saveField(project, field, value) }));
   }
 
   // Connector settings a connector marks secret never leave dispatch; changing one is allowed, reading it is not.

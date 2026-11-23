@@ -1,4 +1,4 @@
-import { exportRun, readyRun } from './ui-helpers.mjs';
+import { exportRun, readyRun, view } from './ui-helpers.mjs';
 import { test, expect } from './fixtures.mjs';
 
 test('live cancellation stays cancelled and does not produce handoff', { tag: '@tasks' }, async ({ page, request }) => {
@@ -75,6 +75,7 @@ test('answers, pauses, files and archives tasks from the task list', { tag: '@ta
 test('/todo in a run saves a Todo task that links back to the run, and /todo on home saves without starting', { tag: '@tasks' }, async ({ page, request }) => {
   const run = await readyRun(request, `Source run ${Date.now()}`), title = `Deferred header spacing ${Date.now()}`;
   await page.goto(`/runs/${run.id}`);
+  await view(page, 'Chat');
   await page.getByLabel('Continue this ticket').fill(`/todo ${title}\nKeep the mobile layout unchanged.`);
   await page.getByRole('button', { name: 'Save task to Todo', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: `Saved to Todo: ${title}` })).toBeVisible();

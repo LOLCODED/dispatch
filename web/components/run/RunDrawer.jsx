@@ -71,6 +71,10 @@ export function RunDrawer({ open, focus, onClose, run, elapsed, totalElapsed, du
   useEffect(() => { if (open && focus) panel.current?.focus({ preventScroll: true }); }, [open, focus]);
   return <AnimatePresence>{open && <motion.aside key="drawer" ref={panel} tabIndex={-1} className="run-drawer" aria-label="Result" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}>
     <header className="drawer-heading"><h2>Result</h2><IconButton label="Close drawer" icon={X} onClick={onClose}/></header>
-    <div ref={body} className="drawer-body">{done && !run.supersededBy && <Verdict run={run} onUpdate={onUpdate}/>}{timeline && <TimelineSection open={timelineOpen} onOpen={onTimelineOpen}>{timeline()}</TimelineSection>}<RunUsage run={run} elapsed={elapsed} totalElapsed={totalElapsed} durations={durations} done={done}/></div>
+    <div ref={body} className="drawer-body">
+      {done && !run.supersededBy && <Verdict run={run} onUpdate={onUpdate}/>}
+      {timeline && <TimelineSection open={timelineOpen} onOpen={onTimelineOpen}>{timeline()}</TimelineSection>}
+      <details className="technical drawer-usage"><summary>Run details and usage</summary><RunUsage run={run} elapsed={elapsed} totalElapsed={totalElapsed} durations={durations} done={done}/></details>
+    </div>
   </motion.aside>}</AnimatePresence>;
 }

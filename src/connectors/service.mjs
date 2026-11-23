@@ -71,6 +71,14 @@ export class ConnectorService {
     if (!permitted(this.saved(project), this.global, found.connector, found.action) || (readOnly && found.access !== 'read')) throw new ConnectorNotPermitted(found.connector, found.action);
     return withTimeout(Promise.resolve(found.tool.run(args, this.context(project, found.connector, { signal, workspace, taskDatabase }))), this.timeoutMs, `${found.connector.name} did not answer ${name} within ${this.timeoutMs / 1000} s.`);
   }
+  allowsUI(project, connector, action) {
+    return this.active(project, connector.id) && permitted(this.saved(project), this.global, connector, action);
+  }
+  async callUI(project, connector, action, handler, args, scope) {
+    if (!this.allowsUI(project, connector, action)) throw new ConnectorNotPermitted(connector, action);
+    const signal = AbortSignal.timeout(this.timeoutMs);
+    return withTimeout(Promise.resolve(handler(args, { ...this.context(project, connector, { signal }), ...scope })), this.timeoutMs, `${connector.name} did not respond in time.`);
+  }
   connectorOfTool(name) { return this.registry.tools().find(item => item.name === name)?.connector ?? null; }
   deliveryConnector(project) {
     const deliverers = this.registry.list.filter(delivers);

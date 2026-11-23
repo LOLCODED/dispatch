@@ -43,13 +43,29 @@ function validateAction(connector, id, action, seen, tools) {
   if (typeof action.label !== 'string' || !action.label.trim()) fail(connector, `action ${id} needs a label.`);
   if (!['read', 'write'].includes(action.access)) fail(connector, `action ${id} access must be read or write.`);
   if ((action.hooks !== undefined && !isRecord(action.hooks)) || (action.tools !== undefined && !isRecord(action.tools))) fail(connector, `action ${id} hooks and tools must be objects.`);
-  if (!Object.keys(action.hooks ?? {}).length && !Object.keys(action.tools ?? {}).length) fail(connector, `action ${id} needs at least one hook or tool.`);
+  if (action.ui !== undefined && (!isRecord(action.ui) || Object.entries(action.ui).some(([name, handler]) => !actionId.test(name) || typeof handler !== 'function'))) fail(connector, `action ${id} ui must map operation ids to functions.`);
+  if (!Object.keys(action.hooks ?? {}).length && !Object.keys(action.tools ?? {}).length && !Object.keys(action.ui ?? {}).length) fail(connector, `action ${id} needs a hook, tool or UI operation.`);
   for (const [name, tool] of Object.entries(action.tools ?? {})) validateTool(connector, name, tool, tools);
   for (const [name, hook] of Object.entries(action.hooks ?? {})) {
     if (!hookNames.has(name)) fail(connector, `unknown hook ${name}.`);
     if (typeof hook !== 'function') fail(connector, `hook ${name} must be a function.`);
     if (seen.has(name)) fail(connector, `hook ${name} belongs to two actions.`);
     seen.add(name);
+  }
+}
+
+function validateViews(connector, hooks) {
+  if (connector.ui === undefined) return;
+  if (!isRecord(connector.ui)) fail(connector, 'ui must map contribution ids to objects.');
+  for (const [id, view] of Object.entries(connector.ui)) {
+    if (!actionId.test(id) || !isRecord(view) || !['workspace', 'run'].includes(view.kind) ||
+      typeof view.title !== 'string' || !view.title.trim() || view.title.length > 80 ||
+      typeof view.html !== 'string' || !view.html.trim() || Buffer.byteLength(view.html) > 256_000 ||
+      !Array.isArray(view.actions) || view.actions.some(action => !Object.hasOwn(connector.actions, action) || !Object.keys(connector.actions[action].ui ?? {}).length) ||
+      !view.actions.includes(view.requires) || connector.actions[view.requires].access !== 'read' ||
+      (view.intake !== undefined && (view.intake !== true || view.kind !== 'workspace' || !hooks.has('ticket.read')))) {
+      fail(connector, `UI contribution ${id} needs a kind, title, HTML, allowed UI actions and a required read action.`);
+    }
   }
 }
 
@@ -68,6 +84,7 @@ export function validateConnector(connector) {
   if (hooks.has('ticket.setState') !== hooks.has('ticket.states')) fail(connector, 'ticket.states and ticket.setState come together.');
   if (hooks.has('database.snapshot') !== hooks.has('database.changes')) fail(connector, 'database.snapshot and database.changes come together.');
   if (hooks.has('delivery.openPullRequest') && !hooks.has('delivery.push')) fail(connector, 'delivery.openPullRequest needs delivery.push.');
+  validateViews(connector, hooks);
   return connector;
 }
 

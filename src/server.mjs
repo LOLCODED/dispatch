@@ -15,6 +15,8 @@ import { pickFolder } from './folder-picker.mjs';
 import { Engine, InputError } from './engine.mjs';
 import { labels, maxConcurrency } from './catalog.mjs';
 import { evidenceRoute, snapshotTraceViewer } from './server-routes.mjs';
+import { ExtensionUI } from './extension-ui.mjs';
+import { walkthroughAvailable } from './walkthrough.mjs';
 import { contextImageLimits } from './context-images.mjs';
 import { contextFileLimits } from './context-files.mjs';
 import { landable } from './landing.mjs';
@@ -123,31 +125,42 @@ async function connectorPluginRoute(live, req, path) {
 }
 export function createServer(engine, { assetRoot = root, devFraming = false, updates = new Updates({ root, version: appVersion, installed: false }) } = {}) {
   const live = engine.live ?? new LiveService(engine);
+  const extensions = new ExtensionUI(live);
   const tasks = new Tasks(live), board = new Board(live), storage = new Storage(live), appAssets = snapshotAppAssets(assetRoot), traceViewer = snapshotTraceViewer();
-  const viewRun = run => ({ ...run, ...(run.mode === 'live' ? { insights: runInsights(run), ...handoffView(run, live), repositories: repositoriesView(run), linkOffer: live.router.offerFor(run) } : {}) });
+  const viewRun = run => ({ ...run, ...(run.mode === 'live' ? { insights: runInsights(run), ...handoffView(run, live), repositories: repositoriesView(run), linkOffer: live.router.offerFor(run), walkthroughAvailable: walkthroughAvailable(run), ...(run.usageLimit && { usageRecoveryProviders: live.usageRecoveryProviders(run) }) } : {}) });
   return http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     // Worktree previews are embedded by dispatch on a different loopback port.
     const ancestors = devFraming ? "'self' http://127.0.0.1:* http://localhost:*" : "'self'";
-    res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src http://127.0.0.1:*; frame-ancestors ${ancestors}; base-uri 'none'; form-action 'self'`);
+    res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:*; frame-ancestors ${ancestors}; base-uri 'none'; form-action 'self'`);
     try {
       // Loopback only. Reject foreign host/origin requests, including DNS rebinding.
       const authority = `127.0.0.1:${serverPort(res)}`;
       if (![authority, `localhost:${serverPort(res)}`].includes(req.headers.host)) throw new InputError('Untrusted host', 403);
       if (req.headers.origin && ![`http://${authority}`, `http://localhost:${serverPort(res)}`].includes(req.headers.origin)) throw new InputError('Untrusted origin', 403);
       const url = new URL(req.url, `http://${authority}`), path = url.pathname;
+      const extension = path.match(/^\/api\/extensions\/([a-z][a-z0-9]{1,30})\/([a-zA-Z][a-zA-Z0-9]{0,39})$/);
+      if (extension && req.method === 'POST') return json(res, 200, await extensions.request(extension[1], extension[2], await jsonBody(req)));
+      if (extension && req.method === 'GET') {
+        const { view } = extensions.resolve(extension[1], extension[2], Object.fromEntries(url.searchParams));
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+        });
+        res.end(view.html); return;
+      }
       if (req.method === 'POST' && path === '/api/queue/hold') return json(res, 200, engine.holdQueue((await jsonBody(req)).seconds));
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
       if (req.method === 'GET' && path === '/api/workspace') { live.reconcileWorktrees(); live.pullRequests.watch(); }
-      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets }) => ({ id, name, delivers, tickets })), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: setupNeeded(engine.store.state), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
+      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets }) => ({ id, name, delivers, tickets })), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: setupNeeded(engine.store.state), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
       if (path.startsWith('/api/board/')) { const result = await boardRoute(board, req, path); if (result) return json(res, ...result); }
       const respondPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/respond$/);
       if (respondPath && req.method === 'POST') {
         if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
         return json(res, 200, live.interactions.answer(respondPath[1], await body(req, runBodyLimit)));
       }
-      if (req.method === 'GET' && path === '/api/state') return json(res, 200, { mode: 'local', modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, providerSettings: live.providers.settings, accessMode: live.accessMode, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, labels, concurrency: engine.concurrency, runs: engine.runs.map(viewRun), projects: live.projects });
+      if (req.method === 'GET' && path === '/api/state') return json(res, 200, { mode: 'local', extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, providerSettings: live.providers.settings, accessMode: live.accessMode, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, labels, concurrency: engine.concurrency, runs: engine.runs.map(viewRun), projects: live.projects });
       if (req.method === 'GET' && path === '/api/tasks') return json(res, 200, tasks.list());
       if (req.method === 'POST' && path === '/api/tasks') {
         if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
@@ -222,6 +235,8 @@ export function createServer(engine, { assetRoot = root, devFraming = false, upd
       if (req.method === 'POST' && path === '/api/models/enabled') return json(res, 200, live.setModelEnabled(await jsonBody(req)));
       const modelPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/model$/);
       if (req.method === 'POST' && modelPath) return json(res, 200, viewRun(live.switchModel(modelPath[1], await jsonBody(req))));
+      const usagePath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/usage-recovery$/);
+      if (req.method === 'POST' && usagePath) return json(res, 201, viewRun(await live.recoverUsage(usagePath[1], await jsonBody(req))));
       if (req.method === 'GET' && path === '/api/projects') return json(res, 200, live.projects);
       if (req.method === 'GET' && path === '/api/folders') return json(res, 200, await listFolders(url.searchParams.get('path') ?? '~'));
       if (req.method === 'POST' && path === '/api/folders/pick') { const input = await jsonBody(req); return json(res, 200, await pickFolder({ multiple: input?.multiple === true })); }
@@ -333,7 +348,7 @@ export function createServer(engine, { assetRoot = root, devFraming = false, upd
         return json(res, 200, engine.cancel(cancel[1]));
       }
       if (await evidenceRoute({ live, engine, viewRun, traceViewer }, req, res, url, path)) return;
-      const clientRoute = /^\/(?:setup(?:\/keyboard|\/integrations)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|runs\/[a-f0-9-]+)?$/.test(path);
+      const clientRoute = /^\/(?:setup(?:\/keyboard|\/integrations)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|runs\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
       const clientAsset = /^\/assets\/[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(path);
       if (req.method === 'GET' && (clientRoute || clientAsset)) {
         const name = clientRoute ? 'index.html' : path, content = appAssets.get(name);

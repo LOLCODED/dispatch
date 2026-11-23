@@ -4,6 +4,7 @@ import { root } from './app-assets.mjs';
 import { InputError } from './engine.mjs';
 import { zipEntries } from './zip.mjs';
 import { listComponents } from './components.mjs';
+import { collectWalkthrough, renderWalkthrough, walkthroughPolicy } from './walkthrough.mjs';
 
 const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.zip': 'application/zip', '.patch': 'text/x-patch; charset=utf-8' };
 const viewerTypes = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.png': 'image/png' };
@@ -39,6 +40,20 @@ export async function evidenceRoute({ live, engine, viewRun, traceViewer }, req,
   if (steps) { engine.get(steps[1]); json(res, 200, await live.steps.read(steps[1], { after: Number(url.searchParams.get('after') ?? 0) || 0, limit: Number(url.searchParams.get('limit') ?? 200) || 200 })); return true; }
   const components = path.match(/^\/api\/runs\/([a-f0-9-]+)\/components$/);
   if (components) { const run = engine.get(components[1]); json(res, 200, { components: run.workspace && existsSync(run.workspace) ? listComponents(run.workspace) : [] }); return true; }
+  const walkthrough = path.match(/^\/api\/runs\/([a-f0-9-]+)\/walkthrough$/);
+  if (walkthrough) {
+    const report = await collectWalkthrough(engine.get(walkthrough[1]), live);
+    if (!report) throw new InputError('A report is available after the change is ready.', 404);
+    const download = url.searchParams.has('download');
+    const embedded = !download && url.searchParams.get('embed') === '1';
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': `${walkthroughPolicy}; frame-ancestors '${embedded ? 'self' : 'none'}'`,
+      ...(download && { 'Content-Disposition': `attachment; filename="${report.frames.length || report.comparisons.length ? 'visual-walkthrough' : 'run-report'}.html"` }),
+    });
+    res.end(renderWalkthrough(report, { preview: !download, embedded }));
+    return true;
+  }
   const exportRun = path.match(/^\/api\/runs\/([a-f0-9-]+)\/export$/);
   if (exportRun) {
     const run = engine.get(exportRun[1]), name = `dispatch-${run.ticketId}-${run.id.slice(0, 8)}`;

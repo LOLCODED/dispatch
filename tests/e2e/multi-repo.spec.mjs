@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { test, expect } from './fixtures.mjs';
-import { exportRun, selectChoice } from './ui-helpers.mjs';
+import { exportRun, selectChoice, view } from './ui-helpers.mjs';
 
 const git = (project, ...args) => execFileSync('git', ['-C', project.repositoryPath, ...args], { encoding: 'utf8' }).trim();
 const projectsByName = async request => { const projects = await (await request.get('/api/projects')).json(); return name => projects.find(project => project.name === name); };
@@ -19,6 +19,7 @@ test('one task changes three repositories, and landing moves each onto the branc
   expect(ready.linked.map(member => [member.name, member.baseBranch, Boolean(member.headSha) && member.headSha !== member.baseSha])).toEqual([["Frontend repository", "main", true], ["Service repository", "staging", true]]);
   expect(ready.checks.map(check => check.name)).toEqual(['unit', 'Frontend repository: unit', 'Service repository: unit']);
   await page.goto(`/runs/${run.id}`);
+  await view(page, 'Result');
   const verdict = page.getByRole('complementary', { name: 'Result' }).getByRole('region', { name: 'Verdict' });
   await expect(verdict).toContainText('Frontend repository · 1 file'); await expect(verdict).toContainText('Service repository · 1 file'); await expect(verdict).toContainText('onto staging');
   await page.getByRole('button', { name: 'Land on a branch', exact: true }).click();

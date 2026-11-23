@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { preference, savePreference } from '@/lib/workspace';
 import { layoutPolicy, managedTiles } from '@/lib/run-layouts.mjs';
 
+const isExtension = tile => typeof tile === 'string' && tile.startsWith('extension/');
 const storageKey = mode => mode === 'default' ? 'dispatch-tiles' : `dispatch-tiles-${mode}`;
 
 function defaultsFor(mode) {
@@ -11,11 +12,11 @@ function defaultsFor(mode) {
 
 // The layout's automation decides when the diff and browser open, so a saved layout keeps only the tiles you chose.
 function readLayout(mode) {
-  const defaults = defaultsFor(mode), chosen = tile => defaults.order.includes(tile) && !managedTiles.includes(tile);
+  const defaults = defaultsFor(mode), chosen = tile => (defaults.order.includes(tile) || isExtension(tile)) && !managedTiles.includes(tile);
   try {
     const saved = JSON.parse(preference(storageKey(mode), 'null'));
     if (!saved || !Array.isArray(saved.order) || !Array.isArray(saved.open)) return defaults;
-    const order = [...saved.order.filter(tile => defaults.order.includes(tile)), ...defaults.order.filter(tile => !saved.order.includes(tile))];
+    const order = [...saved.order.filter(tile => defaults.order.includes(tile) || isExtension(tile)), ...defaults.order.filter(tile => !saved.order.includes(tile))];
     return { order, open: saved.open.filter(chosen), ratio: clampRatio(saved.ratio ?? defaults.ratio) };
   } catch { return defaults; }
 }
@@ -42,27 +43,41 @@ function withoutOpen(layout, tile, available) {
 }
 
 // Master/stack tiling: the first visible tile is primary, the rest share the side column. One tile can take the whole run area.
-export function useTiles(available, mode = 'default') {
-  const [layout, setLayout] = useState(() => readLayout(mode)), [focused, setFocused] = useState(null), [full, setFull] = useState(null);
+export function useTiles(available, mode = 'default', reviewKey = null) {
+  const [layout, setLayout] = useState(() => readLayout(mode)), [focused, setFocused] = useState(null), [selection, selectFull] = useState({ reviewKey: null, tile: null });
+  const full = selection.reviewKey === reviewKey ? selection.tile : reviewKey ? 'walkthrough' : null;
+  const setFull = useCallback(next => selectFull(current => {
+    const active = current.reviewKey === reviewKey ? current.tile : reviewKey ? 'walkthrough' : null;
+    return { reviewKey, tile: typeof next === 'function' ? next(active) : next };
+  }), [reviewKey]);
   useEffect(() => { savePreference(storageKey(mode), JSON.stringify(layout)); }, [layout, mode]);
-  const visible = layout.order.filter(tile => available.includes(tile) && layout.open.includes(tile));
+  const order = [...layout.order, ...available.filter(tile => isExtension(tile) && !layout.order.includes(tile))];
+  const visible = order.filter(tile => available.includes(tile) && layout.open.includes(tile));
   const shown = visible.length ? visible : ['chat'];
   const fullTile = full && available.includes(full) ? full : null;
   const focusedTile = shown.includes(focused) || focused === fullTile ? focused : shown[0];
   const focus = useCallback(tile => setLayout(current => withOpen({ ...current, order: [tile, ...current.order.filter(item => item !== tile)] }, tile)), []);
   const swap = useCallback((tile, target) => setLayout(current => {
-    if (tile === target || !current.order.includes(tile) || !current.order.includes(target)) return current;
-    return { ...current, order: current.order.map(item => item === tile ? target : item === target ? tile : item) };
-  }), []);
+    if (tile === target || !order.includes(tile) || !order.includes(target)) return current;
+    return { ...current, order: order.map(item => item === tile ? target : item === target ? tile : item) };
+  }), [order.join()]);
   const open = useCallback(tile => setLayout(current => withOpen(current, tile)), []);
-  const show = useCallback(tile => { setLayout(current => withOpen(current, tile)); setFocused(tile); setFull(current => current ? tile : null); }, []);
+  const show = useCallback(tile => {
+    if (tile !== 'walkthrough') {
+      if (fullTile === 'walkthrough') focus(tile);
+      else open(tile);
+    }
+    setFocused(tile);
+    setFull(current => tile === 'walkthrough' || (current && current !== 'walkthrough') ? tile : null);
+  }, [focus, fullTile, open, setFull]);
   const toggle = useCallback(tile => {
-    if (fullTile) { setFull(fullTile === tile ? null : tile); setFocused(tile); setLayout(current => withOpen(current, tile)); return; }
+    if (fullTile === tile) { setFull(null); return; }
+    if (fullTile || tile === 'walkthrough') { show(tile); return; }
     setLayout(current => current.open.includes(tile) ? withoutOpen(current, tile, available) : withOpen(current, tile));
-  }, [available.join(), fullTile]);
+  }, [available.join(), fullTile, setFull, show]);
   const close = useCallback(tile => setLayout(current => withoutOpen(current, tile, available)), [available.join()]);
-  const enterFull = useCallback(tile => { setFocused(tile); setFull(tile); setLayout(current => withOpen(current, tile)); }, []);
-  const exitFull = useCallback(() => setFull(null), []);
+  const enterFull = useCallback(tile => { setFocused(tile); setFull(tile); setLayout(current => withOpen(current, tile)); }, [setFull]);
+  const exitFull = useCallback(() => setFull(null), [setFull]);
   const toggleFull = useCallback((tile = focusedTile) => fullTile ? exitFull() : enterFull(tile), [focusedTile, fullTile, enterFull, exitFull]);
   const setRatio = useCallback(ratio => setLayout(current => ({ ...current, ratio: clampRatio(ratio) })), []);
   return { visible: shown, ratio: layout.ratio, focused: focusedTile, full: fullTile, focus, swap, open, show, toggle, close, toggleFull, enterFull, exitFull, setFocused, setRatio, isOpen: tile => shown.includes(tile) };

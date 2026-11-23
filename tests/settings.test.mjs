@@ -178,3 +178,22 @@ test('keeping a refused host blocked closes the question without a new turn', as
   assert.equal(run.networkAsk.resolution, 'kept'); assert.equal(run.supersededBy, undefined);
   assert.deepEqual(live.projects.find(item => item.id === project.id).network?.hosts ?? [], []);
 });
+
+test('behavior verification defaults on for new and older repositories and preserves an explicit opt-out', async t => {
+  const { live, project } = await liveFixture(t);
+  const repository = { repository: project.id }, registry = live.settingsRegistry;
+  assert.equal(registry.get('repository.verify', repository), true);
+  delete project.verify;
+  assert.equal(registry.get('repository.verify', repository), true);
+  const before = live.newRun(project, { title: 'Example' }, 'Example');
+  assert.equal(before.project.verify, true);
+  assert.deepEqual(await registry.set('repository.verify', 'off', repository), { key: 'repository.verify', value: false });
+  const saved = live.projects.find(item => item.id === project.id);
+  await live.saveProject({ ...saved, verify: undefined, confirmed: true }, saved.id);
+  const after = live.newRun(live.projects.find(item => item.id === project.id), { title: 'Example' }, 'Example');
+  assert.equal(after.project.verify, false);
+  assert.equal(before.project.verify, true);
+  assert.match(live.workerPrompt(before), /Verification is part of this task\./);
+  assert.doesNotMatch(live.workerPrompt(after), /Verification is part of this task\./);
+  assert.doesNotMatch(live.workerPrompt({ ...before, kind: 'answer' }), /Verification is part of this task\./);
+});
