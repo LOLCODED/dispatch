@@ -40,7 +40,7 @@ test('declares its actions, settings and mark so dispatch can switch each one of
   const { connector } = github();
   assert.deepEqual(Object.entries(connector.actions).map(([id, action]) => [id, action.access, Object.keys(action.hooks)]), [
     ['push', 'write', ['delivery.push']], ['openPullRequest', 'write', ['delivery.openPullRequest', 'delivery.describe']],
-    ['readPullRequests', 'read', ['delivery.findPullRequest', 'delivery.reviews']], ['readChecks', 'read', ['delivery.checks', 'delivery.checkLogs']],
+    ['readPullRequests', 'read', ['delivery.findPullRequest', 'delivery.reviews', 'workflow.inbox']], ['readChecks', 'read', ['delivery.checks', 'delivery.checkLogs']],
   ]);
   assert.deepEqual(Object.entries(connector.settings).map(([key, setting]) => [key, setting.type, setting.default]), [['remote', 'string', 'origin'], ['draft', 'boolean', true]]);
   assert.match(connector.icon, /^M12/);
@@ -146,4 +146,13 @@ test('status reports a missing, logged-out or ready GitHub CLI', async () => {
   assert.deepEqual([loggedOut.available, loggedOut.authenticated, loggedOut.version], [true, false, 'gh version 2.0.0']);
   const ready = github((command, args) => ({ output: has(args, '--version') ? 'gh version 2.0.0\n' : 'Logged in' }));
   assert.equal((await ready.connector.status()).authenticated, true); assert.deepEqual(ready.calls.map(call => call.args), [['--version'], ['auth', 'status']]);
+});
+
+test('review catch-up reads only personal open PR metadata against the selected base', async () => {
+  const item = { ...pr, headRefOid: 'b'.repeat(40), reviewDecision: 'CHANGES_REQUESTED', updatedAt: '2026-12-21T13:45:00Z' };
+  const { hook, calls, ctx } = github(() => ({ output: JSON.stringify([item, { ...item, isDraft: true }, { ...item, url: 'https://example.invalid/pull/3' }]) }));
+  const items = await hook('workflow.inbox')(change(), ctx(cached));
+  assert.deepEqual(items, [{ url: pr.url, head: item.headRefOid, state: 'Changes requested', updated: item.updatedAt }]);
+  assert.equal(calls.length, 1);
+  assert.ok(has(calls[0].args, 'pr', 'list', '--base', 'main', '--state', 'open', 'involves:@me sort:updated-desc'));
 });

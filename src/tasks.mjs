@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { desktopTaskKind } from './director-control.mjs';
 import { modelChoice } from './execution.mjs';
 import { InputError } from './engine.mjs';
 import { taskRepositories } from './repository-selection.mjs';
@@ -17,6 +18,7 @@ const runProjectIds = run => run.repositorySelection?.mode === 'agent' ? 'all' :
 export class Tasks {
   constructor(live) { this.live = live; this.engine = live.engine; this.pending = new Map(); this.images = new TaskImages(this.engine.dataDir); }
   get records() { return this.engine.store.state.tasks; }
+  kind(task) { return this.engine.desktop ? desktopTaskKind(task.input, task.kind) : task.kind; }
   linkedRun(id) {
     const runs = this.engine.runs;
     return latestRun(runs, runs.find(run => run.taskId === id));
@@ -24,7 +26,7 @@ export class Tasks {
   list() {
     return this.records.map(task => {
       const run = this.linkedRun(task.id);
-      return { ...task, runId: run?.id ?? null, status: run?.status ?? 'saved' };
+      return { ...task, kind: run?.kind ?? this.kind(task), runId: run?.id ?? null, status: run?.status ?? 'saved' };
     });
   }
   instructions(input) {
@@ -82,13 +84,17 @@ export class Tasks {
     const text = this.instructions(input.input), execution = this.execution(input.execution);
     Object.assign(task, { input: text, title: titleOf(text), execution }); this.engine.store.save(); return task;
   }
-  async start(id) {
+  async start(id, { review = false } = {}) {
     const task = this.records.find(task => task.id === id);
     if (!task) throw new InputError('Task not found', 404);
     const existing = this.linkedRun(id);
     if (existing) return existing;
+    const kind = this.kind(task);
+    if (review && (kind !== 'answer' || this.engine.store.state.board?.items?.[id]?.archivedAt)) {
+      throw new InputError('This task is no longer an available review. Refresh the list.', 409);
+    }
     if (this.pending.has(id)) return this.pending.get(id);
-    const promise = this.live.create({ projectId: task.projectId, projectIds: task.projectIds, input: task.input, execution: task.execution, kind: task.kind, ...this.images.payload(task) }, { taskId: task.id });
+    const promise = this.live.create({ projectId: task.projectId, projectIds: task.projectIds, input: task.input, execution: task.execution, kind, ...this.images.payload(task) }, { taskId: task.id, director: Boolean(this.engine.desktop && kind === 'answer') });
     this.pending.set(id, promise);
     try { const run = await promise; this.images.remove(id); return run; } finally { this.pending.delete(id); }
   }

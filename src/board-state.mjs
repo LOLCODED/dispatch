@@ -84,7 +84,10 @@ function startedEntry(chain, runs, items, landing) {
 function entries({ runs, tasks, items }) {
   const byId = new Map(runs.map(run => [run.id, run])), landings = landingsByTask(runs, byId);
   const started = conversationTree(runs).map(chain => startedEntry(chain, runs, items, landings.get(conversationKey(chain[0])))).filter(entry => !hiddenLanding(entry, byId));
-  const saved = tasks.map(task => { const item = items[task.id] ?? {}; return { key: task.id, title: task.title, request: task.request ?? null, sourceRunId: task.sourceRunId ?? null, images: task.images?.length ?? 0, createdAt: task.createdAt, latest: null, turns: 0, item, state: taskState({ latest: null, item }) }; });
+  const saved = tasks.filter(task => !task.runId).map(task => {
+    const item = items[task.id] ?? {};
+    return { key: task.id, kind: task.kind, title: task.title, request: task.request ?? null, sourceRunId: task.sourceRunId ?? null, images: task.images?.length ?? 0, createdAt: task.createdAt, latest: null, turns: 0, item, state: taskState({ latest: null, item }) };
+  });
   return [...saved, ...started];
 }
 

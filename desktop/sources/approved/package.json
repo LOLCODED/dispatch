@@ -1,0 +1,1 @@
+{"name":"dispatch-connector-approved","private":true,"type":"module","description":"Explicitly enabled PR completion","dispatch":{"connector":"./index.mjs"}}

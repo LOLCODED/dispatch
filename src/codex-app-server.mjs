@@ -15,13 +15,13 @@ function turnUsage(tokenUsage, baseline) {
 
 // One native app-server connection per worker turn. No polling, credential copy,
 // auto-approval, session-wide grant, or model call for routing.
-export function runAppServer({ command = 'codex', spawnProcess = spawn, workspace, writableRoots = [], fullAccess = false, sessionId, prompt, images = [], signal, timeoutMs = null, execution, onSpawn, onSession, onEvent, onProgress, onQuestion, onBrowser, onTool, extraArgs = [] }) {
+export function runAppServer({ command = 'codex', spawnProcess = spawn, subagents = false, workspace, writableRoots = [], fullAccess = false, sessionId, prompt, images = [], signal, timeoutMs = null, execution, onSpawn, onSession, onEvent, onProgress, onQuestion, onBrowser, onTool, extraArgs = [] }) {
   return new Promise(resolve => {
     if (signal?.aborted) return resolve({ outcome: 'cancelled', sessionId });
     let buffer = '', nextId = 0, threadId = sessionId, turnId, summary = '', usage = null, usageBaseline, terminalResult = null, closing = false, failure = '', timer, killer, progressAt = 0, activeRequests = 0;
     const pending = new Map(), items = new Map(), decoder = new StringDecoder('utf8');
     const sandbox = fullAccess ? 'danger-full-access' : 'workspace-write';
-    const args = ['app-server', '--listen', 'stdio://', '-c', 'approval_policy="never"', '-c', `sandbox_mode="${sandbox}"`, '-c', 'sandbox_workspace_write.network_access=false', '-c', 'features.multi_agent=false', ...extraArgs];
+    const args = ['app-server', '--listen', 'stdio://', '-c', 'approval_policy="never"', '-c', `sandbox_mode="${sandbox}"`, '-c', 'sandbox_workspace_write.network_access=false', '-c', `features.multi_agent=${subagents}`, ...extraArgs];
     const child = spawnProcess(command, args, { cwd: workspace, env: agentEnvironment(fullAccess), detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
     const kill = sig => { try { if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, sig); else child.kill(sig); } catch { /* Process group already gone. */ } };
     const send = value => { if (!closing) child.stdin.write(JSON.stringify(value) + '\n'); };
@@ -142,7 +142,7 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, workspac
     if (timeoutMs != null) timer = setTimeout(() => fail('Codex turn exceeded its time limit.'), timeoutMs);
     void (async () => {
       await rpc('initialize', { clientInfo: { name: 'dispatch', title: 'dispatch', version: '1.2.0' }, capabilities: { experimentalApi: true } }); send({ method: 'initialized' });
-      const config = { 'features.multi_agent': false, 'sandbox_workspace_write.network_access': false };
+      const config = { 'features.multi_agent': subagents, 'sandbox_workspace_write.network_access': false };
       const thread = await rpc(sessionId ? 'thread/resume' : 'thread/start', { ...(sessionId ? { threadId: sessionId, excludeTurns: true } : {}), ...(execution?.model ? { model: execution.model } : {}), cwd: workspace, sandbox, approvalPolicy: 'never', approvalsReviewer: 'user', config: { ...config, ...(execution?.effort ? { model_reasoning_effort: execution.effort } : {}) } });
       if (typeof thread?.thread?.id !== 'string' || sessionId && thread.thread.id !== sessionId) throw new Error('Codex did not resume the expected session.');
       threadId = thread.thread.id; onSession?.(threadId);

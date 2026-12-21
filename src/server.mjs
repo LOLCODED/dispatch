@@ -1,5 +1,11 @@
 // First, so an outdated Node.js stops with its version before any later module can fail obscurely.
 import './node-version.mjs';
+import { randomBytes } from 'node:crypto';
+import { verifyEvent } from './review-events.mjs';
+import { assigned, briefing, desktopTaskKind, intent } from './director-control.mjs';
+import { stagedSchedules } from './schedule-import.mjs';
+import { Director } from './director.mjs';
+import { Terminals } from './terminals.mjs';
 import http from 'node:http';
 import { readFileSync, existsSync, mkdirSync, openSync, writeFileSync, closeSync, unlinkSync } from 'node:fs';
 import { join, resolve, extname } from 'node:path';
@@ -61,7 +67,7 @@ function deliveryView(delivery) {
 const handoffOf = (run, live) => live.openingPullRequests.has(run.id) ? 'publishing' : run.status === 'ready' && live.landings.landingOf(run) ? 'landing' : null;
 function handoffView(run, live) {
   const handingOff = handoffOf(run, live);
-  return { handingOff, landable: !handingOff && landable(run), publishable: !handingOff && publishable(run, live.autoDelivery(run)) };
+  return { handingOff, landable: !live.engine.desktop && !handingOff && landable(run), publishable: !handingOff && publishable(run, live.autoDelivery(run)) };
 }
 function runSummary(run, live) {
   return {
@@ -123,12 +129,15 @@ async function connectorPluginRoute(live, req, path) {
     return [200, removed];
   }
 }
-export function createServer(engine, { assetRoot = root, devFraming = false, updates = new Updates({ root, version: appVersion, installed: false }) } = {}) {
+export function createServer(engine, { desktop, assetRoot = root, devFraming = false, updates = new Updates({ root, version: appVersion, installed: false }) } = {}) {
   const live = engine.live ?? new LiveService(engine);
   const extensions = new ExtensionUI(live);
+  const director = desktop && new Director(engine);
+  const staged = desktop && stagedSchedules();
+  const terminals = desktop && new Terminals(engine, desktop.resources);
   const tasks = new Tasks(live), board = new Board(live), storage = new Storage(live), appAssets = snapshotAppAssets(assetRoot), traceViewer = snapshotTraceViewer();
   const viewRun = run => ({ ...run, ...(run.mode === 'live' ? { insights: runInsights(run), ...handoffView(run, live), repositories: repositoriesView(run), linkOffer: live.router.offerFor(run), walkthroughAvailable: walkthroughAvailable(run), ...(run.usageLimit && { usageRecoveryProviders: live.usageRecoveryProviders(run) }) } : {}) });
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     // Worktree previews are embedded by dispatch on a different loopback port.
@@ -140,6 +149,46 @@ export function createServer(engine, { assetRoot = root, devFraming = false, upd
       if (![authority, `localhost:${serverPort(res)}`].includes(req.headers.host)) throw new InputError('Untrusted host', 403);
       if (req.headers.origin && ![`http://${authority}`, `http://localhost:${serverPort(res)}`].includes(req.headers.origin)) throw new InputError('Untrusted origin', 403);
       const url = new URL(req.url, `http://${authority}`), path = url.pathname;
+      if (desktop) {
+        if (path==='/hooks/reviews' && req.method==='POST' && desktop.secret) {
+          const chunks=[]; let bytes=0;
+          for await (const chunk of req) {
+            bytes+=chunk.length;
+            if (bytes>2000000) throw new InputError('Event too large.',413);
+            chunks.push(chunk);
+          }
+          const targets=verifyEvent(Buffer.concat(chunks),req.headers['x-hub-signature-256'],desktop.secret);
+          const watched=live.pullRequests.watched().filter(run=>director.workflows.some(w=>w.source==='reviews' && w.projectId===run.projectId));
+          return json(res,202,director.events.receive(req.headers['x-github-delivery'],targets,watched));
+        }
+        if (req.headers.authorization !== 'Basic '+Buffer.from('desktop:'+desktop.token).toString('base64')) {
+          res.writeHead(401,{'WWW-Authenticate':'Basic realm="Dispatch"'}); res.end(); return;
+        }
+        if (req.method==='POST' && path==='/api/director/messages') {
+          const input=await jsonBody(req);
+          if (typeof input.input!=='string') throw new InputError('Enter a request.');
+          if (input.kind==='auto') {
+            const action=intent(input.input);
+            const id=input.projectId==='auto' ? undefined : input.projectId;
+            if (action==='status') return json(res,200,briefing(engine,id));
+            if (action==='tickets') return json(res,200,await assigned(live,id));
+            if (action==='pause' || action==='resume') return json(res,200,{confirm:action});
+            input.kind=action==='clarify' ? 'answer' : action;
+          }
+          const run=await live.create(input,{director:true});
+          engine.store.save();
+          return json(res,201,{id:run.id,kind:run.kind});
+        }
+        if (path === '/api/landings') throw new InputError('Use a pull request for desktop delivery.',403);
+        if (req.method==='GET' && path==='/api/director/search') return json(res,200,director.search(url.searchParams.get('q') ?? ''));
+        if (req.method==='POST' && path==='/api/director/scan') {
+          await jsonBody(req); await director.tick(new Date(),true); return json(res,200,director.recent());
+        }
+        if (req.method==='POST' && path==='/api/terminals') return json(res,201,await terminals.start(await jsonBody(req)));
+        const session=path.match(/^\/api\/terminals\/([a-f0-9-]+)$/);
+        if (session && req.method==='POST') return json(res,200,terminals.control(session[1],await body(req,100000)));
+        if (session && req.method==='GET') return terminals.subscribe(session[1],res);
+      }
       const extension = path.match(/^\/api\/extensions\/([a-z][a-z0-9]{1,30})\/([a-zA-Z][a-zA-Z0-9]{0,39})$/);
       if (extension && req.method === 'POST') return json(res, 200, await extensions.request(extension[1], extension[2], await jsonBody(req)));
       if (extension && req.method === 'GET') {
@@ -152,8 +201,12 @@ export function createServer(engine, { assetRoot = root, devFraming = false, upd
       }
       if (req.method === 'POST' && path === '/api/queue/hold') return json(res, 200, engine.holdQueue((await jsonBody(req)).seconds));
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
-      if (req.method === 'GET' && path === '/api/workspace') { live.reconcileWorktrees(); live.pullRequests.watch(); }
-      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets }) => ({ id, name, delivers, tickets })), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: setupNeeded(engine.store.state), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
+      if (req.method === 'GET' && path === '/api/workspace') { live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
+      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, messages:engine.runs.filter(run=>run.director).slice(0,10).map(run=>({id:run.id,question:run.input.slice(0,350),answer:run.question || run.summary?.slice(0,1200),access:run.access,provider:run.provider})), sessions:terminals.list(), activity:director.recent(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
+        sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
+          id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
+          projects:live.projects.filter(p=>live.connectors.active(p,connector.id) && live.connectors.allows(p,connector.id,'workflow.scan')).map(p=>p.id)
+        }))}), extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets }) => ({ id, name, delivers, tickets })), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: setupNeeded(engine.store.state), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
       if (path.startsWith('/api/board/')) { const result = await boardRoute(board, req, path); if (result) return json(res, ...result); }
       const respondPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/respond$/);
       if (respondPath && req.method === 'POST') {
@@ -183,8 +236,8 @@ export function createServer(engine, { assetRoot = root, devFraming = false, upd
       const taskStart = path.match(/^\/api\/tasks\/([a-f0-9-]+)\/start$/);
       if (req.method === 'POST' && taskStart) {
         if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
-        await body(req);
-        return json(res, 201, await tasks.start(taskStart[1]));
+        const options = await body(req);
+        return json(res, 201, await tasks.start(taskStart[1], { review: Boolean(desktop && options?.review === true) }));
       }
       const editPath = path.match(/^\/api\/(tasks|runs)\/([a-f0-9-]+)\/edit$/);
       if (editPath) { const result = await editRoute({ tasks, live }, req, editPath[1], editPath[2]); if (result) return json(res, ...result); }
@@ -194,7 +247,11 @@ export function createServer(engine, { assetRoot = root, devFraming = false, upd
       if (req.method === 'GET' && path === '/api/changelog') return json(res, 200, await changelog(root, { version: appVersion, since: releaseVersion.test(url.searchParams.get('since') ?? '') ? url.searchParams.get('since') : null, all: url.searchParams.get('all') === '1' }));
       if (req.method === 'POST' && path === '/api/runs') {
         if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
-        return json(res, 201, await live.create(await body(req, runBodyLimit)));
+        const request = await body(req, runBodyLimit);
+        if (desktop && request.kind === undefined && desktopTaskKind(request.input) === 'answer') {
+          return json(res, 201, await live.create({ ...request, kind: 'answer' }, { director: true }));
+        }
+        return json(res, 201, await live.create(request));
       }
       if (req.method === 'GET' && path === '/api/provider-limits') return json(res, 200, await live.providerLimits());
       if (req.method === 'GET' && path === '/api/editors') return json(res, 200, live.editors());
@@ -348,7 +405,7 @@ export function createServer(engine, { assetRoot = root, devFraming = false, upd
         return json(res, 200, engine.cancel(cancel[1]));
       }
       if (await evidenceRoute({ live, engine, viewRun, traceViewer }, req, res, url, path)) return;
-      const clientRoute = /^\/(?:setup(?:\/keyboard|\/integrations)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|runs\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
+      const clientRoute = (desktop && ['/director','/sessions','/activity'].includes(path)) || /^\/(?:setup(?:\/keyboard|\/integrations)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|runs\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
       const clientAsset = /^\/assets\/[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(path);
       if (req.method === 'GET' && (clientRoute || clientAsset)) {
         const name = clientRoute ? 'index.html' : path, content = appAssets.get(name);
@@ -362,6 +419,14 @@ export function createServer(engine, { assetRoot = root, devFraming = false, upd
       if (!error.status) console.error(error);
     }
   });
+  if (desktop) {
+    const tick = () => director.tick().catch(error => console.error('Workflow tick:',error.message));
+    let timer;
+    server.once('listening', () => { timer=setInterval(tick,30000); tick(); });
+    server.once('close', () => clearInterval(timer));
+    server.stopDesktop = () => { clearInterval(timer); terminals.close(); };
+  }
+  return server;
 }
 function serverPort(res) { return res.socket.localPort; }
 
@@ -380,22 +445,28 @@ export function acquireLock(directory) {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const dataDir = resolve(process.env.DISPATCH_DATA_DIR ?? join(root, '.dispatch'));
-  const concurrency = Number(process.env.DISPATCH_CONCURRENCY ?? 1), port = Number(process.env.PORT ?? 4317);
+  const desktop = process.env.DISPATCH_DESKTOP && {resources:process.env.DISPATCH_DESKTOP,token:randomBytes(32).toString('hex')};
+  if (desktop) {
+    process.umask(0o077);
+    const path=join(dataDir,'reviews.secret');
+    if (existsSync(path)) desktop.secret=readFileSync(path,'utf8').trim();
+  }
+  const concurrency = Number(process.env.DISPATCH_CONCURRENCY ?? (desktop ? 3 : 1)), port = Number(process.env.PORT ?? 4317);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > maxConcurrency) throw new Error(`DISPATCH_CONCURRENCY must be 1–${maxConcurrency}`);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid PORT');
   const unlock = acquireLock(dataDir);
   let engine;
-  try { engine = new Engine({ dataDir, concurrency }); } catch (error) { unlock(); throw error; }
+  try { engine = new Engine({ dataDir, concurrency, desktop:Boolean(desktop) }); } catch (error) { unlock(); throw error; }
   const updates = new Updates({ root, version: appVersion });
-  const server = createServer(engine, { devFraming: process.env.DISPATCH_DEV_FRAMING === '1', updates });
+  const server = createServer(engine, { desktop, devFraming: process.env.DISPATCH_DEV_FRAMING === '1', updates });
   const stopChecking = updates.schedule();
   for (const failure of await engine.live.loadConnectors()) console.error(`dispatch: connector ${failure.path} did not load: ${failure.error}`);
   server.on('error', error => { unlock(); console.error(error); process.exitCode = 1; });
-  server.listen(port, '127.0.0.1', () => { console.log(`dispatch: http://127.0.0.1:${server.address().port}`); engine.pump(); });
+  server.listen(port, '127.0.0.1', () => { if (desktop) writeFileSync(join(dataDir,'desktop.json'),JSON.stringify({pid:process.pid,port:server.address().port,token:desktop.token}),{mode:0o600}); console.log(`dispatch: http://127.0.0.1:${server.address().port}`); engine.pump(); });
   let stopping = false;
   const stop = async () => {
     if (stopping) return; stopping = true;
-    stopChecking(); server.close(); await engine.shutdown(); unlock();
+    stopChecking(); server.stopDesktop?.(); if (desktop) unlinkSync(join(dataDir,'desktop.json')); server.close(); await engine.shutdown(); unlock();
   };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }

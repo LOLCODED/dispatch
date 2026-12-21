@@ -76,7 +76,7 @@ export function Work() {
   useScrollIntent({ onDown: openHistory, onUp: closeHistory });
   const runs = state.runs.filter(run => run.mode === 'live'), savedTasks = (state.tasks ?? []).filter(task => !task.runId);
   const view = boardView({ runs, tasks: savedTasks, board: state.board });
-  const total = view.decision.length + view.active.length + view.queued.length + view.awaiting.length + view.todo.length + view.completed.length;
+  const total = Object.entries(view).reduce((sum, [group, rows]) => group === 'archived' ? sum : sum + rows.length, 0);
   const hints = <span className="hints"><Keys combo={keybinds.focusComposer}/> focus · <Keys combo={keybinds.send}/> dispatch</span>;
   return <main className={`work-page ${showHistory || historyLeaving ? 'history-open' : ''}`}>
     <motion.section layout="position" className="launch">

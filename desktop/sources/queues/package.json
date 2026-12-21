@@ -1,0 +1,1 @@
+{"name":"dispatch-connector-queues","private":true,"type":"module","description":"Scheduled sources for Dispatch desktop","dispatch":{"connector":"./index.mjs"}}

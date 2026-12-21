@@ -5,7 +5,13 @@ const enumOf = (values, cache, description) => ({ type: 'enum', values, default:
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const shortJson = value => JSON.stringify(value).length <= 4000;
 
+const homeWidgets = ['terminal','decision','active','review','completed','automation'];
+const homeLayouts = ['Director','Workspace','Overview'];
 export const preferenceSpecs = {
+  'desktop.delivery': {type:'json',default:{},cache:'dispatch-desktop-delivery',description:'Remembered Dispatch delivery choices per project id, local or pr.', valid:value=>record(value) && shortJson(value) && Object.entries(value).every(([id,v])=>/^[a-f0-9-]{1,64}$/.test(id) && ['local','pr'].includes(v))},
+  'desktop.layout': enumOf(homeLayouts, 'dispatch-desktop-layout', 'Desktop home preset.'),
+  'desktop.panels': {type:'json',default:{},cache:'dispatch-desktop-panels',description:'Visible widgets in each desktop layout, in display order.',valid: value => record(value) && Object.entries(value).every(([name,items])=>homeLayouts.includes(name) && Array.isArray(items) && items.length===new Set(items).size && items.every(key=>homeWidgets.includes(key)))},
+  'desktop.heights': {type:'json',default:{},cache:'dispatch-desktop-heights',description:'Preferred desktop widget heights in pixels.',valid:value=>record(value) && Object.entries(value).every(([key,size])=>homeWidgets.includes(key) && Number.isInteger(size) && size>=140 && size<=3000)},
   'appearance.theme': enumOf(['system', 'dark', 'light'], 'dispatch-theme', 'Colour theme: follow the system, dark or light.'),
   'appearance.motion': enumOf(['system', 'reduce', 'full'], 'dispatch-motion', 'Animation: follow the system, reduce or full.'),
   'runs.layout': enumOf(['default', 'vibe', 'technical'], 'dispatch-run-layout', 'How a run page arranges its tiles.'),

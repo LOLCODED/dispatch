@@ -17,12 +17,18 @@ import { WorkspaceProvider, Link, navigate, usePath, useWorkspace } from '@/lib/
 import { ThemeProvider } from '@/lib/theme';
 import { PreferencesProvider } from '@/lib/preferences';
 import { useAttention } from '@/lib/use-attention';
+import { Director, Activity } from '@/pages/Director';
+import { Sessions } from '@/pages/Sessions';
 import './styles.css';
+import './desktop.css';
 
 function route(path, finishSetup) {
   const run = path.match(/^\/runs\/([a-f0-9-]+)$/), project = path.match(/^\/admin\/projects\/([a-f0-9-]+)$/);
   const extension = path.match(/^\/extensions\/([a-z][a-z0-9]{1,30})\/([a-zA-Z][a-zA-Z0-9]{0,39})$/);
   if (extension) return <Extension key={path} connector={extension[1]} id={extension[2]}/>;
+  if (path === '/director') return <Director/>;
+  if (path === '/sessions') return <Sessions/>;
+  if (path === '/activity') return <Activity/>;
   if (path === '/') return <Work/>;
   if (path === '/welcome') return <Welcome onFinish={finishSetup}/>;
   if (path === '/setup') return <Setup/>;
@@ -39,7 +45,7 @@ function route(path, finishSetup) {
 
 function useFirstRun(path) {
   const { state, loaded } = useWorkspace(), [finished, setFinished] = useState(false), [revealing, setRevealing] = useState(false);
-  useEffect(() => { if (loaded && state.setupNeeded && !finished && path === '/') navigate('/welcome', { replace: true }); }, [loaded, state.setupNeeded, finished, path]);
+  useEffect(() => { if (loaded && state.setupNeeded && !state.desktop && !finished && path === '/') navigate('/welcome', { replace: true }); }, [loaded, state.setupNeeded, finished, path]);
   return { revealing, finish: () => { setFinished(true); setRevealing(true); }, revealed: () => setRevealing(false) };
 }
 

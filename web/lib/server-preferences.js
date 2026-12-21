@@ -20,7 +20,7 @@ function store(key, value) {
 const emit = () => listeners.forEach(listener => listener());
 const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener); };
 
-export const usePreference = key => useSyncExternalStore(subscribe, () => values[key]);
+export const usePreference = key => useSyncExternalStore(subscribe, () => values[key], () => values[key]);
 export const preferenceNow = key => values[key];
 
 export function setPreference(key, value) {

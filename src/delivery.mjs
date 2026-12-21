@@ -57,7 +57,7 @@ const ciRecord = (sha, checks) => ({ sha, state: ciState(checks), checks, checke
 
 // Orchestrates delivery through whichever connector delivers for the repository; the connector only talks to its platform.
 export class Delivery {
-  constructor(connectors) { this.connectors = connectors; }
+  constructor(connectors, {requirePr = false} = {}) { this.connectors = connectors; this.requirePr = requirePr; }
   connector(project) {
     const connector = this.connectors.deliveryConnector(project);
     if (!connector) throw new DeliveryError('delivery', 'unavailable', 'No connector that can push and open pull requests is loaded.');
@@ -75,6 +75,7 @@ export class Delivery {
       if (!pushable(run)) throw new DeliveryError('push', 'refused', 'Only the run’s own branch is pushed, never the base branch.');
       if (!run.headSha) throw new DeliveryError('push', 'refused', 'No tested local commit to push.');
       if (!this.can(project, connector, 'delivery.push')) throw new DeliveryError('push', 'off', `Pushing is switched off for ${connector.name}.`);
+      if (this.requirePr && !this.can(project,connector,'delivery.openPullRequest')) throw new DeliveryError('pr','off','Enable pull requests before pushing from the desktop.');
       const pushed = await this.call(project, connector, 'delivery.push', [deliveryView(run, { base })], signal);
       Object.assign(run.delivery, { remote: typeof pushed?.remote === 'string' ? pushed.remote : null, pushedAt: new Date().toISOString(), connector: connector.id });
       if (this.can(project, connector, 'delivery.openPullRequest')) {
@@ -90,7 +91,11 @@ export class Delivery {
     const connector = this.connector(project);
     run.delivery.error = null;
     try {
-      if (this.can(project, connector, 'delivery.findPullRequest')) run.delivery.pr = await this.call(project, connector, 'delivery.findPullRequest', [deliveryView(run)], signal) ?? run.delivery.pr;
+      if (this.can(project, connector, 'delivery.findPullRequest')) {
+        const found = await this.call(project, connector, 'delivery.findPullRequest', [deliveryView(run)], signal);
+        if (this.requirePr && (!found || (run.delivery.pr?.url && found.url !== run.delivery.pr.url))) throw new DeliveryError('pr','refused','The original pull request could not be confirmed.');
+        run.delivery.pr = found ?? run.delivery.pr;
+      }
       if (this.can(project, connector, 'delivery.checks')) run.delivery.ci = ciRecord(run.delivery.headSha, checkRuns(await this.call(project, connector, 'delivery.checks', [deliveryView(run)], signal)));
     } catch (error) { run.delivery.error = recordError('refresh', error); }
     return run.delivery;

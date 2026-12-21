@@ -1,0 +1,305 @@
+use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
+use std::env;
+use std::io::{BufRead, Read, Write};
+use std::num::NonZeroU16;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+use vt100::{Color, Parser, Screen};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+const SCROLLBACK_LINES: usize = 1200;
+
+#[derive(Default)]
+struct TerminalReplies(Vec<u8>);
+
+impl vt100::Callbacks for TerminalReplies {
+    fn unhandled_csi(
+        &mut self,
+        screen: &mut Screen,
+        first: Option<u8>,
+        _: Option<u8>,
+        params: &[&[u16]],
+        code: char,
+    ) {
+        let parameter = params.first().and_then(|group| group.first()).copied();
+        match (first, code, parameter) {
+            (None, 'c', _) => self.0.extend_from_slice(b"\x1b[?1;2c"),
+            (Some(b'>'), 'c', _) => self.0.extend_from_slice(b"\x1b[>0;0;0c"),
+            (None, 'n', Some(5)) => self.0.extend_from_slice(b"\x1b[0n"),
+            (None | Some(b'?'), 'n', Some(6)) => {
+                let (row, col) = screen.cursor_position();
+                let prefix = if first.is_some() { "?" } else { "" };
+                let _ = write!(self.0, "\x1b[{prefix}{};{}R", row + 1, col + 1);
+            }
+            (Some(b'?'), 'u', _) => self.0.extend_from_slice(b"\x1b[?0u"),
+            (None, 't', Some(18)) => {
+                let (rows, cols) = screen.size();
+                let _ = write!(self.0, "\x1b[8;{rows};{cols}t");
+            }
+            _ => {}
+        }
+    }
+}
+
+struct Terminal {
+    master: Box<dyn MasterPty + Send>,
+    parser: Parser<TerminalReplies>,
+    revision: u64,
+}
+
+impl Terminal {
+    fn resize(&mut self, rows: NonZeroU16, cols: NonZeroU16) -> Result<()> {
+        if self.parser.screen().size() != (rows, cols) {
+            self.master
+                .resize(pty_size(rows, cols))
+                .map_err(|error| error.to_string())?;
+            self.parser.set_size(rows, cols);
+            self.revision += 1;
+        }
+        Ok(())
+    }
+}
+
+fn pty_size(rows: NonZeroU16, cols: NonZeroU16) -> PtySize {
+    PtySize {
+        rows: rows.get(),
+        cols: cols.get(),
+        pixel_width: 0,
+        pixel_height: 0,
+    }
+}
+
+fn dimension(value: u16, limit: u16) -> NonZeroU16 {
+    NonZeroU16::new(value.clamp(1, limit)).expect("clamped to a nonzero size")
+}
+
+fn color(value: Color) -> Option<String> {
+    match value {
+        Color::Default => None,
+        Color::Rgb(r, g, b) => Some(format!("rgb({r},{g},{b})")),
+        Color::Idx(i) if i < 16 => Some(
+            [
+                "#202420", "#ee776b", "#a1db89", "#ebc773", "#80baff", "#d4a0fb", "#80d9dd",
+                "#d9dfdc", "#737e75", "#ff9485", "#baf6a1", "#ffe499", "#abd2ff", "#e9b9ff",
+                "#a5f1f5", "#fff",
+            ][i as usize]
+                .into(),
+        ),
+        Color::Idx(i) if i >= 232 => {
+            let n = 8 + 10 * (i - 232);
+            Some(format!("rgb({n},{n},{n})"))
+        }
+        Color::Idx(i) => {
+            let c = |v: u8| [0, 95, 135, 175, 215, 255][v as usize % 6];
+            let n = i - 16;
+            Some(format!("rgb({},{},{})", c(n / 36), c(n / 6), c(n)))
+        }
+    }
+}
+
+// Group adjacent cells so the webview receives plain text and style data.
+// No terminal escape sequence becomes HTML.
+fn spans(screen: &Screen) -> Vec<serde_json::Value> {
+    let (rows, cols) = screen.size();
+    let mut output = Vec::new();
+    for y in 0..rows.get() {
+        let mut start = 0;
+        while start < cols.get() {
+            let cell = screen.cell(y, start).unwrap();
+            let style = |c: &vt100::Cell| {
+                (
+                    c.fgcolor(),
+                    c.bgcolor(),
+                    c.bold(),
+                    c.underline(),
+                    c.dim(),
+                    c.inverse(),
+                    c.italic(),
+                )
+            };
+            let mut end = start;
+            let mut text = String::new();
+            while let Some(c) = screen.cell(y, end) {
+                if style(c) != style(cell) {
+                    break;
+                }
+                if !c.is_wide_continuation() {
+                    if c.has_contents() {
+                        text.push_str(c.contents())
+                    } else {
+                        text.push(' ')
+                    }
+                }
+                end += 1;
+                if end == cols.get() {
+                    break;
+                }
+            }
+            let (fg, bg, bold, underline, dim, inverse, italic) = style(cell);
+            if !text.trim().is_empty() || bg != Color::Default || inverse || underline {
+                output.push(serde_json::json!([
+                    y,
+                    start,
+                    text,
+                    color(fg),
+                    color(bg),
+                    bold,
+                    underline,
+                    dim,
+                    inverse,
+                    italic
+                ]));
+            }
+            start = end;
+        }
+    }
+    output
+}
+
+fn run() -> Result<()> {
+    let mut args = env::args_os().skip(1);
+    let rows = dimension(
+        args.next()
+            .ok_or("missing rows")?
+            .to_string_lossy()
+            .parse()?,
+        250,
+    );
+    let cols = dimension(
+        args.next()
+            .ok_or("missing columns")?
+            .to_string_lossy()
+            .parse()?,
+        500,
+    );
+    let program = args.next().ok_or("missing program")?;
+
+    let pair = native_pty_system()
+        .openpty(pty_size(rows, cols))
+        .map_err(|error| error.to_string())?;
+    let mut command = CommandBuilder::new(program);
+    command.cwd(env::current_dir()?);
+    command.args(args);
+    command.env("TERM", "xterm-256color");
+    command.env("TERM_PROGRAM", "Dispatch");
+    command.env("COLORTERM", "truecolor");
+    let mut child = pair
+        .slave
+        .spawn_command(command)
+        .map_err(|error| error.to_string())?;
+    drop(pair.slave);
+    let mut reader = pair
+        .master
+        .try_clone_reader()
+        .map_err(|error| error.to_string())?;
+    let writer = Arc::new(Mutex::new(
+        pair.master
+            .take_writer()
+            .map_err(|error| error.to_string())?,
+    ));
+    let terminal = Arc::new(Mutex::new(Terminal {
+        master: pair.master,
+        parser: Parser::new_with_callbacks(
+            rows,
+            cols,
+            SCROLLBACK_LINES,
+            TerminalReplies::default(),
+        ),
+        revision: 0,
+    }));
+
+    let (notify, updates) = std::sync::mpsc::sync_channel(1);
+    let reader_notify = notify.clone();
+    let reading_terminal = Arc::clone(&terminal);
+    let reply_writer = Arc::clone(&writer);
+    thread::spawn(move || {
+        let mut bytes = [0; 16_384];
+        while let Ok(length) = reader.read(&mut bytes) {
+            if length == 0 {
+                break;
+            }
+            let replies = {
+                let mut terminal = reading_terminal.lock().expect("terminal lock");
+                terminal.parser.process(&bytes[..length]);
+                terminal.revision += 1;
+                std::mem::take(&mut terminal.parser.callbacks_mut().0)
+            };
+            let _ = reader_notify.try_send(());
+            if !replies.is_empty()
+                && reply_writer
+                    .lock()
+                    .expect("writer lock")
+                    .write_all(&replies)
+                    .is_err()
+            {
+                break;
+            }
+        }
+    });
+
+    let reading_screen = Arc::clone(&terminal);
+    // stdin belongs to the service, never to a particular window.
+    thread::spawn(move || {
+        for line in std::io::stdin()
+            .lock()
+            .lines()
+            .map_while(std::result::Result::ok)
+        {
+            let Ok(cmd) = serde_json::from_str::<serde_json::Value>(&line) else {
+                continue;
+            };
+            if let Some(text) = cmd["input"].as_str() {
+                if writer.lock().unwrap().write_all(text.as_bytes()).is_err() {
+                    break;
+                }
+            } else {
+                let mut t = terminal.lock().unwrap();
+                if let (Some(r), Some(c)) = (cmd["rows"].as_u64(), cmd["cols"].as_u64()) {
+                    if t.resize(dimension(r as u16, 150), dimension(c as u16, 300))
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+                if let Some(offset) = cmd["scroll"].as_u64() {
+                    t.parser.screen_mut().set_scrollback(offset as usize);
+                    t.revision += 1;
+                }
+                let _ = notify.try_send(());
+            }
+        }
+        // The owning service exited. Close the PTY even if no window is attached.
+        std::process::exit(0);
+    });
+    let mut previous = None;
+    loop {
+        let exited = child.try_wait()?;
+        let t = reading_screen.lock().unwrap();
+        if previous != Some(t.revision) {
+            previous = Some(t.revision);
+            let screen = t.parser.screen();
+            let (rows, cols) = screen.size();
+            let spans = spans(screen);
+            let frame = serde_json::json!({"spans":spans,"cursor":screen.cursor_position(),"hidden":screen.hide_cursor()||screen.scrollback()>0,"scroll":screen.scrollback(),"paste":screen.bracketed_paste(),"application":screen.application_cursor(),"rows":rows.get(),"cols":cols.get()});
+            drop(t);
+            println!("{frame}");
+        } else {
+            drop(t);
+        }
+        if let Some(status) = exited {
+            std::process::exit(status.exit_code() as i32);
+        }
+        // Coalesce bursts without constantly polling detached sessions.
+        if updates.recv_timeout(Duration::from_secs(2)).is_ok() {
+            thread::sleep(Duration::from_millis(16));
+        }
+    }
+}
+
+fn main() {
+    if let Err(error) = run() {
+        eprintln!("Terminal: {error}");
+        std::process::exit(1);
+    }
+}

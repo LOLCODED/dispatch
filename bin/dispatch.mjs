@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import '../src/node-version.mjs';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -48,12 +50,14 @@ const usage = `Usage:
 
 Talks to a running dispatch at DISPATCH_URL (default http://127.0.0.1:\${PORT:-4317}).`;
 
-const base = (process.env.DISPATCH_URL ?? `http://127.0.0.1:${process.env.PORT ?? 4317}`).replace(/\/$/, '');
+const desktop = process.env.DISPATCH_NATIVE === '1' ? JSON.parse(readFileSync(resolve(homedir(),'Library/Application Support/LOLCODED/Dispatch/desktop.json'),'utf8')) : null;
+const base = desktop ? 'http://127.0.0.1:'+desktop.port : (process.env.DISPATCH_URL ?? `http://127.0.0.1:${process.env.PORT ?? 4317}`).replace(/\/$/, '');
 
 class CliError extends Error {}
 
 async function api(path, init) {
   let response;
+  if (desktop) init={...init,redirect:'error',headers:{...init?.headers,authorization:'Basic '+Buffer.from('desktop:'+desktop.token).toString('base64')}};
   try { response = await fetch(`${base}${path}`, init); }
   catch { throw new CliError(`dispatch is not running at ${base}. Start it with \`dispatch\`, or set DISPATCH_URL.`); }
   const value = await response.json().catch(() => ({}));

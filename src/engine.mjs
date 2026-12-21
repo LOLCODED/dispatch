@@ -9,8 +9,8 @@ export class InputError extends Error { constructor(message, status = 400) { sup
 const validConcurrency = value => Number.isInteger(value) && value >= 1 && value <= maxConcurrency;
 
 export class Engine {
-  constructor({ dataDir, concurrency = 1 } = {}) {
-    this.dataDir = dataDir; this.store = new Store(dataDir); this.defaultConcurrency = concurrency;
+  constructor({ dataDir, desktop = false, concurrency = 1 } = {}) {
+    this.dataDir = dataDir; this.desktop = desktop; this.store = new Store(dataDir, desktop); this.defaultConcurrency = concurrency;
     this.active = new Map(); this.stopping = false; this.holds = 0; this.queueHold = null;
     for (const run of this.store.state.runs) {
       for (const interaction of run.interactions ?? []) if (interaction.status === 'pending') interaction.status = 'interrupted';

@@ -14,6 +14,10 @@ It is not another agent. It has no agent loop of its own and calls no model API.
 
 </div>
 
+## Desktop preview on v2
+
+The [macOS desktop preview](docs/DESKTOP.md) adds a customizable home, conversational task assignment, detachable terminals, and scheduled work sources. Build it locally with `npm run desktop:build`. The browser release described below retains its separate data and defaults.
+
 ## Why dispatch
 
 I tried other harnesses and didn't stick with them. I wasn't looking for a Claude Code or Codex replacement, and I didn't want a giant agentic workflow with manager agents. I wanted something stable that I could hand tasks to, let the agents work them out, and get back two things: relevant questions, and a real playground to test the result in.

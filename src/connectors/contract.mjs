@@ -3,7 +3,7 @@ export const contractVersion = 1;
 export const runEvents = ['run.ready', 'run.blocked', 'run.failed', 'run.cancelled'];
 
 export const hookNames = new Set([
-  'ticket.detect', 'ticket.read', 'ticket.revision', 'ticket.comment', 'ticket.states', 'ticket.setState',
+  'workflow.inbox', 'workflow.merge', 'workflow.scan', 'ticket.detect', 'ticket.read', 'ticket.revision', 'ticket.comment', 'ticket.states', 'ticket.setState',
   'database.url', 'database.connect', 'database.disconnect', 'database.query', 'database.provision', 'database.release', 'database.snapshot', 'database.changes',
   'delivery.push', 'delivery.findPullRequest', 'delivery.openPullRequest', 'delivery.describe', 'delivery.checks', 'delivery.checkLogs', 'delivery.reviews',
   ...runEvents,

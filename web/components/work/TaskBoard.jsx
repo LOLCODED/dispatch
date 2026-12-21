@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowUpRight, Check, ChevronDown, CornerUpLeft, GitMerge, GitPullRequest, Pencil } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
+import { Button } from '@/components/ui/button';
 import { DecisionGroup } from '@/components/work/DecisionGroup';
 import { FolderBar } from '@/components/work/FolderBar';
 import { LandingMark } from '@/components/work/LandingMark';
@@ -14,7 +15,7 @@ import { ascending, byText, filterSort, textMatches } from '@/lib/list-view.mjs'
 import { boardScopeKey, useBoardAction } from '@/lib/board-actions';
 import { relativeTime } from '@/lib/status.mjs';
 import { useNow } from '@/lib/run-hooks';
-import { duration, Link, preference, savePreference } from '@/lib/workspace';
+import { api, duration, Link, preference, savePreference, useWorkspace } from '@/lib/workspace';
 
 function RowTime({ at, label, children }) {
   if (!at) return null;
@@ -46,7 +47,7 @@ function SavedImages({ entry }) {
   </>;
 }
 
-function TaskRow({ entry, folders, onEdit, selection }) {
+function TaskRow({ entry, folders, onEdit, selection, start, starting }) {
   const { busy, error, send } = useBoardAction(), edit = editTarget(entry);
   return <li className="board-row" data-run={entry.latest?.id}>
     {selection && <IconButton label={`Select ${entry.title} ${entry.latest.landable ? 'to land' : 'for a pull request'}`} icon={Check} size="icon-xs" className="board-row-select" aria-pressed={selection.checked} onClick={() => selection.onChange(!selection.checked)}/>}
@@ -58,6 +59,9 @@ function TaskRow({ entry, folders, onEdit, selection }) {
     {!entry.latest && entry.sourceRunId && <IconButton label="Open the run this task came from" icon={CornerUpLeft} href={`/runs/${entry.sourceRunId}`}/>}
     {edit && <IconButton label="Edit" icon={Pencil} size="icon-xs" className="board-row-edit" disabled={busy} onClick={() => onEdit(edit)}/>}
     <EntryTime entry={entry}/>
+    {start && <Button type="button" variant="outline" size="xs" disabled={busy || starting}
+      aria-label={`${entry.kind === 'answer' ? 'Review' : 'Start'} ${entry.title}`}
+      onClick={() => start([entry])}>{entry.kind === 'answer' ? 'Review' : 'Start'}<ArrowUpRight/></Button>}
     {error && <p className="error" role="alert">{error}</p>}
   </li>;
 }
@@ -88,16 +92,37 @@ const taskSorts = [
 const entryMatches = (entry, query) => textMatches([entry.title, entry.request], query);
 
 function Group({ state, entries, folders, onEdit, resetKey }) {
+  const { state: workspace } = useWorkspace();
+  const [starting, setStarting] = useState(false), [failures, setFailures] = useState([]);
+  const todo = workspace.desktop && state === 'todo';
+  async function start(rows) {
+    if (starting) return;
+    setStarting(true);
+    const errors = [];
+    // Freeze only the rows seen on this page. The server owns concurrency and deduplication.
+    for (const entry of rows) {
+      try { await api('/api/tasks/' + entry.key + '/start', { review: entry.kind === 'answer' }); }
+      catch (error) { errors.push(entry.title + ' — ' + error.message); }
+    }
+    setFailures(errors);
+    setStarting(false);
+    window.dispatchEvent(new Event('dispatch-refresh'));
+  }
   const { runs, landable, publishable, selection, clear } = useSelection(entries), [dialog, setDialog] = useState(null), review = state === 'review';
   const close = () => { setDialog(null); clear(); };
   const paged = usePage(entries, groupPageSize, resetKey);
+  const reviews = todo ? paged.items.filter(entry => entry.kind === 'answer') : [];
   if (!entries.length) return null;
   return <section className="board-group" aria-labelledby={`group-${state}`}>
     <div className="board-group-head">
       <h2 id={`group-${state}`}><span className={`board-dot state-${state}`} aria-hidden="true"/>{stateLabels[state]}{review && <SelectionActions runs={runs} landable={landable} publishable={publishable} onAction={setDialog}/>}</h2>
+      {reviews.length > 1 && <Button type="button" size="xs" disabled={starting} onClick={() => start(reviews)}>
+        {starting ? 'Sending…' : `Review ${reviews.length} on this page`}
+      </Button>}
       <Pager paged={paged} label={`${stateLabels[state]} pages`}/>
     </div>
-    <ul>{paged.items.map(entry => <TaskRow key={entry.key} entry={entry} folders={folders} onEdit={onEdit} selection={review ? selection(entry) : null}/>)}</ul>
+    {failures.map((failure, i) => <p key={i} className="error" role="alert">{failure}</p>)}
+    <ul>{paged.items.map(entry => <TaskRow key={entry.key} entry={entry} folders={folders} onEdit={onEdit} selection={review ? selection(entry) : null} start={todo ? start : null} starting={starting}/>)}</ul>
     {dialog === 'land' && <LandDialog runs={runs} onClose={close}/>}
     {dialog === 'pull-request' && <PullRequestDialog runs={runs} onClose={close}/>}
   </section>;

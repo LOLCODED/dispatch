@@ -132,6 +132,17 @@ export function createGithub({ runProcess, localEnvironment, git, describeChange
     const comments = await read('comments', '[.[] | {author: .user.login, path: .path, line: (.line // .original_line), body: .body, at: .created_at}]');
     return [...written.filter(review => review.state !== 'APPROVED'), ...comments];
   }
+  async function inbox(change, ctx) {
+    const repo = await repository(change, ctx);
+    const args = ['pr', 'list', '--repo', repo, '--state', 'open', '--base', change.baseBranch,
+      '--search', 'involves:@me sort:updated-desc', '--limit', '30', '--json', 'number,url,isDraft,reviewDecision,updatedAt,headRefOid'];
+    const rows = parseJson(await ghText('pull request inbox', args, options(change, ctx)), 'Invalid pull request inbox.');
+    if (!Array.isArray(rows)) throw failure('failed', 'Invalid pull request inbox.');
+    return rows.filter(row => !row.isDraft && Number.isSafeInteger(row.number) && row.number > 0 &&
+      row.url === `https://github.com/${repo}/pull/${row.number}` && /^[a-f0-9]{40}$/i.test(row.headRefOid) && Number.isFinite(Date.parse(row.updatedAt)))
+      .map(row => ({ url: row.url, head: row.headRefOid, updated: row.updatedAt,
+        state: ({ CHANGES_REQUESTED: 'Changes requested', APPROVED: 'Approved', REVIEW_REQUIRED: 'Review needed' })[row.reviewDecision] || 'Open' }));
+  }
   async function status() {
     const version = await gh(['--version']);
     if (failed(version)) return { available: false, authenticated: false, detail: 'Install the GitHub CLI (gh), then run gh auth login.' };
@@ -151,7 +162,7 @@ export function createGithub({ runProcess, localEnvironment, git, describeChange
     actions: {
       push: { label: 'Push task branches', description: 'Push the tested branch to the remote. Never force-pushes or pushes the base branch.', access: 'write', hooks: { 'delivery.push': push } },
       openPullRequest: { label: 'Open pull requests', description: 'Open a pull request for the pushed branch and keep its description up to date. Never merges.', access: 'write', hooks: { 'delivery.openPullRequest': openPullRequest, 'delivery.describe': describe } },
-      readPullRequests: { label: 'Read pull requests', description: 'Find the branch’s pull request, its state and review comments.', access: 'read', hooks: { 'delivery.findPullRequest': findPullRequest, 'delivery.reviews': reviews } },
+      readPullRequests: { label: 'Read pull requests', description: 'Find the branch’s pull request, its state and review comments.', access: 'read', hooks: { 'delivery.findPullRequest': findPullRequest, 'delivery.reviews': reviews, 'workflow.inbox': inbox } },
       readChecks: { label: 'Read CI checks', description: 'Read check runs and failing logs for the pushed commit.', access: 'read', hooks: { 'delivery.checks': checks, 'delivery.checkLogs': checkLogs } },
     },
   };

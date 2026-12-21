@@ -44,6 +44,7 @@ export function AppHeader({ path }) {
       <Link href="/" aria-label="dispatch home">dispatch<span className="brand-period">.</span></Link>
     </div>
     <nav aria-label="Workspace">
+      {state.desktop && [['/director','Home'],['/sessions','Sessions'],['/','Work'],['/activity','Activity']].map(([href,label])=><Link className="extension-nav" key={href} href={href==='/' ? '/#tasks' : href} aria-current={path===href?'page':undefined}>{label}</Link>)}
       {!connected && <span className="connection-lost" role="status">Server disconnected · retrying</span>}
       {state.extensions?.filter(view => view.kind === 'workspace').map(view => <Link key={extensionPath(view)} className="extension-nav" href={extensionPath(view)} aria-current={path === extensionPath(view) ? 'page' : undefined}><PanelsTopLeft size={14} aria-hidden="true"/><span>{view.title}</span></Link>)}
       <IconButton label="Settings" icon={Settings2} href="/setup" aria-current={inSettings ? 'page' : undefined}/>
