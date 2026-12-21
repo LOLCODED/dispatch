@@ -145,6 +145,8 @@ test('A named workspace can observe review notifications without choosing a repo
     return route.fulfill({ json: {} });
   });
   await page.goto('/');
+  await expect(page.getByRole('button', { name: 'New workspace' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Options' }).click();
   await page.getByRole('button', { name: 'New workspace' }).click();
   await page.getByLabel('Workspace name').fill('Product');
   await page.getByRole('button', { name: 'Save workspace' }).click();
@@ -273,4 +275,41 @@ test('A worktree terminal opens recorded files and checks without fetching hidde
   await expect(page.getByText('Retry test')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Pop out' })).toHaveAttribute('href', '/sessions?id=bbb&panel=checks');
   expect(loads).toEqual(['diff']);
+});
+
+test('a shared ticket queue needs no repository and never activates on selection', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const state = await desktop(page, request), writes = [];
+  state.projects = [];
+  state.ticketSources = [{ id: 'tracker', connections: [
+    { key: 'queue-shared', label: 'Board · Product', projects: [], shared: true, read: true },
+  ] }];
+  await page.route('/api/settings', route => {
+    const { key, value } = route.request().postDataJSON();
+    if (key === 'director.workflows') {
+      state.workflows = value;
+      writes.push(value);
+    }
+    return route.fulfill({ json: {} });
+  });
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await expect(page.getByLabel('Request', { exact: true })).toBeVisible();
+  await expect(page.getByText('All workspaces')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('empty-home.png') });
+  await page.getByRole('link', { name: 'Workflows' }).click();
+  await expect(page.getByText(/Board · Product/)).toBeVisible();
+  await expect(page.getByLabel('Ticket queue connection')).toHaveCount(0);
+  const queue = page.getByRole('combobox', { name: 'Ticket queue', exact: true });
+  await expect(queue).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath('ticket-queue.png') });
+  await queue.click();
+  await page.getByRole('option', { name: 'Active' }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(writes).toEqual([]);
+  await queue.click();
+  await page.getByRole('option', { name: 'Observe' }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toEqual([{ workspaceId: 'all', source: 'tickets', mode: 'observe', trigger: 'schedule',
+    connector: 'tracker', connectionId: 'queue-shared' }]);
 });

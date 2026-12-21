@@ -193,3 +193,10 @@
   .desktop-shell .run-actions { max-width:100%; }
   .desktop-shell .walkthrough-tab-label { display:none; }
 }
+
+.ticket-connection { display:grid; gap:10px; padding:16px 0; }
+.ticket-connection label { display:grid; gap:6px; font-size:13px; }
+.ticket-connection input { min-width:0; padding:8px; border:1px solid var(--border); border-radius:6px; background:var(--background); color:inherit; }
+.ticket-connection button { justify-self:start; }
+.workflow-row p { overflow-wrap:anywhere; }
+.workflow-row > div { min-width:0; }

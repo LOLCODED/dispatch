@@ -12,7 +12,9 @@ import { api, Link, preference, savePreference, terminal, useWorkspace } from '@
 import { boardView } from '@/lib/board.mjs';
 import { desktopBrief } from '../../src/briefing.mjs';
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
-function Composer({ state, workspaceId, taskRef, children, quiet }) {
+function Composer({ state, workspace, taskRef, children, quiet }) {
+  const workspaceId = workspace.scope?.id;
+  const [connectionId, setConnection] = useState();
   const draftKey = workspaceId ? 'desk.draft.' + workspaceId : 'desk.draft';
   const [input, write] = useState(() => preference(draftKey));
   const [projectId, project] = useState('auto'),
@@ -25,7 +27,7 @@ function Composer({ state, workspaceId, taskRef, children, quiet }) {
   const current = topic && state.runs.find(row => row.id === topic.id);
   const [answer, setAnswer] = useState(null);
   useEffect(() => {
-    if (!current || !terminal.has(current.status)) return;
+    if (!current || current.kind !== 'answer' || !terminal.has(current.status)) return;
     let stale = false;
     api('/api/director/messages/' + current.id).then(value => {
       if (!stale) setAnswer(value);
@@ -43,6 +45,7 @@ function Composer({ state, workspaceId, taskRef, children, quiet }) {
   const models = state.modelCatalog?.models ?? [];
   function edit(value) {
     write(value);
+    setConnection(undefined);
     savePreference(draftKey, value);
     ask(null);
     show(null);
@@ -72,7 +75,7 @@ function Composer({ state, workspaceId, taskRef, children, quiet }) {
       }
       if (reply) {
         const next = await api('/api/runs/' + reply.id + '/followup', { input: request.input, ...attachments.payload() });
-        setReply(next.kind === 'answer' ? { id: next.id, title: request.input } : null);
+        setReply({ id: next.id, title: request.input });
       } else {
         const result = await api('/api/director/messages', { ...request, workspaceId, ...attachments.payload() });
         if (result.confirm) {
@@ -109,7 +112,7 @@ function Composer({ state, workspaceId, taskRef, children, quiet }) {
     if (!question)
       send({
         input,
-        projectId,
+        projectId, connectionId,
         kind: mode,
         execution: model ? JSON.parse(model) : 'auto',
         ...(access && mode !== 'answer' && { access }),
@@ -161,7 +164,8 @@ function Composer({ state, workspaceId, taskRef, children, quiet }) {
                   type="button"
                   onClick={() => {
                     edit(r.input);
-                    project(r.projectId || 'auto');
+                    project('auto');
+                    setConnection(r.connectionId);
                     setMode('auto');
                     setAccess('');
                     setModel('');
@@ -198,6 +202,7 @@ function Composer({ state, workspaceId, taskRef, children, quiet }) {
       <AttachmentList attachments={attachments} busy={busy}/>
       {advanced && !reply && (
         <div className="desk-tools desk-options" onChangeCapture={() => ask(null)}>
+          {!workspace.scope && state.projects.length > 0 && <WorkspacePicker workspace={workspace}/>}
           <Select
             aria-label="Action"
             value={mode}
@@ -218,13 +223,14 @@ function Composer({ state, workspaceId, taskRef, children, quiet }) {
                 aria-label="Repository"
                 value={projectId}
                 onChange={(e) => {
+                  setConnection(undefined);
                   project(e.target.value);
                   setAccess('');
                   ask(null);
                   show(null);
                 }}
               >
-                <option value="auto">Auto project</option>
+                <option value="auto">No repository required</option>
                 {state.projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -273,9 +279,9 @@ function Composer({ state, workspaceId, taskRef, children, quiet }) {
           {mode === 'auto' ? 'Auto' : mode === 'search' ? 'Search history' : mode === 'answer' ? 'Read only' : 'Delegate'}
           {selected && ' · ' + selected.name}<ChevronDown size={13}/>
         </button>}
-        {reply && <small>{waiting ? 'Waiting for a reply…' : 'Read-only conversation'}</small>}
+        {reply && <small>{waiting ? 'Working…' : current?.kind === 'change' ? 'Continue task' : 'Continue conversation'}</small>}
         {!reply && mode !== 'search' && input.trim() && <button type="button" disabled={busy || dictating || attachments.documents.reading}
-          onClick={() => send({ input, kind: 'save', projectId, execution: model ? JSON.parse(model) : 'auto' })}>Save task</button>}
+          onClick={() => send({ input, kind: 'save', projectId, connectionId, execution: model ? JSON.parse(model) : 'auto' })}>Save task</button>}
         <span className="compose-space"/>
         <Dictate disabled={busy} onBusy={listen} onError={fail} onText={text => {
           const draft = input.trimEnd() + (input.trim() ? ' ' : '') + text;
@@ -299,6 +305,9 @@ function Composer({ state, workspaceId, taskRef, children, quiet }) {
                   : 'Resume all workflows? Active workflows may start agents. Publishing requires a separate action.')}
           </p>
           <div className="desk-tools">
+            {question.kind === 'connection' && question.candidates.map(c => (
+              <button type="button" key={c.id} onClick={() => choose({ connectionId: c.id })}>{c.name}</button>
+            ))}
             {question.kind === 'repository' &&
               question.candidates.map((p) => (
                 <button type="button" key={p.id} onClick={() => choose({ projectId: p.id, routingAnswer: true })}>
@@ -389,16 +398,12 @@ export function Home() {
     };
   }, []);
   return <main className="desk home">
-    <div className="desk-tools home-scope"><WorkspacePicker workspace={workspace}/></div>
+    {(scope || board) && <div className="desk-tools home-scope"><WorkspacePicker workspace={workspace}/></div>}
     {board ? <WorkList key={route + scope?.id} state={state} view={view} attention={location.hash === '#attention'} taskRef={taskRef}/> :
       <div className="home-center">
-        <Composer key={scope?.id ?? 'all'} state={state} workspaceId={scope?.id} taskRef={taskRef} quiet={!brief.decisions.length}>
+        <Composer key={scope?.id ?? 'all'} state={state} workspace={workspace} taskRef={taskRef} quiet={!brief.decisions.length}>
           <Briefing brief={brief} connected={connected}/>
         </Composer>
-        {!state.projects.length && <p className="muted">
-          <Link href="/admin/projects/new">Connect a trusted project <ArrowUpRight size={14}/></Link> or <Link href="/sessions">open a terminal</Link>.
-          {' '}Full access lets agents use your account and network.
-        </p>}
       </div>}
   </main>;
 }

@@ -214,7 +214,7 @@ function SessionDesk({ workspace, embedded, detached }) {
   return <section ref={container} className={'desk desk-sessions' + (embedded ? ' embedded' : '')}>
     {!detached && <>
       <div className="desk-title">
-        {!embedded && <div className="desk-tools"><h2>Sessions</h2><WorkspacePicker workspace={workspace}/></div>}
+        {!embedded && <div className="desk-tools"><h2>Sessions</h2>{workspace.groups.length > 0 && <WorkspacePicker workspace={workspace}/>}</div>}
         <div className="desk-tools">
           <button aria-expanded={browse} onClick={() => { toggle(!browse); controls.setQuery(''); configure(false); }}><Search size={14}/>All sessions · {items.length}</button>
           <button aria-expanded={launch} onClick={() => { configure(!launch); toggle(false); }}><Plus size={15}/>New session</button>

@@ -15,7 +15,7 @@ export function Workflows() {
     <div className="desk-body">
       <div className="desk-title">
         <h1>Workflows</h1>
-        <div className="desk-tools"><WorkspacePicker workspace={workspace}/></div>
+        {groups.length > 0 && <div className="desk-tools"><WorkspacePicker workspace={workspace}/></div>}
       </div>
       <WorkflowList key={scope?.id ?? 'all'} workspace={workspace}/>
       <RecentChecks groups={groups} scope={scope}/>
@@ -37,7 +37,7 @@ function RecentChecks({ groups, scope }) {
     <div className="desk-tools"><ListControls controls={controls} sorts={sorts} searchLabel="Search checks"/><Pager paged={page}/></div>
     {!results.length && <p>No matching checks.</p>}
     {page.items.map(item => <div key={item.id} className="desk-row">
-      <small>{new Date(item.at).toLocaleString()} · {item.project === 'all' ? 'All repositories' :
+      <small>{new Date(item.at).toLocaleString()} · {item.project === 'all' ? 'Global' :
         groups.find(g => g.id === item.project)?.name ?? state.projects.find(p => p.id === item.project)?.name ?? 'Earlier workspace'} · {sources[item.source]}</small>
       {item.run ? <Link href={'/runs/' + item.run}>{item.message}</Link> : item.message}
     </div>)}
@@ -73,20 +73,25 @@ function WorkflowList({ workspace }) {
     </div>
     {Object.entries(sources).map(([source, label]) => {
       const current = find(source);
-      const available = (state.sources ?? []).filter(c => source === 'alerts' ? !c.tickets : source === 'tickets')
-        .flatMap(c => state.projects.filter(p => c.projects.includes(p.id)).map(p => ({
-          key: c.id + '/' + p.id, name: c.name, label: c.name + ' · ' + p.name, connector: c.id, connectionId: p.id,
-        })));
-      const selection = current ? current.connector + '/' + current.connectionId : draft[source]?.connection;
-      const connection = selection ? available.find(c => c.key === selection) : available.find(c => state.sources.find(item => item.id === c.connector)?.tickets) ?? available[0];
+      const available = source === 'tickets'
+        ? (state.ticketSources ?? []).flatMap(c => c.connections
+          .filter(item => !scope || item.projects.some(id => scope.projectIds.includes(id)))
+          .map(item => ({ ...item, connector: c.id, connectionId: item.key })))
+        : (state.sources ?? []).filter(c => source === 'alerts' && !c.tickets)
+          .flatMap(c => state.projects.filter(p => c.projects.includes(p.id)).map(p => ({
+            key: c.id + '/' + p.id, label: c.name + ' · ' + p.name, connector: c.id, connectionId: p.id,
+          })));
+      const connection = current ? available.find(c => c.connector === current.connector &&
+        (c.connectionId === current.connectionId || c.projects?.includes(current.connectionId)))
+        : available.find(c => c.key === draft[source]?.connection) ?? (available.length === 1 ? available[0] : undefined);
       const trigger = current?.trigger ?? draft[source]?.trigger ?? 'schedule';
       const times = source === 'reviews' ? undefined : current?.times ?? state.staged?.[source];
-      const caption = source === 'reviews' ? 'Tracked pull requests across the workspace' : connection?.name || 'Enable a read connection';
+      const caption = source === 'reviews' ? 'Tracked pull requests across the workspace' : connection?.label || (current ? 'Connection unavailable' : available.length ? 'Choose a connection' : 'Enable a read connection');
       const cadence = source === 'reviews' ? (trigger === 'hybrid' ? 'Every 30 minutes' : 'Every 5 minutes') : 'Weekdays at ' + (times?.join(', ') || (source === 'tickets' ? '09:00, 12:30, 16:00' : '08:30'));
       function change(mode) {
         if (!mode) return save(current, null);
         const policy = { source, workspaceId: owner, mode, trigger,
-          ...(connection && { connector: connection.connector, connectionId: connection.connectionId }),
+          ...(connection && { connector: connection.connector, connectionId: current?.connectionId ?? connection.connectionId }),
           ...(times?.length && { times }),
           ...(source === 'reviews' && state.staged?.catchup && { catchup: state.staged.catchup }),
         };
@@ -101,6 +106,7 @@ function WorkflowList({ workspace }) {
             onClick={() => run(() => api('/api/director/scan', current))}>Check now</button>}
           {available.length > 1 && <Select aria-label={label + ' connection'} value={connection?.key ?? ''}
             disabled={busy || Boolean(current)} onChange={e => update({ connection: e.target.value })}>
+            {!connection && <option value="">Choose a connection</option>}
             {available.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
           </Select>}
           {source !== 'alerts' && <Select aria-label={label + ' trigger'} value={trigger} disabled={busy || Boolean(current)}
@@ -109,15 +115,15 @@ function WorkflowList({ workspace }) {
             <option value="hybrid" disabled={!webhooks[source]}>Webhook + schedule</option>
             <option value="webhook" disabled={!webhooks[source]}>Webhook only</option>
           </Select>}
-          <Select aria-label={label} value={current?.mode || ''} disabled={busy || (!current && (!state.projects.length || (source !== 'reviews' && !connection)))}
+          <Select aria-label={label} value={current?.mode || ''} disabled={busy || (!current && (source === 'reviews' ? !state.projects.length : !connection))}
             onChange={e => change(e.target.value)}>
-            <option value="">Off</option><option value="observe">Observe</option><option value="active">Active</option>
+            <option value="">Off</option><option value="observe">Observe</option><option value="active" disabled={source === 'tickets' && !connection?.read}>Active</option>
           </Select>
         </div>
       </section>;
     })}
     {pending && <section className="desk-question">
-      <p>Activate {sources[pending.source]} for {scope?.name ?? 'all connected repositories'}? Eligible work can start agents.</p>
+      <p>Activate {sources[pending.source]} for {scope?.name ?? (pending.source === 'tickets' ? 'your ticket queue' : 'all connected repositories')}? Eligible work can start agents.</p>
       <div className="desk-tools">
         <button disabled={busy} onClick={() => save(find(pending.source), pending)}>Activate</button>
         <button onClick={() => confirm(null)}>Cancel</button>

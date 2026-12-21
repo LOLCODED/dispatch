@@ -58,13 +58,40 @@ function ConnectorActions({ connector, busy, onAction }) {
   </li>)}</ul>;
 }
 
+function TicketConnection({ id }) {
+  const { state } = useWorkspace();
+  const source = state.ticketSources?.find(s => s.id === id);
+  const [draft, setDraft] = useState(null), [status, report] = useState('');
+  if (!source?.fields.length) return null;
+  const values = draft ?? source.values;
+  async function save() {
+    try {
+      await api('/api/settings', { key: 'connectors.' + id + '.queue', value: Object.fromEntries(Object.entries(values).filter(([,v]) => v)) });
+      window.dispatchEvent(new Event('dispatch-refresh'));
+      report('Connection saved. Workflow modes unchanged.');
+    } catch (error) { report(error.message); }
+  }
+  return <section className="ticket-connection">
+    <h3>Shared ticket connection</h3>
+    <p className="muted">Use this connection without a repository. Leave blank to use existing connections.</p>
+    {source.fields.map(field => <label key={field.key}>{field.label}
+      <input value={values[field.key] ?? ''} maxLength={200} onChange={event => {
+        report('');
+        setDraft({ ...values, [field.key]: event.target.value.trimStart() });
+      }}/>
+    </label>)}
+    <button type="button" disabled={!draft} onClick={save}>Save connection</button>
+    {status && <small role="status">{status}</small>}
+  </section>;
+}
+
 function ConnectorRow({ connector, connection, busy, onToggle, onAction }) {
   const [open, setOpen] = useState(false), icon = useMemo(() => connectorIcon(connector.icon, Ticket), [connector.icon]);
   return <>
     <ConnectionRow icon={icon} name={connector.name} setup={connector.description ?? `${connector.name} connector.`} enabled={connection?.enabled ?? connector.enabled} checked={connector.enabled} connection={connection} busy={busy} onToggle={onToggle}>
       {onAction && <IconButton label={open ? `Hide what ${connector.name} can do` : `Show what ${connector.name} can do`} icon={ChevronDown} aria-expanded={open} className="disclosure" data-open={open || undefined} onClick={() => setOpen(!open)}/>}
     </ConnectionRow>
-    {open && <li><ConnectorActions connector={connector} busy={busy} onAction={onAction}/><p className="muted">These are the defaults for every repository; a repository can switch an action off or on for itself under Extras.</p></li>}
+    {open && <li><TicketConnection id={connector.id}/><ConnectorActions connector={connector} busy={busy} onAction={onAction}/><p className="muted">These are the defaults for every repository; a repository can switch an action off or on for itself under Extras.</p></li>}
   </>;
 }
 
