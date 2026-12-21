@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Readable } from 'node:stream';
@@ -10,7 +10,8 @@ import { Tasks } from '../src/tasks.mjs';
 import { boardView } from '../src/board-state.mjs';
 import { createServer } from '../src/server.mjs';
 import { Director, policies, slot } from '../src/director.mjs';
-import { commandFor } from '../src/terminals.mjs';
+import { commandFor, Terminals } from '../src/terminals.mjs';
+import { TerminalProfiles } from '../src/terminal-profiles.mjs';
 import { verifyEvent } from '../src/review-events.mjs';
 import queues, { incidents } from '../desktop/sources/queues/index.mjs';
 
@@ -62,6 +63,8 @@ test('desktop requires service authentication and refuses foreign origins and br
     });
   }
   assert.equal((await request('/api/workspace')).status, 401);
+  assert.equal((await request('/api/terminals/profiles')).status, 401);
+  assert.equal((await request('/api/terminals/profiles', auth, undefined, { profile: 'constructor' })).status, 400);
   assert.equal((await request('/api/workspace', auth, 'https://example.org')).status, 403);
   const reply = await request('/api/workspace', auth);
   assert.equal(reply.status, 200);
@@ -526,4 +529,91 @@ test('review catch-up keeps weekday and daily times and reports untracked update
   await d.tick(new Date(2026, 11, 21, 13));
   assert.equal(d.recent().length, 1);
   assert.equal(engine.runs.length, 0);
+});
+
+function terminalFixture(t, names, enabled = []) {
+  const path = mkdtempSync(join(tmpdir(), 'session-profiles-'));
+  t.after(() => rmSync(path, { recursive: true, force: true }));
+  for (const name of names) writeFileSync(join(path, name), '', { mode: 0o700 });
+  const calls = [];
+  const profiles = new TerminalProfiles({ isEnabled: id => enabled.includes(id) }, {
+    path, execute: async (command, args) => {
+      calls.push([command, ...args]);
+      if (args[0] === '--help') return { exitCode: 0, output: command.endsWith('/grok') ? 'Grok Build' : 'Cursor Agent\n  status|whoami [options]' };
+      return { exitCode: 0, output: '{"isAuthenticated":true,"loggedIn":true,"private":"never return this"}' };
+    },
+  });
+  return { path, profiles, calls };
+}
+
+test('session checks require opt-in, share probes and only expose status', async t => {
+  const { path, profiles, calls } = terminalFixture(t, ['codex', 'agent', 'claude', 'pi'], ['codex']);
+  const [first, second] = await Promise.all([profiles.list(), profiles.list()]);
+  assert.deepEqual(first, second);
+  assert.deepEqual(calls, [[join(path, 'codex'), 'login', 'status']]);
+  assert.deepEqual(first.codex, { state: 'ready' });
+  assert.equal(first.claude.state, 'connect');
+  assert.equal(first.pi.state, 'connect');
+  assert.equal(first.cursor.state, 'connect');
+  assert.equal(first.grok.state, 'missing');
+  await assert.rejects(profiles.resolve('cursor', { access: 'standard' }), /Check this provider/);
+  await assert.rejects(profiles.resolve('grok', { access: 'standard' }), /Check this provider/);
+  assert.deepEqual((await profiles.list({ profile: 'cursor' })).cursor, { state: 'ready' });
+  assert.deepEqual(calls.slice(1), [[join(path, 'agent'), '--help'], [join(path, 'agent'), 'status', '--format', 'json']]);
+  assert.deepEqual(await profiles.resolve('cursor', { access: 'standard' }), [join(path, 'agent')]);
+  assert.equal(calls.length, 3);
+  rmSync(join(path, 'agent'));
+  await assert.rejects(profiles.resolve('cursor', { access: 'standard' }), /Check this provider/);
+});
+
+test('distinct Grok and Cursor installations stay separate and shared aliases appear once', async t => {
+  const { path, profiles, calls } = terminalFixture(t, ['cursor-agent', 'grok']);
+  const separate = await profiles.list({ profile: 'grok' });
+  assert.equal(separate.grok.state, 'native');
+  assert.equal(separate.cursor.state, 'connect');
+  assert.deepEqual(await profiles.resolve('grok', { access: 'standard' }), [join(path, 'grok')]);
+  assert.deepEqual(calls, [[join(path, 'grok'), '--help']]);
+  assert.equal((await profiles.list({ profile: 'cursor' })).cursor.state, 'ready');
+  assert.deepEqual(await profiles.resolve('cursor', { access: 'standard' }), [join(path, 'cursor-agent')]);
+  rmSync(join(path, 'cursor-agent'));
+  symlinkSync('grok', join(path, 'agent'));
+  profiles.execute = async (_, args) => ({ exitCode: 0, output: args[0] === '--help' ? 'Grok Build' : '' });
+  const aliases = await profiles.list({ profile: 'cursor' });
+  assert.equal(aliases.grok, undefined);
+  assert.deepEqual(aliases.cursor, { state: 'native', unified: true });
+});
+
+test('a generic agent executable, failed checks and invalid status cannot silently launch', async t => {
+  const { profiles } = terminalFixture(t, ['agent'], ['cursor']);
+  profiles.execute = async (_, args) => {
+    assert.deepEqual(args, ['--help']);
+    return { exitCode: 0, output: 'Unrelated agent' };
+  };
+  assert.equal((await profiles.list()).cursor.state, 'error');
+  await assert.rejects(profiles.resolve('cursor', { access: 'standard' }), /Check this provider/);
+  profiles.execute = async () => ({ exitCode: 0, output: 'Cursor Agent\nstatus [options]' });
+  assert.equal((await profiles.list({ refresh: true })).cursor.state, 'error');
+  profiles.execute = async () => { throw new Error('private'); };
+  assert.deepEqual((await profiles.list({ refresh: true })).cursor, { state: 'error' });
+});
+
+test('sign-in only runs fixed native commands from home and invalidates the login check', async t => {
+  const { path, profiles } = terminalFixture(t, ['codex', 'claude', 'cursor-agent'], ['codex', 'claude', 'cursor']);
+  const terminals = new Terminals({ live: {} }, path);
+  terminals.profiles = profiles;
+  const signedIn = profiles.execute;
+  profiles.execute = async (command, args) => args[0] === '--help' ? signedIn(command, args) : { exitCode: 1, output: '{"isAuthenticated":false,"loggedIn":false}' };
+  const request = { profile: 'codex', access: 'standard', login: true };
+  const initial = await profiles.list();
+  assert.equal(initial.codex.state, 'login');
+  assert.deepEqual(await profiles.resolve('codex', request), [join(path, 'codex'), 'login']);
+  assert.deepEqual(await profiles.resolve('claude', request), [join(path, 'claude'), 'auth', 'login']);
+  assert.deepEqual(await profiles.resolve('cursor', request), [join(path, 'cursor-agent'), 'login']);
+  await assert.rejects(terminals.start({ ...request, access: 'full' }), /Sign in from home/);
+  await assert.rejects(terminals.start({ ...request, projectId: 'aa' }), /Sign in from home/);
+  await assert.rejects(terminals.start({ ...request, login: false }), /Check this provider/);
+  profiles.execute = signedIn;
+  profiles.invalidate('codex');
+  assert.equal((await profiles.list()).codex.state, 'ready');
+  await assert.rejects(profiles.resolve('codex', request), /Check this provider/);
 });

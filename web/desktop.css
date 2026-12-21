@@ -187,7 +187,16 @@
 .session-profiles label { position:relative; cursor:pointer; padding:11px 13px; gap:14px; border-radius:10px; font-weight:500; }
 .session-profiles input { position:absolute; opacity:0; width:1px; height:1px; }
 .session-profiles svg { color:var(--muted-foreground); }
-.session-profiles svg + svg { color:var(--success); margin-left:auto; }
+.session-provider-heading { display:flex; align-items:center; justify-content:space-between; margin:0 4px 5px 10px; font-size:12px; color:var(--muted-foreground); }
+.session-launcher .session-provider-heading button { padding:6px; }
+.session-launcher .session-locked :is(a,button) { display:flex; align-items:center; gap:14px; width:100%; padding:11px 13px; border-radius:10px; font-weight:500; color:var(--muted-foreground); }
+.session-launcher .session-locked :is(a,button):hover { color:var(--foreground); background:var(--secondary); }
+.session-locked small,.session-profiles small { display:flex; align-items:center; margin-left:auto; gap:6px; color:var(--muted-foreground); font-size:12px; font-weight:400; }
+.session-locked summary { display:flex; align-items:center; gap:8px; font-size:13px; padding:10px 13px; color:var(--muted-foreground); }
+.session-locked summary::-webkit-details-marker { display:none; }
+.session-locked details[open] summary svg { transform:rotate(180deg); }
+.session-profiles svg.chosen { color:var(--success); margin-left:auto; }
+.session-profiles small + svg.chosen { margin-left:0; }
 .session-profiles label:has(:checked) { background:color-mix(in srgb,var(--primary) 14%,transparent); }
 .session-profiles label:has(:focus-visible) { box-shadow:inset 0 0 0 1px var(--success); }
 .session-settings { display:flex; gap:12px; padding:16px 0 0; margin-top:10px; border-top:1px solid var(--border); }

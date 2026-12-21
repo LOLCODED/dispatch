@@ -98,6 +98,10 @@ test('Home keeps the active reply, supports dictating a draft and opens workspac
 test('New session supports keyboard launch, native history, searchable folders and opening beside', { tag: '@ui' }, async ({ page, request }) => {
   const state = await desktop(page, request), starts = [];
   state.projects = [{ id: 'aa', name: 'Store' }, { id: 'bb', name: 'Service' }];
+  await page.route('/api/terminals/profiles', route => route.fulfill({ json: {
+    codex: { state: 'ready' }, claude: { state: 'ready' }, grok: { state: 'native' }, cursor: { state: 'connect' },
+    shell: { state: 'ready' }, opencode: { state: 'missing' }, pi: { state: 'missing' },
+  } }));
   await page.route('/api/terminals', route => {
     const data = route.request().postDataJSON();
     starts.push(data);
@@ -141,6 +145,7 @@ test('New session supports keyboard launch, native history, searchable folders a
   await page.setViewportSize({ width: 390, height: 760 });
   await page.emulateMedia({ colorScheme: 'light' });
   await launch.click();
+  await expect(dialog.getByRole('radio', { name: 'Codex' })).toBeFocused();
   await page.screenshot({ path: test.info().outputPath('launcher-mobile.png') });
   await dialog.getByText('Grok').click();
   await expect(dialog.getByLabel('Terminal access')).toHaveCount(0);
@@ -149,6 +154,42 @@ test('New session supports keyboard launch, native history, searchable folders a
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('application')).toHaveCount(2);
+});
+
+test('Session connections isolate sign-in from normal launches and tracked providers', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request), writes = [];
+  state.projects = [{ id: 'aa', name: 'Service' }];
+  const catalog = { shell: { state: 'ready' }, codex: { state: 'login' },
+    cursor: { state: 'connect', unified: true }, pi: { state: 'missing' } };
+  await page.route('/api/terminals/profiles', route => {
+    if (route.request().method() === 'POST') {
+      const data = route.request().postDataJSON();
+      writes.push(data);
+      if (data.profile === 'cursor') catalog.cursor.state = 'native';
+    }
+    return route.fulfill({ json: catalog });
+  });
+  await page.route('/api/providers', route => { writes.push('provider change'); return route.abort(); });
+  await page.route('/api/terminals', route => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: 'abc' } });
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Sessions', exact: true }).click();
+  await page.getByRole('button', { name: 'New session' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('radio', { name: 'Shell' })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: /Codex/ })).toHaveCount(0);
+  await expect(dialog.getByRole('link', { name: /Pi/ })).toHaveCount(0);
+  await dialog.getByText('More providers').click();
+  await expect(dialog.getByRole('link', { name: /Pi/ })).toHaveAttribute('href', 'https://pi.dev/');
+  await dialog.getByRole('button', { name: /Grok Build . Cursor.*Connect/ }).click();
+  await expect(dialog.getByRole('radio', { name: /Grok Build . Cursor/ })).toBeChecked();
+  await dialog.getByRole('button', { name: 'Refresh providers' }).click();
+  await expect(dialog.getByRole('radio', { name: /Grok Build . Cursor/ })).toBeFocused();
+  await dialog.getByRole('button', { name: /Codex.*Sign in/ }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toEqual([{ profile: 'cursor' }, { refresh: true }, { profile: 'codex', access: 'standard', login: true }]);
 });
 
 test('Sessions restores split order, keeps terminal shortcuts out of the PTY and searches providers', { tag: '@ui' }, async ({ page, request }) => {

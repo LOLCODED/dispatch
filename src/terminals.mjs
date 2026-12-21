@@ -5,33 +5,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { InputError } from './engine.mjs';
 import { workspaceOf } from './workspaces.mjs';
+import { TerminalProfiles } from './terminal-profiles.mjs';
 import { terminal } from './catalog.mjs';
 
-const profiles = {
-  shell: [process.env.SHELL || '/bin/zsh', '-l'],
-  codex: ['codex'],
-  claude: ['claude'],
-  grok: ['grok'],
-  cursor: ['agent'],
-  opencode: ['opencode'],
-  pi: ['pi'],
-};
-export function commandFor(profile, access, history = false) {
-  if (history) {
-    if (access !== 'standard' || !['codex', 'claude'].includes(profile)) throw new InputError('History requires a supported CLI with default access.');
-    return profile === 'codex' ? ['codex', 'resume'] : ['claude', '--resume'];
-  }
-  if (!Object.hasOwn(profiles, profile)) throw new InputError('Unknown terminal profile.');
-  const args = profiles[profile];
-  if (access === 'standard') return args;
-  if (profile === 'codex') {
-    if (access === 'full') return [...args, '--sandbox', 'danger-full-access', '--ask-for-approval', 'never'];
-    if (access === 'workspace' || access === 'read-only')
-      return [...args, '--sandbox', access === 'workspace' ? 'workspace-write' : access, '--ask-for-approval', 'never'];
-  }
-  if (profile === 'claude' && access === 'full') return [...args, '--permission-mode', 'bypassPermissions'];
-  throw new InputError('This profile does not support that access mode.');
-}
+export { commandFor } from './terminal-profiles.mjs';
 
 // A quiet PTY can still be doing work. Report output activity separately
 // from the process lifecycle and never infer task completion from silence.
@@ -53,6 +30,7 @@ export class Terminals {
   sessions = new Map();
   constructor(engine, resources) {
     this.engine = engine;
+    this.profiles = new TerminalProfiles(engine.live?.providers);
     this.executable = join(resources, 'dispatch-terminal');
   }
   list() {
@@ -64,9 +42,10 @@ export class Terminals {
       return { ...item.info, activity: terminalActivity(item) };
     });
   }
-  async start({ projectId, runId, profile, access, history, workspaceId }) {
+  async start({ projectId, runId, profile, access, history, workspaceId, login = false }) {
+    if (login && (login !== true || access !== 'standard' || history || projectId || runId)) throw new InputError('Sign in from home with CLI defaults.');
+    const [command, ...args] = await this.profiles.resolve(profile, { login, access, history: history === true });
     if (this.sessions.size >= 40) throw new InputError('Close an existing session first.');
-    const [command, ...args] = commandFor(profile, access, history === true);
     const scope = workspaceOf(this.engine.live, workspaceId);
     const run = runId && this.engine.get(runId);
     if (run && (run.kind === 'answer' || !run.baseSha || run.shadow || !terminal.has(run.status) || run.supersededBy || run.worktreeRemovedAt))
@@ -77,7 +56,7 @@ export class Terminals {
     const cwd = run ? run.workspace : projectId ? project?.repositoryPath : homedir();
     if (!cwd) throw new InputError('Choose an existing project.');
     const id = randomUUID(),
-      info = { id, profile, access, createdAt: new Date().toISOString(), workspaceId: scope?.id, projectId: run?.projectId ?? project?.id, runId, name: run?.title || project?.name || 'Home', status: 'running' };
+      info = { id, profile, access, createdAt: new Date().toISOString(), workspaceId: scope?.id, projectId: run?.projectId ?? project?.id, runId, name: login ? 'Sign in' : run?.title || project?.name || 'Home', status: 'running' };
     const env = { ...process.env };
     for (const key of ['DISPATCH_DESKTOP', 'DISPATCH_DATA_DIR', 'PORT']) delete env[key];
     const child = spawn(this.executable, ['28', '100', command, ...args], { cwd, stdio: 'pipe', env });
@@ -103,6 +82,7 @@ export class Terminals {
       error = e.message;
     });
     child.once('close', (code) => {
+      if (login) this.profiles.invalidate(profile);
       info.status = 'exited';
       info.exitCode = code;
       info.result = error || 'Exited with status ' + code;

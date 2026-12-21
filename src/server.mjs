@@ -221,6 +221,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (req.method==='POST' && path==='/api/director/scan') {
           await director.checkNow(await jsonBody(req)); return json(res,200,director.recent());
         }
+        if (path === '/api/terminals/profiles' && req.method === 'GET') return json(res, 200, await terminals.profiles.list());
+        if (path === '/api/terminals/profiles' && req.method === 'POST') return json(res, 200, await terminals.profiles.list(await jsonBody(req)));
         if (req.method==='POST' && path==='/api/terminals') return json(res,201,await terminals.start(await jsonBody(req)));
         const session=path.match(/^\/api\/terminals\/([a-f0-9-]+)$/);
         if (session && req.method==='POST') return json(res,200,terminals.control(session[1],await body(req,100000)));
