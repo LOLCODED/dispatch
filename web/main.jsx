@@ -17,18 +17,19 @@ import { WorkspaceProvider, Link, navigate, usePath, useWorkspace } from '@/lib/
 import { ThemeProvider } from '@/lib/theme';
 import { PreferencesProvider } from '@/lib/preferences';
 import { useAttention } from '@/lib/use-attention';
-import { Director, Activity } from '@/pages/Director';
+import { Home } from '@/pages/Home';
+import { Workflows } from '@/pages/Workflows';
 import { Sessions } from '@/pages/Sessions';
 import './styles.css';
 import './desktop.css';
 
-function route(path, finishSetup) {
+function route(path, finishSetup, desktop) {
   const run = path.match(/^\/runs\/([a-f0-9-]+)$/), project = path.match(/^\/admin\/projects\/([a-f0-9-]+)$/);
   const extension = path.match(/^\/extensions\/([a-z][a-z0-9]{1,30})\/([a-zA-Z][a-zA-Z0-9]{0,39})$/);
   if (extension) return <Extension key={path} connector={extension[1]} id={extension[2]}/>;
-  if (path === '/director') return <Director/>;
+  if (path === '/director' || (desktop && path === '/')) return <Home/>;
   if (path === '/sessions') return <Sessions/>;
-  if (path === '/activity') return <Activity/>;
+  if (path === '/workflows' || path === '/activity') return <Workflows/>;
   if (path === '/') return <Work/>;
   if (path === '/welcome') return <Welcome onFinish={finishSetup}/>;
   if (path === '/setup') return <Setup/>;
@@ -57,9 +58,10 @@ function redirectMovedSettings() {
 }
 
 function App() {
+  const { state } = useWorkspace();
   const path = usePath(), firstRun = useFirstRun(path);
   useAttention();
-  return <>{path !== '/welcome' && <AppHeader path={path}/>}{route(path, firstRun.finish)}<WhatsNew/>{firstRun.revealing && <SetupReveal onDone={firstRun.revealed}/>}</>;
+  return <>{path !== '/welcome' && <AppHeader path={path}/>}{route(path, firstRun.finish, state.desktop)}<WhatsNew/>{firstRun.revealing && <SetupReveal onDone={firstRun.revealed}/>}</>;
 }
 
 redirectMovedSettings();

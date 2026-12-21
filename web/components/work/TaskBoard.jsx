@@ -146,15 +146,15 @@ function useScope(folders) {
   return [folders.some(folder => folder.id === scope) ? scope : null, choose];
 }
 
-export function TaskBoard({ runs, tasks, board, onEdit }) {
+export function TaskBoard({ runs, tasks, board, onEdit, filter = '' }) {
   const folders = board?.folders ?? [], [scope, setScope] = useScope(folders), controls = useListControls(taskSorts);
-  const view = Object.fromEntries(Object.entries(boardView({ runs, tasks, board, folderId: scope })).map(([group, entries]) => [group, filterSort(entries, { query: controls.query, matches: entryMatches, compare: controls.compare })]));
+  const view = Object.fromEntries(Object.entries(boardView({ runs, tasks, board, folderId: scope })).map(([group, entries]) => [group, filter && group !== filter ? [] : filterSort(entries, { query: controls.query, matches: entryMatches, compare: controls.compare })]));
   const resetKey = `${scope}|${controls.query}|${controls.sort}`, empty = !runs.length && !tasks.length;
   if (empty) return <div className="empty"><ArrowUpRight aria-hidden="true"/><p>No work yet. Drop a ticket above and give it a direction.</p></div>;
   return <div className="task-board" role="region" aria-label="Tasks">
     <div className="board-toolbar"><FolderBar folders={folders} scope={scope} onScope={setScope}/><ListControls controls={controls} sorts={taskSorts} searchLabel="Search tasks" placeholder="Search tasks…"/></div>
-    {controls.query.trim() && !Object.values(view).some(entries => entries.length) && <p className="muted">Nothing matches the search.</p>}
-    <DecisionGroup entries={view.decision} folders={folders} reviewing={view.review.length > 0}/>
+    {(controls.query.trim() || filter) && !Object.values(view).some(entries => entries.length) && <p className="muted">Nothing matches the search.</p>}
+    {(!filter || filter === 'decision') && <DecisionGroup entries={view.decision} folders={folders} reviewing={view.review.length > 0}/>}
     {['active', 'reviewing', 'queued', 'review', 'awaiting', 'todo'].map(state => <Group key={state} state={state} entries={view[state]} folders={folders} onEdit={onEdit} resetKey={resetKey}/>)}
     <Collapsed state="completed" entries={view.completed} folders={folders} onEdit={onEdit} resetKey={resetKey}/>
     <Collapsed state="archived" entries={view.archived} folders={folders} resetKey={resetKey}/>

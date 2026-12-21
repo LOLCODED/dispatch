@@ -22,10 +22,12 @@ function mentionSpans(text, project) {
 }
 
 // Like mentionedProjects, but a mention lying inside a longer mention of another repository does not count: "Second repository" names that repository, not one whose folder is "repository".
-export function namedProjects(input, projects) {
+export function namedProjects(input, projects, { unique = false } = {}) {
   const text = input.toLowerCase(), found = projects.map(project => ({ project, spans: mentionSpans(text, project) })).filter(item => item.spans.length);
   const inside = (span, other) => other.start <= span.start && span.end <= other.end && other.end - other.start > span.end - span.start;
-  return found.filter(item => !item.spans.every(span => found.some(other => other !== item && other.spans.some(wider => inside(span, wider))))).map(item => item.project);
+  return found.filter(item => item.spans.some(span => !found.some(other => other !== item && other.spans.some(wider =>
+    inside(span, wider) || (unique && span.start === wider.start && span.end === wider.end)
+  )))).map(item => item.project);
 }
 
 export function mentionOrder(input, projects) {

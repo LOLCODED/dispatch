@@ -16,7 +16,7 @@ It is not another agent. It has no agent loop of its own and calls no model API.
 
 ## Desktop preview on v2
 
-The [macOS desktop preview](docs/DESKTOP.md) adds a customizable home, conversational task assignment, detachable terminals, and scheduled work sources. Build it locally with `npm run desktop:build`. The browser release described below retains its separate data and defaults.
+The [macOS desktop preview](docs/DESKTOP.md) combines conversations, on-device dictation, task tracking and review findings on Home. Group repositories into workspaces, split or detach native sessions, and opt into scheduled or signed event workflows. Build it locally with `npm run desktop:build`. The browser release described below retains its separate data and defaults.
 
 ## Why dispatch
 

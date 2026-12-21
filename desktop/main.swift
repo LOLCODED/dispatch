@@ -11,6 +11,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     let resources = Bundle.main.resourceURL!
     let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/LOLCODED/Dispatch")
     var endpoint: Endpoint!
+    lazy var dictation = Dictation(port: endpoint.port)
     var windows = [NSWindow]()
     var attempts = 0
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -72,8 +73,10 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     }
     @objc func newWindow(_ sender: Any?) {
         guard endpoint != nil else { return }
-        let web = makeWebView(WKWebViewConfiguration())
-        web.load(URLRequest(url:URL(string:"http://127.0.0.1:\(endpoint.port)/director")!))
+        let config = WKWebViewConfiguration()
+        config.userContentController.addScriptMessageHandler(dictation, contentWorld: .page, name: "dictation")
+        let web = makeWebView(config)
+        web.load(URLRequest(url:URL(string:"http://127.0.0.1:\(endpoint.port)/")!))
     }
     func makeWebView(_ configuration: WKWebViewConfiguration) -> WKWebView {
         let window = NSWindow(contentRect:NSRect(x:0,y:0,width:1200,height:800),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
@@ -86,11 +89,20 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         window.center()
         windows.append(window)
         NotificationCenter.default.addObserver(self, selector:#selector(closed(_:)),name:NSWindow.willCloseNotification,object:window)
+        NotificationCenter.default.addObserver(self, selector:#selector(lostFocus(_:)),name:NSWindow.didResignKeyNotification,object:window)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         return view
     }
-    @objc func closed(_ notification: Notification) { windows.removeAll { $0 === notification.object as? NSWindow } }
+    @objc func lostFocus(_ notification: Notification) {
+        if let window = notification.object as? NSWindow, let view = window.contentView as? WKWebView { dictation.lostFocus(view) }
+    }
+    @objc func closed(_ notification: Notification) {
+        if let window = notification.object as? NSWindow, let view = window.contentView as? WKWebView { dictation.cancel(view) }
+        windows.removeAll { $0 === notification.object as? NSWindow }
+    }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { dictation.cancel(webView) }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { dictation.cancel(webView) }
     func applicationShouldHandleReopen(_ sender:NSApplication, hasVisibleWindows flag:Bool)->Bool {
         if !flag {newWindow(nil)}
         return true

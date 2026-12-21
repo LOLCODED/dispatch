@@ -215,7 +215,7 @@ test('query excludes closed and linked work, and mail recovery suppresses incide
   assert.equal(incidents([mail('01', 'URGENT')], sender)[0].kind, 'answer');
 });
 
-import approved from '../desktop/sources/approved/index.mjs';
+import approved from '../desktop/optional/approved/index.mjs';
 import { liveFixture, settle } from './live-double.mjs';
 import { Delivery } from '../src/delivery.mjs';
 

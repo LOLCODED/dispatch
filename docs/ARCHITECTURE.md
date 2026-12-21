@@ -1,4 +1,14 @@
-# Architecture — local V1
+# Architecture
+
+## Desktop v2
+
+The [desktop build](DESKTOP.md) keeps the engine, provider adapters, linked repository checks, connector permissions and task board. The macOS shell connects to a private local service with SQLite persistence. It owns windows and on-device dictation. The service owns native PTYs, so closing a viewer leaves the process alive.
+
+- A workspace in `src/workspaces.mjs` is a named set of saved repository IDs. Routing narrows the candidates before matching names and fingerprints. Runs snapshot the scope for follow-ups. Repository settings and credential grants stay separate. A ticket reader can differ from the repository selected for changes.
+- Home and Sessions share run IDs. Only visible panes stream live content. Home reads the active reply separately from the compact board. Read-only turns reuse the provider session and skip worktree creation and setup. Changes use the normal validation lifecycle and require explicit PR delivery.
+- Workflow settings retain their existing keys. A workspace can own a schedule, a signed event receiver, or both. The server verifies signatures before storing deduplicated notifications. A timer wakes the same deterministic scheduler that handles local slots. Only fresh connector reads determine eligible work. No model is needed for scheduling, matching or deduplication.
+
+## Browser release
 
 ## Ownership
 

@@ -18,7 +18,9 @@ const textContent = value => [{ type: 'text', text: (typeof value === 'string' ?
 export class DispatchToolCalls {
   constructor(live) { this.live = live; }
   tools(run, contract, { readOnly = false } = {}) {
-    const browser = usesBrowser(run) && Boolean(this.live.browserCall);
+    const allowPreview = !(this.live.engine?.desktop && run.kind === 'answer') ||
+      /\b(?:open|use|test in|check in) (?:the |a )?browser\b/i.test(run.input);
+    const browser = allowPreview && usesBrowser(run) && Boolean(this.live.browserCall);
     const connectors = readOnly && contract.readOnlyTools !== true ? [] : this.live.connectors?.agentTools(run.project, { readOnly: readOnly || run.kind === 'answer' }) ?? [];
     const director = this.live.engine?.desktop && run.director && (!readOnly || contract.readOnlyTools === true);
     return [...(director ? [directorTool] : []), ...toolSet({ risk: !readOnly && riskEnabled(run.project), question: contract.questions === 'tool' && !readOnly && !this.live.afk, memory: run.project?.memory !== false && !readOnly, browser: browser && (!readOnly || contract.readOnlyTools === true), http: !readOnly && run.kind !== 'answer' && Boolean(this.live.httpCall) && httpApps(run).length > 0, sql: Boolean(this.live.databases?.available(run.project).length) && (!readOnly || contract.readOnlyTools === true), service: !readOnly && run.kind !== 'answer' && Boolean(this.live.services) && (browser || [run, ...(run.linked ?? [])].some(owner => owner.project?.services?.length)), ci: !readOnly && Boolean(this.live.ci?.available(run)), settings: !readOnly && Boolean(this.live.settingsTool), database: !readOnly && run.kind === 'change' && Boolean(this.live.taskDatabases) && Boolean(perTask(run.project)), review: !readOnly && run.kind !== 'answer', repository: !readOnly && run.kind === 'change' && Boolean(this.live.repositories), permission: !readOnly && run.kind !== 'answer' && contract.permissionPrompts === 'tool' && Boolean(this.live.sensitiveWrites) }), ...connectors];

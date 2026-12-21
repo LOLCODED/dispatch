@@ -1,14 +1,17 @@
 import { clockTime } from './schedule-import.mjs';
-import { ReviewEvents } from './review-events.mjs';
+import { ReviewEvents, ticketBinding } from './review-events.mjs';
 import { InputError } from './engine.mjs';
 import { pullRequestState, activeStatuses } from './board-state.mjs';
 
 const schedules = { tickets: ['09:00', '12:30', '16:00'], alerts: ['08:30'], reviews: [] };
 const pad = (n) => String(n).padStart(2, '0');
-export function slot(source, date, times) {
+export function slot(source, date, times, trigger) {
   const day = [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join('-');
   const time = pad(date.getHours()) + ':' + pad(date.getMinutes());
-  if (source === 'reviews') return day + ' ' + pad(date.getHours()) + ':' + pad(5 * Math.floor(date.getMinutes() / 5));
+  if (source === 'reviews') {
+    const minutes = trigger === 'hybrid' ? 30 : 5;
+    return day + ' ' + pad(date.getHours()) + ':' + pad(minutes * Math.floor(date.getMinutes() / minutes));
+  }
   if ([0, 6].includes(date.getDay())) return null;
   const latest = (times ?? schedules[source]).findLast((start) => time >= start);
   return latest ? day + ' ' + latest : null;
@@ -20,19 +23,32 @@ export function catchupSlot(catchup, date) {
   const latest = times.findLast((time) => time <= clock);
   return latest ? [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join('-') + ' ' + latest : null;
 }
+// Older policies remain bound to their original repository until removed.
+// A workspace owns one queue. Its connector reads through a permitted
+// connection. PR monitoring follows each run's own delivery connection.
+export function workflowProjects(live, policy) {
+  const { workspaceId, projectId } = policy;
+  if (!workspaceId) return live.projects.filter(p => p.id === projectId);
+  const group = live.settingsRegistry.get('desktop.workspaces').find(item => item.id === workspaceId);
+  return live.router.saved.filter(p => workspaceId === 'all' || group?.projectIds.includes(p.id));
+}
+
 export function policies(live, values) {
   if (!Array.isArray(values) || values.length > 100) throw new InputError('Supply up to 100 workflows.');
   const keys = new Set();
   return values.map((entry) => {
-    const { projectId, source, mode, connector } = entry ?? {};
-    const key = projectId + ':' + source;
+    const { projectId, workspaceId, source, mode, connector, connectionId, trigger } = entry ?? {};
+    const key = (workspaceId || projectId) + ':' + source;
+    const members = workflowProjects(live, entry ?? {});
+    if (trigger !== undefined && (!['schedule', 'hybrid', 'webhook'].includes(trigger) || (source === 'alerts' && trigger !== 'schedule')))
+      throw new InputError('Choose a supported workflow trigger.');
     if (
       keys.has(key) ||
-      !live.projects.some((p) => p.id === projectId) ||
+      !members.length || (workspaceId && source !== 'reviews' && !members.some(p => p.id === connectionId)) ||
       !Object.hasOwn(schedules, source) ||
       !['observe', 'active'].includes(mode)
     )
-      throw new InputError('Choose one workflow per project and source.');
+      throw new InputError('Choose one workflow per workspace and source, with an available connection.');
     if (
       source !== 'reviews' &&
       (!live.registry.hook(connector, 'workflow.scan') || live.registry.hook(connector, 'workflow.scan').access === 'write')
@@ -54,7 +70,8 @@ export function policies(live, values) {
       throw new InputError('Invalid review catch-up schedule.');
     keys.add(key);
     return {
-      projectId,
+      ...(workspaceId ? { workspaceId, ...(source !== 'reviews' && { connectionId }) } : { projectId }),
+      ...(trigger && { trigger }),
       source,
       mode,
       ...(catchup && { catchup: { daily: [...catchup.daily], weekdays: [...catchup.weekdays] } }),
@@ -84,7 +101,7 @@ export class Director {
   log(policy, message, run = null) {
     this.db
       .prepare('INSERT INTO activity(at,project,source,message,run) VALUES(?,?,?,?,?)')
-      .run(Date.now(), policy.projectId, policy.source, message, run);
+      .run(Date.now(), policy.workspaceId ?? policy.projectId, policy.source, message, run);
   }
   recent() {
     return this.db.prepare('SELECT * FROM activity ORDER BY id DESC LIMIT 30').all();
@@ -123,27 +140,44 @@ export class Director {
   claim(key) {
     return Boolean(this.db.prepare('INSERT OR IGNORE INTO claims(key,at) VALUES(?,?)').run(key, Date.now()).changes);
   }
-  async tick(now = new Date(), manual = false) {
+  watches(policy, run) {
+    return policy.source === 'reviews' && (!run.watchKey || policy.workspaceId) && workflowProjects(this.live, policy).some(p => p.id === run.projectId) &&
+      (!run.scope || !policy.workspaceId || policy.workspaceId === 'all' || run.scope.id === policy.workspaceId);
+  }
+  async tick(now = new Date(), manual = false, eventsOnly = false) {
     if (this.engine.store.state.directorPaused || this.busy || this.engine.stopping) return;
     this.busy = true;
     try {
       const pending = this.events.due(now.getTime());
       for (const policy of this.workflows) {
         if (!this.workflows.includes(policy) || this.engine.stopping) break;
-        const { projectId, source, mode } = policy,
-          window = slot(source, now, policy.times);
-        const project = this.live.projects.find((p) => p.id === projectId);
-        if (!project) continue;
-        const scheduled = manual || (window && this.claim([projectId, source, mode, window].join(':')));
-        if (!scheduled && !(source === 'reviews' && pending.length)) continue;
+        const { workspaceId, projectId, source, mode, trigger } = policy;
+        const owner = workspaceId ?? projectId;
+        const members = workflowProjects(this.live, policy);
+        if (!members.length) continue;
+        const window = !eventsOnly && trigger !== 'webhook' && slot(source, now, policy.times, trigger);
+        const scheduled = manual || (window && this.claim([owner, source, mode, window].join(':')));
+        const notified = trigger !== 'schedule' && (source === 'reviews'
+          ? pending.some(event => !event.run.startsWith('tickets:'))
+          : source === 'tickets' && pending.some(event => event.run === 'tickets:' + workspaceId && event.sha === ticketBinding(policy)));
+        if (!scheduled && !notified) continue;
         try {
           if (source === 'reviews') {
             await this.review(policy, scheduled ? null : pending);
-            if (policy.catchup && this.workflows.includes(policy) && !this.engine.stopping) {
+            if (scheduled && policy.catchup) {
               const due = catchupSlot(policy.catchup, now);
-              if (manual || (due && this.claim([projectId, 'inbox', due].join(':')))) await this.inbox(policy, project);
+              for (const project of members) {
+                if (!this.workflows.includes(policy) || this.engine.stopping) break;
+                if (!manual && !(due && this.claim([project.id, 'inbox', due].join(':')))) continue;
+                try { await this.inbox(policy, project); }
+                catch (error) { this.log(policy, project.name + ' · ' + String(error.message).slice(0, 300)); }
+              }
             }
-          } else await this.scan(policy, project, now);
+          } else {
+            const project = members.find(p => p.id === (policy.connectionId ?? projectId));
+            if (!project) throw new Error('Choose a connection in this workspace.');
+            await this.scan(policy, project, now);
+          }
         } catch (error) {
           this.log(policy, 'Needs attention · ' + String(error.message).slice(0, 300));
         }
@@ -178,7 +212,7 @@ export class Director {
     }
   }
   async scan(policy, project, now) {
-    const { projectId, source, mode, connector } = policy;
+    const { source, mode, connector } = policy, projectId = project.id;
     const service = this.live.connectors;
     if (!service.active(project, connector)) throw new Error('Enable the queue connector for this repository.');
     const start = new Date(now);
@@ -194,13 +228,14 @@ export class Director {
       if (this.db.prepare('SELECT 1 FROM claims WHERE key=?').get(key)) continue;
       if (source === 'tickets' && !service.identify(item.input, project).ref)
         throw new Error('Enable the matching ticket connector for this project.');
-      if (this.engine.runs.some((run) => run.input === item.input || run.ticket?.sourceUrl === item.input)) continue;
+      if (this.engine.runs.some(run => run.input === item.input || run.ticket?.sourceUrl === item.input) ||
+          this.engine.store.state.tasks?.some(task => task.input?.includes(item.input))) continue;
       if (mode === 'observe') {
         this.log(policy, 'Would pick up · ' + item.input.slice(0, 165));
         return;
       }
       if (!this.workflows.includes(policy) || this.engine.stopping) return;
-      if (this.engine.runs.some((run) => run.projectId === projectId && activeStatuses.has(run.status))) {
+      if (!policy.workspaceId && this.engine.runs.some((run) => run.projectId === projectId && activeStatuses.has(run.status))) {
         this.log(policy, 'Waiting for current owner');
         return;
       }
@@ -210,6 +245,7 @@ export class Director {
         run = await this.live.create(
           {
             projectId,
+            workspaceId: policy.workspaceId === 'all' ? undefined : policy.workspaceId,
             input: item.input,
             kind: source === 'alerts' ? 'answer' : 'change',
             execution: 'auto',
@@ -228,61 +264,10 @@ export class Director {
     }
     this.log(policy, 'No eligible work');
   }
-  async merge(policy, run) {
-    const { pr, headSha, ci } = run.delivery;
-    if (
-      policy.mode !== 'active' ||
-      !this.workflows.includes(policy) ||
-      this.engine.stopping ||
-      !run.headSha ||
-      headSha !== run.headSha ||
-      ci?.sha !== headSha ||
-      ci.state !== 'success' ||
-      pr.reviewDecision !== 'APPROVED' ||
-      pr.mergeable !== 'MERGEABLE' ||
-      pr.baseRefName !== run.baseBranch ||
-      run.linked?.length ||
-      !run.revision ||
-      !run.checks?.some((c) => c.status === 'passed' && c.revision === run.revision) ||
-      run.checks.some((c) => c.revision === run.revision && c.status !== 'passed')
-    )
-      return;
-    const project = this.live.projects.find((p) => p.id === run.projectId);
-    const hook = this.live.registry
-      .withHook('workflow.merge')
-      .find(
-        ({ connector, action }) =>
-          project?.connectors?.[connector.id]?.enabled && project.connectors[connector.id].actions?.[action] === true,
-      );
-    if (!hook) return;
-    const key = JSON.stringify(['merge', pr.url, headSha]);
-    if (!this.claim(key)) return;
-    const sent = await this.live.connectors.invoke(
-      project,
-      hook.connector.id,
-      'workflow.merge',
-      [
-        {
-          url: pr.url,
-          head: headSha,
-          branch: run.branch,
-          base: run.baseBranch,
-          workspace: run.workspace,
-        },
-      ],
-      { signal: AbortSignal.timeout(55000) },
-    );
-    if (!sent) {
-      this.db.prepare('DELETE FROM claims WHERE key=?').run(key);
-      return;
-    }
-    this.log(policy, 'Merge requested · ' + pr.url, run.id);
-    await this.live.refreshDelivery(run.id);
-  }
   async review(policy, pending) {
-    for (const run of this.live.pullRequests.watched().filter((run) => run.projectId === policy.projectId)) {
+    for (const run of this.live.pullRequests.watched({ linked: Boolean(policy.workspaceId) }).filter(run => this.watches(policy, run))) {
       if (!this.workflows.includes(policy) || this.engine.stopping) return;
-      if (pending && !pending.some((e) => e.run === run.id && e.sha === run.delivery.headSha)) continue;
+      if (pending && !pending.some((e) => e.run === (run.watchKey ?? run.id) && e.sha === run.delivery.headSha)) continue;
       try {
         const connector = this.live.connectors.deliveryConnector(run.project);
         if (
@@ -293,18 +278,23 @@ export class Director {
           )
         )
           throw new Error('Enable PR and check reads.');
-        await this.live.refreshDelivery(run.id);
+        if (run.watchKey) {
+          // The linked view shares the delivery record with the owner. Never
+          // apply a linked head's CI output to the primary repository.
+          await this.live.delivery.refresh(run, run.project);
+          this.engine.store.save();
+        } else await this.live.refreshDelivery(run.id);
         const { pr, error, headSha } = run.delivery;
         if (error) throw new Error(error.message);
         if (run.status !== 'ready' || !pr?.url || pr.state !== 'OPEN' || pr.headRefOid !== headSha || run.supersededBy) continue;
         const state = pullRequestState(run);
-        if (state === 'open') {
-          await this.merge(policy, run);
-          continue;
-        }
         if (!['ci', 'changes'].includes(state)) continue;
         const key = JSON.stringify([policy.mode, pr.url, headSha, state, state === 'changes' ? pr.changesRequestedAt : null]);
         if (!this.workflows.includes(policy) || this.engine.stopping || !this.claim(key)) continue;
+        if (run.watchKey) {
+          this.log(policy, 'Linked PR needs attention · ' + state + ' · ' + pr.url, run.id);
+          continue;
+        }
         if (policy.mode === 'observe') {
           this.log(policy, 'Would address ' + state + ' · ' + pr.url, run.id);
           continue;

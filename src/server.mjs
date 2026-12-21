@@ -1,8 +1,9 @@
 // First, so an outdated Node.js stops with its version before any later module can fail obscurely.
 import './node-version.mjs';
 import { randomBytes } from 'node:crypto';
-import { verifyEvent } from './review-events.mjs';
-import { assigned, briefing, desktopTaskKind, intent } from './director-control.mjs';
+import { verifyEvent, verifyTicketEvent } from './review-events.mjs';
+import { workspaceOf } from './workspaces.mjs';
+import { assigned, blockers, reviewExcerpt, briefing, desktopTaskKind, intent } from './director-control.mjs';
 import { stagedSchedules } from './schedule-import.mjs';
 import { Director } from './director.mjs';
 import { Terminals } from './terminals.mjs';
@@ -71,6 +72,7 @@ function handoffView(run, live) {
 }
 function runSummary(run, live) {
   return {
+    ...(live.engine.desktop && { workspaceId: run.scope?.id, worktree: Boolean(run.baseSha && !run.shadow && run.kind !== 'answer'), provider: run.provider, excerpt: reviewExcerpt(run) }),
     id: run.id, mode: run.mode, kind: run.kind ?? 'change', title: run.title, summary: workerSummary(run), request: cap(run.input, requestLength), status: run.status, projectId: run.projectId, project: { name: run.project?.name },
     ticketId: run.ticketId, taskId: run.taskId, createdAt: run.createdAt, startedAt: run.startedAt, finishedAt: run.finishedAt, previousRunId: run.previousRunId, supersededBy: run.supersededBy,
     resumable: Boolean(run.sessionId), question: cap(run.question, 2000), plan: run.plan === true, remaining: run.remaining && { items: run.remaining.items.slice(0, 12), resolution: run.remaining.resolution ?? null }, networkAsk: run.networkAsk ?? null, pendingRequest: pendingRequest(run),
@@ -135,6 +137,17 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const director = desktop && new Director(engine);
   const staged = desktop && stagedSchedules();
   const terminals = desktop && new Terminals(engine, desktop.resources);
+  let wakeTimer, stopped = false;
+  function wakeOnEvent() {
+    if (stopped || director.busy || engine.stopping || engine.store.state.directorPaused) return;
+    clearTimeout(wakeTimer);
+    const due = director.events.next();
+    if (due === null) return;
+    wakeTimer = setTimeout(() => {
+      director.tick(new Date(), false, true).catch(error => console.error('Workflow event:', error.message)).finally(wakeOnEvent);
+    }, Math.max(100, due - Date.now()));
+    wakeTimer.unref();
+  }
   const tasks = new Tasks(live), board = new Board(live), storage = new Storage(live), appAssets = snapshotAppAssets(assetRoot), traceViewer = snapshotTraceViewer();
   const viewRun = run => ({ ...run, ...(run.mode === 'live' ? { insights: runInsights(run), ...handoffView(run, live), repositories: repositoriesView(run), linkOffer: live.router.offerFor(run), walkthroughAvailable: walkthroughAvailable(run), ...(run.usageLimit && { usageRecoveryProviders: live.usageRecoveryProviders(run) }) } : {}) });
   const server = http.createServer(async (req, res) => {
@@ -150,28 +163,49 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.headers.origin && ![`http://${authority}`, `http://localhost:${serverPort(res)}`].includes(req.headers.origin)) throw new InputError('Untrusted origin', 403);
       const url = new URL(req.url, `http://${authority}`), path = url.pathname;
       if (desktop) {
-        if (path==='/hooks/reviews' && req.method==='POST' && desktop.secret) {
+        const tickets = path === '/hooks/tickets';
+        if (req.method === 'POST' && (tickets ? desktop.ticketSecret : path === '/hooks/reviews' && desktop.secret)) {
           const chunks=[]; let bytes=0;
           for await (const chunk of req) {
-            bytes+=chunk.length;
+            bytes+=Buffer.byteLength(chunk);
             if (bytes>2000000) throw new InputError('Event too large.',413);
-            chunks.push(chunk);
+            chunks.push(Buffer.from(chunk));
           }
-          const targets=verifyEvent(Buffer.concat(chunks),req.headers['x-hub-signature-256'],desktop.secret);
-          const watched=live.pullRequests.watched().filter(run=>director.workflows.some(w=>w.source==='reviews' && w.projectId===run.projectId));
-          return json(res,202,director.events.receive(req.headers['x-github-delivery'],targets,watched));
+          let accepted;
+          if (tickets) {
+            const event = verifyTicketEvent(Buffer.concat(chunks), req.headers['x-hub-signature-256'], desktop.ticketSecret);
+            const policy = director.workflows.find(w => w.source === 'tickets' && w.workspaceId === event.workspaceId &&
+              ['webhook', 'hybrid'].includes(w.trigger));
+            accepted = director.events.ticket(event, policy);
+          } else {
+            const targets = verifyEvent(Buffer.concat(chunks), req.headers['x-hub-signature-256'], desktop.secret);
+            const watched = live.pullRequests.watched({ linked: true }).filter(run => director.workflows.some(w => w.trigger !== 'schedule' && director.watches(w, run)));
+            accepted = director.events.receive(req.headers['x-github-delivery'], targets, watched);
+          }
+          if (accepted.queued) wakeOnEvent();
+          return json(res, 202, accepted);
         }
         if (req.headers.authorization !== 'Basic '+Buffer.from('desktop:'+desktop.token).toString('base64')) {
           res.writeHead(401,{'WWW-Authenticate':'Basic realm="Dispatch"'}); res.end(); return;
         }
+        const reply = path.match(/^\/api\/director\/messages\/([a-f0-9-]+)$/);
+        if (req.method === 'GET' && reply) {
+          const run = engine.get(reply[1]);
+          if (run.kind !== 'answer') throw new InputError('Choose a conversation.', 404);
+          return json(res, 200, { id: run.id, answer: run.question || run.summary?.slice(0, 4000) });
+        }
         if (req.method==='POST' && path==='/api/director/messages') {
-          const input=await jsonBody(req);
+          if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
+          const input = await body(req, runBodyLimit);
           if (typeof input.input!=='string') throw new InputError('Enter a request.');
           if (input.kind==='auto') {
             const action=intent(input.input);
             const id=input.projectId==='auto' ? undefined : input.projectId;
-            if (action==='status') return json(res,200,briefing(engine,id));
-            if (action==='tickets') return json(res,200,await assigned(live,id));
+            const scope = workspaceOf(live, input.workspaceId);
+            if (action === 'status') return json(res, 200, briefing(engine, id, scope));
+            if (action === 'blockers') return json(res, 200, blockers(engine, id, scope));
+            if (action === 'tickets' || action === 'pickup')
+              return json(res, 200, await assigned(live, id, undefined, { scope, pickup: action === 'pickup' }));
             if (action==='pause' || action==='resume') return json(res,200,{confirm:action});
             input.kind=action==='clarify' ? 'answer' : action;
           }
@@ -202,7 +236,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.method === 'POST' && path === '/api/queue/hold') return json(res, 200, engine.holdQueue((await jsonBody(req)).seconds));
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
       if (req.method === 'GET' && path === '/api/workspace') { live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
-      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, messages:engine.runs.filter(run=>run.director).slice(0,10).map(run=>({id:run.id,question:run.input.slice(0,350),answer:run.question || run.summary?.slice(0,1200),access:run.access,provider:run.provider})), sessions:terminals.list(), activity:director.recent(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
+      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
           projects:live.projects.filter(p=>live.connectors.active(p,connector.id) && live.connectors.allows(p,connector.id,'workflow.scan')).map(p=>p.id)
@@ -405,7 +439,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         return json(res, 200, engine.cancel(cancel[1]));
       }
       if (await evidenceRoute({ live, engine, viewRun, traceViewer }, req, res, url, path)) return;
-      const clientRoute = (desktop && ['/director','/sessions','/activity'].includes(path)) || /^\/(?:setup(?:\/keyboard|\/integrations)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|runs\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
+      const clientRoute = (desktop && ['/director','/sessions','/activity','/workflows'].includes(path)) || /^\/(?:setup(?:\/keyboard|\/integrations)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|runs\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
       const clientAsset = /^\/assets\/[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(path);
       if (req.method === 'GET' && (clientRoute || clientAsset)) {
         const name = clientRoute ? 'index.html' : path, content = appAssets.get(name);
@@ -420,11 +454,12 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
     }
   });
   if (desktop) {
-    const tick = () => director.tick().catch(error => console.error('Workflow tick:',error.message));
+    const tick = () => director.tick().catch(error => console.error('Workflow tick:',error.message)).finally(wakeOnEvent);
     let timer;
     server.once('listening', () => { timer=setInterval(tick,30000); tick(); });
-    server.once('close', () => clearInterval(timer));
-    server.stopDesktop = () => { clearInterval(timer); terminals.close(); };
+    const stop = () => { stopped = true; clearInterval(timer); clearTimeout(wakeTimer); };
+    server.once('close', stop);
+    server.stopDesktop = () => { stop(); terminals.close(); };
   }
   return server;
 }
@@ -450,6 +485,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     process.umask(0o077);
     const path=join(dataDir,'reviews.secret');
     if (existsSync(path)) desktop.secret=readFileSync(path,'utf8').trim();
+    const ticketPath = join(dataDir, 'tickets.secret');
+    if (existsSync(ticketPath)) desktop.ticketSecret = readFileSync(ticketPath, 'utf8').trim();
   }
   const concurrency = Number(process.env.DISPATCH_CONCURRENCY ?? (desktop ? 3 : 1)), port = Number(process.env.PORT ?? 4317);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > maxConcurrency) throw new Error(`DISPATCH_CONCURRENCY must be 1–${maxConcurrency}`);

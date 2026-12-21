@@ -1,4 +1,4 @@
-import { boardView } from './board-state.mjs';
+import { boardView, pullRequestState } from './board-state.mjs';
 import { InputError } from './engine.mjs';
 
 export const directorTool = {
@@ -29,6 +29,9 @@ export function intent(text) {
     .toLowerCase()
     .replace(/[?.!]+$/, '')
     .replace(/^(?:please |can you |could you )/, '');
+  if (/^(?:grab|get|pull|fetch) my tickets and start (?:working through|on) them$/.test(line)) return 'pickup';
+  if (/^what(?:'s|’s| is) blocking my (?:prs|pull requests)$/.test(line)) return 'blockers';
+  if (line === 'check what needs my attention') return 'status';
   if (
     /^(?:(?:show|list|pull|get|fetch|check)(?: me)? )?(?:my (?:open |assigned )?(?:ado )?(?:tickets|work items)|(?:tickets|work items) assigned to me)$/.test(
       line,
@@ -68,15 +71,38 @@ export function desktopTaskKind(text, kind) {
   return intent(text) === 'answer' ? 'answer' : 'change';
 }
 
-export function briefing(engine, projectId) {
+export function inScope(run, projectId, scope) {
+  return (!projectId || run.projectId === projectId) && (!scope ||
+    (run.scope ? run.scope.id === scope.id : scope.projectIds.includes(run.projectId)));
+}
+
+export function reviewExcerpt(run) {
+  if (!run.summary || !(run.kind === 'answer' || run.answered || /\b(?:PRs?|pull requests?|review)\b/i.test(run.title))) return;
+  return run.summary.slice(0, 1000).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*`#]/g, '').trim().split(/\n\s*\n/)[0].replace(/\s+/g, ' ').slice(0, 240);
+}
+
+export function blockers(engine, projectId, scope) {
+  const labels = { ci: 'CI failed', changes: 'Changes requested', conflicts: 'Merge conflicts', closed: 'Closed' };
+  const rows = [];
+  for (const run of engine.runs) {
+    if (run.supersededBy || !inScope(run, projectId, scope)) continue;
+    for (const item of [run, ...(run.linked ?? [])]) {
+      const state = labels[pullRequestState(item)];
+      if (state) rows.push({ id: run.id, title: (item.project?.name || item.name) + ' #' + item.delivery.pr.number, state });
+    }
+  }
+  return { message: 'Last recorded PR blockers · ' + rows.length + ' · No live refresh', rows: rows.slice(0, 30) };
+}
+
+export function briefing(engine, projectId, scope) {
   const { decision, active, reviewing, queued, review } = boardView(engine.store.state);
-  const entries = (list) => list.filter((entry) => entry.latest && (!projectId || entry.latest.projectId === projectId));
+  const entries = (list) => list.filter((entry) => entry.latest && inScope(entry.latest, projectId, scope));
   const groups = [
     ['Needs you', entries(decision)],
     ['In progress', entries([...active, ...reviewing, ...queued])],
     ['Ready for review', entries(review)],
   ];
-  const workflows = (engine.store.state.workflows ?? []).filter((w) => !projectId || w.projectId === projectId);
+  const workflows = (engine.store.state.workflows ?? []).filter((w) => (!projectId || w.projectId === projectId) && (!scope || w.workspaceId === scope.id || w.workspaceId === 'all' || (!w.workspaceId && scope.projectIds.includes(w.projectId))));
   return {
     message:
       groups.map(([label, items]) => label + ' · ' + items.length).join('   /   ') +
@@ -93,9 +119,9 @@ export function ticketSources(live) {
     .filter(({ connector, access }) => access === 'read' && live.registry.hook(connector.id, 'ticket.read'));
 }
 
-export async function assigned(live, projectId, signal) {
-  const options = live.projects
-    .filter((p) => !projectId || p.id === projectId)
+export async function assigned(live, projectId, signal, { scope, pickup = false } = {}) {
+  let options = live.projects
+    .filter((p) => (!projectId || p.id === projectId) && (!scope || scope.projectIds.includes(p.id)))
     .flatMap((project) =>
       ticketSources(live)
         .filter(
@@ -103,8 +129,13 @@ export async function assigned(live, projectId, signal) {
         )
         .map(({ connector }) => ({ project, connector })),
     );
+  if (!projectId && options.length > 1) {
+    const saved = live.engine?.store.state.workflows?.find(w => w.source === 'tickets' && w.workspaceId === (scope?.id ?? 'all'));
+    const preferred = options.find(o => saved && o.project.id === saved.connectionId && o.connector.id === saved.connector);
+    if (preferred) options = [preferred];
+  }
   // An empty desk can read using explicitly enabled global plugins. Never fall back around a project's restrictions.
-  if (!projectId && !options.length && live.projects.every((p) => p === live.homeProject?.())) {
+  if (!pickup && !scope && !projectId && !options.length && live.projects.every((p) => p === live.homeProject?.())) {
     for (const { connector } of ticketSources(live)) {
       if (live.connectors.global[connector.id]?.enabled && live.connectors.allows(null, connector.id, 'workflow.scan'))
         options.push({ project: { name: connector.name }, connector });
@@ -129,11 +160,31 @@ export async function assigned(live, projectId, signal) {
   const timeout = AbortSignal.timeout(55000);
   let items;
   try {
-    items = await live.connectors.invoke(project, connector.id, 'workflow.scan', [{ source: 'tickets', preview: true }], {
+    items = await live.connectors.invoke(project, connector.id, 'workflow.scan', [{ source: 'tickets', preview: !pickup }], {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   } catch (error) {
     throw new InputError(error.message);
+  }
+  if (pickup) {
+    // A single explicit request uses the connector's eligible queue, never its broad preview.
+    const rows = [], state = live.engine.store.state;
+    for (const item of items.slice(0, 9)) {
+      if (!item.key || typeof item.input !== 'string' || !item.input || item.input.length > 2000) continue;
+      const match = live.connectors.identify(item.input, project);
+      if (!match.ref || match.connector !== connector.id) continue;
+      if (state.runs.some(r => r.input === item.input || r.ticket?.sourceUrl === item.input) ||
+        state.tasks?.some(t => t.input === item.input || t.input?.includes(item.input))) continue;
+      try {
+        const run = await live.create({ input: item.input, kind: 'change', execution: 'auto', projectId: project.id,
+          workspaceId: scope?.id, localOnly: true }, { director: true, localTask: true, queueIntake: !projectId });
+        rows.push({ id: run.id, title: run.title, state: 'Submitted' });
+      } catch (error) {
+        if (!rows.length) throw error;
+        return { message: 'Stopped after ' + rows.length + ' submissions. ' + error.message, rows };
+      }
+    }
+    return { message: 'Submitted ' + rows.length + ' eligible tickets for local work. Schedules unchanged.', rows };
   }
   const rows = items.slice(0, 30).map((item) => {
     if (typeof item.input !== 'string' || !item.input || item.input.length > 2000)
@@ -156,8 +207,8 @@ export async function assigned(live, projectId, signal) {
 const pendingDelegation = new WeakSet();
 export async function control(live, run, args, { signal, readOnly }) {
   if (!live.engine.desktop || !run.director) throw new InputError('Only Dispatch sessions can use this tool.');
-  if (args.action === 'status') return briefing(live.engine, run.projectId);
-  if (args.action === 'tickets') return assigned(live, run.projectId, signal);
+  if (args.action === 'status') return briefing(live.engine, run.scope ? undefined : run.projectId, run.scope);
+  if (args.action === 'tickets') return assigned(live, run.projectId, signal, { scope: run.scope });
   if (
     args.action !== 'delegate' ||
     run.kind !== 'change' ||
@@ -192,7 +243,7 @@ export async function control(live, run, args, { signal, readOnly }) {
     );
     if (answers?.delegate?.answers?.[0] !== 'Start task' || signal.aborted) return { started: false };
     const child = await live.create(
-      { input: args.input, projectId: run.projectId, access: run.access, execution: 'auto', kind: 'change', localOnly: true },
+      { input: args.input, projectId: run.projectId, workspaceId: run.scope?.id, access: run.access, execution: 'auto', kind: 'change', localOnly: true },
       { localTask: true },
     );
     run.delegatedRun = child.id;

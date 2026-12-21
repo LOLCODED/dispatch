@@ -71,7 +71,8 @@ export class SettingsRegistry {
   // The browser migrates its cached value once for a preference this install has never stored.
   preferences() {
     const stored = this.state.preferences ?? {};
-    return { values: Object.fromEntries(Object.keys(preferenceSpecs).map(key => [key, preferenceValue(stored, key)])), unset: Object.keys(preferenceSpecs).filter(key => !Object.hasOwn(stored, key)) };
+    const keys = Object.keys(preferenceSpecs).filter(key => this.live.engine.desktop || !key.startsWith('desktop.'));
+    return { values: Object.fromEntries(keys.map(key => [key, preferenceValue(stored, key)])), unset: keys.filter(key => !Object.hasOwn(stored, key)) };
   }
 
   connectorGlobals() {

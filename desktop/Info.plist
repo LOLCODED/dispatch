@@ -5,5 +5,7 @@
 <key>CFBundleName</key><string>Dispatch</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>2</string>
+<key>NSMicrophoneUsageDescription</key><string>Use the microphone when you dictate a Dispatch message.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Transcribe speech on this Mac into an editable draft.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>

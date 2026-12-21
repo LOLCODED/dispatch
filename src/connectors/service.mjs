@@ -77,7 +77,7 @@ export class ConnectorService {
   async callUI(project, connector, action, handler, args, scope) {
     if (!this.allowsUI(project, connector, action)) throw new ConnectorNotPermitted(connector, action);
     const signal = AbortSignal.timeout(this.timeoutMs);
-    return withTimeout(Promise.resolve(handler(args, { ...this.context(project, connector, { signal }), ...scope })), this.timeoutMs, `${connector.name} did not respond in time.`);
+    return withTimeout(Promise.resolve(handler(args, { ...this.context(project, connector, { signal }), ...scope, projectId: project.id })), this.timeoutMs, `${connector.name} did not respond in time.`);
   }
   connectorOfTool(name) { return this.registry.tools().find(item => item.name === name)?.connector ?? null; }
   deliveryConnector(project) {

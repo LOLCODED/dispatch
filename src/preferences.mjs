@@ -8,6 +8,15 @@ const shortJson = value => JSON.stringify(value).length <= 4000;
 const homeWidgets = ['terminal','decision','active','review','completed','automation'];
 const homeLayouts = ['Director','Workspace','Overview'];
 export const preferenceSpecs = {
+  'desktop.workspaces': {
+    type: 'json', default: [], cache: 'dispatch-workspaces', description: 'Named groups of connected repository IDs.',
+    valid: groups => Array.isArray(groups) && groups.length <= 40 && new Set(groups.map(g => g?.id)).size === groups.length &&
+      groups.every(g => record(g) && typeof g.id === 'string' && /^[a-f0-9-]{1,64}$/.test(g.id) &&
+        typeof g.name === 'string' && g.name.trim() && g.name.length <= 60 &&
+        Array.isArray(g.projectIds) && g.projectIds.length > 0 && g.projectIds.length <= 100 &&
+        g.projectIds.every(id => typeof id === 'string' && /^[a-f0-9-]{1,64}$/.test(id)) &&
+        new Set(g.projectIds).size === g.projectIds.length),
+  },
   'desktop.delivery': {type:'json',default:{},cache:'dispatch-desktop-delivery',description:'Remembered Dispatch delivery choices per project id, local or pr.', valid:value=>record(value) && shortJson(value) && Object.entries(value).every(([id,v])=>/^[a-f0-9-]{1,64}$/.test(id) && ['local','pr'].includes(v))},
   'desktop.layout': enumOf(homeLayouts, 'dispatch-desktop-layout', 'Desktop home preset.'),
   'desktop.panels': {type:'json',default:{},cache:'dispatch-desktop-panels',description:'Visible widgets in each desktop layout, in display order.',valid: value => record(value) && Object.entries(value).every(([name,items])=>homeLayouts.includes(name) && Array.isArray(items) && items.length===new Set(items).size && items.every(key=>homeWidgets.includes(key)))},

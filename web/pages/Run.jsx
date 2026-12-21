@@ -31,7 +31,7 @@ import { diffWanted, layoutPolicy, relevantTiles } from '@/lib/run-layouts.mjs';
 import { useBrowserFocus, useDecisionFocus, useDiffFocus } from '@/lib/run-layout-hooks';
 import { hashStep } from '@/lib/timeline.mjs';
 
-function blockedQuestion(run) {
+export function blockedQuestion(run) {
   if (openNetworkAsk(run)) return networkQuestion(run.networkAsk);
   if (run.status !== 'blocked') return null;
   const text = run.question ?? (run.summary?.startsWith('DISPATCH_BLOCKED:') ? run.summary.slice('DISPATCH_BLOCKED:'.length).trim() : null);

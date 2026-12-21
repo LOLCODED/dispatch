@@ -9,4 +9,4 @@ cp "$CARGO_TARGET_DIR/release/dispatch-terminal" "$app/Resources/"
 cp desktop/Info.plist "$app/"
 # Development bundle runs this checkout's service with the build-time Node.
 ln -sfn "$(node -p 'process.execPath')" "$app/Resources/node"
-swiftc -module-name DispatchDesktop -module-cache-path "$PWD/.dispatch-build/modules" -O desktop/main.swift -o "$app/MacOS/Dispatch"
+swiftc -module-name DispatchDesktop -module-cache-path "$PWD/.dispatch-build/modules" -O desktop/main.swift desktop/Dictation.swift -o "$app/MacOS/Dispatch"

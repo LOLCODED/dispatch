@@ -1,3 +1,4 @@
+import { Dictate } from '@/components/Dictate';
 import { useState } from 'react';
 import { ArrowUpRight, Eraser, ListPlus, Square } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -46,6 +47,7 @@ function SubmitButton({ mode, command, question, disabled }) {
 }
 
 export function RunComposer({ run, question, draft, setDraft, composerRef, onUpdate }) {
+  const [dictating, listen] = useState(false);
   const [forget, setForget] = useState(null), [savedTask, setSavedTask] = useState('');
   const { state } = useWorkspace(), { keybinds } = usePreferences(), command = question ? null : parseCommand(draft);
   const { busy, error, setError, perform } = useAction(), drop = useReferenceDrop(setDraft);
@@ -53,7 +55,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
   const mode = composerMode(run), locked = mode === 'handoff', canSend = mode === 'followup' || mode === 'interrupt', suggestion = mode === 'followup' ? suggestedReply(run) : null;
   const submit = event => {
     event.preventDefault();
-    if (locked) return;
+    if (locked || dictating) return;
     if (command?.name === 'todo') { perform(async () => { if (!command.text) throw new Error('Describe the task after /todo.'); const task = await api('/api/tasks', { projectId: run.projectId, input: command.text, sourceRunId: run.id, ...savedTaskImages(attachments) }); setDraft(''); attachments.clear(); setSavedTask(task.title); window.dispatchEvent(new Event('dispatch-refresh')); }); return; }
     if (command) { if (!command.text) { navigate('/brain'); return; } perform(async () => { const result = await api('/api/brain/forget', { text: command.text, projectId: run.projectId }); setForget({ query: command.text, matches: result.matches }); }); return; }
     if (!canSend || !draft.trim() || reading) return;
@@ -70,8 +72,14 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
       <div className="composer-pickers">{run.kind !== 'landing' && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError}/>}</div>
       <div className="composer-actions">
         {suggestion && !question && !draft.trim() && <small id="followup-suggestion" className="suggestion-hint"><kbd>Tab</kbd> to use</small>}
+        {state.desktop && <Dictate disabled={busy || locked} onBusy={listen} onError={setError} onText={text => {
+          const next = draft.trimEnd() + (draft.trim() ? ' ' : '') + text;
+          if (next.length > 12000) return setError('Shorten your draft before dictating.');
+          setDraft(next);
+          composerRef.current?.focus();
+        }}/>}
         {!command && <AttachButton attachments={attachments} disabled={busy || locked}/>}
-        <SubmitButton mode={mode} command={command} question={question} disabled={busy || locked || (command ? command.name === 'todo' && !command.text : !canSend || !draft.trim() || reading)}/>
+        <SubmitButton mode={mode} command={command} question={question} disabled={busy || dictating || locked || (command ? command.name === 'todo' && !command.text : !canSend || !draft.trim() || reading)}/>
       </div>
     </div>
     {savedTask && <p className="muted" role="status">Saved to Todo: {savedTask}</p>}

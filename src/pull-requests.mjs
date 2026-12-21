@@ -56,8 +56,19 @@ export class PullRequests {
     return runs;
   }
 
-  watched() {
-    return this.engine.runs.filter(run => run.mode === 'live' && !run.supersededBy && !run.worktreeRemovedAt && run.delivery?.pushedAt && run.delivery.pr?.state === 'OPEN' && terminal.has(run.status) && !this.engine.active.has(run.id));
+  watched({ linked = false } = {}) {
+    const open = run => run.delivery?.pushedAt && run.delivery.pr?.state === 'OPEN';
+    const watched = [];
+    for (const run of this.engine.runs) {
+      if (run.mode !== 'live' || run.supersededBy || run.worktreeRemovedAt || !terminal.has(run.status) || this.engine.active.has(run.id)) continue;
+      if (open(run)) watched.push(run);
+      if (linked) for (const member of run.linked ?? []) {
+        if (!committedMember(member) || !open(member)) continue;
+        // Each head has a distinct notification key. Its task still has one owner.
+        watched.push({ ...this.live.linked.view(run, member), watchKey: run.id + ':' + member.projectId });
+      }
+    }
+    return watched;
   }
 
   // Open pull requests are re-read while the board is in use, so merges and requested changes reach the task without opening it.

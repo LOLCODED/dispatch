@@ -72,7 +72,7 @@ export class RepositoryTool {
     if (taskRepositories(run).length >= maxTaskRepositories) throw new InputError(`A task can use at most ${maxTaskRepositories} repositories.`);
     const options = repositoryOptions({ ...args, repositoryPath: info.repositoryPath });
     const always = args.alwaysLink === true;
-    if (!existing || always) {
+    if (!existing || always || (run.scope && !run.scope.projectIds.includes(existing.id))) {
       const answer = await this.approval(run, { info, existing, input: existing ? null : repositoryInput(info, options), always }, signal);
       if (answer !== approve) return { added: false, operator: answer };
     }

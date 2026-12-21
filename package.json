@@ -31,7 +31,7 @@
     "dev:ui": "vite",
     "desktop:build": "npm run build && bash desktop/build.sh",
     "desktop": "npm run desktop:build && open dist/Dispatch.app",
-    "desktop:test": "node --test tests/desktop.test.mjs && node desktop/terminal-smoke.mjs && vite build --ssr ../desktop/view-smoke.jsx --outDir ../.dispatch-build/views && node .dispatch-build/views/view-smoke.js"
+    "desktop:test": "node --test tests/desktop.test.mjs tests/desktop-workspaces.test.mjs && node desktop/terminal-smoke.mjs && vite build --ssr ../desktop/view-smoke.jsx --outDir ../.dispatch-build/views && node .dispatch-build/views/view-smoke.js"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

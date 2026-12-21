@@ -53,9 +53,9 @@ export default function approved({ runProcess, localEnvironment }) {
     id: 'approved',
     name: 'Approved PRs',
     description:
-      'Optional GitHub completion for active review workflows. Requires matching checks, explicit approval and a clean PR.',
+      'Legacy GitHub completion hook. Desktop workflows do not call this hook. Requires matching checks, explicit approval and a clean PR.',
     actions: {
-      merge: { label: 'Automatically rebase and merge approved PRs', access: 'write', hooks: { 'workflow.merge': merge } },
+      merge: { label: 'Rebase and merge approved PRs', access: 'write', hooks: { 'workflow.merge': merge } },
     },
   };
 }
