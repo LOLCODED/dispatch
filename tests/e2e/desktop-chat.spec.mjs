@@ -165,6 +165,14 @@ test('A named workspace can observe review notifications without choosing a repo
   expect(workspace.projectIds).toEqual(['aa', 'bb']);
   expect(writes[0]).toEqual([{ source: 'reviews', workspaceId: workspace.id, mode: 'observe', trigger: 'hybrid' }]);
   await expect(page.getByText(/Every 30 minutes/)).toBeVisible();
+  const scans = [];
+  await page.route('/api/director/scan', route => {
+    scans.push(route.request().postDataJSON());
+    return route.fulfill({ json: [] });
+  });
+  await expect(page.getByRole('button', { name: 'Check all now' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Check Pull request reviews now' }).click();
+  await expect.poll(() => scans).toEqual(writes[0]);
 });
 
 test('Home adapts to current evidence and search exposes quiet work', { tag: '@ui' }, async ({ page, request }) => {

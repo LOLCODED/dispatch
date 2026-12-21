@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
+import { ListControls, Pager, useListControls, usePage } from '@/components/ListControls';
+import { filterSort, textMatches } from '@/lib/list-view.mjs';
 import { Select } from '@/components/Select';
 import { api, Link, useWorkspace } from '@/lib/workspace';
 import { WorkspacePicker, useDesktopWorkspace } from '@/components/DesktopWorkspace';
@@ -16,22 +18,30 @@ export function Workflows() {
         <div className="desk-tools"><WorkspacePicker workspace={workspace}/></div>
       </div>
       <WorkflowList key={scope?.id ?? 'all'} workspace={workspace}/>
-      <RecentChecks groups={groups}/>
+      <RecentChecks groups={groups} scope={scope}/>
     </div>
   </main>;
 }
 
-function RecentChecks({ groups }) {
+const sorts = [{ value: 'recent', label: 'Latest first' }, { value: 'oldest', label: 'Oldest first', compare: (a, b) => a.at - b.at }];
+function RecentChecks({ groups, scope }) {
   const { state } = useWorkspace();
-  return <>
-    <h2>Recent checks</h2>
-    {!state.activity?.length && <p>No checks have run yet.</p>}
-    {state.activity?.map(item => <div key={item.id} className="desk-row">
+  const controls = useListControls(sorts);
+  const activity = (state.activity ?? []).filter(item => !scope || item.project === scope.id || scope.projectIds.includes(item.project));
+  const results = filterSort(activity, { query: controls.query, compare: controls.compare,
+    matches: (item, q) => textMatches([item.message, sources[item.source]], q) });
+  const page = usePage(results, 8, controls.query + controls.sort + scope?.id);
+  if (!activity.length) return null;
+  return <details className="workflow-help">
+    <summary>Recent checks · {activity.length}</summary>
+    <div className="desk-tools"><ListControls controls={controls} sorts={sorts} searchLabel="Search checks"/><Pager paged={page}/></div>
+    {!results.length && <p>No matching checks.</p>}
+    {page.items.map(item => <div key={item.id} className="desk-row">
       <small>{new Date(item.at).toLocaleString()} · {item.project === 'all' ? 'All repositories' :
         groups.find(g => g.id === item.project)?.name ?? state.projects.find(p => p.id === item.project)?.name ?? 'Earlier workspace'} · {sources[item.source]}</small>
       {item.run ? <Link href={'/runs/' + item.run}>{item.message}</Link> : item.message}
     </div>)}
-  </>;
+  </details>;
 }
 
 function WorkflowList({ workspace }) {
@@ -54,12 +64,12 @@ function WorkflowList({ workspace }) {
     run(() => api('/api/settings', { key: 'director.workflows', value }));
   }
   const find = source => workflows.find(w => w.source === source && w.workspaceId === owner);
-  const older = workflows.filter(w => !w.workspaceId);
+  const older = workflows.filter(w => !w.workspaceId && (!scope || scope.projectIds.includes(w.projectId)));
   return <>
     <div className="desk-tools">
       <small>{state.paused ? 'All workflows paused' : 'Observe reports eligible work. Active can start agents. Publication stays manual.'}</small>
       <Link href="/setup/integrations">Connections <ArrowUpRight size={14}/></Link>
-      <button disabled={busy || !workflows.length || state.paused} onClick={() => run(() => api('/api/director/scan', {}))}>Check all now</button>
+      {!scope && <button disabled={busy || !workflows.length || state.paused} onClick={() => run(() => api('/api/director/scan', {}))}>Check all now</button>}
     </div>
     {Object.entries(sources).map(([source, label]) => {
       const current = find(source);
@@ -87,6 +97,8 @@ function WorkflowList({ workspace }) {
       return <section className="workflow-row" key={source}>
         <div><strong>{label}</strong><p>{caption} · {trigger === 'webhook' ? 'On notification' : cadence}</p></div>
         <div className="desk-tools">
+          {current && <button disabled={busy || state.paused} aria-label={'Check ' + label + ' now'}
+            onClick={() => run(() => api('/api/director/scan', current))}>Check now</button>}
           {available.length > 1 && <Select aria-label={label + ' connection'} value={connection?.key ?? ''}
             disabled={busy || Boolean(current)} onChange={e => update({ connection: e.target.value })}>
             {available.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
@@ -119,12 +131,12 @@ function WorkflowList({ workspace }) {
       <p>Ticket receiver · {webhooks.tickets ? 'Configured' : 'Off'} · /hooks/tickets · Workspace ID {owner}</p>
       <p>Use a trusted forwarder and a separate local secret for each source. See the desktop guide. No public listener is installed.</p>
     </details>
-    {older.length > 0 && <section>
-      <h2>Earlier repository workflows</h2>
+    {older.length > 0 && <details className="workflow-help">
+      <summary>Earlier repository workflows · {older.length}</summary>
       {older.map(w => <div className="desk-row" key={w.projectId + w.source}>
         {sources[w.source]} · {all.projects.find(p => p.id === w.projectId)?.name} · {w.mode}
         <button disabled={busy} onClick={() => save(w, null)}>Turn off</button>
       </div>)}
-    </section>}
+    </details>}
   </>;
 }

@@ -144,12 +144,23 @@ export class Director {
     return policy.source === 'reviews' && (!run.watchKey || policy.workspaceId) && workflowProjects(this.live, policy).some(p => p.id === run.projectId) &&
       (!run.scope || !policy.workspaceId || policy.workspaceId === 'all' || run.scope.id === policy.workspaceId);
   }
-  async tick(now = new Date(), manual = false, eventsOnly = false) {
+  async checkNow(target = {}) {
+    if (this.engine.store.state.directorPaused) throw new InputError('Workflows are paused.', 409);
+    if (this.busy || this.engine.stopping) throw new InputError('A check is already running or the service is stopping.', 409);
+    if (!target || typeof target !== 'object' || Array.isArray(target)) throw new InputError('Choose an enabled workflow.');
+    if (Object.keys(target).length === 0) return this.tick(new Date(), true);
+    const selected = this.workflows.find(policy => policy.workspaceId && policy.workspaceId === target?.workspaceId &&
+      policy.source === target.source && policy.mode === target.mode && policy.connectionId === target.connectionId && policy.connector === target.connector);
+    if (!selected) throw new InputError('Workflow changed. Refresh before checking it.', 409);
+    await this.tick(new Date(), true, false, selected);
+  }
+  async tick(now = new Date(), manual = false, eventsOnly = false, selected = null) {
     if (this.engine.store.state.directorPaused || this.busy || this.engine.stopping) return;
     this.busy = true;
     try {
-      const pending = this.events.due(now.getTime());
-      for (const policy of this.workflows) {
+      // A targeted check must never drain another workspace's pending notifications.
+      const pending = selected ? [] : this.events.due(now.getTime());
+      for (const policy of selected ? [selected] : this.workflows) {
         if (!this.workflows.includes(policy) || this.engine.stopping) break;
         const { workspaceId, projectId, source, mode, trigger } = policy;
         const owner = workspaceId ?? projectId;

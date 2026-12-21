@@ -217,7 +217,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (path === '/api/landings') throw new InputError('Use a pull request for desktop delivery.',403);
         if (req.method==='GET' && path==='/api/director/search') return json(res,200,director.search(url.searchParams.get('q') ?? ''));
         if (req.method==='POST' && path==='/api/director/scan') {
-          await jsonBody(req); await director.tick(new Date(),true); return json(res,200,director.recent());
+          await director.checkNow(await jsonBody(req)); return json(res,200,director.recent());
         }
         if (req.method==='POST' && path==='/api/terminals') return json(res,201,await terminals.start(await jsonBody(req)));
         const session=path.match(/^\/api\/terminals\/([a-f0-9-]+)$/);

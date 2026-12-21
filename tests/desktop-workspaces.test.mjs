@@ -260,3 +260,20 @@ test('a linked PR notification reads only that head and reports back to its owne
   assert.match(director.recent()[0].message, /Linked PR needs attention/);
   assert.equal(blockers(engine).rows[0].state, 'CI failed');
 });
+
+test('manual checks match the visible scope and mode without consuming unrelated events', async t => {
+  const { engine, scope } = await fixture(t);
+  const director = new Director(engine);
+  const selected = { source: 'reviews', workspaceId: scope.id, mode: 'observe', trigger: 'webhook' };
+  engine.store.state.workflows = [selected, { ...selected, workspaceId: 'all', mode: 'active' }];
+  const calls = [];
+  director.review = async policy => calls.push(policy);
+  t.mock.method(director.events, 'due', () => assert.fail('Must leave notifications queued'));
+  await assert.rejects(director.checkNow([]), /enabled workflow/);
+  await director.checkNow({ ...selected });
+  assert.deepEqual(calls, [selected]);
+  await assert.rejects(director.checkNow({ ...selected, mode: 'active' }), /changed/);
+  engine.store.state.directorPaused = true;
+  await assert.rejects(director.checkNow(selected), /paused/);
+  assert.equal(calls.length, 1);
+});
