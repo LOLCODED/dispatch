@@ -55,6 +55,8 @@ test('Review sends only visible questions and keeps a failed submission retryabl
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('link', { name: 'Work', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Search tasks')).toHaveCount(0);
+  await page.getByRole('link', { name: 'View all work' }).click();
   await page.getByLabel('Search tasks').fill('Review');
   await page.getByRole('button', { name: 'Review 2 on this page' }).click();
   await expect(page.getByText('Review CI — Task changed')).toBeVisible();
@@ -78,8 +80,9 @@ test('Home keeps the active reply, supports dictating a draft and opens workspac
   await page.goto('/');
   await expect(page.getByText('Recent conversation')).toHaveCount(0);
   await expect(page.getByText('Earlier answer')).toHaveCount(0);
-  await page.getByText('Answers and review findings', { exact: false }).click();
+  await page.getByRole('link', { name: 'View all work' }).click();
   await expect(page.getByText('Review verdict')).toBeVisible();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
   const draft = page.getByLabel('Request', { exact: true });
   await draft.fill('Please');
   await page.getByRole('button', { name: 'Dictate on this Mac' }).click();
@@ -162,4 +165,35 @@ test('A named workspace can observe review notifications without choosing a repo
   expect(workspace.projectIds).toEqual(['aa', 'bb']);
   expect(writes[0]).toEqual([{ source: 'reviews', workspaceId: workspace.id, mode: 'observe', trigger: 'hybrid' }]);
   await expect(page.getByText(/Every 30 minutes/)).toBeVisible();
+});
+
+test('Home adapts to current evidence and search exposes quiet work', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request);
+  state.projects = [{ id: 'a', name: 'Checkout' }];
+  state.runs = Array.from({ length: 11 }, (_, i) => ({
+    id: String(i), kind: 'answer', status: 'ready', project: { name: i ? 'Accounts' : 'Checkout' },
+    title: 'Review PR ' + (i + 1), reviewOutcome: 'clear', excerpt: 'No actionable findings.',
+  }));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'What’s next?' })).toBeVisible();
+  const draft = page.getByLabel('Request', { exact: true });
+  await draft.fill('Check what needs my attention');
+  Object.assign(state.runs[0], { reviewOutcome: 'findings', excerpt: 'A retry can charge twice.' });
+  state.runs[1].reviewOutcome = 'incomplete';
+  await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
+  await expect(page.getByText('Two items need you.')).toBeVisible();
+  await expect(page.getByText(/1 incomplete · 9 reported no findings/)).toBeVisible();
+  await expect(page.locator('.home-decisions a')).toHaveCount(2);
+  await expect(page.getByText('Review PR 11')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await page.keyboard.press('Meta+k');
+  await page.getByLabel('Find work or commands').fill('Review PR 11');
+  await expect(page.getByRole('link', { name: /Review PR 11/ })).toHaveAttribute('href', '/runs/10');
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'View all work' }).click();
+  await page.goBack();
+  await expect(draft).toHaveValue('Check what needs my attention');
+  state.board = { items: { 0: { done: { runId: '0' } }, 1: { done: { runId: '1' } } } };
+  await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
+  await expect(page.getByText('What’s next?')).toBeVisible();
 });

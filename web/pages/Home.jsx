@@ -3,30 +3,16 @@ import { Select } from '@/components/Select';
 import { useEffect, useRef, useState } from 'react';
 import { EditComposer } from '@/components/work/EditComposer';
 import { TaskBoard } from '@/components/work/TaskBoard';
-import { Briefing } from '@/components/work/Briefing';
+import { AllWork, Briefing } from '@/components/work/Briefing';
 import { AttachButton, AttachmentList, savedTaskImages, useAttachments } from '@/components/work/Attachments';
 import { WorkspacePicker, useDesktopWorkspace } from '@/components/DesktopWorkspace';
-import {
-  ArrowUp,
-  ArrowUpRight,
-  CircleCheck,
-  GripVertical,
-  Inbox,
-  PanelsTopLeft,
-  Search,
-  Settings2,
-  SquareTerminal,
-  Waypoints,
-  Workflow,
-} from 'lucide-react';
-import { usePreference, setPreference } from '@/lib/server-preferences';
+import { ArrowLeft, ArrowUp, ArrowUpRight, ChevronDown, Search } from 'lucide-react';
+import { Markdown } from '@/components/Markdown';
 import { api, Link, preference, savePreference, terminal, useWorkspace } from '@/lib/workspace';
-import { boardView, askOf } from '@/lib/board.mjs';
-import { Sessions } from './Sessions';
-
-import { sources } from './Workflows';
+import { boardView } from '@/lib/board.mjs';
+import { desktopBrief } from '../../src/briefing.mjs';
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
-function Composer({ state, workspaceId, taskRef }) {
+function Composer({ state, workspaceId, taskRef, children, quiet }) {
   const draftKey = workspaceId ? 'desk.draft.' + workspaceId : 'desk.draft';
   const [input, write] = useState(() => preference(draftKey));
   const [projectId, project] = useState('auto'),
@@ -86,7 +72,7 @@ function Composer({ state, workspaceId, taskRef }) {
       }
       if (reply) {
         const next = await api('/api/runs/' + reply.id + '/followup', { input: request.input, ...attachments.payload() });
-        setReply(next.kind === 'answer' ? { id: next.id, title: reply.title } : null);
+        setReply(next.kind === 'answer' ? { id: next.id, title: request.input } : null);
       } else {
         const result = await api('/api/director/messages', { ...request, workspaceId, ...attachments.payload() });
         if (result.confirm) {
@@ -143,35 +129,54 @@ function Composer({ state, workspaceId, taskRef }) {
     }
   }
   const choose = patch => send({ ...question.request, ...patch });
-  const projectName = selected?.name ?? (state.projects.length === 1 ? state.projects[0].name : null);
-  return (
-    <form className="desk-compose" onSubmit={submit}>
-      <div className="desk-tools desk-presence">
-        <svg className={'desk-signal' + (busy ? ' busy' : '')} aria-hidden="true" viewBox="0 0 32 32" fill="none">
-          <path fill="currentColor" d="M5 11Q6 7 12 7h8q7 0 8 7l1 6q0 5-6 5H12l-7 4 1-5q-4-1-3-7z" />
-          <path stroke="var(--card)" strokeWidth="3" strokeLinecap="round" d="M12 15v3m9-3v3" />
-          <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="m16 8 3-5" />
-          <circle cx="19" cy="3" r="2" fill="currentColor" />
-        </svg>
-        <strong>Dispatch{reply ? ' · ' + reply.title : busy ? ' · Sending…' : projectName ? ' · ' + projectName : ''}</strong>
-        {reply ? (
-          <button
-            type="button"
-            onClick={() => {
-              setReply(null);
-              ask(null);
-            }}
-          >
-            New topic
-          </button>
-        ) : (
-          <button type="button" aria-expanded={advanced} onClick={() => options(!advanced)}>
-            <Settings2 size={14} />
-            {mode === 'auto' ? 'Options' : mode === 'search' ? 'Search history' : mode === 'answer' ? 'Read only' : 'Delegate'}
-          </button>
-        )}
+  const result = response || topic;
+  return <>
+    {!result && children}
+    {topic && <article className="desk-reply" aria-live="polite">
+      <div className="desk-title"><strong>Dispatch</strong>
+        <button type="button" disabled={busy} onClick={() => { setReply(null); setAnswer(null); ask(null); }}>New topic</button>
       </div>
+      <blockquote>{topic.title}</blockquote>
+      {waiting ? <p role="status">Working on it…</p> : <Markdown>{(answer?.id === current.id && answer.answer) || current.question || current.excerpt || current.reason || state.labels[current.status]}</Markdown>}
+      <Link href={'/runs/' + topic.id}>Open conversation <ArrowUpRight size={14}/></Link>
+    </article>}
+    {response && (
+        <section className="desk-question" aria-live="polite">
+          <div className="desk-title"><p>{response.message}</p><button type="button" onClick={() => show(null)}>Dismiss</button></div>
+          {response.rows?.map((r, index) =>
+            r.id ? (
+              <Link className="desk-row" key={r.id + ':' + index} href={'/runs/' + r.id}>
+                {r.title}
+                <small>{r.state}</small>
+              </Link>
+            ) : (
+              <div className="desk-row" key={r.input}>
+                <span>
+                  {r.title}
+                  <small>
+                    {r.state} · {r.input}
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    edit(r.input);
+                    project(r.projectId || 'auto');
+                    setMode('auto');
+                    setAccess('');
+                    setModel('');
+                  }}
+                >
+                  Use ticket
+                </button>
+              </div>
+            ),
+          )}
+        </section>
+      )}
+    <form className="desk-compose" onSubmit={submit}>
       <textarea
+        rows={2}
         ref={taskRef}
         maxLength={12000}
         onPaste={attachments.pasted.paste}
@@ -182,7 +187,7 @@ function Composer({ state, workspaceId, taskRef }) {
             ? 'Continue this conversation…'
             : mode === 'search'
               ? 'Search tasks, branches and pull requests…'
-              : 'Ask a question, paste a ticket or tell me what to handle…'
+              : 'What should I handle?'
         }
         value={input}
         onChange={(e) => edit(e.target.value)}
@@ -263,23 +268,15 @@ function Composer({ state, workspaceId, taskRef }) {
         </div>
       )}
       <div className="desk-tools desk-actions">
-        {!reply &&
-          mode === 'auto' &&
-          !input &&
-          ['Brief me', 'Show my tickets', "What's blocking my PRs?"].map((text) => (
-            <button
-              type="button"
-              disabled={busy}
-              key={text}
-              onClick={() => {
-                edit(text);
-                send({ input: text, kind: 'auto', projectId });
-              }}
-            >
-              {text}
-            </button>
-          ))}
-        {reply && <small role="status">{waiting ? 'Waiting for a reply…' : reply.kind === 'answer' ? 'Read-only conversation' : 'Continuing task'}</small>}
+        {mode !== 'search' && <AttachButton attachments={attachments} disabled={busy}/>}
+        {!reply && <button type="button" aria-label="Options" aria-expanded={advanced} onClick={() => options(!advanced)}>
+          {mode === 'auto' ? 'Auto' : mode === 'search' ? 'Search history' : mode === 'answer' ? 'Read only' : 'Delegate'}
+          {selected && ' · ' + selected.name}<ChevronDown size={13}/>
+        </button>}
+        {reply && <small>{waiting ? 'Waiting for a reply…' : 'Read-only conversation'}</small>}
+        {!reply && mode !== 'search' && input.trim() && <button type="button" disabled={busy || dictating || attachments.documents.reading}
+          onClick={() => send({ input, kind: 'save', projectId, execution: model ? JSON.parse(model) : 'auto' })}>Save task</button>}
+        <span className="compose-space"/>
         <Dictate disabled={busy} onBusy={listen} onError={fail} onText={text => {
           const draft = input.trimEnd() + (input.trim() ? ' ' : '') + text;
           if (draft.length > 12000) return fail('Dictation exceeds the draft limit. Shorten the draft first.');
@@ -287,12 +284,8 @@ function Composer({ state, workspaceId, taskRef }) {
           taskRef.current?.focus();
         }}/>
         {dictating && <small role="status">Dictating on this Mac…</small>}
-        {mode !== 'search' && <AttachButton attachments={attachments} disabled={busy}/>}
-        {!reply && mode !== 'search' && input.trim() && <button type="button" disabled={busy || dictating || attachments.documents.reading}
-          onClick={() => send({ input, kind: 'save', projectId, execution: model ? JSON.parse(model) : 'auto' })}>Save task</button>}
-        <button type="submit" className="desk-primary" disabled={busy || dictating || attachments.documents.reading || waiting || !input.trim() || Boolean(question)}>
+        <button type="submit" aria-label={mode === 'search' ? 'Find' : 'Send'} className="desk-primary" disabled={busy || dictating || attachments.documents.reading || waiting || !input.trim() || Boolean(question)}>
           {mode === 'search' ? <Search size={15} /> : <ArrowUp size={15} />}
-          {mode === 'search' ? 'Find' : 'Send'}
         </button>
       </div>
       {question && (
@@ -345,235 +338,67 @@ function Composer({ state, workspaceId, taskRef }) {
           {error} <Link href="/setup/integrations">Integrations</Link>
         </p>
       )}
-      {response && (
-        <section className="desk-question" aria-live="polite">
-          <p>{response.message}</p>
-          {response.rows?.map((r, index) =>
-            r.id ? (
-              <Link className="desk-row" key={r.id + ':' + index} href={'/runs/' + r.id}>
-                {r.title}
-                <small>{r.state}</small>
-              </Link>
-            ) : (
-              <div className="desk-row" key={r.input}>
-                <span>
-                  {r.title}
-                  <small>
-                    {r.state} · {r.input}
-                  </small>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    edit(r.input);
-                    project(r.projectId || 'auto');
-                    setMode('auto');
-                    setAccess('');
-                    setModel('');
-                  }}
-                >
-                  Use ticket
-                </button>
-              </div>
-            ),
-          )}
-        </section>
-      )}
-      {!response && topic && current && <article className="desk-reply" aria-live="polite">
-        <p>{(answer?.id === current.id && answer.answer) || current.question || current.excerpt || state.labels[current.status]}</p>
-        <Link href={'/runs/' + current.id}>Open conversation <ArrowUpRight size={14}/></Link>
-      </article>}
     </form>
-  );
+    {(quiet || result) && <AllWork/>}
+  </>;
 }
-const layouts = {
-  Director: [],
-  Workspace: ['terminal', 'active', 'decision'],
-  Overview: ['active', 'automation', 'decision', 'review', 'completed'],
-};
-const cards = {
-  decision: ['Needs you', Inbox],
-  active: ['In progress', Waypoints],
-  review: ['Ready for review', CircleCheck],
-  completed: ['Completed', CircleCheck],
-  automation: ['Workflows', Workflow],
-  terminal: ['Sessions', SquareTerminal],
-};
+
+function WorkList({ state, view, attention, taskRef }) {
+  const [editing, edit] = useState(null), [filter, choose] = useState('');
+  const focus = new URLSearchParams(location.search).get('task');
+  const keys = attention ? new Set(desktopBrief(view).decisions.map(entry => entry.key)) : null;
+  return <div className="desk-body">
+    <Link href="/" className="back-link"><ArrowLeft size={14}/>Back to Home</Link>
+    <div className="desk-title">
+      <h1>{attention ? 'Needs attention' : 'All work'}</h1>
+      {attention ? <AllWork/> : <Select aria-label="Filter work" value={filter} onChange={event => choose(event.target.value)}>
+        <option value="">All statuses</option>
+        {Object.entries({ decision: 'Needs decision', active: 'Active', queued: 'Queued', reviewing: 'Reviewing',
+          review: 'Ready for review', awaiting: 'Awaiting review', todo: 'Saved', completed: 'Completed', archived: 'Archived' })
+          .map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+      </Select>}
+    </div>
+    {editing && <EditComposer key={editing.id} target={editing} taskRef={taskRef} onDone={() => edit(null)}/>}
+    <section id="tasks">
+      <TaskBoard runs={state.runs} tasks={state.tasks} board={state.board} onEdit={edit} filter={filter}
+        focus={focus} attention={keys}/>
+    </section>
+  </div>;
+}
+
 export function Home() {
   const workspace = useDesktopWorkspace(), { state, scope } = workspace;
-  const { loaded } = useWorkspace(), view = boardView(state);
-  const [editing, setEditing] = useState(null), [filter, setFilter] = useState('');
-  const taskRef = useRef(null), boardRef = useRef(null);
+  const { connected } = useWorkspace(), view = boardView(state), brief = desktopBrief(view);
+  const [route, change] = useState(() => location.search + location.hash);
+  const board = ['#tasks', '#attention'].includes(location.hash);
+  const taskRef = useRef(null);
   useEffect(() => {
-    const reveal = () => {
-      if (location.hash !== '#tasks') return;
-      setFilter('');
-      requestAnimationFrame(() => boardRef.current?.scrollIntoView({ block: 'start' }));
-    };
+    const reveal = () => change(location.search + location.hash);
     const focus = event => {
       if (event.key !== '/' || event.metaKey || event.ctrlKey || event.target.closest('input, textarea, select, [role="application"], [contenteditable]')) return;
       event.preventDefault();
       taskRef.current?.focus();
     };
-    reveal();
     window.addEventListener('popstate', reveal);
+    window.addEventListener('hashchange', reveal);
     window.addEventListener('keydown', focus);
-    return () => { window.removeEventListener('popstate', reveal); window.removeEventListener('keydown', focus); };
+    return () => {
+      window.removeEventListener('popstate', reveal);
+      window.removeEventListener('hashchange', reveal);
+      window.removeEventListener('keydown', focus);
+    };
   }, []);
-  useEffect(() => { setEditing(null); setFilter(''); }, [scope?.id]);
-  const layout = usePreference('desktop.layout'),
-    [custom, toggle] = useState(false);
-  const heights = usePreference('desktop.heights');
-  const panels = usePreference('desktop.panels');
-  const visible = panels[layout] ?? layouts[layout];
-  function save(order) {
-    const next = { ...panels, [layout]: order };
-    setPreference('desktop.panels', next);
-  }
-  function move(from, to) {
-    const list = [...visible];
-    list.splice(to, 0, ...list.splice(from, 1));
-    save(list);
-  }
-  return (
-    <main className="desk">
-      <div className="desk-body">
-        <div className="desk-title">
-          <h1>{layout === 'Director' ? 'Home' : layout}</h1>
-          <div className="desk-tools">
-            <WorkspacePicker workspace={workspace}/>
-            <PanelsTopLeft size={15} />
-            <Select
-              value={layout}
-              aria-label="Home layout"
-              onChange={(e) => {
-                setPreference('desktop.layout', e.target.value);
-              }}
-            >
-              {Object.keys(layouts).map((k) => (
-                <option key={k} value={k}>
-                  {k === 'Director' ? 'Focus' : k}
-                </option>
-              ))}
-            </Select>
-            <button onClick={() => toggle(!custom)} aria-pressed={custom}>
-              <Settings2 size={15} /> Customize
-            </button>
-          </div>
-        </div>
-        {custom && (
-          <div className="desk-tools">
-            {Object.entries(cards).map(([k, [name]]) => (
-              <button
-                key={k}
-                aria-pressed={visible.includes(k)}
-                onClick={() => save(visible.includes(k) ? visible.filter((v) => v !== k) : [...visible, k])}
-              >
-                {name}
-              </button>
-            ))}
-            <button
-              onClick={() => {
-                save(layouts[layout]);
-                setPreference('desktop.heights', {});
-              }}
-            >
-              Reset
-            </button>
-          </div>
-        )}
-        {loaded && !state.projects.length && (
-          <p>
-            <Link href="/admin/projects/new">
-              Connect a trusted project <ArrowUpRight size={14} />
-            </Link>{' '}
-            or <Link href="/sessions">open a terminal</Link>. Full access lets agents use your account and network.
-          </p>
-        )}
-        <div hidden={Boolean(editing)}>
-          <Composer key={scope?.id ?? 'all'} state={state} workspaceId={scope?.id} taskRef={taskRef}/>
-        </div>
-        {editing && <EditComposer key={editing.id} target={editing} taskRef={taskRef} onDone={() => setEditing(null)}/>}
-        <div className="desk-grid">
-          {visible.map((key, i) => {
-            const [name, Icon] = cards[key],
-              entries = key === 'active' ? [...view.active, ...view.reviewing, ...view.queued] : view[key];
-            return (
-              <section
-                className={'desk-card desk-widget-' + key}
-                key={key}
-                style={heights[key] ? { height: heights[key] } : undefined}
-                onPointerUp={(e) => {
-                  const el = e.currentTarget;
-                  if (el.style.height && el.offsetHeight !== heights[key])
-                    setPreference('desktop.heights', { ...heights, [key]: el.offsetHeight });
-                }}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  const from = visible.indexOf(e.dataTransfer.getData('application/dispatch-card'));
-                  if (from >= 0) move(from, i);
-                }}
-              >
-                <header draggable onDragStart={(e) => e.dataTransfer.setData('application/dispatch-card', key)}>
-                  <GripVertical size={14} />
-                  <Icon size={16} />
-                  {name} {entries && <small>{entries.length}</small>}
-                  {custom && i > 0 && <button onClick={() => move(i, i - 1)}>Earlier</button>}
-                  <Link
-                    aria-label={'Open ' + name}
-                    href={key === 'terminal' ? '/sessions' : key === 'automation' ? '/workflows' : '/#tasks'}
-                  >
-                    <ArrowUpRight size={17} />
-                  </Link>
-                </header>
-                {key === 'terminal' ? (
-                  <Sessions key={scope?.id ?? "all"} embedded />
-                ) : key === 'automation' ? (
-                  <>
-                    {state.workflows?.map((w) => (
-                      <Link className="desk-row" href="/workflows" key={(w.workspaceId ?? w.projectId) + w.source}>
-                        {sources[w.source]} · {w.workspaceId === 'all' ? 'All repositories' : workspace.groups.find(g => g.id === w.workspaceId)?.name ?? state.projects.find(p => p.id === w.projectId)?.name}
-                        <small>{state.paused ? 'Paused' : w.mode}</small>
-                      </Link>
-                    ))}
-                    {!state.workflows?.length && (
-                      <Link className="desk-row" href="/workflows">
-                        Configure workflows →
-                      </Link>
-                    )}
-                    {state.activity?.[0] && (
-                      <Link href="/workflows" className="desk-row">
-                        {state.activity[0].message}
-                      </Link>
-                    )}
-                  </>
-                ) : entries.length ? (
-                  entries
-                    .filter((entry) => entry.latest)
-                    .slice(0, 6)
-                    .map((entry) => (
-                      <Link key={entry.key} className="desk-row" href={'/runs/' + entry.latest.id}>
-                        <span>
-                          {entry.title}
-                          {key === 'decision' && <small>{askOf(entry.latest).text}</small>}
-                        </span>
-                        <small>
-                          {entry.latest.project?.name} · {state.labels[entry.latest.status]}
-                        </small>
-                      </Link>
-                    ))
-                ) : (
-                  <p>{key === 'decision' ? 'Nothing needs your attention.' : 'No tasks in this group.'}</p>
-                )}
-              </section>
-            );
-          })}
-        </div>
-        <Briefing view={view} filter={filter} choose={setFilter}/>
-        <section id="tasks" ref={boardRef}>
-          <TaskBoard runs={state.runs} tasks={state.tasks} board={state.board} onEdit={setEditing} filter={filter}/>
-        </section>
-      </div>
-    </main>
-  );
+  return <main className="desk home">
+    <div className="desk-tools home-scope"><WorkspacePicker workspace={workspace}/></div>
+    {board ? <WorkList key={route + scope?.id} state={state} view={view} attention={location.hash === '#attention'} taskRef={taskRef}/> :
+      <div className="home-center">
+        <Composer key={scope?.id ?? 'all'} state={state} workspaceId={scope?.id} taskRef={taskRef} quiet={!brief.decisions.length}>
+          <Briefing brief={brief} connected={connected}/>
+        </Composer>
+        {!state.projects.length && <p className="muted">
+          <Link href="/admin/projects/new">Connect a trusted project <ArrowUpRight size={14}/></Link> or <Link href="/sessions">open a terminal</Link>.
+          {' '}Full access lets agents use your account and network.
+        </p>}
+      </div>}
+  </main>;
 }

@@ -1,42 +1,40 @@
+import { ArrowRight, ChevronRight, CircleAlert, GitPullRequest, MessageCircleQuestion } from 'lucide-react';
 import { Link } from '@/lib/workspace';
-import { activityAt, askOf } from '@/lib/board.mjs';
-import { ListControls, Pager, useListControls, usePage } from '@/components/ListControls';
-import { filterSort, textMatches } from '@/lib/list-view.mjs';
+import { askOf } from '@/lib/board.mjs';
+import { Logo } from '@/components/Logo';
 
-const sorts = [
-  { value: 'recent', label: 'Latest first', compare: (a, b) => activityAt(b) - activityAt(a) },
-  { value: 'name', label: 'Title', compare: (a, b) => a.title.localeCompare(b.title) },
-];
+const numbers = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+export const AllWork = () => <Link className="all-work" href="/#tasks">View all work <ArrowRight size={15}/></Link>;
 
-export function Briefing({ view, filter, choose }) {
-  const groups = [
-    ['decision', 'Needs you'], ['active', 'Active'], ['queued', 'Queued'],
-    ['review', 'Ready for review'], ['todo', 'Saved'], ['completed', 'Completed'],
-  ];
-  const attention = view.decision.find(entry => entry.state !== 'paused');
-  const controls = useListControls(sorts);
-  const results = [...view.decision, ...view.review].filter(entry => entry.latest?.excerpt);
-  const rows = filterSort(results, { query: controls.query, compare: controls.compare,
-    matches: (entry, q) => textMatches([entry.title, entry.latest.excerpt, entry.latest.project?.name], q) });
-  const page = usePage(rows, 12, controls.query + controls.sort);
+export function Briefing({ brief, connected }) {
+  const { decisions, counts, background } = brief;
+  const count = decisions.length;
+  const report = [
+    counts.findings && `${counts.findings} with findings`,
+    counts.incomplete && `${counts.incomplete} incomplete`,
+    counts.clear && `${counts.clear} reported no findings`,
+    counts.unknown && `${counts.unknown} unclassified`,
+  ].filter(Boolean);
   return <section className="home-brief" aria-label="Briefing">
-    <div className="desk-tools">
-      <button type="button" aria-pressed={!filter} onClick={() => choose('')}>All tasks</button>
-      {groups.map(([key, name]) => <button type="button" key={key} aria-pressed={filter === key}
-        onClick={() => choose(filter === key ? '' : key)}>
-        <span className={'board-dot state-' + key}/>{name} <b>{view[key].length}</b>
-      </button>)}
-    </div>
-    {attention && <Link className="brief-focus" href={'/runs/' + attention.latest.id}>
-      <strong>{attention.title}</strong> {askOf(attention.latest).text || 'Open decision'}
-    </Link>}
-    {results.length > 0 && <details>
-      <summary>Answers and review findings · {results.length}</summary>
-      <div className="desk-tools"><ListControls controls={controls} sorts={sorts} searchLabel="Search results"/><Pager paged={page}/></div>
-      {page.items.map(({ key, title, latest }) => <Link key={key} className="brief-result" href={'/runs/' + latest.id}>
-        <strong>{title}</strong><span>{latest.excerpt}</span>
-      </Link>)}
-      {!rows.length && <p>No matching results.</p>}
-    </details>}
+    <Logo className="home-mark"/>
+    <h1>{count ? count === 1 ? 'One item needs you.' : `${numbers[count] ?? count} items need you.` : 'What’s next?'}</h1>
+    <p>{!connected ? 'Offline · Showing the last update.' : report.length ? 'Reviews · ' + report.join(' · ') :
+      count ? 'Here’s where your input can help.' : 'Nothing needs your attention.'}</p>
+    {count > 0 && <div className="home-decisions">
+      {decisions.slice(0, 3).map(({ key, title, latest, linked, outcome }) => {
+        const ask = askOf(latest);
+        const Icon = latest.pendingRequest ? MessageCircleQuestion : linked.length || latest.delivery?.pr || outcome ? GitPullRequest : CircleAlert;
+        const reason = latest.pendingRequest || latest.question ? ask.text : linked[0] ||
+          (outcome === 'incomplete' ? 'Review incomplete' : outcome === 'findings' ? latest.excerpt : ask.text);
+        return <Link key={key} href={'/runs/' + latest.id}>
+          <Icon size={21}/><span><strong>{reason || title}</strong>
+            <small>{[latest.project?.name, reason && reason !== title && title, linked.length > 1 && '+' + (linked.length - 1) + ' more'].filter(Boolean).join(' · ')}</small>
+          </span><ChevronRight size={17}/>
+        </Link>;
+      })}
+      {count > 3 && <Link href="/#attention">{count - 3} more items need attention <ArrowRight size={14}/></Link>}
+    </div>}
+    {background > 0 && <Link className="background-work" href="/sessions">{background} in progress</Link>}
+    {count > 0 && <AllWork/>}
   </section>;
 }

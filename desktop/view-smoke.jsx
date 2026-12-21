@@ -11,16 +11,14 @@ const render = (element) => renderToStaticMarkup(<WorkspaceProvider>{element}</W
 for (const layout of ['Director', 'Workspace', 'Overview']) {
   receivePreferences({ values: { 'desktop.layout': layout } });
   const markup = render(<Home />);
-  assert.ok(markup.includes('<h1>' + (layout === 'Director' ? 'Home' : layout) + '</h1>'));
-  assert.match(markup, /<strong>Dispatch/);
+  assert.match(markup, /What’s next/);
   assert.match(markup, /aria-label="Briefing"/);
-  assert.match(markup, /id="tasks"/);
-  assert.doesNotMatch(markup, /PR if enabled|<select(?! aria-hidden="true")|>Director<|Worker access/);
-  assert.match(markup, /Brief me/);
-  assert.match(markup, /Needs you/);
+  assert.match(markup, /View all work/);
+  assert.doesNotMatch(markup, /id="tasks"|Home layout|Customize|Recent conversation|PR if enabled|<select(?! aria-hidden="true")|>Director<|Worker access/);
   assert.match(markup, /Request/);
-  if (layout === 'Workspace') assert.match(markup, /New session/);
 }
+globalThis.location.hash = '#tasks';
+assert.match(render(<Home />), /id="tasks"/);
 assert.match(render(<Workflows />), /Ticket queue/);
 assert.match(render(<Sessions />), /New session/);
-console.log('Home presets, workflows and sessions rendered.');
+console.log('Adaptive Home, workflows and sessions rendered.');

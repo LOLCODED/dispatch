@@ -53,7 +53,7 @@ function TaskRow({ entry, folders, onEdit, selection, start, starting }) {
     {selection && <IconButton label={`Select ${entry.title} ${entry.latest.landable ? 'to land' : 'for a pull request'}`} icon={Check} size="icon-xs" className="board-row-select" aria-pressed={selection.checked} onClick={() => selection.onChange(!selection.checked)}/>}
     <StateDot entry={entry} folders={folders} busy={busy} onAction={send}/>
     <LandingMark entry={entry}/>
-    {entry.latest ? <Link href={`/runs/${entry.latest.id}`} className="board-title">{entry.title}</Link> : <span className="board-title">{entry.title}</span>}
+    {entry.latest ? <Link href={`/runs/${entry.latest.id}`} className="board-title">{entry.title}{entry.latest.excerpt && <small className="task-excerpt">{entry.latest.excerpt}</small>}</Link> : <span className="board-title">{entry.title}</span>}
     <SavedImages entry={entry}/>
     {resolvesConflicts(entry.latest) && <span className="board-row-phase">{entryLabel(entry)}</span>}
     {!entry.latest && entry.sourceRunId && <IconButton label="Open the run this task came from" icon={CornerUpLeft} href={`/runs/${entry.sourceRunId}`}/>}
@@ -89,7 +89,7 @@ const taskSorts = [
   { value: 'oldest', label: 'Oldest first', compare: ascending(activityAt) },
   { value: 'name', label: 'Name', compare: byText(entry => entry.title) },
 ];
-const entryMatches = (entry, query) => textMatches([entry.title, entry.request], query);
+const entryMatches = (entry, query) => textMatches([entry.title, entry.request, entry.latest?.excerpt, entry.latest?.project?.name], query);
 
 function Group({ state, entries, folders, onEdit, resetKey }) {
   const { state: workspace } = useWorkspace();
@@ -146,14 +146,20 @@ function useScope(folders) {
   return [folders.some(folder => folder.id === scope) ? scope : null, choose];
 }
 
-export function TaskBoard({ runs, tasks, board, onEdit, filter = '' }) {
+export function TaskBoard({ runs, tasks, board, onEdit, filter = '', focus, attention }) {
   const folders = board?.folders ?? [], [scope, setScope] = useScope(folders), controls = useListControls(taskSorts);
-  const view = Object.fromEntries(Object.entries(boardView({ runs, tasks, board, folderId: scope })).map(([group, entries]) => [group, filter && group !== filter ? [] : filterSort(entries, { query: controls.query, matches: entryMatches, compare: controls.compare })]));
+  const [target, select] = useState(focus);
+  const folder = target || attention ? null : scope;
+  const view = Object.fromEntries(Object.entries(boardView({ runs, tasks, board, folderId: folder })).map(([group, entries]) => {
+    const visible = entries.filter(entry => (!target || target === entry.key) && (!attention || attention.has(entry.key)));
+    return [group, filter && group !== filter ? [] : filterSort(visible, { query: controls.query, matches: entryMatches, compare: controls.compare })];
+  }));
   const resetKey = `${scope}|${controls.query}|${controls.sort}`, empty = !runs.length && !tasks.length;
-  if (empty) return <div className="empty"><ArrowUpRight aria-hidden="true"/><p>No work yet. Drop a ticket above and give it a direction.</p></div>;
+  if (empty) return <div className="empty"><ArrowUpRight aria-hidden="true"/><p>No work yet. Start a request from Home.</p></div>;
   return <div className="task-board" role="region" aria-label="Tasks">
-    <div className="board-toolbar"><FolderBar folders={folders} scope={scope} onScope={setScope}/><ListControls controls={controls} sorts={taskSorts} searchLabel="Search tasks" placeholder="Search tasks…"/></div>
-    {(controls.query.trim() || filter) && !Object.values(view).some(entries => entries.length) && <p className="muted">Nothing matches the search.</p>}
+    <div className="board-toolbar">{target ? <button type="button" onClick={() => select(null)}>Show all tasks</button> :
+      !attention && <FolderBar folders={folders} scope={folder} onScope={setScope}/>}<ListControls controls={controls} sorts={taskSorts} searchLabel="Search tasks" placeholder="Search tasks…"/></div>
+    {(controls.query.trim() || filter || target || attention) && !Object.values(view).some(entries => entries.length) && <p className="muted">Nothing matches the search.</p>}
     {(!filter || filter === 'decision') && <DecisionGroup entries={view.decision} folders={folders} reviewing={view.review.length > 0}/>}
     {['active', 'reviewing', 'queued', 'review', 'awaiting', 'todo'].map(state => <Group key={state} state={state} entries={view[state]} folders={folders} onEdit={onEdit} resetKey={resetKey}/>)}
     <Collapsed state="completed" entries={view.completed} folders={folders} onEdit={onEdit} resetKey={resetKey}/>

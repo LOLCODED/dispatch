@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { DesktopNav } from '@/components/DesktopNav';
 import { AppHeader } from '@/components/AppHeader';
 import { WhatsNew } from '@/components/ChangelogDialog';
 import { Setup } from '@/pages/Setup';
@@ -58,9 +59,13 @@ function redirectMovedSettings() {
 }
 
 function App() {
-  const { state } = useWorkspace();
+  const { state, loaded } = useWorkspace();
   const path = usePath(), firstRun = useFirstRun(path);
   useAttention();
+  if (!loaded && path === '/') return <main className="desk-empty" role="status">Connecting to Dispatch…</main>;
+  if (state.desktop && path !== '/welcome') return <div className="desktop-shell">
+    <DesktopNav path={path}/>{route(path, firstRun.finish, true)}<WhatsNew/>
+  </div>;
   return <>{path !== '/welcome' && <AppHeader path={path}/>}{route(path, firstRun.finish, state.desktop)}<WhatsNew/>{firstRun.revealing && <SetupReveal onDone={firstRun.revealed}/>}</>;
 }
 

@@ -1,0 +1,99 @@
+import { useEffect, useState } from 'react';
+import { Dialog } from 'radix-ui';
+import { House, Layers, Workflow, Search, Settings, PanelLeft, Puzzle, X } from 'lucide-react';
+import { Logo } from './Logo';
+import { extensionPath } from './ExtensionFrame';
+import { ListControls, Pager, useListControls, usePage } from './ListControls';
+import { boardView } from '@/lib/board.mjs';
+import { byText, filterSort, textMatches } from '@/lib/list-view.mjs';
+import { Link, navigate, preference, savePreference, useWorkspace } from '@/lib/workspace';
+
+const pages = [['/', 'Home', House], ['/sessions', 'Sessions', Layers], ['/workflows', 'Workflows', Workflow]];
+const sorts = [{ value: 'default', label: 'Suggested' }, { value: 'name', label: 'Name', compare: byText(row => row.label) }];
+
+function Palette({ state, plugins, close }) {
+  const controls = useListControls(sorts);
+  const [index, select] = useState(0);
+  const rows = [
+    ...[...pages, ['/#tasks', 'View all work'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
+      .map(([href, label]) => ({ href, label, kind: 'Go to' })),
+    ...plugins.map(view => ({ href: extensionPath(view), label: view.title, kind: 'Plugin' })),
+    ...(state.sessions ?? []).map(s => ({ href: '/sessions?id=' + s.id, label: s.name, kind: s.profile + ' · ' + s.activity })),
+    ...Object.values(boardView(state)).flat().map(({ title, key, latest, request, state }) => ({
+      href: latest ? '/runs/' + latest.id : '/?task=' + key + '#tasks', label: title, kind: latest?.project?.name || state,
+      keywords: [request, latest?.excerpt, latest?.delivery?.pr?.url, latest?.provider],
+    })),
+  ];
+  const results = filterSort(rows, { query: controls.query, compare: controls.compare,
+    matches: (row, q) => textMatches([row.label, row.kind, ...(row.keywords ?? [])], q) });
+  const page = usePage(results, 8, controls.query + controls.sort);
+  useEffect(() => select(0), [controls.query, controls.sort, page.page]);
+  function key(event) {
+    if (event.target.type !== 'search' || !page.items.length) return;
+    if (event.key === 'Enter' && page.items[index]) {
+      event.preventDefault();
+      close();
+      navigate(page.items[index].href);
+    } else if (['ArrowUp', 'ArrowDown'].includes(event.key)) {
+      event.preventDefault();
+      select((index + (event.key === 'ArrowUp' ? -1 : 1) + page.items.length) % page.items.length);
+    }
+  }
+  return <Dialog.Portal>
+    <Dialog.Overlay className="jump-overlay"/>
+    <Dialog.Content className="jump" onKeyDown={key} aria-describedby={undefined}>
+      <Dialog.Title className="sr-only">Search Dispatch</Dialog.Title>
+      <header><ListControls controls={controls} sorts={sorts} searchLabel="Find work or commands" placeholder="Find a task, session or command…"/>
+        <Dialog.Close aria-label="Close search"><X size={17}/></Dialog.Close></header>
+      {page.items.map(({ href, label, kind }, i) => <Link href={href} key={href} data-selected={index === i} onClick={close}>
+        <span>{label}</span><small>{kind}</small>
+      </Link>)}
+      {!results.length && <p>No matching work.</p>}
+      <Pager paged={page}/>
+    </Dialog.Content>
+  </Dialog.Portal>;
+}
+
+export function DesktopNav({ path }) {
+  const { state, connected } = useWorkspace();
+  const [collapsed, collapse] = useState(() => preference('desk.collapsed') === 'yes');
+  const [search, show] = useState(false);
+  const plugins = state.extensions?.filter(view => view.kind === 'workspace') ?? [];
+  const sessions = state.sessions?.filter(s => s.status === 'running').length ?? 0;
+  useEffect(() => {
+    const key = event => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        show(true);
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+  const current = path === '/director' || path.startsWith('/runs/') ? '/' : path === '/activity' ? '/workflows' : path;
+  const item = ([href, label, Icon]) => <Link key={href} href={href} title={label} aria-label={label}
+    aria-current={(href === '/setup' ? /^\/(setup|brain|admin)/.test(current) : href === current) ? 'page' : undefined}>
+    <Icon size={18}/><span>{label}</span>{href === '/sessions' && sessions > 0 && <small>{sessions}</small>}
+  </Link>;
+  return <aside className="rail" data-collapsed={collapsed}>
+    <div className="brand">
+      <Link href="/" aria-label="dispatch home"><Logo/><span>dispatch<span className="brand-period">.</span></span></Link>
+      <button aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => {
+        savePreference('desk.collapsed', collapsed ? 'no' : 'yes');
+        collapse(!collapsed);
+      }}><PanelLeft size={16}/></button>
+    </div>
+    <nav aria-label="Workspace">
+      {pages.map(item)}
+      <Dialog.Root open={search} onOpenChange={show}>
+        <Dialog.Trigger aria-label="Search" title="Search (⌘K)"><Search size={18}/><span>Search</span><kbd>⌘ K</kbd></Dialog.Trigger>
+        {search && <Palette state={state} plugins={plugins} close={() => show(false)}/>}
+      </Dialog.Root>
+      <div className="rail-space"/>
+      {plugins.map(view => item([extensionPath(view), view.title, Puzzle]))}
+      {item(['/setup', 'Settings', Settings])}
+    </nav>
+    <footer>LOLCODED</footer>
+    {!connected && <span className="connection-lost" role="status">Server disconnected · retrying</span>}
+  </aside>;
+}

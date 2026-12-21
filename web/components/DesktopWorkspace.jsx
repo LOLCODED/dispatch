@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FolderPlus } from 'lucide-react';
+import { FolderPlus, Layers } from 'lucide-react';
 import { Select } from '@/components/Select';
 import { usePreference, setPreference } from '@/lib/server-preferences';
 import { preference, savePreference, useWorkspace } from '@/lib/workspace';
@@ -36,8 +36,8 @@ export function WorkspacePicker({ workspace }) {
     setDraft(null);
   }
   return <>
-    <Select aria-label="Workspace" value={scope?.id ?? ''} onChange={event => { choose(event.target.value); setDraft(null); }}>
-      <option value="">All repositories · {projects.length}</option>
+    <Select icon={Layers} aria-label="Workspace" value={scope?.id ?? ''} onChange={event => { choose(event.target.value); setDraft(null); }}>
+      <option value="">All workspaces</option>
       {groups.map(g => <option key={g.id} value={g.id}>{g.name} · {g.projectIds.length}</option>)}
     </Select>
     <button type="button" aria-label="New workspace" title="New workspace" disabled={!projects.length || groups.length >= 40}
