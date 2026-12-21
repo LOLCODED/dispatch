@@ -21,13 +21,14 @@ export function useNow(ticking) {
   return now;
 }
 
-export function useRunHistory(id) {
+export function useRunHistory(id, enabled = true) {
   const [history, setHistory] = useState([]), [error, setError] = useState('');
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     api(`/api/runs/${id}/history`, undefined, controller.signal).then(setHistory).catch(failure => { if (!controller.signal.aborted) setError(failure.message); });
     return () => controller.abort();
-  }, [id]);
+  }, [id, enabled]);
   return { history, error };
 }
 

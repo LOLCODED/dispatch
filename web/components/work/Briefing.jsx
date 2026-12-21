@@ -28,7 +28,7 @@ export function Briefing({ brief, connected }) {
           (outcome === 'incomplete' ? 'Review incomplete' : outcome === 'findings' ? latest.excerpt : ask.text);
         return <Link key={key} href={'/runs/' + latest.id}>
           <Icon size={21}/><span><strong>{reason || title}</strong>
-            <small>{[latest.project?.name, reason && reason !== title && title, linked.length > 1 && '+' + (linked.length - 1) + ' more'].filter(Boolean).join(' · ')}</small>
+            <small>{[latest.project?.name, reason && reason !== latest.title && latest.title, linked.length > 1 && '+' + (linked.length - 1) + ' more'].filter(Boolean).join(' · ')}</small>
           </span><ChevronRight size={17}/>
         </Link>;
       })}

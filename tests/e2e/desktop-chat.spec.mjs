@@ -123,6 +123,7 @@ test('Sessions restores split order, keeps terminal shortcuts out of the PTY and
   await panes.first().press('Control+]');
   await expect(panes.first()).toHaveAccessibleName('codex terminal');
   await page.getByRole('button', { name: 'Single pane' }).click();
+  await page.getByRole('button', { name: /All sessions/ }).click();
   await page.getByLabel('Search sessions').fill('claude');
   await page.getByLabel('Search sessions').press('Enter');
   await expect(panes).toHaveCount(1);
@@ -177,6 +178,8 @@ test('A named workspace can observe review notifications without choosing a repo
 
 test('Home adapts to current evidence and search exposes quiet work', { tag: '@ui' }, async ({ page, request }) => {
   const state = await desktop(page, request);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 1200, height: 800 });
   state.projects = [{ id: 'a', name: 'Checkout' }];
   state.runs = Array.from({ length: 11 }, (_, i) => ({
     id: String(i), kind: 'answer', status: 'ready', project: { name: i ? 'Accounts' : 'Checkout' },
@@ -185,6 +188,7 @@ test('Home adapts to current evidence and search exposes quiet work', { tag: '@u
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'What’s next?' })).toBeVisible();
   const draft = page.getByLabel('Request', { exact: true });
+  await page.screenshot({ path: test.info().outputPath('quiet.png') });
   await draft.fill('Check what needs my attention');
   Object.assign(state.runs[0], { reviewOutcome: 'findings', excerpt: 'A retry can charge twice.' });
   state.runs[1].reviewOutcome = 'incomplete';
@@ -193,6 +197,7 @@ test('Home adapts to current evidence and search exposes quiet work', { tag: '@u
   await expect(page.getByText(/1 incomplete · 9 reported no findings/)).toBeVisible();
   await expect(page.locator('.home-decisions a')).toHaveCount(2);
   await expect(page.getByText('Review PR 11')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('home.png') });
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
   await page.keyboard.press('Meta+k');
   await page.getByLabel('Find work or commands').fill('Review PR 11');
@@ -201,7 +206,71 @@ test('Home adapts to current evidence and search exposes quiet work', { tag: '@u
   await page.getByRole('link', { name: 'View all work' }).click();
   await page.goBack();
   await expect(draft).toHaveValue('Check what needs my attention');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.screenshot({ path: test.info().outputPath('mobile.png') });
+  expect(await page.locator('main').evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy();
   state.board = { items: { 0: { done: { runId: '0' } }, 1: { done: { runId: '1' } } } };
   await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
   await expect(page.getByText('What’s next?')).toBeVisible();
+});
+
+test('A review opens verdict first with a local handoff and keeps the transcript on demand', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request);
+  const run = { id: 'aaa', projectId: 'aa', project: { name: 'Checkout' }, title: 'Review payment retries',
+    mode: 'live', status: 'ready', kind: 'answer', reviewOutcome: 'findings', excerpt: 'A retry can charge twice.',
+    input: 'Review payment retries', summary: 'A retry can charge twice.\n\nThe key changes on retry in `payments.ts:48`. Reuse the same order key and add a regression test.',
+    events: [], interactions: [], checks: [], artifacts: [], createdAt: new Date().toISOString() };
+  run.sessionId = 'resumable';
+  state.runs = [{ ...run, summary: null, resumable: true }];
+  await page.route('/api/runs/aaa/events', route => route.fulfill({ contentType: 'text/event-stream', body: 'data: ' + JSON.stringify(run) + '\n\n' }));
+  await page.route('/api/runs/aaa/history', route => route.fulfill({ json: [] }));
+  const saved = [];
+  await page.route('/api/tasks', route => {
+    saved.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: 'bb' } });
+  });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await page.getByText('A retry can charge twice.').click();
+  await expect(page.getByText('A retry can charge twice.')).toBeVisible();
+  await expect(page.getByLabel('Conversation history')).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'Result' })).toHaveCount(0);
+  await expect(page.getByLabel('Continue this ticket')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('decision.png') });
+  await page.getByText('Conversation and activity').click();
+  await expect(page.getByLabel('Conversation history')).toBeVisible();
+  await page.getByRole('button', { name: 'Save fix as task' }).click();
+  await expect(page).toHaveURL(/task=bb#tasks/);
+  expect(saved).toMatchObject([{ kind: 'change', sourceRunId: 'aaa', projectId: 'aa' }]);
+});
+
+test('A worktree terminal opens recorded files and checks without fetching hidden chat history', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request);
+  state.sessions = [{ id: 'bbb', name: 'Checkout', runId: 'aaa', profile: 'codex', activity: 'Running', status: 'running' }];
+  const run = { id: 'aaa', title: 'Fix retries', project: { name: 'Checkout' }, status: 'ready', kind: 'change',
+    worktree: true, hasChecks: true, events: [], artifacts: [], checks: [{ name: 'Retry test', status: 'passed' }] };
+  state.runs = [run];
+  const loads = [];
+  await page.route('/api/runs/aaa/history', route => { loads.push('history'); return route.fulfill({ json: [] }); });
+  await page.route('/api/terminals/bbb', route => route.fulfill(route.request().method() === 'GET' ?
+    { contentType: 'text/event-stream', body: 'data: {"spans":[[0,0,"✓ Retry test passed"]],"hidden":true}\n\n' } : { json: {} }));
+  await page.route('/api/runs/aaa/events', route => route.fulfill({ contentType: 'text/event-stream', body: 'data: ' + JSON.stringify(run) + '\n\n' }));
+  await page.route('/api/runs/aaa/diff', route => {
+    loads.push('diff');
+    return route.fulfill({ json: { diff: 'diff --git a/pay.ts b/pay.ts\n--- a/pay.ts\n+++ b/pay.ts\n@@ -1 +1 @@\n-key()\n+order.key' } });
+  });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Sessions', exact: true }).click();
+  await expect(page.getByText('✓ Retry test passed')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('sessions.png') });
+  expect(loads).toEqual([]);
+  await page.getByRole('button', { name: 'Files', exact: true }).click();
+  await page.getByRole('button', { name: /pay.ts/ }).click();
+  await expect(page.getByText('Changed files', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Checks', exact: true }).click();
+  await expect(page.getByText('Retry test')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Pop out' })).toHaveAttribute('href', '/sessions?id=bbb&panel=checks');
+  expect(loads).toEqual(['diff']);
 });

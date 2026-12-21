@@ -147,8 +147,8 @@ function useWidth() {
 const prWidth = 640, treeWidth = 900;
 
 // Narrow tiles keep the compact list; wider ones read like a pull request, with the file tree beside the files once there is room.
-export function DiffView({ patch, onReference, defaultUnified = false, actions = null }) {
-  const files = useMemo(() => parseDiff(patch), [patch]);
+export function DiffView({ patch, file, onReference, defaultUnified = false, actions = null }) {
+  const files = useMemo(() => parseDiff(patch).filter(item => !file || item.name === file), [patch, file]);
   const [unified, setUnified] = useState(defaultUnified), [ref, width] = useWidth();
   const props = { files, unified, setUnified, onReference, actions };
   return <div className="diff-view" ref={ref}>

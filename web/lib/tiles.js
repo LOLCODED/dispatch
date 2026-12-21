@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { preference, savePreference } from '@/lib/workspace';
 import { layoutPolicy, managedTiles } from '@/lib/run-layouts.mjs';
 
-const isExtension = tile => typeof tile === 'string' && tile.startsWith('extension/');
+const extraTile = tile => typeof tile === 'string' && (tile.startsWith('extension/') || tile === 'files' || tile === 'terminal');
 const storageKey = mode => mode === 'default' ? 'dispatch-tiles' : `dispatch-tiles-${mode}`;
 
 function defaultsFor(mode) {
@@ -12,11 +12,11 @@ function defaultsFor(mode) {
 
 // The layout's automation decides when the diff and browser open, so a saved layout keeps only the tiles you chose.
 function readLayout(mode) {
-  const defaults = defaultsFor(mode), chosen = tile => (defaults.order.includes(tile) || isExtension(tile)) && !managedTiles.includes(tile);
+  const defaults = defaultsFor(mode), chosen = tile => (defaults.order.includes(tile) || extraTile(tile)) && !managedTiles.includes(tile) && tile !== 'terminal';
   try {
     const saved = JSON.parse(preference(storageKey(mode), 'null'));
     if (!saved || !Array.isArray(saved.order) || !Array.isArray(saved.open)) return defaults;
-    const order = [...saved.order.filter(tile => defaults.order.includes(tile) || isExtension(tile)), ...defaults.order.filter(tile => !saved.order.includes(tile))];
+    const order = [...saved.order.filter(tile => defaults.order.includes(tile) || extraTile(tile)), ...defaults.order.filter(tile => !saved.order.includes(tile))];
     return { order, open: saved.open.filter(chosen), ratio: clampRatio(saved.ratio ?? defaults.ratio) };
   } catch { return defaults; }
 }
@@ -51,7 +51,7 @@ export function useTiles(available, mode = 'default', reviewKey = null) {
     return { reviewKey, tile: typeof next === 'function' ? next(active) : next };
   }), [reviewKey]);
   useEffect(() => { savePreference(storageKey(mode), JSON.stringify(layout)); }, [layout, mode]);
-  const order = [...layout.order, ...available.filter(tile => isExtension(tile) && !layout.order.includes(tile))];
+  const order = [...layout.order, ...available.filter(tile => extraTile(tile) && !layout.order.includes(tile))];
   const visible = order.filter(tile => available.includes(tile) && layout.open.includes(tile));
   const shown = visible.length ? visible : ['chat'];
   const fullTile = full && available.includes(full) ? full : null;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useScrollShadow } from '@/lib/scroll-shadow';
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotionConfig, useTransform } from 'motion/react';
-import { Maximize2, Minimize2, PanelLeft, X } from 'lucide-react';
+import { ArrowUpRight, Maximize2, Minimize2, PanelLeft, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { ease, prefersReducedMotion, settle } from '@/lib/motion';
 
@@ -87,10 +87,11 @@ function useTileDrag(onSwap) {
   return { ...drag, start };
 }
 
-function TileBar({ tile, title, icon: Icon, primary, full, fullKey, layout, drag }) {
+function TileBar({ tile, detach, title, icon: Icon, primary, full, fullKey, layout, drag }) {
   return <header className={`tile-bar ${full ? '' : 'is-movable'}`} onPointerDown={full ? undefined : event => drag.start(event, tile)} title={full ? undefined : 'Drag to move this tile'}>
     <span className="tile-title"><Icon size={13} aria-hidden="true"/>{title}</span>
     <span className="tile-actions">
+      {detach && <IconButton label={`Detach ${title}`} icon={ArrowUpRight} href={detach} target="_blank" rel="noopener"/>}
       {!primary && !full && <IconButton label={`Make ${title} primary`} icon={PanelLeft} onClick={() => layout.focus(tile)}/>}
       <IconButton label={full ? 'Exit full screen' : 'Full screen'} shortcut={full ? 'Escape' : fullKey} icon={full ? Minimize2 : Maximize2} aria-pressed={full} onClick={() => layout.toggleFull(tile)}/>
       {!full && <IconButton label={`Close ${title}`} icon={X} onClick={() => layout.toggle(tile)}/>}
@@ -107,7 +108,7 @@ function Tile({ tile, index, count, tiles, layout, drag, focusMode, fullKey }) {
   const state = drag.tile === tile ? 'is-lifted' : drag.target === tile ? 'is-drop-target' : '';
   return <motion.section {...tileMotion} data-tile={tile} style={area} className={`tile tile-${tile} ${index === 0 ? 'is-primary' : ''} ${layout.focused === tile && count > 1 ? 'is-focused' : ''} ${state} ${className}`} aria-label={title}
     onPointerEnter={focusMode === 'hover' ? focus : undefined} onPointerDown={focus} onFocus={focus}>
-    {(count > 1 || full) && !bare && <TileBar tile={tile} title={title} icon={icon} primary={index === 0} full={full} fullKey={fullKey} layout={layout} drag={drag}/>}
+    {(count > 1 || full) && !bare && <TileBar tile={tile} detach={tiles[tile].detach} title={title} icon={icon} primary={index === 0} full={full} fullKey={fullKey} layout={layout} drag={drag}/>}
     <div ref={body} className="tile-body">{render()}</div>
   </motion.section>;
 }

@@ -1,5 +1,7 @@
+import { Screen } from '@/components/TerminalScreen';
+import { FilesTile } from '@/components/run/FilesTile';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FileText, FlaskConical, Gamepad2, Globe, Images, MessageSquare, Puzzle, Server } from 'lucide-react';
+import { Folder, SquareTerminal, FileText, FlaskConical, Gamepad2, Globe, Images, MessageSquare, Puzzle, Server } from 'lucide-react';
 import { ExtensionFrame } from '@/components/ExtensionFrame';
 import { RunHeader } from '@/components/run/RunHeader';
 import { UsageRecovery } from '@/components/run/UsageRecovery';
@@ -79,21 +81,27 @@ function RunWorkspace({ run, setRun, mode }) {
   const done = terminal.has(run.status), reviewing = reviewableChange(run), now = useNow(!done), compact = useMediaQuery('(max-width: 899px)');
   const browsed = (run.stepSummary?.browser ?? 0) > 0, driving = ['implementing', 'repairing'].includes(run.status) && browsed;
   const [hasChanges, setHasChanges] = useState(false), [playing, setPlaying] = useState(false);
-  const workspaceTiles = relevantTiles(policy, { canDiff: Boolean(run.baseSha), hasChanges, checks: Boolean(run.checks.length || run.artifacts.length || run.reviews?.length), driving, browsed, backend: (run.stepSummary?.backend ?? 0) > 0 });
+  const workspaceTiles = relevantTiles(policy, { canDiff: Boolean(run.baseSha), hasChanges, checks: Boolean(run.checks.length || run.artifacts.length || run.reviews?.length || state.desktop && run.delivery?.pr), driving, browsed, backend: (run.stepSummary?.backend ?? 0) > 0 });
   const contributed = Object.fromEntries((state.extensions ?? []).filter(view => view.kind === 'run' && view.projects.some(project => project.id === run.projectId)).map(view => [
     `extension/${view.connector}/${view.id}`, { title: view.title, icon: Puzzle, bare: true, render: () => <ExtensionFrame view={view} scope={{ runId: run.id }}/> },
   ]));
-  const available = [...workspaceTiles, ...(reviewing ? ['walkthrough'] : []), ...Object.keys(contributed)];
-  const layout = useTiles(available, mode, reviewing ? run.id : null), watchDiff = policy.diff !== 'manual' && !hasChanges;
-  const live = useLiveDiff(run.id, run, Boolean(run.baseSha) && (watchDiff || layout.isOpen('diff')));
+  const session = state.sessions?.find(s => s.runId === run.id && s.status === 'running');
+  const extra = state.desktop ? [
+    ...(run.baseSha ? ['files'] : []),
+    ...(browsed && !workspaceTiles.includes('browser') ? ['browser'] : []),
+    ...(session ? ['terminal'] : []),
+  ] : [];
+  const available = [...workspaceTiles, ...extra, ...(reviewing ? ['walkthrough'] : []), ...Object.keys(contributed)];
+  const layout = useTiles(available, mode, reviewing && !state.desktop ? run.id : null), watchDiff = policy.diff !== 'manual' && !hasChanges;
+  const live = useLiveDiff(run.id, run, Boolean(run.baseSha) && (watchDiff || layout.isOpen('diff') || layout.isOpen('files')));
   useEffect(() => setHasChanges(Boolean(live.diff?.diff?.trim())), [live.diff]);
   const [timelineOpen, setTimelineOpen] = useState(() => hashStep(location.hash, run.id) !== null), hasTimeline = done && Boolean(run.stepCount);
-  const [drawer, setDrawer] = useState(() => done && (hashStep(location.hash, run.id) !== null || !compact && !reviewing) ? 'auto' : null), [preview, setPreview] = useState(null), [draft, setDraft] = useDraft(`dispatch-followup-${run.id}`), composerRef = useRef(null);
+  const [drawer, setDrawer] = useState(() => done && (hashStep(location.hash, run.id) !== null || !state.desktop && !compact && !reviewing) ? 'auto' : null), [preview, setPreview] = useState(null), [draft, setDraft] = useDraft(`dispatch-followup-${run.id}`), composerRef = useRef(null);
   const [error, setError] = useState('');
   const answerRef = useRef(null);
   const focusMode = usePreference('runs.tileFocus'), strokeMode = usePreference('runs.tileStroke'), { keybinds } = usePreferences(), fullKey = shortcutLabel(keybinds.fullScreen);
   useTileShortcuts(available, layout, compact, keybinds);
-  useOpenOnFinish(done, compact, reviewing, setDrawer);
+  useOpenOnFinish(done, compact, reviewing || state.desktop, setDrawer);
   const request = run.interactions?.find(item => item.status === 'pending'), question = blockedQuestion(run), decision = request?.id ?? question?.question ?? null;
   const barred = policy.question === 'bar' && hasPendingDecision(run, request, question);
   useBrowserFocus({ runId: run.id, driving, said: run.events.findLast(event => event.kind === 'message')?.id ?? null, decision, layout, compact, policy, busy: playing });
@@ -119,14 +127,19 @@ function RunWorkspace({ run, setRun, mode }) {
   const timeline = () => <TimelineTile run={run} live={false} earlierRuns={history} labels={state.labels} traceViewer={state.traceViewer === true} onOpenArtifact={setPreview} onReference={fromDrawer(reference)} onDiff={fromDrawer(() => selectTile('diff'))}/>;
   const tiles = {
     ...contributed,
+    files: { title: 'Files', icon: Folder, render: () => <FilesTile live={live} onReference={referenceLine}/> },
+    terminal: { title: 'Terminal', live: Boolean(session), icon: SquareTerminal, render: () => session && <Screen session={session}/> },
     walkthrough: { title: 'Walkthrough', icon: Images, bare: true, render: () => <iframe className="walkthrough-frame" title="Walkthrough report" sandbox="allow-downloads" src={`/api/runs/${run.id}/walkthrough?embed=1`}/> },
     chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
     diff: { title: 'Diff', icon: FileText, live: !done, render: () => <DiffTile run={run} live={live} onReference={referenceLine}/> },
     checks: { title: 'Checks', icon: FlaskConical, render: () => <ChecksTile run={run} onOpenArtifact={setPreview} onTimeline={hasTimeline ? openTimeline : undefined}/> },
-    browser: { title: 'Browser', icon: Globe, live: true, bare: layout.full === 'browser', render: () => <BrowserTile run={run} full={layout.full === 'browser'} onFull={() => layout.toggleFull('browser')} onOpenArtifact={setPreview}/> },
+    browser: { title: state.desktop ? 'Preview' : 'Browser', icon: Globe, live: true, bare: layout.full === 'browser', render: () => <BrowserTile run={run} full={layout.full === 'browser'} onFull={() => layout.toggleFull('browser')} onOpenArtifact={setPreview}/> },
     backend: { title: 'Backend', icon: Server, live: !done, render: () => <BackendTile run={run}/> },
     games: { title: 'Games', icon: Gamepad2, render: () => <GamesTile paused={Boolean(decision)} onPlaying={setPlaying}/> },
   };
+  if (state.desktop) for (const tile of ['chat', 'diff', 'checks', 'files', 'browser', 'terminal']) {
+    tiles[tile].detach = '/sessions?id=' + (tile === 'terminal' ? session?.id : run.id) + '&panel=' + tile;
+  }
   return <main className={`run-page ${drawer ? 'has-drawer' : ''}`} data-run-id={run.id}>
     <RunHeader run={run} labels={state.labels} elapsed={totalElapsed} done={done} tiles={tiles} available={available} layout={layout} compact={compact} drawer={drawer} onDrawer={setDrawer} onCancel={cancel}/>
     <UsageRecovery run={run} onUpdate={setRun}/>
@@ -140,6 +153,6 @@ function RunWorkspace({ run, setRun, mode }) {
 
 export function Run({ id }) {
   const { state, loaded } = useWorkspace(), { run, setRun, error } = useRunStream(id), { layout } = usePreferences();
-  if (!run) return <main className="page"><Link href="/">← All work</Link><h1>{loaded && !state.runs.some(item => item.id === id) ? 'Run not found' : 'Loading your run…'}</h1>{error && <p className="error">{error}</p>}</main>;
+  if (!run || !loaded) return <main className="page"><Link href="/">← All work</Link><h1>{loaded && !state.runs.some(item => item.id === id) ? 'Run not found' : 'Loading your run…'}</h1>{error && <p className="error">{error}</p>}</main>;
   return <RunWorkspace key={layout} run={run} setRun={setRun} mode={layout}/>;
 }

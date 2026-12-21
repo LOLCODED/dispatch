@@ -85,7 +85,7 @@ function Composer({ state, workspaceId, taskRef, children, quiet }) {
           refresh();
           return;
         }
-        if (result.kind === 'answer') setReply({ id: result.id, title: request.input.split('\n')[0].slice(0, 96) });
+        if (result.kind === 'answer') setReply({ id: result.id, title: request.input });
         if (result.kind === 'change') {
           edit('');
           attachments.clear();

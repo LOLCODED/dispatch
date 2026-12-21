@@ -1,3 +1,4 @@
+import { reviewFixTask } from '../src/briefing.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -276,4 +277,20 @@ test('manual checks match the visible scope and mode without consuming unrelated
   engine.store.state.directorPaused = true;
   await assert.rejects(director.checkNow(selected), /paused/);
   assert.equal(calls.length, 1);
+});
+
+test('saving a fix keeps its workspace and source without making it eligible for batch review', async t => {
+  const { live, engine, project, scope } = await fixture(t, () => ({
+    sessionId: 'review', outcome: 'completed', summary: 'Hold. Retry creates two records.',
+  }));
+  const run = await live.create({ input: 'Review Service', projectId: project.id, workspaceId: scope.id, kind: 'answer' }, { director: true });
+  await settle(engine, run);
+  const tasks = new Tasks(live);
+  const fix = tasks.save(reviewFixTask({ ...run, workspaceId: scope.id }, run.summary));
+  assert.equal(tasks.kind(fix), 'change');
+  assert.equal(fix.sourceRunId, run.id);
+  assert.equal(fix.workspaceId, scope.id);
+  assert.equal(fix.projectId, project.id);
+  await assert.rejects(tasks.start(fix.id, { review: true }), /available review/);
+  assert.equal(engine.runs.length, 1);
 });

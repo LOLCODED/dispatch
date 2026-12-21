@@ -145,3 +145,51 @@
   .rail .rail-space { padding:0; }
   .desk-compose { padding:12px; }
 }
+
+/* Conversation first. Keep evidence and delivery available on demand. */
+.desktop-shell .run-heading { min-height:60px; flex-wrap:wrap; height:auto; padding-block:8px; }
+.desktop-shell .run-actions { flex-wrap:wrap; }
+.desktop-shell .run-heading h1 { max-width:40vw; }
+.desktop-shell .run-dock { padding:12px 24px 24px; }
+.desktop-shell .run-composer { padding:14px; border-radius:18px; }
+.desktop-shell .conversation { padding:24px clamp(16px,3vw,38px); }
+.desktop-shell .conversation>*,.desktop-shell .run-dock>* { max-width:740px; }
+.decision-summary { overflow-wrap:anywhere; line-height:1.65; font-size:15px; }
+.decision-summary .brand { font-size:14px; letter-spacing:0; margin:8px 0 22px; }
+.decision-summary .brand svg { width:22px; height:22px; }
+.decision-summary h2,.decision-summary .decision-lead>:first-child { font-size:23px; line-height:1.35; font-weight:630; letter-spacing:-.02em; margin:0 0 16px; }
+.decision-summary .markdown { font-size:15px; }
+.decision-summary details { margin:22px 0; }
+.decision-summary summary { font-size:13px; color:var(--muted-foreground); margin-bottom:16px; }
+.summary-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:22px; }
+.tile-terminal .tile-body { display:flex; flex-direction:column; padding:0; }
+.changed-files>button { display:flex; justify-content:space-between; width:100%; gap:8px; text-align:left; padding:10px 5px; font-size:13px; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+.changed-files>button:hover { color:var(--success); }
+.changed-files small { white-space:nowrap; }
+.desk-sessions { gap:8px; padding:20px 24px; }
+.desk-sessions .desk-title { margin-bottom:10px; }
+.desk-sessions .desk-title .desk-tools:first-child :is(button,.select-trigger) { background:transparent; }
+.pane-controls:empty { display:none; }
+.desk-sessions .desk-tabs { gap:3px; border-bottom:1px solid var(--border); }
+.desk-sessions :is(.desk-tabs,.session-toolbar) button,.desk-sessions .session-toolbar a { background:transparent; border-radius:0; color:var(--muted-foreground); padding:9px 12px; gap:8px; }
+.desk-sessions :is(.desk-tabs,.session-toolbar) button[aria-pressed=true] { color:var(--foreground); background:transparent; box-shadow:inset 0 -2px var(--success); }
+.desk-tabs i { width:7px; height:7px; border-radius:50%; background:var(--muted-foreground); flex:none; }
+.desk-tabs [data-activity="Running"],.desk-tabs [data-activity="Completed"] { background:var(--success); }
+.desk-tabs [data-activity="Waiting"],.desk-tabs [data-activity="Input likely"] { background:var(--attention); }
+.session-pane { border-radius:0; border:0; }
+.session-panes:has(>:nth-child(2)) .session-pane { border:1px solid var(--border); border-radius:8px; }
+.session-panes:has(>:nth-child(2)) .session-pane[data-focused=true] { border-color:var(--success); }
+.session-pane .session-toolbar { padding:0; gap:2px; border-bottom:1px solid var(--border); }
+.session-options { padding:8px; }
+.session-chat { min-height:0; overflow:auto; }
+.session-chat.panel-chat { padding:0; min-height:270px; }
+.session-toolbar button { flex:none; }
+.desk .session-chat .decision-summary p { color:var(--foreground); }
+.desk .session-chat .decision-summary h2 { font-size:22px; }
+.desk-sessions .desk-screen { min-height:200px; }
+@media(max-width:900px) {
+  .desk-sessions { padding:12px; }
+  .desktop-shell .run-heading h1 { max-width:60vw; }
+  .desktop-shell .run-actions { max-width:100%; }
+  .desktop-shell .walkthrough-tab-label { display:none; }
+}

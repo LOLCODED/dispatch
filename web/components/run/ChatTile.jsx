@@ -1,3 +1,4 @@
+import { DecisionSummary } from './DecisionSummary';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDown, ArrowUpRight } from 'lucide-react';
@@ -8,7 +9,7 @@ import { Decision } from '@/components/Decision';
 import { composerMode, RunComposer } from '@/components/run/RunComposer';
 import { AgentPulse } from '@/components/run/AgentPulse';
 import { runningAppUrl } from '@/components/run/AppFrame';
-import { api, Link, navigate, terminal } from '@/lib/workspace';
+import { api, Link, navigate, terminal, useWorkspace } from '@/lib/workspace';
 import { useScrollShadow } from '@/lib/scroll-shadow';
 import { useSmoothText } from '@/lib/smooth-text';
 import { prefersReducedMotion } from '@/lib/motion';
@@ -26,18 +27,19 @@ function currentActivity(run, labels) {
 }
 
 // Follows content growth (including smoothed streaming text) only while the reader is at the end.
-function useFollowScroll() {
+function useFollowScroll(summary) {
   const ref = useRef(null), pinned = useRef(true), [following, setFollowing] = useState(true);
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
+    if (summary) { element.scrollTop = 0; return; }
     const follow = () => { if (pinned.current) element.scrollTop = element.scrollHeight; };
     follow();
     const mutations = new MutationObserver(follow), resize = new ResizeObserver(follow);
     mutations.observe(element, { childList: true, subtree: true, characterData: true });
     resize.observe(element);
     return () => { mutations.disconnect(); resize.disconnect(); };
-  }, []);
+  }, [summary]);
   const onScroll = event => { const element = event.currentTarget, atEnd = element.scrollHeight - element.scrollTop - element.clientHeight < 64; pinned.current = atEnd; setFollowing(atEnd); };
   const followLatest = () => { pinned.current = true; setFollowing(true); ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: prefersReducedMotion() ? 'instant' : 'smooth' }); };
   return { ref, following, onScroll, followLatest };
@@ -76,18 +78,23 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const done = terminal.has(run.status), working = !done && run.status !== 'queued', agent = agentName(run);
   const asking = asksQuestion(run, request, question);
   const showComposer = !run.supersededBy && !request && !asking && Boolean(!done || run.sessionId || draft.trim());
-  const landing = useTaskEntry(run.id)?.landing, scroll = useFollowScroll();
+  const { state } = useWorkspace(), entry = useTaskEntry(run.id), landing = entry?.landing;
+  const summary = Boolean(state.desktop && !decisionElsewhere && entry?.latest.id === run.id &&
+    (request || question || done && (run.kind === 'answer' || entry.state === 'decision' || entry.latest.linkedBlockers?.length)));
+  const scroll = useFollowScroll(summary);
+  const transcript = <RunHistory run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity}/>;
   useScrollShadow(scroll.ref);
   return <div className="chat-tile">
     <section ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
-      <RunHistory run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity}/>
+      {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request}>{transcript}</DecisionSummary> : transcript}
       {run.streamingMessage && <StreamingMessage agent={agent} text={run.streamingMessage}/>}
       {!decisionElsewhere && <PendingDecision run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
       {done && <HandoffOutcome run={run}/>}
       {landing && <LandingTurn landing={landing}/>}
-      {working && !request && <AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/>}
+      {working && !request && state.desktop && <p className="muted" role="status">{currentActivity(run, labels) || "Working…"}</p>}
+      {working && !request && !state.desktop && <AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/>}
     </section>
-    <AnimatePresence>{!scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
+    <AnimatePresence>{!summary && !scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
     {(run.supersededBy || showComposer) && <div className="run-dock">
       {run.supersededBy && <Button variant="outline" asChild><Link href={`/runs/${run.supersededBy}`}>Continued in a newer turn · Open<ArrowUpRight aria-hidden="true"/></Link></Button>}
       {showComposer && <RunComposer key={run.id} run={run} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} onUpdate={onUpdate}/>}

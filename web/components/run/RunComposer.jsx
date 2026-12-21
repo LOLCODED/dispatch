@@ -52,7 +52,8 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
   const { state } = useWorkspace(), { keybinds } = usePreferences(), command = question ? null : parseCommand(draft);
   const { busy, error, setError, perform } = useAction(), drop = useReferenceDrop(setDraft);
   const attachments = useAttachments(`run:${run.id}`, setError), reading = attachments.documents.reading;
-  const mode = composerMode(run), locked = mode === 'handoff', canSend = mode === 'followup' || mode === 'interrupt', suggestion = mode === 'followup' ? suggestedReply(run) : null;
+  const mode = composerMode(run), locked = mode === 'handoff', canSend = mode === 'followup' || mode === 'interrupt', suggestion = mode === 'followup' && !(state.desktop && run.kind === 'answer') ? suggestedReply(run) : null;
+  const conversation = state.desktop && run.kind === 'answer' && mode === 'followup';
   const submit = event => {
     event.preventDefault();
     if (locked || dictating) return;
@@ -65,11 +66,11 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
   const change = event => { setDraft(event.target.value); setSavedTask(''); };
   return <form onSubmit={submit} onPaste={attachments.pasted.paste} className={`composer run-composer ${drop.over ? 'is-drop-target' : ''}`} {...drop.handlers}>
     <label className="sr-only" htmlFor="followup-input">{question ? 'Your answer' : 'Continue this ticket'}</label>
-    <CommandTextarea ref={composerRef} id="followup-input" value={draft} accent={!question} onChange={change} onKeyDown={keys} placeholder={suggestion ?? placeholders[mode]} aria-describedby={suggestion ? 'followup-suggestion' : undefined} maxLength={12000} rows={2} disabled={locked}/>
+    <CommandTextarea ref={composerRef} id="followup-input" value={draft} accent={!question} onChange={change} onKeyDown={keys} placeholder={conversation ? 'Reply to Dispatch…' : suggestion ?? placeholders[mode]} aria-describedby={suggestion ? 'followup-suggestion' : undefined} maxLength={12000} rows={2} disabled={locked}/>
     <AttachmentList attachments={attachments} busy={busy}/>
     {forget && <ForgetCard query={forget.query} matches={forget.matches} projects={state.projects} onDone={() => { setForget(null); setDraft(''); }}/>}
     <div className="composer-bar">
-      <div className="composer-pickers">{run.kind !== 'landing' && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError}/>}</div>
+      <div className="composer-pickers">{conversation ? <small className="muted">Read only</small> : run.kind !== 'landing' && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError}/>}</div>
       <div className="composer-actions">
         {suggestion && !question && !draft.trim() && <small id="followup-suggestion" className="suggestion-hint"><kbd>Tab</kbd> to use</small>}
         {state.desktop && <Dictate disabled={busy || locked} onBusy={listen} onError={setError} onText={text => {

@@ -11,6 +11,10 @@ test('review verdicts distinguish missing evidence, findings and unclassified re
   assert.equal(reviewOutcome(review('1', 'No findings.\n\nI could not access the diff.')), 'incomplete');
   assert.equal(reviewOutcome(review('1', 'No findings, except for a regression.')), 'unknown');
   assert.equal(reviewOutcome(review('1', 'Done')), 'unknown');
+  assert.equal(reviewOutcome(review('1', 'Approved. Follow up on the naming issue.')), 'unknown');
+  assert.equal(reviewOutcome(review('1', 'No blocking findings. Minor bug on retry.')), 'unknown');
+  assert.equal(reviewOutcome(review('1', 'No findings. I did not have access to the patch.')), 'incomplete');
+  assert.equal(reviewOutcome({ ...review('1', ''), status: 'cancelled' }), undefined);
   assert.equal(reviewOutcome({ ...review('1', 'Approved.'), status: 'failed' }), 'incomplete');
   assert.equal(reviewOutcome({ ...review('1', 'Approved.'), title: 'How does the cache work?' }), undefined);
 });

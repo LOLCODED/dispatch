@@ -12,12 +12,16 @@ Connect trusted repositories, confirm their bases and checks, and enable the pro
 
 ## Home
 
-The composer, briefing and task board share one page so you can triage a batch of reviews without opening every transcript or switching between work lists. Press / to focus the composer. Enter sends and Shift+Enter inserts a newline. The microphone on Home and task follow-ups requests microphone and speech recognition access on first use. It requires on-device recognition for your Mac's language. Stop to insert the transcript into your editable draft. Recording stops when the window loses focus or after 55 seconds. Dispatch sends the text only when you submit it.
+Home shows one composer. When something needs attention, the same screen shows up to three decisions and a link to the rest. Paused, archived and completed tasks stay in **View all work**. The previous dashboard presets remain stored for compatibility and no longer select a Home layout.
 
-- Ask a question to start a read-only conversation. Continue it with another message or choose **New topic**. Home fetches the active answer on completion. Use **Answers and review findings** for searchable first-paragraph excerpts and links to evidence. An excerpt can omit qualifications later in the answer.
-- Use **Save task** or start with `/todo` to file a request. The task board on Home keeps folders, search, filtering, sorting, history and batch controls. **Review on this page** queues visible review requests individually and skips archived, parked and implementation tasks. A “Read-only” heading on line one or two also marks a saved review.
+Use Command-K to find tasks, terminal sessions, plugins and settings across workspaces. Arrow keys select a match and Enter opens it. The sidebar can collapse to icons. Press / to focus the composer. Enter sends and Shift+Enter inserts a newline. The microphone on Home and task follow-ups requests microphone and speech recognition access on first use. It requires on-device recognition for your Mac's language. Stop to insert the transcript into your editable draft. Recording stops when the window loses focus or after 55 seconds. Dispatch sends the text only when you submit it.
+
+- Ask a question to start a read-only conversation. Continue it with another message or choose **New topic**. Home fetches the active answer on completion. Open the conversation for the full response and follow-up controls. Expand **Conversation and activity** to inspect the transcript.
+- Use **Save task** or start with `/todo` to file a request. **View all work** keeps folders, search, status filters, sorting, history and batch controls. Task search includes repository names and short answer excerpts. **Review on this page** queues visible review requests individually and skips archived, parked and implementation tasks. A “Read-only” heading on line one or two also marks a saved review.
 - Questions and reviews skip worktrees, setup, validation and publication. The Dispatch browser tool is offered for read-only work only when explicitly requested, for example “use the browser”. Network and tool access still depend on provider support. Missing evidence can leave a review inconclusive.
-- Use **Customize** to choose, reorder and resize panels. Presets and panel sizes persist in the service. Drafts and open tab layouts are local to the WebView.
+- Review counts describe recorded replies, not distinct PRs or passing checks. Explicit verdicts can report findings or no findings. Missing evidence and unsuccessful attempts count as incomplete. Unrecognized wording stays unclassified. Check the report for qualifications.
+- **Save fix as task** saves a local task linked to a finding. Open it to review or edit the instructions before starting work. **Later** pauses a stopped task. **Mark done** removes it from the briefing. Neither action publishes a change.
+- In a task, drag a panel by its title, resize the split or detach a supported panel into another window. **Result** opens the full evidence drawer. Drafts and tab layouts are local to the WebView.
 
 ### Work across repositories
 
@@ -35,9 +39,9 @@ Supported conversations expose `dispatch_director` for status and assigned work.
 
 ## Sessions
 
-Open a native CLI in a repository, your home folder or a stopped task's available Git worktree. **CLI history** uses the provider's own resume picker for Codex and Claude Code with default access. Native input goes directly to the CLI outside tracked checks, delivery controls and queue limits. Tracked conversations and background work appear alongside terminals. Open a task for its browser, diff, checks and file evidence.
+Open a native CLI in a repository, your home folder or a stopped task's available Git worktree. **CLI history** uses the provider's own resume picker for Codex and Claude Code with default access. Native input goes directly to the CLI outside tracked checks, delivery controls and queue limits. Tracked conversations and background work appear alongside terminals. Tracked conversations and terminals attached to a run can switch between Chat, Terminal, Diff, Preview, Files and Checks as evidence becomes available. Files shows the changed paths in the patch. A standalone CLI has no tracked diff or verification record.
 
-Use Command-K to search and Ctrl+] or Ctrl+[ to switch tabs. Drag tabs to reorder. Open a second pane, change its size, stack or swap the panes, or pop a session into another window. Only visible panes subscribe to output. Closing a viewer leaves terminal processes alive. **End session** terminates the process. Layouts persist, but running PTYs require the original service. A service restart does not automatically relaunch CLI commands.
+Open **All sessions** or press Command-F to search the current workspace. Use Ctrl+] or Ctrl+[ to switch tabs. Drag tabs to reorder. Open a second pane, change its size, stack or swap the panes, or pop a session into another window. Only visible panes subscribe to output. Closing a viewer leaves terminal processes alive. Use **Session options** to rename a terminal or choose **End session** to terminate the process. Layouts persist, but running PTYs require the original service. A service restart does not automatically relaunch CLI commands.
 
 Running and Quiet describe recent output. Input likely is inferred from visible prompts. Only process exit determines Completed or Exited. Tracked tasks use their recorded lifecycle.
 
