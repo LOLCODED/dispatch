@@ -24,7 +24,7 @@ function readLayout(mode) {
 export const clampRatio = ratio => Math.min(0.8, Math.max(0.25, Number(ratio) || 0.56));
 
 export function useMediaQuery(query) {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  const [matches, setMatches] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
   useEffect(() => {
     const media = window.matchMedia(query), update = () => setMatches(media.matches);
     update(); media.addEventListener('change', update);

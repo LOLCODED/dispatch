@@ -95,6 +95,62 @@ test('Home keeps the active reply, supports dictating a draft and opens workspac
   await expect(page.getByRole('button', { name: 'Check all now' })).toBeDisabled();
 });
 
+test('New session supports keyboard launch, native history, searchable folders and opening beside', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request), starts = [];
+  state.projects = [{ id: 'aa', name: 'Store' }, { id: 'bb', name: 'Service' }];
+  await page.route('/api/terminals', route => {
+    const data = route.request().postDataJSON();
+    starts.push(data);
+    if (data.profile === 'grok') return route.fulfill({ status: 400, json: { error: 'CLI unavailable' } });
+    const session = { ...data, id: String(starts.length), name: 'Example', status: 'running', activity: 'Running' };
+    state.sessions.push(session);
+    return route.fulfill({ json: session });
+  });
+  await page.route(/\/api\/terminals\/\d+$/, route => route.fulfill(route.request().method() === 'GET' ?
+    { contentType: 'text/event-stream', body: ': attached\n\n' } : { json: {} }));
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 1120, height: 760 });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Sessions', exact: true }).click();
+  const launch = page.getByRole('button', { name: 'New session' });
+  await expect(launch).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('launcher-empty.png') });
+  await page.keyboard.press('Meta+t');
+  const dialog = page.getByRole('dialog', { name: 'New session' });
+  await expect(dialog.getByRole('radio', { name: 'Codex' })).toBeFocused();
+  await page.screenshot({ path: test.info().outputPath('launcher.png') });
+  await page.keyboard.press('ArrowDown');
+  await expect(dialog.getByRole('radio', { name: 'Claude Code' })).toBeChecked();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('application', { name: 'claude terminal' })).toBeFocused();
+  await launch.click();
+  await dialog.getByLabel('Terminal access').click();
+  await page.getByRole('option', { name: 'Full access' }).click();
+  await expect(dialog.getByText('CLI history')).toHaveCount(0);
+  await dialog.getByLabel('Working folder').click();
+  await page.getByLabel('Find a folder').fill('serv');
+  await page.getByLabel('Find a folder').press('Enter');
+  await expect(dialog.getByLabel('Terminal access')).toHaveText('CLI defaults');
+  await dialog.getByLabel('Open beside current session').check();
+  await dialog.getByText('CLI history').click();
+  await expect(page.getByRole('application')).toHaveCount(2);
+  expect(starts).toEqual([
+    { projectId: '', profile: 'claude', access: 'standard', history: false },
+    { projectId: 'bb', profile: 'codex', access: 'standard', history: true },
+  ]);
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await launch.click();
+  await page.screenshot({ path: test.info().outputPath('launcher-mobile.png') });
+  await dialog.getByText('Grok').click();
+  await expect(dialog.getByLabel('Terminal access')).toHaveCount(0);
+  await dialog.getByText('Start session').click();
+  await expect(dialog.getByRole('alert')).toHaveText('CLI unavailable');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('application')).toHaveCount(2);
+});
+
 test('Sessions restores split order, keeps terminal shortcuts out of the PTY and searches providers', { tag: '@ui' }, async ({ page, request }) => {
   const state = await desktop(page, request);
   state.sessions = ['claude', 'codex', 'grok'].map((profile, i) => ({
@@ -111,23 +167,76 @@ test('Sessions restores split order, keeps terminal shortcuts out of the PTY and
   const sessions = page.getByRole('link', { name: 'Sessions', exact: true });
   await sessions.click();
   await expect(page.getByRole('application', { name: 'grok terminal' })).toBeVisible();
-  await page.getByRole('button', { name: 'Split', exact: true }).click();
   const panes = page.getByRole('application');
+  const tab = profile => page.getByRole('button', { name: new RegExp('Example · ' + profile) });
+  const area = page.locator('.session-panes');
+  const box = await area.boundingBox();
+  const drag = async (source, x, y, hint) => {
+    await source.hover();
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * x, box.y + box.height * y, { steps: 12 });
+    await expect(page.locator('.session-drops')).toHaveText(hint);
+    if (hint === 'Split right') await page.screenshot({ path: test.info().outputPath('drop.png') });
+    await page.mouse.up();
+  };
+  await drag(tab('claude'), .94, .5, 'Split right');
   await expect(panes).toHaveCount(2);
-  await page.getByRole('button', { name: 'Swap panes' }).click();
+  await expect(panes.first()).toHaveAccessibleName('grok terminal');
+  await drag(page.locator('.pane-grip').first(), .75, .5, 'Swap panes');
+  const divider = page.getByRole('separator', { name: 'Pane size' });
+  await divider.hover();
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .6, box.y + box.height * .5, { steps: 8 });
+  await page.mouse.up();
+  await expect(divider).toHaveAttribute('aria-valuenow', '60');
+  await page.screenshot({ path: test.info().outputPath('split.png') });
   await expect(panes.first()).toHaveAccessibleName('claude terminal');
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await sessions.click();
   await expect(panes).toHaveCount(2);
   await expect(panes.first()).toHaveAccessibleName('claude terminal');
+  await expect(divider).toHaveAttribute('aria-valuenow', '60');
+  await divider.dblclick();
+  await expect(divider).toHaveAttribute('aria-valuenow', '50');
+  await drag(tab('grok'), .5, .96, 'Split bottom');
+  await expect(divider).toHaveAttribute('aria-orientation', 'horizontal');
+  await divider.press('ArrowDown');
+  await expect(divider).toHaveAttribute('aria-valuenow', '55');
   await panes.first().press('Control+]');
   await expect(panes.first()).toHaveAccessibleName('codex terminal');
-  await page.getByRole('button', { name: 'Single pane' }).click();
+  await drag(tab('claude'), .5, .75, 'Open here');
+  await expect(panes.first()).toHaveAccessibleName('codex terminal');
+  await expect(panes.last()).toHaveAccessibleName('claude terminal');
+  await tab('grok').hover();
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .5, box.y + box.height * .25, { steps: 6 });
+  await expect(page.locator('.session-drops')).toHaveText('Open here');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(panes.first()).toHaveAccessibleName('codex terminal');
+  await page.getByRole('button', { name: 'Session layout' }).click();
+  await page.getByRole('menuitem', { name: 'Single pane' }).click();
   await page.getByRole('button', { name: /All sessions/ }).click();
   await page.getByLabel('Search sessions').fill('claude');
   await page.getByLabel('Search sessions').press('Enter');
   await expect(panes).toHaveCount(1);
   await expect(panes.first()).toHaveAccessibleName('claude terminal');
+  await tab('grok').dragTo(tab('claude'));
+  await expect(page.locator('.desk-tabs button').first()).toContainText('grok');
+  await expect(panes.first()).toHaveAccessibleName('claude terminal');
+  await drag(tab('codex'), .05, .5, 'Split left');
+  await page.locator('.pane-grip').last().dblclick();
+  await expect(panes).toHaveCount(1);
+  await expect(panes.first()).toHaveAccessibleName('claude terminal');
+  await page.keyboard.press('Meta+f');
+  await page.getByLabel('Search sessions').fill('codex');
+  const result = page.getByRole('button', { name: 'codex · Example' });
+  await expect(result).toBeVisible();
+  const target = await area.boundingBox();
+  await result.dragTo(area, { targetPosition: { x: target.width - 20, y: target.height / 2 } });
+  await expect(page.getByLabel('Search sessions')).toHaveCount(0);
+  await expect(panes).toHaveCount(2);
+  await expect(panes.last()).toHaveAccessibleName('codex terminal');
   expect(inputs).toEqual([]);
 });
 

@@ -5,10 +5,11 @@ import { ChecksTile } from '@/components/run/ChecksTile';
 import { BrowserTile } from '@/components/run/LiveBrowser';
 import { lineReference } from '@/lib/diff.mjs';
 import { boardView } from '@/lib/board.mjs';
-import { Select } from '@/components/Select';
+import { SessionLauncher, modes } from '@/components/SessionLauncher';
+import { SessionPanes, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Ellipsis, Plus, Search, SquareTerminal, X } from 'lucide-react';
-import { api, Link, preference, savePreference, terminal, useWorkspace } from '@/lib/workspace';
+import { ArrowUpRight, Columns2, Ellipsis, GripVertical, Search, SquareTerminal, X } from 'lucide-react';
+import { api, Link, preference, savePreference, useWorkspace } from '@/lib/workspace';
 import { ChatTile } from '@/components/run/ChatTile';
 import { Lightbox } from '@/components/run/Artifacts';
 import { appendReference } from '@/components/run/RunComposer';
@@ -18,7 +19,6 @@ import { WorkspacePicker, useDesktopWorkspace } from '@/components/DesktopWorksp
 import { ListControls, Pager, useListControls, usePage } from '@/components/ListControls';
 import { filterSort, textMatches } from '@/lib/list-view.mjs';
 
-const modes = { standard: 'CLI defaults', full: 'Full access', workspace: 'Workspace', 'read-only': 'Read only' };
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 function Conversation({ id, panel, switchTo }) {
   const { state } = useWorkspace();
@@ -57,44 +57,8 @@ function readLayout(key) {
   return { tabs: [], panes: [], focus: 0, vertical: false };
 }
 
-function Launcher({ state, workspaceId, opened, fail, initialFolder }) {
-  const [profile, pick] = useState('codex'), [access, permit] = useState('standard');
-  const [busy, starting] = useState(false);
-  const worktrees = state.runs.filter(r => r.worktree && !r.supersededBy && !r.worktreeRemovedAt && terminal.has(r.status));
-  const [folder, choose] = useState(() => initialFolder ? 'run:' + initialFolder : state.projects.length === 1 ? state.projects[0].id : '');
-  const unavailable = folder.startsWith('run:') && !worktrees.some(r => r.id === folder.slice(4));
-  const history = ['codex', 'claude'].includes(profile);
-  async function launch(resume) {
-    starting(true);
-    fail('');
-    try {
-      const target = folder.startsWith('run:') ? { runId: folder.slice(4) } : { projectId: folder };
-      const session = await api('/api/terminals', { ...target, workspaceId, profile, access, history: resume });
-      opened(session.id);
-      refresh();
-    } catch (error) { fail(error.message); }
-    finally { starting(false); }
-  }
-  return <div className="desk-tools">
-    {unavailable && <p role="alert">This worktree is unavailable here. Choose its workspace or another folder.</p>}
-    <Select aria-label="Working folder" value={folder} onChange={event => { choose(event.target.value); permit('standard'); }}>
-      <option value="">Home folder</option>
-      {state.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-      {worktrees.map(r => <option key={r.id} value={'run:' + r.id}>{'Worktree · ' + r.title}</option>)}
-    </Select>
-    <Select aria-label="Terminal profile" value={profile} onChange={event => { pick(event.target.value); permit('standard'); }}>
-      {['codex','claude','grok','cursor','opencode','pi','shell'].map(p => <option key={p}>{p}</option>)}
-    </Select>
-    {history && <Select aria-label="Terminal access" value={access} onChange={event => permit(event.target.value)}>
-      {(profile === 'codex' ? Object.keys(modes) : ['standard','full']).map(k => <option key={k} value={k}>{modes[k]}</option>)}
-    </Select>}
-    <button className="desk-primary" disabled={busy || unavailable} onClick={() => launch(false)}>Start session</button>
-    {history && access === 'standard' && <button disabled={busy || unavailable} onClick={() => launch(true)}>CLI history</button>}
-  </div>;
-}
-
 const panelNames = { chat: 'Chat', terminal: 'Terminal', diff: 'Diff', browser: 'Preview', files: 'Files', checks: 'Checks' };
-function SessionPane({ session, focused, focus, close, fail, visible, panel, switchTo }) {
+function SessionPane({ session, focused, focus, close, fail, visible, panel, switchTo, drag, expand }) {
   const { state } = useWorkspace();
   const [options, toggle] = useState(false);
   const id = session.chat ? session.id : session.runId;
@@ -113,6 +77,8 @@ function SessionPane({ session, focused, focus, close, fail, visible, panel, swi
   }
   return <section className="session-pane" data-focused={focused} onPointerDown={focus} onFocus={focus}>
     <header className="desk-tools session-toolbar">
+      {expand && <span className="pane-grip" {...drag} title={session.name + ' · Drag to move or double-click to expand'}
+        onDoubleClick={expand}><GripVertical size={15}/><span>{session.name} · {session.profile}</span></span>}
       {Object.entries(panelNames).map(([key, label]) => available[key] &&
         <button key={key} aria-pressed={selected === key} onClick={() => switchTo(key)}>{label}</button>)}
       <span className="compose-space"/>
@@ -175,11 +141,19 @@ function SessionDesk({ workspace, embedded, detached }) {
   function open(id, split = false) {
     const next = panes.slice(), index = next.includes(id) ? next.indexOf(id) : split && next.length === 1 ? 1 : focus;
     next[index] = id;
-    save({ tabs: [...new Set([...tabs, id])], panes: next, focus: index });
+    place(id, { panes: next, focus: index });
+  }
+  function place(id, change) {
+    save({ tabs: [...new Set([...tabs, id])], ...change });
     toggle(false);
     configure(false);
     controls.setQuery('');
     requestAnimationFrame(() => container.current?.querySelector('[data-focused=true] .desk-screen')?.focus());
+  }
+  const { surface, preview, stacked, narrow, dragProps } = useSessionLayout({ panes, tabs, ratio: layout.ratio, vertical: layout.vertical, place, move });
+  function showSessions() {
+    toggle(true);
+    requestAnimationFrame(() => search.current?.querySelector('input')?.focus());
   }
   function close(id) {
     save({ tabs: tabs.filter(t => t !== id), panes: panes.filter(t => t !== id), focus: 0 });
@@ -199,10 +173,15 @@ function SessionDesk({ workspace, embedded, detached }) {
   useEffect(() => {
     if (detached) return;
     function shortcut(event) {
+      if (launch || document.querySelector('[role="dialog"]')) return;
+      if (event.metaKey && event.key.toLowerCase() === 't') {
+        event.preventDefault();
+        toggle(false);
+        configure(true);
+      }
       if (event.metaKey && event.key.toLowerCase() === 'f') {
         event.preventDefault();
-        toggle(true);
-        requestAnimationFrame(() => search.current?.querySelector('input')?.focus());
+        showSessions();
       }
       if (!event.ctrlKey || ![']','['].includes(event.key) || !tabs.length) return;
       event.preventDefault();
@@ -211,66 +190,68 @@ function SessionDesk({ workspace, embedded, detached }) {
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
   });
+  const launcher = <SessionLauncher open={launch} onChange={next => { configure(next); if (next) toggle(false); }}
+    state={state} workspaceId={scope?.id} opened={open} initialFolder={target} canSplit={panes.length === 1}/>;
   return <section ref={container} className={'desk desk-sessions' + (embedded ? ' embedded' : '')}>
     {!detached && <>
       <div className="desk-title">
         {!embedded && <div className="desk-tools"><h2>Sessions</h2>{workspace.groups.length > 0 && <WorkspacePicker workspace={workspace}/>}</div>}
-        <div className="desk-tools">
-          <button aria-expanded={browse} onClick={() => { toggle(!browse); controls.setQuery(''); configure(false); }}><Search size={14}/>All sessions · {items.length}</button>
-          <button aria-expanded={launch} onClick={() => { configure(!launch); toggle(false); }}><Plus size={15}/>New session</button>
+        <div className="desk-tools session-actions">
+          <button aria-expanded={browse} title="Search sessions (⌘F)" onClick={() => { controls.setQuery(''); if (browse) toggle(false); else showSessions(); }}>
+            <Search size={16}/>All sessions <span>{items.length}</span>
+          </button>
+          {panes.length > 0 && launcher}
         </div>
       </div>
-      {launch && <Launcher state={state} workspaceId={scope?.id} opened={open} fail={fail}
-        initialFolder={target}/>}
+      {background.length > 0 && <div className="desk-tools"><button onClick={() => open(background[0].id)}>{background.length} in background · {background[0].name}</button></div>}
       {browse && <div className="desk-tools" ref={search} onKeyDown={event => {
         if (event.key === 'Enter' && event.target.type === 'search' && page.items.length) open(page.items[0].id);
         if (event.key === 'Escape') { controls.setQuery(''); toggle(false); }
       }}>
         <ListControls controls={controls} sorts={sorts} searchLabel="Search sessions" placeholder="Search sessions · ⌘F"/>
       </div>}
-      <div className="desk-tools pane-controls">
-        {background.length > 0 && <button onClick={() => open(background[0].id)}>{background.length} in background · {background[0].name}</button>}
-        {panes.length === 1 && items.length > 1 && <button onClick={() => open(items.find(s => s.id !== current).id, true)}>Split</button>}
-        {panes.length === 2 && <>
-          <input type="range" aria-label="Pane size" min="25" max="75" value={layout.ratio ?? 50}
-            onChange={event => save({ ratio: Number(event.target.value) })}/>
-          <button onClick={() => save({ vertical: !layout.vertical })}>{layout.vertical ? 'Side by side' : 'Stack'}</button>
-          <button onClick={() => save({ panes: panes.slice().reverse(), focus: 1 - focus })}>Swap panes</button>
-          <button onClick={() => save({ panes: [current], focus: 0 })}>Single pane</button>
-        </>}
-      </div>
-      {(browse || controls.query) && <div className="session-results">
+      {browse && <div className="session-results">
         {!matches.length && <p>No matching sessions.</p>}
         {page.items.map(s => <div className="desk-row" key={s.id}>
-          <button onClick={() => open(s.id)}>{s.profile} · {s.name}</button>
+          <button className="session-result" {...(current && dragProps(s.id))} onClick={() => open(s.id)}
+            title={current ? 'Drag to a pane or edge' : undefined}>
+            {current && <GripVertical size={15}/>}<span>{s.profile} · {s.name}</span>
+          </button>
           <small>{s.project} {s.activity}</small>
-          {panes.length === 1 && current !== s.id && <button onClick={() => open(s.id, true)}>Open beside</button>}
+          {panes.length === 1 && current !== s.id && <button aria-label={'Open beside · ' + s.name} title="Open beside"
+            onClick={() => open(s.id, true)}><Columns2 size={16}/></button>}
         </div>)}
         <Pager paged={page}/>
       </div>}
-      {tabs.length > 0 && <div className="desk-tabs" aria-label="Open sessions">
-        {tabs.map((id, index) => {
-          const s = byId.get(id);
-          return <button key={id} draggable aria-pressed={current === id} title={s.name}
-            onDragStart={e => e.dataTransfer.setData('application/dispatch-session', id)}
-            onDragOver={e => e.preventDefault()} onDrop={e => move(e.dataTransfer.getData('application/dispatch-session'), index)}
-            onClick={() => open(id)}>
-            <i data-activity={s.activity}/><span className="session-label">{s.name} · {s.profile}</span><span className="session-status">{s.activity}</span>
-          </button>;
-        })}
-        {tabs.indexOf(current) > 0 && <button onClick={() => move(current, tabs.indexOf(current) - 1)}>Move left</button>}
+      {tabs.length > 0 && <div className="session-strip">
+        <div className="desk-tabs" aria-label="Open sessions">
+          {tabs.map((id, index) => {
+            const s = byId.get(id);
+            return <button key={id} {...dragProps(id)} aria-pressed={current === id} data-visible={panes.includes(id)}
+              title={s.name + ' · Drag to an edge to split or onto a pane to move'}
+              data-session-tab={id} data-insert={preview?.index === index ? preview.side : undefined}
+              onClick={() => open(id)}>
+              <i data-activity={s.activity}/><span className="session-label">{s.name} · {s.profile}</span><span className="session-status">{s.activity}</span>
+            </button>;
+          })}
+        </div>
+        <LayoutMenu panes={panes} tabs={tabs} current={current} vertical={layout.vertical} narrow={narrow} save={save} move={move} browse={showSessions}/>
       </div>}
     </>}
     {error && <p role="alert">{error}</p>}
-    {panes.length ? <div style={{ '--pane-ratio': layout.ratio ?? 50 }} className={'session-panes' + (layout.vertical ? ' stacked' : '')}>
+    {panes.length ? <SessionPanes surface={surface} preview={preview} stacked={stacked} ratio={layout.ratio} save={save}>
       {panes.map((id, index) => <SessionPane key={id} session={byId.get(id)} focused={focus === index}
+        drag={dragProps(id)} expand={panes.length === 2 ? () => save({ panes: [id], focus: 0 }) : null}
         panel={layout.views?.[id] ?? (detached && new URLSearchParams(location.search).get('panel'))}
         switchTo={panel => save({ views: { ...layout.views, [id]: panel } })}
         focus={() => { if (index !== focus) save({ focus: index }); }} close={() => close(id)} visible={visible} fail={fail}/>)}
-    </div> : <div className="desk-empty"><SquareTerminal size={28}/>
-      <strong>{detached ? 'Session unavailable' : 'Open a native CLI or a task conversation'}</strong>
-      {!detached && <span>Terminal processes keep running when you leave. Ctrl+[ and Ctrl+] switch tabs.</span>}
-      <Link href={detached ? '/sessions' : '/'}>{detached ? 'All sessions' : 'Back to Home'}</Link>
+    </SessionPanes> : <div className="desk-empty session-empty">
+      <SquareTerminal size={36} strokeWidth={1.5}/>
+      {detached ? <><strong>Session unavailable</strong><Link href="/sessions">All sessions</Link></> : <>
+        <strong>Open a terminal</strong>
+        <span>Run your CLI here or find a conversation in All sessions.</span>
+        {launcher}
+      </>}
     </div>}
   </section>;
 }
