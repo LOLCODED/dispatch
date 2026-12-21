@@ -1,3 +1,4 @@
+import { desktopBrief } from './briefing.mjs';
 import { boardView, pullRequestState } from './board-state.mjs';
 import { InputError } from './engine.mjs';
 
@@ -95,12 +96,15 @@ export function blockers(engine, projectId, scope) {
 }
 
 export function briefing(engine, projectId, scope) {
-  const { decision, active, reviewing, queued, review } = boardView(engine.store.state);
+  const view = boardView(engine.store.state);
+  const { active, reviewing, queued, review } = view;
+  const { decisions } = desktopBrief(view);
+  const needs = new Set(decisions.map(entry => entry.key));
   const entries = (list) => list.filter((entry) => entry.latest && inScope(entry.latest, projectId, scope));
   const groups = [
-    ['Needs you', entries(decision)],
+    ['Needs you', entries(decisions)],
     ['In progress', entries([...active, ...reviewing, ...queued])],
-    ['Ready for review', entries(review)],
+    ['Ready for review', entries(review.filter(entry => !needs.has(entry.key) && entry.latest.kind !== 'answer'))],
   ];
   const workflows = (engine.store.state.workflows ?? []).filter((w) => (!projectId || w.projectId === projectId) && (!scope || w.workspaceId === scope.id || w.workspaceId === 'all' || (!w.workspaceId && scope.projectIds.includes(w.projectId))));
   return {

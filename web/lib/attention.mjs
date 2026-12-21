@@ -1,3 +1,4 @@
+import { desktopBrief } from '../../src/briefing.mjs';
 import { boardView } from './board.mjs';
 
 export const defaultVolume = 60;
@@ -8,7 +9,11 @@ export const clampVolume = value => Number.isFinite(Number(value)) && String(val
 
 const runKey = entry => `${entry.state}:${entry.key}:${entry.latest.id}`;
 
-export function attentionOf({ runs = [], board = {} }) {
+export function attentionOf({ runs = [], board = {}, desktop }) {
+  if (desktop) {
+    const { decisions } = desktopBrief(boardView({ runs, board }));
+    return { count: decisions.length, decisions: decisions.length, asks: new Set(decisions.map(entry => 'decision:' + entry.key + ':' + entry.latest.id)) };
+  }
   const { decision, review } = boardView({ runs, board });
   const asks = decision.filter(entry => entry.state === 'decision').map(runKey);
   return { count: decision.length + review.length, decisions: decision.length, asks: new Set([...asks, ...review.map(runKey)]) };

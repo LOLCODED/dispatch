@@ -3,6 +3,7 @@ import './node-version.mjs';
 import { randomBytes } from 'node:crypto';
 import { verifyEvent, verifyTicketEvent } from './review-events.mjs';
 import { workspaceOf } from './workspaces.mjs';
+import { reviewOutcome, linkedBlockers } from './briefing.mjs';
 import { assigned, blockers, reviewExcerpt, briefing, desktopTaskKind, intent } from './director-control.mjs';
 import { stagedSchedules } from './schedule-import.mjs';
 import { Director } from './director.mjs';
@@ -72,7 +73,7 @@ function handoffView(run, live) {
 }
 function runSummary(run, live) {
   return {
-    ...(live.engine.desktop && { workspaceId: run.scope?.id, worktree: Boolean(run.baseSha && !run.shadow && run.kind !== 'answer'), provider: run.provider, excerpt: reviewExcerpt(run) }),
+    ...(live.engine.desktop && { workspaceId: run.scope?.id, worktree: Boolean(run.baseSha && !run.shadow && run.kind !== 'answer'), provider: run.provider, excerpt: reviewExcerpt(run), reviewOutcome: reviewOutcome(run), linkedBlockers: linkedBlockers(run) }),
     id: run.id, mode: run.mode, kind: run.kind ?? 'change', title: run.title, summary: workerSummary(run), request: cap(run.input, requestLength), status: run.status, projectId: run.projectId, project: { name: run.project?.name },
     ticketId: run.ticketId, taskId: run.taskId, createdAt: run.createdAt, startedAt: run.startedAt, finishedAt: run.finishedAt, previousRunId: run.previousRunId, supersededBy: run.supersededBy,
     resumable: Boolean(run.sessionId), question: cap(run.question, 2000), plan: run.plan === true, remaining: run.remaining && { items: run.remaining.items.slice(0, 12), resolution: run.remaining.resolution ?? null }, networkAsk: run.networkAsk ?? null, pendingRequest: pendingRequest(run),
