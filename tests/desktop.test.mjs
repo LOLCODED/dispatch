@@ -451,7 +451,9 @@ test('ticket preview respects the plugin read action, uses scope, and never star
   live.projects.push({ id: 'p', name: 'App', connectors: { sample: { enabled: true, actions: { board: false } } } });
   await assert.rejects(assigned(live), /enable board reads/);
   live.projects[0].connectors.sample.actions.board = true;
-  assert.deepEqual((await assigned(live)).rows, [{ input: 'AB#11', title: 'Test', state: 'New', projectId: 'p' }]);
+  const { rows } = await assigned(live);
+  assert.match(rows[0].connectionId, /^queue-/);
+  assert.deepEqual(rows, [{ input: 'AB#11', title: 'Test', state: 'New', connectionId: rows[0].connectionId }]);
   assert.equal(engine.runs.length, 0);
   assert.equal(calls, 2);
 });

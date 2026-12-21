@@ -7,7 +7,7 @@ import { codexMcpArgs, openToolBridge } from './tool-bridge.mjs';
 
 export class CodexAdapter {
   constructor({ execute = runProcess, command = 'codex', bridge = openToolBridge } = {}) { this.execute = execute; this.command = command; this.bridge = bridge; }
-  get contract() { return { questions: 'native', tools: 'mcp', browserTools: 'mcp', sessions: true, modelSwitch: true, streaming: true, readOnlyTurns: true, readOnlyTools: false, writableRoots: true }; }
+  get contract() { return { questions: 'native', tools: 'mcp', browserTools: 'mcp', sessions: true, modelSwitch: true, streaming: true, readOnlyTurns: true, readOnlyTools: false, discovery: true, writableRoots: true }; }
   installed() { return commandOnPath(this.command); }
   models() { return readModels(); }
   limits() { return readRateLimits(); }

@@ -1,3 +1,4 @@
+import { ticketConnections } from './ticket-sources.mjs';
 import { clockTime } from './schedule-import.mjs';
 import { ReviewEvents, ticketBinding } from './review-events.mjs';
 import { InputError } from './engine.mjs';
@@ -33,6 +34,17 @@ export function workflowProjects(live, policy) {
   return live.router.saved.filter(p => workspaceId === 'all' || group?.projectIds.includes(p.id));
 }
 
+function queueReader(live, policy, members) {
+  const connector = live.registry.get(policy.connector);
+  if (!connector || live.registry.hook(connector.id, 'workflow.scan')?.access !== 'read' ||
+      live.registry.hook(connector.id, 'ticket.read')?.access !== 'read') return;
+  const source = ticketConnections(live, connector, members, policy.workspaceId === 'all')
+    .find(item => item.key === policy.connectionId);
+  if (source && (source.read || policy.mode === 'observe')) return source.project;
+}
+const queuePolicy = entry => entry?.source === 'tickets' && entry.workspaceId &&
+  typeof entry.connectionId === 'string' && entry.connectionId.startsWith('queue-');
+
 export function policies(live, values) {
   if (!Array.isArray(values) || values.length > 100) throw new InputError('Supply up to 100 workflows.');
   const keys = new Set();
@@ -44,7 +56,8 @@ export function policies(live, values) {
       throw new InputError('Choose a supported workflow trigger.');
     if (
       keys.has(key) ||
-      !members.length || (workspaceId && source !== 'reviews' && !members.some(p => p.id === connectionId)) ||
+      (queuePolicy(entry) ? !queueReader(live, entry, members) :
+        !members.length || (workspaceId && source !== 'reviews' && !members.some(p => p.id === connectionId))) ||
       !Object.hasOwn(schedules, source) ||
       !['observe', 'active'].includes(mode)
     )
@@ -165,7 +178,7 @@ export class Director {
         const { workspaceId, projectId, source, mode, trigger } = policy;
         const owner = workspaceId ?? projectId;
         const members = workflowProjects(this.live, policy);
-        if (!members.length) continue;
+        if (!members.length && !queuePolicy(policy)) continue;
         const window = !eventsOnly && trigger !== 'webhook' && slot(source, now, policy.times, trigger);
         const scheduled = manual || (window && this.claim([owner, source, mode, window].join(':')));
         const notified = trigger !== 'schedule' && (source === 'reviews'
@@ -185,7 +198,7 @@ export class Director {
               }
             }
           } else {
-            const project = members.find(p => p.id === (policy.connectionId ?? projectId));
+            const project = queuePolicy(policy) ? queueReader(this.live, policy, members) : members.find(p => p.id === (policy.connectionId ?? projectId));
             if (!project) throw new Error('Choose a connection in this workspace.');
             await this.scan(policy, project, now);
           }
@@ -237,8 +250,11 @@ export class Director {
       if (!item.key || !item.input || typeof item.input !== 'string') throw new Error('Source returned an invalid item.');
       const key = JSON.stringify([connector, source, item.key]);
       if (this.db.prepare('SELECT 1 FROM claims WHERE key=?').get(key)) continue;
-      if (source === 'tickets' && !service.identify(item.input, project).ref)
-        throw new Error('Enable the matching ticket connector for this project.');
+      if (source === 'tickets' && mode === 'active') {
+        const match = service.identify(item.input, project);
+        if (!match.ref || (queuePolicy(policy) && match.connector !== connector))
+          throw new Error('Enable the matching ticket connection.');
+      }
       if (this.engine.runs.some(run => run.input === item.input || run.ticket?.sourceUrl === item.input) ||
           this.engine.store.state.tasks?.some(task => task.input?.includes(item.input))) continue;
       if (mode === 'observe') {
@@ -246,6 +262,8 @@ export class Director {
         return;
       }
       if (!this.workflows.includes(policy) || this.engine.stopping) return;
+      if (queuePolicy(policy) && !queueReader(this.live, policy, workflowProjects(this.live, policy)))
+        throw new Error('Ticket connection changed during scan.');
       if (!policy.workspaceId && this.engine.runs.some((run) => run.projectId === projectId && activeStatuses.has(run.status))) {
         this.log(policy, 'Waiting for current owner');
         return;
@@ -255,13 +273,13 @@ export class Director {
       try {
         run = await this.live.create(
           {
-            projectId,
+            projectId: source === 'tickets' && policy.workspaceId ? 'auto' : projectId,
             workspaceId: policy.workspaceId === 'all' ? undefined : policy.workspaceId,
             input: item.input,
             kind: source === 'alerts' ? 'answer' : 'change',
             execution: 'auto',
           },
-          { workflow: policy },
+          { workflow: policy, ...(source === 'tickets' && policy.workspaceId && { ticketReader: project }) },
         );
       } catch (error) {
         // Intake failed before enqueue. A new scan may retry this item.

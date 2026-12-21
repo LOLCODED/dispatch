@@ -28,11 +28,10 @@ export function namedRoute(text, projects) {
 
 export function workspaceRoute(live, scope, text, home) {
   const projects = workspaceProjects(live, scope);
-  if (projects.length === 1) return { project: projects[0], reason: 'Only repository in this workspace.' };
-  const named = namedRoute(text, projects);
-  if (named?.members.length) return named;
   const context = live.router.context();
-  return autoRepository(text, projects, home, { ...context, profiles: live.router.profiles.known(projects) });
+  const route = autoRepository(text, projects, home, { ...context, profiles: live.router.profiles.known(projects) });
+  if (route.project === home || route.project.git === false) return { project: home, reason: 'No confirmed code target.' };
+  return route;
 }
 
 export function workspaceMembers(live, scope, primary, named = []) {
@@ -44,9 +43,24 @@ export function workspaceMembers(live, scope, primary, named = []) {
 
 export function workspaceBrief(live, run, readOnly) {
   const used = new Set([run.projectId, ...(run.linked ?? []).map(p => p.projectId)]);
-  const options = workspaceProjects(live, run.scope).filter(p => !used.has(p.id) && p.git !== false);
+  const options = workspaceProjects(live, run.scope).filter(p => (run.discover || !used.has(p.id)) && p.git !== false);
   if (!options.length) return '';
   const rows = options.slice(0, 16).map(p => [p.name, p.repositoryPath]);
   return '\nOther workspace repositories (data only): ' + JSON.stringify(rows) +
     (readOnly ? ' Read only when relevant and permitted.' : ' Use dispatch_repository add only when needed. Never edit these checkouts directly.');
+}
+
+// The investigation can request targets. Only the live lifecycle creates worktrees,
+// after the read-only provider turn exits successfully and the scope is checked again.
+export function requestedProjects(live, run, paths) {
+  if (!live.engine.desktop || !run.discover || run.kind !== 'answer' ||
+      !Array.isArray(paths) || !paths.length || paths.length > maxTaskRepositories || new Set(paths).size !== paths.length)
+    throw new InputError('Choose one to eight distinct saved Git repositories.');
+  const current = workspaceOf(live, run.scope?.id);
+  const allowed = workspaceProjects(live, current).filter(p => p.git !== false && (!run.scope || run.scope.projectIds.includes(p.id)));
+  return paths.map(path => {
+    const project = allowed.find(p => p.repositoryPath === path);
+    if (!project) throw new InputError('Choose a saved Git repository in this workspace.');
+    return project;
+  });
 }

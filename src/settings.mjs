@@ -1,3 +1,4 @@
+import { queueSetting, ticketSources } from './ticket-sources.mjs';
 import { policies } from './director.mjs';
 import { InputError } from './engine.mjs';
 import { accessModes } from './access.mjs';
@@ -45,6 +46,7 @@ export class SettingsRegistry {
       { key: 'access.afk', ...boolean, description: engine.desktop ? 'Take recommended answers without changing access.' : 'AFK: agents never stop to ask and run with full access (no sandbox). They take the recommended option, say so in their report and keep going. dispatch\'s own approvals still ask.', get: () => live.afk, set: enabled => live.setAfk(enabled), stateKey: 'afk' },
       { key: 'branches.naming', ...enumOf(branchModes), description: 'Name task branches automatically, or ask at dispatch.', get: () => live.branchNaming, set: mode => live.setBranchNaming({ mode }), stateKey: 'branchNaming' },
       ...(engine.desktop ? [
+        ...ticketSources(live).flatMap(({ connector }) => queueSetting(live, connector)),
         {key:'director.paused', ...boolean, stateKey:'directorPaused', description:'Suspend automatic pickup without forgetting workflows.', get:()=>Boolean(this.state.directorPaused), set: paused=>{ this.state.directorPaused=paused; engine.store.save(); }},
         {key:'director.workflows', ...json, stateKey:'workflows', description:'Scheduled work sources and observation policies.', get:()=>this.state.workflows ?? [], set: values=>{ this.state.workflows=policies(live,values); engine.store.save(); }}] : []),
       { key: 'queue.concurrency', type: 'integer', description: 'How many tasks run at once.', get: () => engine.concurrency, set: value => engine.setConcurrency(value), stateKey: 'concurrency' },

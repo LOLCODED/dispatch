@@ -1,3 +1,4 @@
+import { maxTaskRepositories } from './repository.mjs';
 import { httpTool } from './http-tool.mjs';
 import { sqlTool } from './database.mjs';
 import { serviceTool } from './services.mjs';
@@ -24,6 +25,14 @@ export const riskTool = {
     reason: { type: 'string', maxLength: 2000 }, workflows: { type: 'string', maxLength: 2000 },
     observations: { type: 'string', maxLength: 2000 }, manualReview: { type: 'string', maxLength: 2000, description: 'Request the operator to perform and confirm these review steps before validation.' },
   }, required: ['action'], additionalProperties: false },
+};
+
+export const worktreeTool = {
+  name: 'dispatch_worktrees', kind: 'worktrees',
+  description: 'Request isolated worktrees for authorized code changes. Supply absolute paths of saved Git repositories, primary first. End the read-only turn after requesting them.',
+  inputSchema: { type: 'object', additionalProperties: false, required: ['paths'], properties: {
+    paths: { type: 'array', minItems: 1, maxItems: maxTaskRepositories, items: { type: 'string' } },
+  } },
 };
 
 export const repositoryTool = {
@@ -70,11 +79,11 @@ export const browserReviewTool = {
   }, required: ['assessment', 'steps', 'screenshots'], additionalProperties: false },
 };
 
-export const dispatchTools = Object.fromEntries([questionTool, memoryTool, riskTool, repositoryTool, permissionTool, browserReviewTool, ...browserTools, httpTool, sqlTool, serviceTool, ciTool, databaseTool, settingsTool, directorTool].map(tool => [tool.name, tool]));
+export const dispatchTools = Object.fromEntries([questionTool, memoryTool, riskTool, worktreeTool, repositoryTool, permissionTool, browserReviewTool, ...browserTools, httpTool, sqlTool, serviceTool, ciTool, databaseTool, settingsTool, directorTool].map(tool => [tool.name, tool]));
 export const bridgeTools = [questionTool, memoryTool];
 
-export function toolSet({ question = false, memory = false, browser = false, review = false, risk = false, repository = false, permission = false, http = false, sql = false, service = false, ci = false, database = false, settings = false } = {}) {
-  return [...(question ? [questionTool] : []), ...(memory ? [memoryTool] : []), ...(browser ? browserTools : []), ...(browser && review ? [browserReviewTool] : []), ...(http ? [httpTool] : []), ...(sql ? [sqlTool] : []), ...(service ? [serviceTool] : []), ...(ci ? [ciTool] : []), ...(database ? [databaseTool] : []), ...(settings ? [settingsTool] : []), ...(risk ? [riskTool] : []), ...(repository ? [repositoryTool] : []), ...(permission ? [permissionTool] : [])];
+export function toolSet({ question = false, memory = false, browser = false, review = false, risk = false, repository = false, discovery = false, permission = false, http = false, sql = false, service = false, ci = false, database = false, settings = false } = {}) {
+  return [...(question ? [questionTool] : []), ...(memory ? [memoryTool] : []), ...(browser ? browserTools : []), ...(browser && review ? [browserReviewTool] : []), ...(http ? [httpTool] : []), ...(sql ? [sqlTool] : []), ...(service ? [serviceTool] : []), ...(ci ? [ciTool] : []), ...(database ? [databaseTool] : []), ...(settings ? [settingsTool] : []), ...(risk ? [riskTool] : []), ...(discovery ? [worktreeTool] : []), ...(repository ? [repositoryTool] : []), ...(permission ? [permissionTool] : [])];
 }
 export const toolNames = tools => tools.map(tool => tool.name);
 export const toolSchemaCharacters = tools => JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length;

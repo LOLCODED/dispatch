@@ -1,3 +1,4 @@
+import { ticketCatalog } from './ticket-sources.mjs';
 // First, so an outdated Node.js stops with its version before any later module can fail obscurely.
 import './node-version.mjs';
 import { randomBytes } from 'node:crypto';
@@ -199,18 +200,19 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
           const input = await body(req, runBodyLimit);
           if (typeof input.input!=='string') throw new InputError('Enter a request.');
-          if (input.kind==='auto') {
+          const conversational = input.kind === 'auto';
+          if (conversational) {
             const action=intent(input.input);
             const id=input.projectId==='auto' ? undefined : input.projectId;
             const scope = workspaceOf(live, input.workspaceId);
             if (action === 'status') return json(res, 200, briefing(engine, id, scope));
             if (action === 'blockers') return json(res, 200, blockers(engine, id, scope));
             if (action === 'tickets' || action === 'pickup')
-              return json(res, 200, await assigned(live, id, undefined, { scope, pickup: action === 'pickup' }));
+              return json(res, 200, await assigned(live, id, undefined, { scope, pickup: action === 'pickup', connectionId: input.connectionId }));
             if (action==='pause' || action==='resume') return json(res,200,{confirm:action});
             input.kind=action==='clarify' ? 'answer' : action;
           }
-          const run=await live.create(input,{director:true});
+          const run=await live.create(input,{director:true, conversational});
           engine.store.save();
           return json(res,201,{id:run.id,kind:run.kind});
         }
@@ -238,6 +240,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
       if (req.method === 'GET' && path === '/api/workspace') { live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
       if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
+        ticketSources:ticketCatalog(live),
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
           projects:live.projects.filter(p=>live.connectors.active(p,connector.id) && live.connectors.allows(p,connector.id,'workflow.scan')).map(p=>p.id)

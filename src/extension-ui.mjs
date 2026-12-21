@@ -1,3 +1,4 @@
+import { ticketConnections } from './ticket-sources.mjs';
 import { InputError } from './engine.mjs';
 
 export class ExtensionUI {
@@ -6,9 +7,16 @@ export class ExtensionUI {
     this.pending = new Map();
   }
 
+  connections(connector, view) {
+    const live = this.live;
+    if (!live.engine?.desktop || !view.intake || !live.registry.hook(connector.id, 'workflow.scan')) return null;
+    return ticketConnections(live, connector, live.router.saved, true)
+      .filter(item => live.connectors.allowsUI(item.project, connector, view.requires));
+  }
+
   catalog() {
     return this.live.registry.list.flatMap(connector => Object.entries(connector.ui ?? {}).flatMap(([id, view]) => {
-      const projects = this.live.savedProjects().filter(project => this.live.connectors.allowsUI(project, connector, view.requires));
+      const projects = this.connections(connector, view)?.map(c => ({ id: c.key, name: c.label })) ?? this.live.savedProjects().filter(project => this.live.connectors.allowsUI(project, connector, view.requires));
       return projects.length ? [{ connector: connector.id, id, kind: view.kind, title: view.title, projects: projects.map(({ id, name }) => ({ id, name })) }] : [];
     }));
   }
@@ -19,7 +27,7 @@ export class ExtensionUI {
     if (!view) throw new InputError('Extension view not found.', 404);
     const run = view.kind === 'run' && typeof runId === 'string' ? this.live.engine.get(runId) : null;
     if (view.kind === 'run' ? !run || projectId !== undefined : runId !== undefined) throw new InputError('Choose the scope of this extension view.');
-    const project = this.live.savedProjects().find(item => item.id === (run?.projectId ?? projectId));
+    const project = this.connections(connector, view)?.find(c => c.key === projectId)?.project ?? this.live.savedProjects().find(item => item.id === (run?.projectId ?? projectId));
     if (!project || !this.live.connectors.allowsUI(project, connector, view.requires)) throw new InputError('This extension view is switched off for the repository.', 403);
     return { connector, view, project, run };
   }
@@ -49,17 +57,19 @@ export class ExtensionUI {
       detected = live.connectors.detect(ticket, project);
     } catch { throw new InputError('Choose a valid ticket link.'); }
     if (detected?.connector !== connector) throw new InputError('Choose a ticket owned by this connector.');
+    const automatic = live.engine?.desktop && destination === undefined;
     const readers = live.readers(connector.id).filter(candidate => live.savedProjects().includes(candidate));
-    if (!readers.length) throw new InputError('No saved repository is allowed to read this ticket.', 403);
+    if (!automatic && !readers.length) throw new InputError('No saved repository is allowed to read this ticket.', 403);
     if (destination !== undefined && !readers.some(candidate => candidate.id === destination)) throw new InputError('Choose a repository allowed to read this ticket.', 403);
-    if (destination === undefined && readers.length > 1) {
+    if (!automatic && destination === undefined && readers.length > 1) {
       const error = new InputError('Choose a destination repository.', 409);
       error.question = { kind: 'repository', text: error.message, candidates: readers.map(({ id, name }) => ({ id, name })) };
       throw error;
     }
-    const key = JSON.stringify([connector.id, detected.ref.sourceUrl ?? ticket, destination ?? readers[0].id]);
+    const projectId = automatic ? 'auto' : destination ?? readers[0].id;
+    const key = JSON.stringify([connector.id, detected.ref.sourceUrl ?? ticket, projectId]);
     if (!this.pending.has(key)) {
-      const queued = live.create({ input: ticket, projectId: destination ?? readers[0].id, branch }, { extensionIntake: connector.id })
+      const queued = live.create({ input: ticket, projectId, branch }, { extensionIntake: connector.id, ...(automatic && { ticketReader: project }) })
         .finally(() => this.pending.delete(key));
       this.pending.set(key, queued);
     }

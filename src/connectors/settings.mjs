@@ -41,7 +41,7 @@ export function projectConnectors(value = {}, registry = null) {
 
 export function globalConnectorSettings(value = {}) {
   if (!isRecord(value)) return {};
-  return Object.fromEntries(Object.entries(value).filter(([id]) => connectorId.test(id)).map(([id, entry]) => [id, typeof entry === 'boolean' ? { enabled: entry, actions: {} } : { enabled: entry?.enabled === true, actions: isRecord(entry?.actions) ? Object.fromEntries(Object.entries(entry.actions).filter(([key, flag]) => actionKey.test(key) && typeof flag === 'boolean')) : {} }]));
+  return Object.fromEntries(Object.entries(value).filter(([id]) => connectorId.test(id)).map(([id, entry]) => [id, typeof entry === 'boolean' ? { enabled: entry, actions: {} } : { enabled: entry?.enabled === true, ...(isRecord(entry?.queue) && { queue: entry.queue }), actions: isRecord(entry?.actions) ? Object.fromEntries(Object.entries(entry.actions).filter(([key, flag]) => actionKey.test(key) && typeof flag === 'boolean')) : {} }]));
 }
 
 export function updateGlobal(settings, connector, input) {
@@ -50,7 +50,7 @@ export function updateGlobal(settings, connector, input) {
   const actions = booleans(input.actions, 'actions');
   for (const key of Object.keys(actions)) if (!connector.actions[key]) throw new Error(`${connector.name} has no action ${key}.`);
   const current = settings[connector.id] ?? { enabled: false, actions: {} };
-  return { ...settings, [connector.id]: { enabled: input.enabled ?? current.enabled, actions: { ...current.actions, ...actions } } };
+  return { ...settings, [connector.id]: { ...current, enabled: input.enabled ?? current.enabled, actions: { ...current.actions, ...actions } } };
 }
 
 export const defaultFor = action => action.access === 'read';

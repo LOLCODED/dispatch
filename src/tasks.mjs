@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { workspaceOf, workspaceRoute, workspaceMembers } from './workspaces.mjs';
+import { workspaceOf } from './workspaces.mjs';
 import { desktopTaskKind } from './director-control.mjs';
 import { modelChoice } from './execution.mjs';
 import { InputError } from './engine.mjs';
@@ -39,17 +39,14 @@ export class Tasks {
     if (execution === null) throw new InputError('Choose Auto or a model.');
     return execution;
   }
-  // A saved task always knows its repositories: an automatic or agent-decides primary is fixed at save time from the text.
+  // Desktop tasks keep the objective. Resolve automatic targets only when work starts.
   repositories(input, text) {
     const choice = taskRepositories(input, this.live.projects);
     const projects = this.live.projects, { home, saved } = homeAndSaved(projects, this.live.homePath);
     if (this.engine.desktop && (input.workspaceId || choice.mode === 'auto')) {
       const scope = workspaceOf(this.live, input.workspaceId);
       if (scope && (choice.mode === 'agent' || choice.ids.some(id => !scope.projectIds.includes(id)))) throw new InputError('Choose repositories in this workspace.');
-      if (choice.mode === 'auto' && home) {
-        const { project, members } = workspaceRoute(this.live, scope, text, home);
-        return { projectId: project.id, projectIds: members ? [project.id, ...workspaceMembers(this.live, scope, project, members)] : undefined };
-      }
+      if (choice.mode === 'auto') return { projectId: null };
     }
     const primary = choice.mode === 'manual' ? projects.find(project => project.id === choice.ids[0]) : choice.mode === 'agent' ? agentPrimary(text, saved).project : home && this.live.router.route(text, home).project;
     if (!primary) throw new InputError('Choose a saved repository.');
@@ -58,13 +55,15 @@ export class Tasks {
   save(input) {
     if (this.engine.stopping) throw new InputError('Server is stopping', 503);
     const text = this.instructions(input.input), execution = this.execution(input.execution), { projectId, projectIds } = this.repositories(input, text), images = decodeTaskImages(input.images);
-    const existing = this.records.find(task => task.workspaceId === input.workspaceId && task.projectId === projectId && JSON.stringify(task.projectIds ?? null) === JSON.stringify(projectIds ?? null) && task.input === text && JSON.stringify(task.execution ?? 'auto') === JSON.stringify(execution) && imageDigests(task.images) === imageDigests(images) && !this.engine.runs.some(run => run.taskId === task.id));
+    if (this.engine.desktop && input.connectionId !== undefined && !/^queue-[a-f0-9]{64}$/.test(input.connectionId))
+      throw new InputError('Invalid ticket connection.');
+    const existing = this.records.find(task => (!this.engine.desktop || task.kind === (input.kind ?? 'change')) && task.workspaceId === input.workspaceId && task.connectionId === input.connectionId && task.projectId === projectId && JSON.stringify(task.projectIds ?? null) === JSON.stringify(projectIds ?? null) && task.input === text && JSON.stringify(task.execution ?? 'auto') === JSON.stringify(execution) && imageDigests(task.images) === imageDigests(images) && !this.engine.runs.some(run => run.taskId === task.id));
     if (existing) return existing;
     if (input.kind !== undefined && !['change', 'answer'].includes(input.kind)) throw new InputError('Task kind must be change or answer.');
     const source = input.sourceRunId === undefined ? null : this.engine.runs.find(run => run.id === input.sourceRunId && run.projectId === projectId);
     if (input.sourceRunId !== undefined && !source) throw new InputError('The source run is not in this repository.');
     const id = randomUUID(), saved = this.images.write(id, images);
-    const task = { id, projectId, ...(this.engine.desktop && input.workspaceId && { workspaceId: input.workspaceId }), ...(projectIds ? { projectIds } : {}), execution, kind: input.kind ?? 'change', title: titleOf(text), input: text, ...(saved.length ? { images: saved } : {}), ...(source ? { sourceRunId: source.id } : {}), createdAt: new Date().toISOString() };
+    const task = { id, projectId, ...(this.engine.desktop && input.connectionId && { connectionId: input.connectionId }), ...(this.engine.desktop && input.workspaceId && { workspaceId: input.workspaceId }), ...(projectIds ? { projectIds } : {}), execution, kind: input.kind ?? 'change', title: titleOf(text), input: text, ...(saved.length ? { images: saved } : {}), ...(source ? { sourceRunId: source.id } : {}), createdAt: new Date().toISOString() };
     this.records.unshift(task); this.engine.store.save(); return task;
   }
   // Unbuilt work either becomes its own Todo task or is dropped; the run's tested result stays for review either way.
@@ -103,7 +102,7 @@ export class Tasks {
       throw new InputError('This task is no longer an available review. Refresh the list.', 409);
     }
     if (this.pending.has(id)) return this.pending.get(id);
-    const promise = this.live.create({ workspaceId: task.workspaceId, projectId: task.projectId, projectIds: task.projectIds, input: task.input, execution: task.execution, kind, ...this.images.payload(task) }, { taskId: task.id, director: Boolean(this.engine.desktop && kind === 'answer') });
+    const promise = this.live.create({ workspaceId: task.workspaceId, connectionId: task.connectionId, projectId: task.projectId, projectIds: task.projectIds, input: task.input, execution: task.execution, kind, ...this.images.payload(task) }, { taskId: task.id, director: Boolean(this.engine.desktop && kind === 'answer') });
     this.pending.set(id, promise);
     try { const run = await promise; this.images.remove(id); return run; } finally { this.pending.delete(id); }
   }

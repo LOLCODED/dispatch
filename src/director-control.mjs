@@ -1,3 +1,4 @@
+import { ticketConnections, ticketSources } from './ticket-sources.mjs';
 import { desktopBrief } from './briefing.mjs';
 import { boardView, pullRequestState } from './board-state.mjs';
 import { InputError } from './engine.mjs';
@@ -117,50 +118,26 @@ export function briefing(engine, projectId, scope) {
   };
 }
 
-export function ticketSources(live) {
-  return live.registry
-    .withHook('workflow.scan')
-    .filter(({ connector, access }) => access === 'read' && live.registry.hook(connector.id, 'ticket.read'));
-}
-
-export async function assigned(live, projectId, signal, { scope, pickup = false } = {}) {
-  let options = live.projects
-    .filter((p) => (!projectId || p.id === projectId) && (!scope || scope.projectIds.includes(p.id)))
-    .flatMap((project) =>
-      ticketSources(live)
-        .filter(
-          ({ connector: { id } }) => live.connectors.active(project, id) && live.connectors.allows(project, id, 'workflow.scan'),
-        )
-        .map(({ connector }) => ({ project, connector })),
-    );
-  if (!projectId && options.length > 1) {
-    const saved = live.engine?.store.state.workflows?.find(w => w.source === 'tickets' && w.workspaceId === (scope?.id ?? 'all'));
-    const preferred = options.find(o => saved && o.project.id === saved.connectionId && o.connector.id === saved.connector);
+export async function assigned(live, projectId, signal, { scope, pickup = false, connectionId } = {}) {
+  const projects = (live.router?.saved ?? live.projects)
+    .filter(p => (!projectId || p.id === projectId) && (!scope || scope.projectIds.includes(p.id)));
+  let options = ticketSources(live).flatMap(({ connector }) =>
+    ticketConnections(live, connector, projects, !scope && !projectId));
+  const saved = live.engine?.store.state.workflows?.find(w => w.source === 'tickets' && w.workspaceId === (scope?.id ?? 'all'));
+  if (connectionId) options = options.filter(o => o.key === connectionId);
+  else if (!projectId && saved) {
+    const preferred = options.find(o => o.connector.id === saved.connector &&
+      (o.key === saved.connectionId || o.projects.includes(saved.connectionId)));
     if (preferred) options = [preferred];
   }
-  // An empty desk can read using explicitly enabled global plugins. Never fall back around a project's restrictions.
-  if (!pickup && !scope && !projectId && !options.length && live.projects.every((p) => p === live.homeProject?.())) {
-    for (const { connector } of ticketSources(live)) {
-      if (live.connectors.global[connector.id]?.enabled && live.connectors.allows(null, connector.id, 'workflow.scan'))
-        options.push({ project: { name: connector.name }, connector });
-    }
-    if (options.length > 1) throw new InputError('Connect a project to select a ticket plugin.');
-  }
-  if (!options.length)
-    throw new InputError(
-      'Add your ticket plugin in Integrations and enable board reads for this project or, on an empty desk, globally.',
-    );
+  if (!options.length) throw new InputError('Choose a ticket connection in Integrations and enable board reads.');
   if (options.length > 1) {
-    if (projectId) throw new InputError('More than one ticket plugin is active for this repository. Choose one in Integrations.');
-    const question = new InputError('Which project’s tickets should I check?', 409);
-    question.question = {
-      kind: 'repository',
-      text: question.message,
-      candidates: options.map(({ project: { id, name } }) => ({ id, name })),
-    };
+    const question = new InputError('Which ticket connection should I check?', 409);
+    question.question = { kind: 'connection', text: question.message, candidates: options.map(o => ({ id: o.key, name: o.label })) };
     throw question;
   }
-  const [{ project, connector }] = options;
+  const [{ project, connector, label, key, read }] = options;
+  if (pickup && !read) throw new InputError('Enable ticket reads before starting work.');
   const timeout = AbortSignal.timeout(55000);
   let items;
   try {
@@ -175,13 +152,15 @@ export async function assigned(live, projectId, signal, { scope, pickup = false 
     const rows = [], state = live.engine.store.state;
     for (const item of items.slice(0, 9)) {
       if (!item.key || typeof item.input !== 'string' || !item.input || item.input.length > 2000) continue;
+      if (!ticketConnections(live, connector, projects, !scope && !projectId).some(c => c.key === key && c.read))
+        throw new InputError('Ticket connection changed during pickup.', 409);
       const match = live.connectors.identify(item.input, project);
       if (!match.ref || match.connector !== connector.id) continue;
       if (state.runs.some(r => r.input === item.input || r.ticket?.sourceUrl === item.input) ||
         state.tasks?.some(t => t.input === item.input || t.input?.includes(item.input))) continue;
       try {
-        const run = await live.create({ input: item.input, kind: 'change', execution: 'auto', projectId: project.id,
-          workspaceId: scope?.id, localOnly: true }, { director: true, localTask: true, queueIntake: !projectId });
+        const run = await live.create({ input: item.input, kind: 'change', execution: 'auto', projectId: projectId ?? 'auto',
+          workspaceId: scope?.id, localOnly: true }, { director: true, localTask: true, ...(!projectId && { ticketReader: project }) });
         rows.push({ id: run.id, title: run.title, state: 'Submitted' });
       } catch (error) {
         if (!rows.length) throw error;
@@ -197,13 +176,13 @@ export async function assigned(live, projectId, signal, { scope, pickup = false 
       input: item.input,
       title: String(item.title || item.input).slice(0, 220),
       state: String(item.state ?? '').slice(0, 50),
-      projectId: project.id,
+      connectionId: key,
     };
   });
   return {
     message: rows.length
-      ? `${project.name} · ${rows.length === 30 ? 'Latest 30' : rows.length} assigned to you`
-      : 'No open tickets assigned to you in ' + project.name + '.',
+      ? `${label} · ${rows.length === 30 ? 'Latest 30' : rows.length} assigned to you`
+      : 'No open tickets assigned to you in ' + label + '.',
     rows,
   };
 }

@@ -97,7 +97,10 @@ export class ConnectorService {
 
   detect(input, project) {
     for (const { connector, run } of this.registry.withHook('ticket.detect')) {
-      const ref = run(input, { memory: this.memory(project, connector.id) });
+      const settings = Object.fromEntries(Object.entries(connector.settings ?? {})
+        .filter(([, spec]) => spec.queue === true && !spec.secret)
+        .map(([key]) => [key, connectorSetting(this.saved(project), connector, key)]));
+      const ref = run(input, { memory: this.memory(project, connector.id), settings });
       if (ref) return { connector, ref: { ...ref, tracker: connector.id } };
     }
     return null;

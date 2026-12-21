@@ -1,7 +1,8 @@
+import { ticketCatalog } from '../src/ticket-sources.mjs';
 import { reviewFixTask } from '../src/briefing.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { liveFixture, temporaryRepository, settle, unitCheck } from './live-double.mjs';
 import { Tasks } from '../src/tasks.mjs';
@@ -293,4 +294,165 @@ test('saving a fix keeps its workspace and source without making it eligible for
   assert.equal(fix.projectId, project.id);
   await assert.rejects(tasks.start(fix.id, { review: true }), /available review/);
   assert.equal(engine.runs.length, 1);
+});
+
+test('a saved objective with no repositories keeps the same private conversation, no Git or setup', async t => {
+  const { live, engine, adapter } = await fixture(t, () => ({ outcome: 'completed', sessionId: 'one', summary: 'Read the incident report.' }));
+  live.projects.splice(0);
+  const tasks = new Tasks(live);
+  const task = tasks.save({ input: 'Investigate the outage' });
+  assert.equal(task.projectId, null);
+  const run = await tasks.start(task.id);
+  await settle(engine, run);
+  assert.equal(run.status, 'ready', run.events.at(-1).message);
+  const next = await live.followup(run.id, { input: 'What else could cause it?' });
+  await settle(engine, next);
+  assert.equal(next.status, 'ready', next.events.at(-1).message);
+  assert.equal(next.workspace, run.workspace);
+  assert.equal(next.sessionId, 'one');
+  assert.equal(tasks.linkedRun(task.id), next);
+  assert.equal(live.projects.length, 0);
+  assert.equal(existsSync(live.homePath), false);
+  assert.equal(existsSync(join(run.workspace, '.git')), false);
+  assert.equal(run.timings.setupMs, undefined);
+  assert.ok(adapter.calls.every(o => o.readOnly && !o.tools?.list.some(tool => tool.name === 'dispatch_worktrees')));
+});
+
+test('one investigation acquires scoped Git worktrees only when needed, resuming the owner for verification', async t => {
+  const { live, engine, adapter, project, other, ui, scope } = await fixture(t, async (options, turn) => {
+    if (turn === 1) {
+      assert.equal(options.readOnly, true);
+      const request = paths => options.tools.call('dispatch_worktrees', { paths });
+      assert.equal((await request([other.repositoryPath])).isError, true);
+      assert.equal((await request([ui.repositoryPath, project.repositoryPath])).isError, false);
+      return { sessionId: 'owner', outcome: 'completed', summary: 'Located the two callers' };
+    }
+    assert.equal(options.sessionId, 'owner');
+    for (const member of [engine.runs[0], ...engine.runs[0].linked]) writeFileSync(join(member.workspace, 'value.txt'), 'changed');
+    return { sessionId: 'owner', outcome: 'completed', summary: 'Updated both' };
+  });
+  adapter.contract = { discovery: true, writableRoots: true };
+  const run = await live.create({ workspaceId: scope.id, input: 'Fix the incorrect timestamp', access: 'worktrees' }, { director: true });
+  await settle(engine, run);
+  assert.equal(run.status, 'ready', run.events.at(-1).message);
+  assert.equal(run.kind, 'change');
+  assert.equal(run.access, 'worktrees');
+  assert.equal(run.projectId, ui.id);
+  assert.equal(run.linked[0].projectId, project.id);
+  assert.equal(engine.runs.length, 1);
+  assert.equal(adapter.calls.length, 2);
+  for (const member of [run, ...run.linked]) {
+    assert.ok(member.headSha);
+    assert.ok(run.checks.some(check => check.revision === member.revision && check.status === 'passed'));
+  }
+});
+
+function tracker() {
+  return {
+    id: 'tracker', name: 'Tracker',
+    settings: { team: { queue: true, type: 'string', label: 'Team' }, privateKey: { secret: true, type: 'string', label: 'Private' } },
+    actions: {
+      queue: { access: 'read', label: 'Read queue', hooks: {
+        'workflow.scan': async (_, context) => [{ input: 'issue-1', key: context.settings.team + '-1' }],
+        'ticket.detect': input => input === 'issue-1' ? { id: '1' } : null,
+        'ticket.read': async () => ({ id: '1', title: 'Restore monitoring', description: 'Review cloud diagnostics.', acceptance: '' }),
+      } },
+    },
+  };
+}
+
+test('global intake with zero repositories can observe then investigate one item, respecting revocation', async t => {
+  const { live, engine, adapter } = await fixture(t, () => ({ sessionId: 'one', outcome: 'completed', summary: 'Diagnosis' }));
+  live.projects.splice(0);
+  live.registry.add(tracker());
+  live.connectors.setGlobal('tracker', { enabled: true });
+  await assert.rejects(live.settingsRegistry.set('connectors.tracker.queue', { privateKey: 'hidden' }), /fields/);
+  await live.settingsRegistry.set('connectors.tracker.queue', { team: 'Example' });
+  const [{ connections, values }] = ticketCatalog(live);
+  assert.deepEqual(values, { team: 'Example' });
+  const policy = { source: 'tickets', workspaceId: 'all', connector: 'tracker', connectionId: connections[0].key };
+  const director = new Director(engine);
+  engine.store.state.workflows = policies(live, [{ ...policy, mode: 'observe' }]);
+  await director.checkNow(engine.store.state.workflows[0]);
+  assert.equal(adapter.calls.length, 0);
+  engine.store.state.workflows = policies(live, [{ ...policy, mode: 'active' }]);
+  await director.checkNow(engine.store.state.workflows[0]);
+  const [run] = engine.runs;
+  assert.ok(run, director.recent()[0]?.message);
+  await settle(engine, run);
+  assert.equal(run.status, 'ready', run.events.at(-1).message);
+  assert.equal(run.projectId, null);
+  assert.equal(run.branch, null);
+  assert.equal(adapter.calls[0].readOnly, true);
+  assert.equal(live.projects.length, 0);
+  await director.checkNow(engine.store.state.workflows[0]);
+  assert.equal(adapter.calls.length, 1);
+  live.connectors.setGlobal('tracker', { enabled: false });
+  assert.throws(() => policies(live, [{ ...policy, mode: 'active' }]), /connection/);
+  assert.deepEqual(live.settingsRegistry.get('connectors.tracker.queue'), { team: 'Example' });
+});
+
+test('matching ticket readers are one connection and never determine a code target', async t => {
+  const { live, engine, adapter, project, ui } = await fixture(t, () => ({ sessionId: 'one', outcome: 'completed', summary: 'Diagnosis' }));
+  live.registry.add(tracker());
+  for (const p of [project, ui]) p.connectors.tracker = { enabled: true, settings: { team: 'Same' } };
+  const [{ connections }] = ticketCatalog(live);
+  assert.equal(connections.length, 1);
+  assert.equal(connections[0].label, 'Tracker · Same');
+  const [item] = (await assigned(live)).rows;
+  assert.equal(item.projectId, undefined);
+  const run = await live.create({ input: item.input, connectionId: item.connectionId }, { director: true });
+  await settle(engine, run);
+  assert.equal(run.status, 'ready', run.events.at(-1).message);
+  assert.equal(run.projectId, null);
+  assert.equal(adapter.calls.length, 1);
+  ui.connectors.tracker.settings.team = 'Separate';
+  await assert.rejects(assigned(live), error => error.question.kind === 'connection');
+  assert.equal((await assigned(live, undefined, undefined, { connectionId: item.connectionId })).rows.length, 1);
+});
+
+test('explicit read-only remains locked and an auto conversation can continue into implementation', async t => {
+  const { live, engine, adapter, project } = await fixture(t, async (options, turn) => {
+    if (turn <= 3) {
+      assert.equal(options.tools?.list.some(tool => tool.name === 'dispatch_worktrees') ?? false, false);
+    } else if (turn === 4) {
+      assert.equal((await options.tools.call('dispatch_worktrees', { paths: [project.repositoryPath] })).isError, false);
+    } else {
+      assert.equal(options.sessionId, 'conversation');
+      writeFileSync(join(options.workspace, 'value.txt'), 'changed');
+    }
+    return { sessionId: 'conversation', outcome: 'completed', summary: 'Evidence' };
+  });
+  adapter.contract = { discovery: true };
+  for (const conversational of [false, true]) {
+    const first = await live.create({ input: 'Why is the timestamp wrong?', kind: 'answer' }, { director: true, conversational });
+    await settle(engine, first);
+    const next = await live.followup(first.id, { input: 'Fix it' });
+    await settle(engine, next);
+    assert.equal(next.status, 'ready', next.events.at(-1).message);
+    assert.equal(next.previousRunId, first.id);
+    assert.equal(next.kind, conversational ? 'change' : 'answer');
+    assert.equal(next.projectId, conversational ? project.id : null);
+  }
+  assert.equal(adapter.calls.length, 5);
+});
+
+test('revoking a shared connection during a scan prevents pickup', async t => {
+  const { live, engine, adapter } = await fixture(t);
+  const connector = tracker();
+  connector.actions.queue.hooks['workflow.scan'] = async () => {
+    live.connectors.setGlobal('tracker', { enabled: false });
+    return [{ key: '1', input: 'issue-1' }];
+  };
+  live.registry.add(connector);
+  live.connectors.setGlobal('tracker', { enabled: true });
+  await live.settingsRegistry.set('connectors.tracker.queue', { team: 'Example' });
+  const policy = { source: 'tickets', workspaceId: 'all', connector: 'tracker', mode: 'active',
+    connectionId: ticketCatalog(live)[0].connections[0].key };
+  engine.store.state.workflows = policies(live, [policy]);
+  const director = new Director(engine);
+  await director.checkNow(policy);
+  assert.match(director.recent()[0].message, /connection changed/);
+  assert.equal(adapter.calls.length, 0);
+  assert.equal(engine.runs.length, 0);
 });

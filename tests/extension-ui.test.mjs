@@ -39,3 +39,25 @@ test('intake coalesces simultaneous submissions and persists a retryable link be
   assert.equal(persisted[0].status, 'queued');
   assert.deepEqual(await new ExtensionUI(live).request('sample', 'board', submit), submissions[0]);
 });
+
+test('desktop board sends one repository-free task even with concurrent requests and no saved repositories', async t => {
+  const connector = boardDouble();
+  connector.actions.read.hooks['workflow.scan'] = async () => [];
+  const { live, engine } = await liveFixture(t, { desktop: true, services: { connectors: [connector] } });
+  live.projects.splice(0);
+  engine.hold();
+  live.connectors.setGlobal('sample', { enabled: true, actions: { state: true } });
+  const ui = new ExtensionUI(live);
+  const [connection] = ui.catalog().find(view => view.id === 'board').projects;
+  assert.match(connection.id, /^queue-/);
+  const scope = { projectId: connection.id };
+  assert.deepEqual(await ui.request('sample', 'board', { ...scope, kind: 'context' }), { actions: ['read'] });
+  const submit = () => ui.request('sample', 'board', { ...scope, kind: 'intake', ticket: 'https://board.example/demo/issues/701' });
+  const first = await Promise.all([submit(), submit()]);
+  assert.deepEqual(first[0], first[1]);
+  assert.deepEqual(first[0], await submit());
+  assert.equal(engine.runs.length, 1);
+  assert.equal(engine.runs[0].projectId, null);
+  assert.equal(engine.runs[0].kind, 'answer');
+  assert.equal(engine.runs[0].localOnly, true);
+});
