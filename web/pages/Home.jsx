@@ -52,6 +52,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
     [response, show] = useState(null),
     [question, ask] = useState(null);
   const [dictating, listen] = useState(false);
+  const [speechError, setSpeechError] = useState('');
   const attachments = useAttachments(draftKey, fail);
   const selected = state.projects.find((p) => p.id === projectId);
   const effectiveAccess = access || (['worktrees', 'full'].includes(selected?.access) ? selected.access : state.accessMode);
@@ -70,11 +71,13 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
     ask(null);
     show(null);
     fail('');
+    setSpeechError('');
   }
   async function send(request) {
     if (dictating || busy || waiting || attachments.documents.reading || !request.input.trim()) return;
     setBusy(true);
     fail('');
+    setSpeechError('');
     ask(null);
     show(null);
     try {
@@ -318,9 +321,9 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         {!reply && mode !== 'search' && input.trim() && <button type="button" disabled={busy || dictating || attachments.documents.reading}
           aria-label="Save task" title="Save task for later" onClick={() => send({ input, kind: 'save', projectId, connectionId, execution: model ?? 'auto' })}><Bookmark size={16}/></button>}
         <span className="compose-space"/>
-        <Dictate disabled={busy} onBusy={listen} onError={fail} onText={text => {
+        <Dictate disabled={busy} onBusy={listen} onError={setSpeechError} onText={text => {
           const draft = input.trimEnd() + (input.trim() ? ' ' : '') + text;
-          if (draft.length > 12000) return fail('Dictation exceeds the draft limit. Shorten the draft first.');
+          if (draft.length > 12000) return setSpeechError('Dictation exceeds the draft limit. Shorten the draft first.');
           edit(draft);
           taskRef.current?.focus();
         }}/>
@@ -377,6 +380,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
           </div>
         </section>
       )}
+      {speechError && <p role="alert">{speechError}</p>}
       {error && (
         <p role="alert">
           {error} <Link href="/setup/integrations">Integrations</Link>
