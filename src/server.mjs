@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { verifyEvent, verifyTicketEvent } from './review-events.mjs';
 import { workspaceOf } from './workspaces.mjs';
 import { reviewOutcome, linkedBlockers } from './briefing.mjs';
+import { isTicketMove } from './ticket-move.mjs';
 import { assigned, blockers, reviewExcerpt, briefing, desktopTaskKind, intent } from './director-control.mjs';
 import { stagedSchedules } from './schedule-import.mjs';
 import { Director } from './director.mjs';
@@ -227,10 +228,13 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           const input = await body(req, runBodyLimit);
           if (typeof input.input!=='string') throw new InputError('Enter a request.');
           const conversational = input.kind === 'auto';
-          if (conversational) {
+          if (conversational || input.kind === 'previewMove') {
             const action=intent(input.input);
             const id=input.projectId==='auto' ? undefined : input.projectId;
             const scope = workspaceOf(live, input.workspaceId);
+            if (isTicketMove(input.input) && !input.files?.length && !input.images?.length)
+              return json(res, 200, await assigned(live, id, undefined, { scope, connectionId: input.connectionId, move: input.input }));
+            if (input.kind === 'previewMove') throw new InputError('Describe the ticket move without attachments.');
             if (action === 'status') return json(res, 200, briefing(engine, id, scope));
             if (action === 'blockers') return json(res, 200, blockers(engine, id, scope));
             if (action === 'tickets' || action === 'pickup')

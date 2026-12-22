@@ -117,6 +117,7 @@ test('desktop requires service authentication and refuses foreign origins and br
     submitted.push({ input, opts });
     return { id: 'thread', kind: input.kind };
   });
+  assert.match((await message('Move my New tickets from last sprint to this sprint')).error, /ticket connection|board reads|ticket move previews/i);
   assert.equal((await message('a vague idea')).kind, 'answer');
   assert.equal((await message('Check the status of PR #42')).kind, 'answer');
   assert.equal((await message('Fix the queue')).kind, 'change');

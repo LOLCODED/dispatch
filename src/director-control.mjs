@@ -1,4 +1,5 @@
 import { ticketConnections, ticketSources } from './ticket-sources.mjs';
+import { isTicketMove } from './ticket-move.mjs';
 import { desktopBrief } from './briefing.mjs';
 import { boardView, pullRequestState } from './board-state.mjs';
 import { InputError } from './engine.mjs';
@@ -118,7 +119,46 @@ export function briefing(engine, projectId, scope) {
   };
 }
 
-export async function assigned(live, projectId, signal, { scope, pickup = false, connectionId } = {}) {
+async function previewMove(live, { connector, project, key }, input, signal) {
+  const hook = live.registry.hook(connector.id, 'ticket.previewMove');
+  const board = Object.entries(connector.ui ?? {}).find(([, view]) => view.intake && view.requires === hook?.action);
+  if (hook?.access !== 'read' || !board)
+    throw new InputError('This connection does not support ticket move previews. No tickets were moved.');
+  if (!live.connectors.allowsUI(project, connector, hook.action))
+    throw new InputError('Board reads are switched off. No tickets were moved.', 403);
+  let result;
+  try {
+    result = await live.connectors.invoke(project, connector.id, 'ticket.previewMove', [{ input }], { signal });
+  } catch (error) {
+    throw new InputError(error.message + ' No tickets were moved.');
+  }
+  const invalid = () => { throw new InputError('The board returned an invalid preview. No tickets were moved.', 502); };
+  const text = (value, max) => typeof value === 'string' && value.trim() && value.length <= max;
+  const { action, message, rows, sprint } = result ?? {};
+  const [id, view] = board;
+  if (!['iteration', 'state'].includes(action) || !view.actions.includes(action) ||
+      connector.actions[action]?.access !== 'write' || !connector.actions[action].ui?.move ||
+      !text(message, 1000) || !Array.isArray(rows) || rows.length > 30 ||
+      (sprint !== undefined && (!text(sprint, 128) || !/^[\w-]+$/.test(sprint)))) invalid();
+  const tickets = [];
+  for (const row of rows) {
+    if (!text(row?.input, 2000) || !text(row.title, 512) || !text(row.state, 100) || !/^https?:\/\/\S+$/i.test(row.input)) invalid();
+    try {
+      const url = new URL(row.input);
+      if (url.username || url.password || live.connectors.detect(row.input, project)?.connector !== connector) invalid();
+    } catch { invalid(); }
+    tickets.push({ input: row.input, title: row.title, state: row.state });
+  }
+  const permission = live.connectors.allowsUI(project, connector, action) ? null : connector.actions[action].label;
+  const guidance = permission ? permission + ' is switched off for this connection.' : 'Review moves individually on the board.';
+  return {
+    message: message.trim() + ' No tickets were moved. ' + guidance, rows: tickets,
+    board: { connector: connector.id, id, connectionId: key, ...(sprint && { sprint }) },
+    ...(permission && { permission }),
+  };
+}
+
+export async function assigned(live, projectId, signal, { scope, pickup = false, connectionId, move } = {}) {
   const projects = (live.router?.saved ?? live.projects)
     .filter(p => (!projectId || p.id === projectId) && (!scope || scope.projectIds.includes(p.id)));
   let options = ticketSources(live).flatMap(({ connector }) =>
@@ -136,13 +176,18 @@ export async function assigned(live, projectId, signal, { scope, pickup = false,
     question.question = { kind: 'connection', text: question.message, candidates: options.map(o => ({ id: o.key, name: o.label })) };
     throw question;
   }
+  const timeout = AbortSignal.timeout(55000);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  if (move !== undefined) {
+    if (pickup || !isTicketMove(move)) throw new InputError('Choose a ticket move to preview.');
+    return previewMove(live, options[0], move, requestSignal);
+  }
   const [{ project, connector, label, key, read }] = options;
   if (pickup && !read) throw new InputError('Enable ticket reads before starting work.');
-  const timeout = AbortSignal.timeout(55000);
   let items;
   try {
     items = await live.connectors.invoke(project, connector.id, 'workflow.scan', [{ source: 'tickets', preview: !pickup }], {
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      signal: requestSignal,
     });
   } catch (error) {
     throw new InputError(error.message);

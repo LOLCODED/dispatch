@@ -3,7 +3,7 @@ export const contractVersion = 1;
 export const runEvents = ['run.ready', 'run.blocked', 'run.failed', 'run.cancelled'];
 
 export const hookNames = new Set([
-  'workflow.inbox', 'workflow.merge', 'workflow.scan', 'ticket.detect', 'ticket.read', 'ticket.revision', 'ticket.comment', 'ticket.states', 'ticket.setState',
+  'workflow.inbox', 'workflow.merge', 'workflow.scan', 'ticket.detect', 'ticket.read', 'ticket.previewMove', 'ticket.revision', 'ticket.comment', 'ticket.states', 'ticket.setState',
   'database.url', 'database.connect', 'database.disconnect', 'database.query', 'database.provision', 'database.release', 'database.snapshot', 'database.changes',
   'delivery.push', 'delivery.findPullRequest', 'delivery.openPullRequest', 'delivery.describe', 'delivery.checks', 'delivery.checkLogs', 'delivery.reviews',
   ...runEvents,
@@ -48,6 +48,7 @@ function validateAction(connector, id, action, seen, tools) {
   for (const [name, tool] of Object.entries(action.tools ?? {})) validateTool(connector, name, tool, tools);
   for (const [name, hook] of Object.entries(action.hooks ?? {})) {
     if (!hookNames.has(name)) fail(connector, `unknown hook ${name}.`);
+    if (name === 'ticket.previewMove' && action.access !== 'read') fail(connector, 'ticket.previewMove needs a read action.');
     if (typeof hook !== 'function') fail(connector, `hook ${name} must be a function.`);
     if (seen.has(name)) fail(connector, `hook ${name} belongs to two actions.`);
     seen.add(name);
