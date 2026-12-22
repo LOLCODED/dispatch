@@ -799,7 +799,7 @@ test('Home adapts to current evidence and search exposes quiet work', { tag: '@u
   await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
   await expect(page.getByText('Two items need you.')).toBeVisible();
   await expect(page.getByText(/1 incomplete · 9 reported no findings/)).toBeVisible();
-  await expect(page.locator('.home-decisions a')).toHaveCount(2);
+  await expect(page.getByRole('region', { name: 'Needs you' }).getByRole('listitem')).toHaveCount(2);
   await expect(page.getByText('Review PR 11')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('home.png') });
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();

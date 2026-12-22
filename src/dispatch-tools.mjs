@@ -6,6 +6,7 @@ import { ciTool } from './ci-tool.mjs';
 import { databaseTool } from './task-databases.mjs';
 import { directorTool } from './director-control.mjs';
 import { settingsTool } from './settings-tool.mjs';
+import { widgetsTool } from './widgets.mjs';
 export const questionTool = {
   name: 'dispatch_question', kind: 'question', description: 'Ask the operator 1–3 questions when a requirement or decision is unclear. Offer two or three concrete options with brief descriptions; dispatch adds an Other answer. Waits for the answer and returns it.',
   inputSchema: { type: 'object', properties: { questions: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'object', properties: { id: { type: 'string' }, header: { type: 'string' }, question: { type: 'string' }, options: { type: 'array', maxItems: 4, items: { type: 'object', properties: { label: { type: 'string' }, description: { type: 'string' } }, required: ['label'], additionalProperties: false } } }, required: ['question'], additionalProperties: false } } }, required: ['questions'], additionalProperties: false },
@@ -79,7 +80,7 @@ export const browserReviewTool = {
   }, required: ['assessment', 'steps', 'screenshots'], additionalProperties: false },
 };
 
-export const dispatchTools = Object.fromEntries([questionTool, memoryTool, riskTool, worktreeTool, repositoryTool, permissionTool, browserReviewTool, ...browserTools, httpTool, sqlTool, serviceTool, ciTool, databaseTool, settingsTool, directorTool].map(tool => [tool.name, tool]));
+export const dispatchTools = Object.fromEntries([questionTool, memoryTool, riskTool, worktreeTool, repositoryTool, permissionTool, browserReviewTool, ...browserTools, httpTool, sqlTool, serviceTool, ciTool, databaseTool, settingsTool, directorTool, widgetsTool].map(tool => [tool.name, tool]));
 export const bridgeTools = [questionTool, memoryTool];
 
 export function toolSet({ question = false, memory = false, browser = false, review = false, risk = false, repository = false, discovery = false, permission = false, http = false, sql = false, service = false, ci = false, database = false, settings = false } = {}) {

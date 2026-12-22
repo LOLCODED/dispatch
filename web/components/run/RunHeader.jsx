@@ -17,7 +17,7 @@ function TileBar({ tiles, available, layout, compact }) {
     const { title, icon: Icon, live } = tiles[tile], full = layout.full === tile, shortcut = shortcutLabel(`${keybinds.tileFocus}+${index + 1}`);
     if (tiles[tile].action) return tiles[tile].action(shortcut);
     const pressed = layout.full ? full : compact ? layout.visible[0] === tile : layout.isOpen(tile);
-    return <Tooltip key={tile} label={`${title} · ${shortcut}`}><button type="button" aria-label={title} aria-keyshortcuts={shortcut} className={`tile-toggle ${live ? 'is-live' : ''} ${full ? 'is-full' : ''}`} aria-pressed={pressed} onClick={() => compact ? (layout.full || tile === 'walkthrough' ? layout.show(tile) : layout.focus(tile)) : layout.toggle(tile)}><Icon size={14} aria-hidden="true"/>{(['walkthrough', 'activity'].includes(tile) || tiles[tile].detach) && <span className="walkthrough-tab-label">{title}</span>}</button></Tooltip>;
+    return <Tooltip key={tile} label={`${title} · ${shortcut}`}><button type="button" aria-label={title} aria-keyshortcuts={shortcut} className={`tile-toggle ${live ? 'is-live' : ''} ${full ? 'is-full' : ''}`} aria-pressed={pressed} onClick={() => compact ? (layout.full || tile === 'walkthrough' ? layout.show(tile) : layout.focus(tile)) : layout.toggle(tile)}><Icon size={14} aria-hidden="true"/>{(['walkthrough', 'activity', 'widget'].includes(tile) || tiles[tile].detach) && <span className="walkthrough-tab-label">{title}</span>}</button></Tooltip>;
   })}</div>;
 }
 

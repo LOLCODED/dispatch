@@ -1,9 +1,10 @@
 import { pullRequestState } from './board-state.mjs';
+import { widgetRequest } from './widget-layout.mjs';
 
 // A finished CLI turn can still be an unsuccessful review. Only count an
 // explicit verdict, and let missing evidence override a positive opening.
 export function reviewRequest(run) {
-  return run.kind === 'answer' && /\breview(?:ing)?\b|\bPR\s*#?\d+|\/pull\/\d+/i.test([run.title, run.input?.slice(0, 500)].join(' '));
+  return run.kind === 'answer' && !widgetRequest(run.input ?? run.title ?? '') && /\breview(?:ing)?\b|\bPR\s*#?\d+|\/pull\/\d+/i.test([run.title, run.input?.slice(0, 500)].join(' '));
 }
 
 export function reviewOutcome(run) {

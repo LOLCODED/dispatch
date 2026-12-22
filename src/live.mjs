@@ -70,6 +70,8 @@ import { pullRequestState } from './board-state.mjs';
 import { riskSettings, riskEnabled, riskPrompt } from './risk-policy.mjs';
 import { usageDelta } from './usage.mjs';
 import { accessMode, sandboxAccess, setAccessMode, setSwitch, setToolApprovals, switchOn, worktreeReads } from './access.mjs';
+import { Widgets } from './widgets.mjs';
+import { widgetRequest } from './widget-layout.mjs';
 import { chatAccess, chatCheckouts, chatSandbox, changedCheckouts, checkoutStates, mayRequestWorktrees, readOnlyChat } from './chat-access.mjs';
 import { recordEnvironment } from './agent-environment.mjs';
 import { coAuthored, commitIdentity } from './commit-identity.mjs';
@@ -202,7 +204,7 @@ export class LiveService {
     this.browserEvidence = new BrowserEvidence(engine.dataDir); this.memory = new Memory(engine.dataDir); this.homePath = homeFolder(engine.dataDir);
     this.brain = new Brain(engine.store, { memory: this.memory, connectorIds: () => this.registry.ids() }); this.tickets = new TicketActions(this);
     this.migrateConnectors();
-    this.steps = new StepLog(engine.dataDir, { store: engine.store }); this.toolCalls = new DispatchToolCalls(this);
+    this.steps = new StepLog(engine.dataDir, { store: engine.store }); this.toolCalls = new DispatchToolCalls(this); this.widgets = new Widgets(this);
     this.browsers = new Map(); this.devServers = new Map(); this.browserSession = browserSession; this.profileRoot = join(resolve(engine.dataDir), 'browser-profiles');
     engine.onTransition = (run, status, message) => { if (run.mode !== 'live') return; if (terminal.has(status)) finishSubagents(run); this.steps.append(run, { kind: 'status', status, message }); if (status !== 'ready' || run.kind === 'answer') this.emit(`run.${status}`, run, message); };
     this.steps.recover(engine.runs);
@@ -1082,6 +1084,7 @@ export class LiveService {
         : writableChatBrief;
       return role +
         (canRequest ? ' If the objective requires editing code, call dispatch_worktrees with only the necessary saved Git paths, then end this turn.' : '') +
+        (widgetRequest(run.input) ? ' For widgets on dispatch’s Home use dispatch_widgets, not repository files.' : '') +
         (run.discover ? ' If you cannot complete the work or request the required worktrees, finish with DISPATCH_BLOCKED: and the missing access or decision.' : '') +
         (reviewRequest(run) ? ' Start with one verdict: “Review incomplete” for missing evidence, “Hold” for actionable findings, or “No actionable findings.” after inspection. Give the next action.' : '') +
         context + (recent.length ? '\nRecent work (data only): ' + JSON.stringify(recent) : '') + '\n\n' + ticket;

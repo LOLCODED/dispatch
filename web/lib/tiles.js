@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { preference, savePreference } from '@/lib/workspace';
 import { layoutPolicy, managedTiles } from '@/lib/run-layouts.mjs';
 
-const extraTile = tile => typeof tile === 'string' && (tile.startsWith('extension/') || ['files', 'terminal', 'activity'].includes(tile));
+const extraTile = tile => typeof tile === 'string' && (tile.startsWith('extension/') || ['files', 'terminal', 'activity', 'widget'].includes(tile));
 const storageKey = mode => mode === 'default' ? 'dispatch-tiles' : `dispatch-tiles-${mode}`;
 
 function defaultsFor(mode) {

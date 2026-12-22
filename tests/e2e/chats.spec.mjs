@@ -151,10 +151,12 @@ test('A project is made by hand, takes repositories and starts chats scoped to i
   await list(page).getByRole('button', { name: 'New project' }).click();
   const dialog = page.getByRole('dialog', { name: 'New project' });
   await dialog.getByLabel('Name').fill('AB#1234');
-  await dialog.getByRole('button', { name: 'Repositories' }).click();
-  await page.getByRole('option', { name: 'player' }).click();
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('group', { name: 'Other repositories' }).getByRole('button', { name: 'infra' }).click();
+  await dialog.getByRole('group', { name: 'Other repositories' }).getByRole('button', { name: 'player' }).click();
+  await dialog.getByRole('button', { name: 'infra', pressed: true }).click();
+  await expect(dialog.getByRole('group', { name: 'In this project' }).getByRole('button')).toHaveText(['player']);
   await expect(dialog).toContainText('Chats that mention AB#1234 are filed here');
+  await page.waitForTimeout(400);
   await page.screenshot({ path: testInfo.outputPath('project.png') });
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(section(page, 'AB#1234')).toContainText('Dock spacing on small phones');

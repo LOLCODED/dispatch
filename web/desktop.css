@@ -10,10 +10,10 @@
 .desk-title,.desk-row { justify-content:space-between; }
 .desk-tools,.desk-title { flex-wrap:wrap; }
 .desk-tools small { margin-right:auto; }
-.desk button:where(:not(#tasks *, .session-chat *)),.desk .select-trigger,.desk-tools a { display:inline-flex; align-items:center; gap:5px; min-height:32px; max-width:230px; padding:5px 9px; border-radius:7px; background:var(--secondary); font-size:12px; font-weight:550; text-overflow:ellipsis; }
-.desk button:where(:not(#tasks *, .session-chat *)):hover,.desk .select-trigger:hover { box-shadow:inset 0 0 0 1px var(--muted-foreground); }
-.desk button:where(:not(#tasks *, .session-chat *)):disabled { opacity:.55; cursor:default; }
-.desk button:where(:not(#tasks *, .session-chat *))[aria-pressed=true],.desk button:where(:not(#tasks *, .session-chat *)).desk-primary { background:var(--primary); color:var(--primary-foreground); }
+.desk button:where(:not(#tasks *, .session-chat *, .widgets *)),.desk .select-trigger,.desk-tools a { display:inline-flex; align-items:center; gap:5px; min-height:32px; max-width:230px; padding:5px 9px; border-radius:7px; background:var(--secondary); font-size:12px; font-weight:550; text-overflow:ellipsis; }
+.desk button:where(:not(#tasks *, .session-chat *, .widgets *)):hover,.desk .select-trigger:hover { box-shadow:inset 0 0 0 1px var(--muted-foreground); }
+.desk button:where(:not(#tasks *, .session-chat *, .widgets *)):disabled { opacity:.55; cursor:default; }
+.desk button:where(:not(#tasks *, .session-chat *, .widgets *))[aria-pressed=true],.desk button:where(:not(#tasks *, .session-chat *, .widgets *)).desk-primary { background:var(--primary); color:var(--primary-foreground); }
 .desk-row { padding:12px 2px; border-top:1px solid var(--border); overflow-wrap:anywhere; font-size:13px; }
 .desk-row small { display:block; font-size:12px; max-width:65%; }
 .desk-row>small { flex:none; }
@@ -33,7 +33,7 @@
 .desk-question { max-height:360px; overflow:auto; }
 .desk-question button { flex-shrink:0; }
 .desk-question>p { color:var(--foreground); }
-.desk button:where(:not(#tasks *, .session-chat *)):focus-visible,.desk a:focus-visible { outline:2px solid var(--active); outline-offset:2px; }
+.desk button:where(:not(#tasks *, .session-chat *, .widgets *)):focus-visible,.desk a:focus-visible { outline:2px solid var(--active); outline-offset:2px; }
 .desk-body:has(#tasks) { padding:22px 0 48px; gap:16px; }
 .desk-body #tasks { min-width:0; scroll-margin:16px; }
 .desk-body #tasks h2 { font-size:14px; }
@@ -99,20 +99,14 @@
 .home-mark path { stroke:var(--primary-foreground); fill:none; stroke-width:3; }
 .home-brief h1 { font-size:clamp(30px,3.4vw,42px); letter-spacing:-.045em; line-height:1.15; }
 .home-brief p { margin:9px 0; font-size:16px; }
-.home-brief:not(:has(.home-decisions)) { text-align:center; }
-.home-brief:not(:has(.home-decisions)) .home-mark { margin-inline:auto; }
-.home-decisions { margin:20px 0 12px; }
-.home-decisions>a { display:flex; align-items:center; gap:17px; padding:15px 4px; }
-.home-decisions>a+a { border-top:1px solid var(--border); }
-.home-decisions>a>svg:first-child { color:var(--attention); }
-.home-decisions span { flex:1; min-width:0; }
-.home-decisions :is(strong,small) { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
-.home-decisions strong { font-size:16px; font-weight:570; }
-.home-decisions small { font-size:13px; margin-top:3px; }
+.home-center:not([data-widgets]) .home-brief { text-align:center; }
+.home-center:not([data-widgets]) .home-mark { margin-inline:auto; }
+.home-center[data-widgets] { width:min(1040px,92%); margin-block:0 auto; padding-top:44px; gap:22px; }
+.home-center[data-widgets] .home-mark { display:none; }
+.home:has(.widget-grid) { overflow-x:hidden; }
 .home-center a:hover { color:var(--success); }
 .all-work,.background-work { display:inline-flex; align-items:center; gap:7px; font-size:13px; color:var(--success); font-weight:550; align-self:center; }
 .background-work { color:var(--muted-foreground); gap:0; }
-.home-brief:has(.home-decisions) .background-work { float:right; }
 .desk-compose { border:1px solid color-mix(in srgb,var(--border) 80%,var(--muted-foreground)); border-radius:21px; padding:17px 16px 13px; background:var(--card); box-shadow:0 7px 25px #00000008; }
 .desk-compose:focus-within { border-color:var(--muted-foreground); }
 .desk-compose textarea { display:block; background:transparent; width:100%; min-height:54px; max-height:35vh; field-sizing:content; padding:2px 5px; font-size:17px; outline:none; resize:none; }

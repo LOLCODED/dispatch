@@ -11,7 +11,7 @@ import { RunModel } from '@/components/run/RunModel';
 import { modelKey, providerName } from '@/lib/providers.mjs';
 import { SearchSelect } from '@/components/SearchSelect';
 import { Select } from '@/components/Select';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { EditComposer } from '@/components/work/EditComposer';
 import { TaskBoard } from '@/components/work/TaskBoard';
 import { AllWork, Briefing } from '@/components/work/Briefing';
@@ -22,6 +22,8 @@ import { Markdown } from '@/components/Markdown';
 import { api, Link, navigate, preference, savePreference, terminal, useWorkspace } from '@/lib/workspace';
 import { boardView } from '@/lib/board.mjs';
 import { desktopBrief } from '../../src/briefing.mjs';
+import { WidgetGrid } from '@/components/widgets/WidgetGrid';
+import { onCompose, useHomeWidgets } from '@/lib/widgets';
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 function Composer({ state, workspace, taskRef, children, quiet }) {
   const workspaceId = workspace.scope?.id;
@@ -77,6 +79,11 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
     fail('');
     setSpeechError('');
   }
+  const draftWith = useEffectEvent(text => {
+    edit([input.trimEnd(), text].filter(Boolean).join('\n'));
+    requestAnimationFrame(() => { const field = taskRef.current; field?.focus(); field?.setSelectionRange(field.value.length, field.value.length); });
+  });
+  useEffect(() => onCompose(text => draftWith(text)), []);
   async function send(request) {
     if (dictating || busy || waiting || attachments.documents.reading || !request.input.trim()) return;
     setBusy(true);
@@ -395,7 +402,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         </p>
       )}
     </form>
-    {(quiet || result) && <AllWork/>}
+    {quiet && <AllWork/>}
   </>;
 }
 
@@ -428,7 +435,7 @@ export function Home() {
   const [route, change] = useState(() => location.search + location.hash);
   const [chat, restart] = useState(0);
   const board = ['#tasks', '#attention'].includes(location.hash);
-  const taskRef = useRef(null);
+  const taskRef = useRef(null), widgets = useHomeWidgets();
   useEffect(() => {
     const reveal = () => change(location.search + location.hash);
     const focus = event => {
@@ -451,10 +458,11 @@ export function Home() {
   return <main className="desk home">
     {(scope || board) && <div className="desk-tools home-scope"><WorkspacePicker workspace={workspace}/></div>}
     {board ? <WorkList key={route + scope?.id} state={state} view={view} attention={location.hash === '#attention'} taskRef={taskRef}/> :
-      <div className="home-center">
-        <Composer key={`${scope?.id ?? 'all'}:${chat}`} state={state} workspace={workspace} taskRef={taskRef} quiet={!brief.decisions.length}>
-          <Briefing brief={brief} connected={connected}/>
+      <div className="home-center" data-widgets={widgets.length > 0 || undefined}>
+        <Composer key={`${scope?.id ?? 'all'}:${chat}`} state={state} workspace={workspace} taskRef={taskRef} quiet={!brief.decisions.length && !widgets.length}>
+          <Briefing brief={brief} connected={connected} listed={widgets.some(item => item.id === 'needs')}/>
         </Composer>
+        <WidgetGrid items={widgets} state={state} view={view} brief={brief}>{widgets.length > 0 && <AllWork/>}</WidgetGrid>
       </div>}
   </main>;
 }

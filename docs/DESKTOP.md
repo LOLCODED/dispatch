@@ -35,7 +35,7 @@ Local profiles share the same macOS account, files and command-line credentials.
 
 ## Home
 
-Home shows one composer. When something needs attention, the same screen shows up to three decisions and a link to the rest. Paused, archived and completed tasks stay in **View all work**. The previous dashboard presets remain stored for compatibility and no longer select a Home layout.
+Home shows the composer with your widgets below it. The heading says how many items need you, and the **Needs you** widget lists them. Paused, archived and completed tasks stay in **View all work**.
 
 Use Command-K to find tasks, terminal sessions, plugins and settings across workspaces. Arrow keys select a match and Enter opens it. The sidebar can collapse to icons. Press / to focus the composer. Enter sends and Shift+Enter inserts a newline.
 
@@ -51,6 +51,16 @@ Use Command-K to find tasks, terminal sessions, plugins and settings across work
 - Review counts describe recorded replies, not distinct PRs or passing checks. Explicit verdicts can report findings or no findings. Missing evidence and unsuccessful attempts count as incomplete. Unrecognized wording stays unclassified. Check the report for qualifications.
 - **Save fix as task** saves a local task linked to a finding. Open it to review or edit the instructions before starting work. **Later** pauses a stopped task. **Mark done** removes it from the briefing. Neither action publishes a change.
 - In a task, drag a panel by its title, resize the split or detach a supported panel into another window. **Result** opens the full evidence drawer. Drafts and tab layouts are local to the WebView.
+
+### Widgets
+
+- Drag a widget by its top bar, or its empty space with a mouse, and the others make room. Drag its lower right corner to resize it. With the keyboard, focus a widget: arrow keys move it, Shift with arrow keys resizes it and Delete removes it.
+- Point at a widget and choose **Remove**. dispatch asks first.
+- Ask in a chat to change Home: "move the terminal widget to the top" or "add the workflows widget". Built-in widgets are Needs you, In progress, Ready for review, Terminal and Workflows.
+- Ask for one of your own, such as "make a widget with my sprint tickets". It previews beside the chat with a list of what it can read. It reaches Home only when you choose **Add to Home**.
+- A widget you make reads only the sources on that list, through read-only connector tools. It has no internet access, files or logins. If a later change reads something new, Home asks before showing it. A new look applies at once.
+- Connector data refreshes every five minutes while the window is visible.
+- A request that names a saved repository, such as "add a widget to storefront", is treated as work in that repository.
 
 ### Dictate a draft
 

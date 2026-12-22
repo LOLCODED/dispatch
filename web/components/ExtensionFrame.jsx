@@ -3,12 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { ListControls, Pager, useListControls } from '@/components/ListControls';
 import { BranchQuestion } from '@/components/work/BranchQuestion';
 import { Button } from '@/components/ui/button';
+import { frameTokens } from '@/lib/frame-appearance';
 import { useTheme } from '@/lib/theme';
 import { api, Link } from '@/lib/workspace';
 
 export const extensionPath = view => `/extensions/${view.connector}/${view.id}`;
 const sorts = [{ value: 'default', label: 'Board order' }, { value: 'title', label: 'Title' }];
-const appearanceTokens = ['background', 'foreground', 'card', 'primary', 'primary-foreground', 'secondary', 'muted-foreground', 'border', 'success', 'danger', 'attention', 'active', 'mono'];
 
 export function ExtensionFrame({ view, scope, heading, fragment }) {
   const frame = useRef(null), alive = useRef(false), waiting = useRef(false);
@@ -40,9 +40,7 @@ export function ExtensionFrame({ view, scope, heading, fragment }) {
   };
   const sendList = () => reply(frame.current?.contentWindow, { dispatch: 'list', query: controls.query, sort: controls.sort, page });
   const sendAppearance = () => {
-    const styles = getComputedStyle(document.documentElement);
-    const tokens = Object.fromEntries(appearanceTokens.map(name => [name, styles.getPropertyValue(`--${name}`).trim()]));
-    reply(frame.current?.contentWindow, { dispatch: 'appearance', theme: resolved, tokens });
+    reply(frame.current?.contentWindow, { dispatch: 'appearance', theme: resolved, tokens: frameTokens() });
   };
 
   useEffect(() => {

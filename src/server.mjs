@@ -1,3 +1,5 @@
+import { frameHeaders, widgetRoute } from './widgets.mjs';
+import { widgetRequest } from './widget-layout.mjs';
 import { loadShellEnvironment } from './shell-environment.mjs';
 import { ticketCatalog, ticketSources } from './ticket-sources.mjs';
 // First, so an outdated Node.js stops with its version before any later module can fail obscurely.
@@ -256,7 +258,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
             if (action === 'tickets' || action === 'pickup')
               return json(res, 200, await assigned(live, id, undefined, { scope, pickup: action === 'pickup', connectionId: input.connectionId, sourceId }));
             if (action==='pause' || action==='resume') return json(res,200,{confirm:action});
-            input.kind=action==='clarify' ? 'answer' : action;
+            const widget = input.projectId === 'auto' && widgetRequest(input.input, live.savedProjects().map(project => project.name));
+            input.kind=action==='clarify' || widget ? 'answer' : action;
           }
           const run=await live.create(input,{director:true, conversational, ownerAccess});
           engine.store.save();
@@ -268,6 +271,10 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (req.method==='POST' && path==='/api/director/scan') {
           await director.checkNow(await jsonBody(req)); return json(res,200,director.recent());
         }
+        const widget = await widgetRoute(live.widgets, req, path, jsonBody);
+        if (widget) return json(res, ...widget);
+        const widgetFrame = req.method === 'GET' && path.match(/^\/api\/widgets\/([a-f0-9-]{36})$/);
+        if (widgetFrame) { const page = live.widgets.page(widgetFrame[1]); res.writeHead(200, frameHeaders); res.end(page); return; }
         const shells = path.match(/^\/api\/runs\/([a-f0-9-]+)\/shells$/);
         if (shells && req.method === 'GET') return json(res, 200, terminals.shells(shells[1]));
         if (shells && req.method === 'POST') return json(res, 201, await terminals.startShell(shells[1], await jsonBody(req, 1024)));
@@ -283,16 +290,13 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (extension && req.method === 'POST') return json(res, 200, await extensions.request(extension[1], extension[2], await jsonBody(req)));
       if (extension && req.method === 'GET') {
         const { view } = extensions.resolve(extension[1], extension[2], Object.fromEntries(url.searchParams));
-        res.writeHead(200, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
-        });
+        res.writeHead(200, frameHeaders);
         res.end(view.html); return;
       }
       if (req.method === 'POST' && path === '/api/queue/hold') return json(res, 200, engine.holdQueue((await jsonBody(req)).seconds));
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
       if (req.method === 'GET' && path === '/api/workspace') { live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
-      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, shared: sync.overview(), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
+      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, widgets: live.widgets.catalog(), shared: sync.overview(), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
         ...(host && { hosted: true }), ticketSources:ticketCatalog(live), chatActions:hasChatActions(live), modelDefault: live.modelDefault,
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),

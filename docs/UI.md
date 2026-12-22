@@ -47,6 +47,11 @@ At most one filled button is visible in a view. Labels say what happens: "Group"
 - `SearchInput` is the only search field. `ListControls` adds sorting and `Pager` adds pages.
 - `Select` for a short list, `SearchSelect` for a long one or several choices, `Switch` for on or off.
 
+## Widgets and pieces
+
+- `Widget` in `components/widgets/` is the only card on Home: a title, one short note and a body. Its remove button shows on hover and asks in a `Modal`. Content uses rows with a status dot. Widgets people make run in `WidgetFrame`, which gives them the same colours.
+- `Piece` and `PieceTray` from `components/ui/piece.jsx`: things that are built up from parts, such as the repositories of a project. Use `SearchSelect` for an ordinary choice.
+
 ## Tokens
 
 - Text: `--text-caption`, `--text-small`, `--text-body`, `--text-reading`, `--text-heading`, `--text-title`.

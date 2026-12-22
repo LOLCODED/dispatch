@@ -2,8 +2,9 @@ import { useChatTerminal } from '@/components/run/ChatTerminal';
 import { IconButton } from '@/components/IconButton';
 import { FilesTile } from '@/components/run/FilesTile';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Folder, X, FileText, FlaskConical, Gamepad2, Globe, Images, ListTree, MessageSquare, Puzzle, Server } from 'lucide-react';
+import { Folder, X, FileText, FlaskConical, Gamepad2, Globe, Images, ListTree, MessageSquare, Puzzle, Server, LayoutGrid } from 'lucide-react';
 import { ExtensionFrame } from '@/components/ExtensionFrame';
+import { WidgetTile, chatWidgets } from '@/components/widgets/WidgetTile';
 import { GroupOffer } from '@/components/chats/GroupOffer';
 import { RunHeader } from '@/components/run/RunHeader';
 import { UsageRecovery } from '@/components/run/UsageRecovery';
@@ -90,17 +91,20 @@ function RunWorkspace({ run, setRun, mode }) {
   const contributed = Object.fromEntries((state.extensions ?? []).filter(view => view.kind === 'run' && view.projects.some(project => project.id === run.projectId)).map(view => [
     `extension/${view.connector}/${view.id}`, { title: view.title, icon: Puzzle, bare: true, render: () => <ExtensionFrame view={view} scope={{ runId: run.id }}/> },
   ]));
+  const widgets = chatWidgets(state, [run.id, ...history.map(item => item.id)]), widgetVersion = widgets[0]?.updatedAt;
   const extra = state.desktop ? [
     ...(run.baseSha ? ['files'] : []),
     ...(browsed && !workspaceTiles.includes('browser') ? ['browser'] : []),
     ...(!run.supersededBy && run.kind !== 'landing' ? ['terminal'] : []),
     ...(run.stepCount ? ['activity'] : []),
+    ...(widgets.length ? ['widget'] : []),
   ] : [];
   const available = [...workspaceTiles, ...extra, ...(reviewing ? ['walkthrough'] : []), ...Object.keys(contributed)];
   const layout = useTiles(available, mode, reviewing && !state.desktop ? run.id : null), watchDiff = policy.diff !== 'manual' && !hasChanges;
   useEffect(() => {
     if (state.desktop && !layout.isOpen('chat')) layout.open('chat');
   }, [run.id, state.desktop]);
+  useEffect(() => { if (widgetVersion && !compact) layout.open('widget'); }, [widgetVersion]);
   const live = useLiveDiff(run.id, run, Boolean(run.baseSha) && (watchDiff || layout.isOpen('diff') || layout.isOpen('files')));
   useEffect(() => setHasChanges(Boolean(live.diff?.diff?.trim())), [live.diff]);
   const [timelineOpen, setTimelineOpen] = useState(() => hashStep(location.hash, run.id) !== null), hasTimeline = done && Boolean(run.stepCount);
@@ -138,6 +142,7 @@ function RunWorkspace({ run, setRun, mode }) {
     ...contributed,
     files: { title: 'Files', icon: Folder, render: () => <FilesTile live={live} onReference={referenceLine}/> },
     terminal: shells,
+    widget: { title: 'Widget', icon: LayoutGrid, render: () => <WidgetTile widgets={widgets}/> },
     activity: { title: 'Activity', icon: ListTree, live: !done, render: () => <TimelineTile run={run} live={!done} earlierRuns={history} labels={state.labels} traceViewer={state.traceViewer === true} onOpenArtifact={setPreview} onReference={reference} onDiff={() => selectTile('diff')}/> },
     walkthrough: { title: 'Walkthrough', icon: Images, bare: true, render: () => <iframe className="walkthrough-frame" title="Walkthrough report" sandbox="allow-downloads" src={`/api/runs/${run.id}/walkthrough?embed=1`}/> },
     chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
