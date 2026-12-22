@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleStop, ClipboardCheck, SquareTerminal, ArrowUpRight } from 'lucide-react';
+import { ArrowLeft, CircleStop, Layers, ClipboardCheck, SquareTerminal, ArrowUpRight } from 'lucide-react';
 import { IconButton, Tooltip } from '@/components/IconButton';
 import { StatusIcon, ToneIcon } from '@/components/StatusIcon';
 import { TicketActions } from '@/components/run/TicketActions';
@@ -40,6 +40,8 @@ export function RunHeader({ run, labels, elapsed, done, tiles, available, layout
       {available.length > 1 && <TileBar tiles={tiles} available={available} layout={layout} compact={compact}/>}
       <IconButton label="Result" icon={ClipboardCheck} className={done ? `result-button tone-${statusTone(run)}` : undefined} aria-pressed={Boolean(drawer)} onClick={() => onDrawer(drawer ? null : 'manual')}/>
       {!done && <IconButton label="Cancel run" icon={CircleStop} onClick={onCancel}/>}
+      {state.desktop && !run.supersededBy && <IconButton label="Open in Sessions" icon={Layers}
+        href={'/sessions?open=' + run.id + '&panel=' + (layout.full || (layout.visible.length === 1 ? layout.visible[0] : 'chat'))}/>}
       {state.desktop && done && !run.supersededBy && run.baseSha && run.kind !== 'answer' && !run.worktreeRemovedAt && !run.shadow && !tiles.terminal?.live &&
         <IconButton label="Open worktree in Sessions" icon={SquareTerminal} href={'/sessions?worktree=' + run.id}/>}
       {state.desktop && layout.visible.length === 1 && tiles[layout.visible[0]]?.detach &&

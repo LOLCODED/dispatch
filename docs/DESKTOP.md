@@ -86,3 +86,11 @@ Live microphone recognition, webhook delivery through a relay, provider authenti
 ## Verification scope
 
 An assigned infrastructure ticket previously inherited the repository used to read its queue. Desktop tests cover repository-free intake, concurrent board submissions, access revocation and one owner requesting two isolated worktrees. These tests use provider and connector doubles. Live provider timing, token costs and cross-directory session resumption have not been measured for this flow.
+
+### Session continuity
+
+Completed reviews used to crowd the session switcher. Find past work from Home or Command-K and choose **Open in Sessions** on a task to keep it alongside live sessions. Follow-ups stay in the pane. Command-K opens native sessions in the main layout. Pop out remains a separate viewer.
+
+The desktop service saves workspace selection and tab order, panel choice, focus and split proportions through `desktop.scope` and `desktop.sessions`. Older layouts migrate when opened on their original browser origin. After a port change a saved terminal appears disconnected. **Reopen** offers a new launch with default permissions and the saved folder. Use CLI history where supported. No terminal output or commands are saved in layout preferences.
+
+A future option for process continuity is to let the existing terminal helper own its PTY independently, with a private local socket per session, owner checks, a bounded screen snapshot, explicit shutdown and orphan cleanup. Until reconnection and lifecycle guarantees are tested, stopping the service still ends its terminals.

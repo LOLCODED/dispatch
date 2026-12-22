@@ -46,7 +46,7 @@ function SubmitButton({ mode, command, question, disabled }) {
   return <IconButton type="submit" variant="default" label={label} icon={icon} disabled={disabled}/>;
 }
 
-export function RunComposer({ run, question, draft, setDraft, composerRef, onUpdate }) {
+export function RunComposer({ run, question, draft, setDraft, composerRef, onUpdate, onContinue }) {
   const [dictating, listen] = useState(false);
   const [forget, setForget] = useState(null), [savedTask, setSavedTask] = useState('');
   const { state } = useWorkspace(), { keybinds } = usePreferences(), command = question ? null : parseCommand(draft);
@@ -60,7 +60,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
     if (command?.name === 'todo') { perform(async () => { if (!command.text) throw new Error('Describe the task after /todo.'); const task = await api('/api/tasks', { projectId: run.projectId, input: command.text, sourceRunId: run.id, ...savedTaskImages(attachments) }); setDraft(''); attachments.clear(); setSavedTask(task.title); window.dispatchEvent(new Event('dispatch-refresh')); }); return; }
     if (command) { if (!command.text) { navigate('/brain'); return; } perform(async () => { const result = await api('/api/brain/forget', { text: command.text, projectId: run.projectId }); setForget({ query: command.text, matches: result.matches }); }); return; }
     if (!canSend || !draft.trim() || reading) return;
-    perform(async () => { const next = await api(`/api/runs/${run.id}/${mode === 'interrupt' ? 'interrupt' : 'followup'}`, { input: draft, ...attachments.payload() }); setDraft(''); attachments.clear(); onUpdate(next); navigate(`/runs/${next.id}`); });
+    perform(async () => { const next = await api(`/api/runs/${run.id}/${mode === 'interrupt' ? 'interrupt' : 'followup'}`, { input: draft, ...attachments.payload() }); setDraft(''); attachments.clear(); onUpdate(next); if (onContinue) onContinue(next.id); else navigate(`/runs/${next.id}`); });
   };
   const keys = event => { submitOnShortcut(event, keybinds.send); acceptSuggestion(event, suggestion, draft, setDraft); };
   const change = event => { setDraft(event.target.value); setSavedTask(''); };

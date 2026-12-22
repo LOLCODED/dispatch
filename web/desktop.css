@@ -278,3 +278,39 @@
 .ticket-connection button { justify-self:start; }
 .workflow-row p { overflow-wrap:anywhere; }
 .workflow-row > div { min-width:0; }
+
+/* Context belongs beside the request, with elevated permissions always visible. */
+.desk.composer-options {
+  position:relative; z-index:92; display:grid; grid-template-columns:1fr auto;
+  gap:3px; width:min(320px,92vw); max-height:min(76vh,var(--radix-popover-content-available-height));
+  padding:8px; border:1px solid var(--border); border-radius:14px; background:var(--card); box-shadow:var(--shadow);
+}
+.desk.composer-options :is(button,.select-trigger) { max-width:100%; padding:10px; font-size:13px; background:transparent; gap:12px; }
+.desk.composer-options .select-trigger { grid-column:1/-1; width:100%; text-align:left; }
+.desk.composer-options .select-trigger[aria-label=Workspace] { grid-column:1; }
+.desk.composer-options .scope-editor { grid-column:1/-1; }
+.desk.composer-options .scope-editor input:not([type=checkbox]) { width:100%; }
+.desk.composer-options .select-trigger>span:first-of-type { flex:1; }
+.desk.composer-options button:hover,.desk .desk-actions button:not(.desk-primary):hover { background:var(--secondary); box-shadow:none; }
+.desk.composer-options .select-icon { width:17px; height:17px; flex:none; color:var(--muted-foreground); }
+.desk .desk-actions button { font-size:13px; min-height:35px; gap:8px; }
+.choice-note { font-size:12px; max-width:150px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--muted-foreground); }
+.access-warning,.desk .select-trigger[data-risk=true],.session-settings .select-trigger[data-risk=true] { color:var(--danger); }
+.access-warning,.reply-links { display:flex; gap:6px; align-items:center; }
+.access-warning { font-size:12px; font-weight:600; padding:5px; }
+.reply-links { gap:16px; }
+.desk .desk-tools .select-trigger[data-compact=true]>span:first-of-type { position:absolute; clip-path:inset(100%); width:1px; }
+.session-launcher .session-settings { gap:4px; }
+.session-launcher .session-settings>div:first-child { flex:1.3; }
+.desk-sessions .session-toolbar :is(button,a) { justify-content:center; min-width:36px; min-height:38px; padding:8px; }
+.desk-sessions .session-toolbar :is(button,a):hover { background:var(--secondary); box-shadow:none; }
+.session-pane { container-type:inline-size; }
+@container (max-width:520px) {
+  .session-toolbar button span { display:none; }
+  .session-toolbar .pane-grip { max-width:36%; }
+}
+@media(max-width:600px) {
+  .desk-sessions .desk-title { gap:4px; margin-bottom:0; }
+  .desk-sessions .desk-title .desk-tools { gap:2px; }
+  .desk-sessions .session-actions button,.desk-sessions button.new-session { font-size:13px; padding:7px; gap:5px; }
+}

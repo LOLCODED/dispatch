@@ -1,4 +1,7 @@
 import { Dictate } from '@/components/Dictate';
+import { Popover } from 'radix-ui';
+import { Tooltip } from '@/components/IconButton';
+import { SearchSelect } from '@/components/SearchSelect';
 import { Select } from '@/components/Select';
 import { useEffect, useRef, useState } from 'react';
 import { EditComposer } from '@/components/work/EditComposer';
@@ -6,7 +9,7 @@ import { TaskBoard } from '@/components/work/TaskBoard';
 import { AllWork, Briefing } from '@/components/work/Briefing';
 import { AttachButton, AttachmentList, savedTaskImages, useAttachments } from '@/components/work/Attachments';
 import { WorkspacePicker, useDesktopWorkspace } from '@/components/DesktopWorkspace';
-import { ArrowLeft, ArrowUp, ArrowUpRight, ChevronDown, Search } from 'lucide-react';
+import { ArrowLeft, ArrowUp, ArrowUpRight, ChevronDown, Search, SlidersHorizontal, GitBranch, Cpu, Shield, ShieldAlert, Bookmark, Layers, WandSparkles } from 'lucide-react';
 import { Markdown } from '@/components/Markdown';
 import { api, Link, preference, savePreference, terminal, useWorkspace } from '@/lib/workspace';
 import { boardView } from '@/lib/board.mjs';
@@ -42,6 +45,8 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   const [dictating, listen] = useState(false);
   const attachments = useAttachments(draftKey, fail);
   const selected = state.projects.find((p) => p.id === projectId);
+  const effectiveAccess = access || (['worktrees', 'full'].includes(selected?.access) ? selected.access : state.accessMode);
+  const elevated = effectiveAccess === 'full' && !['answer', 'search'].includes(mode);
   const models = state.modelCatalog?.models ?? [];
   function edit(value) {
     write(value);
@@ -141,7 +146,10 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
       </div>
       <blockquote>{topic.title}</blockquote>
       {waiting ? <p role="status">Working on it…</p> : <Markdown>{(answer?.id === current.id && answer.answer) || current.question || current.excerpt || current.reason || state.labels[current.status]}</Markdown>}
-      <Link href={'/runs/' + topic.id}>Open conversation <ArrowUpRight size={14}/></Link>
+      <div className="reply-links">
+        <Link href={'/runs/' + topic.id}>Open conversation <ArrowUpRight size={14}/></Link>
+        <Tooltip label="Open in Sessions"><Link aria-label="Open in Sessions" href={'/sessions?open=' + topic.id}><Layers size={17}/></Link></Tooltip>
+      </div>
     </article>}
     {response && (
         <section className="desk-question" aria-live="polite">
@@ -200,11 +208,19 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         }}
       />
       <AttachmentList attachments={attachments} busy={busy}/>
-      {advanced && !reply && (
-        <div className="desk-tools desk-options" onChangeCapture={() => ask(null)}>
+      <div className="desk-tools desk-actions">
+        {mode !== 'search' && <AttachButton attachments={attachments} disabled={busy}/>}
+        {!reply && <Popover.Root open={advanced} onOpenChange={options}>
+          <Popover.Trigger type="button" aria-label="Options" title="Action, workspace, repository, model and access">
+            <SlidersHorizontal size={16}/>
+            {mode === 'auto' ? 'Auto' : mode === 'search' ? 'Search' : mode === 'answer' ? 'Read only' : 'Delegate'}
+            <ChevronDown size={13}/>
+          </Popover.Trigger>
+          <Popover.Portal><Popover.Content side="top" align="start" collisionPadding={10} sideOffset={10}
+            className="desk composer-options" aria-label="Request options">
           {!workspace.scope && state.projects.length > 0 && <WorkspacePicker workspace={workspace}/>}
           <Select
-            aria-label="Action"
+            icon={WandSparkles} aria-label="Action" title="Action"
             value={mode}
             onChange={(e) => {
               setMode(e.target.value);
@@ -219,7 +235,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
           </Select>
           {mode !== 'search' && (
             <>
-              <Select
+              <SearchSelect searchLabel="Find repository" icon={GitBranch} title="Repository"
                 aria-label="Repository"
                 value={projectId}
                 onChange={(e) => {
@@ -236,8 +252,8 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
                     {p.name}
                   </option>
                 ))}
-              </Select>
-              <Select
+              </SearchSelect>
+              <SearchSelect searchLabel="Find model" icon={Cpu} title="Provider and model"
                 aria-label="Model"
                 value={model}
                 onChange={(e) => {
@@ -251,10 +267,10 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
                     {m.provider} · {m.model}
                   </option>
                 ))}
-              </Select>
+              </SearchSelect>
               {mode !== 'answer' && (
                 <Select
-                  aria-label="Worker access"
+                  icon={elevated ? ShieldAlert : Shield} data-risk={elevated} title="Worker access" aria-label="Worker access"
                   value={access}
                   onChange={(e) => {
                     setAccess(e.target.value);
@@ -271,17 +287,17 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
               )}
             </>
           )}
-        </div>
-      )}
-      <div className="desk-tools desk-actions">
-        {mode !== 'search' && <AttachButton attachments={attachments} disabled={busy}/>}
-        {!reply && <button type="button" aria-label="Options" aria-expanded={advanced} onClick={() => options(!advanced)}>
-          {mode === 'auto' ? 'Auto' : mode === 'search' ? 'Search history' : mode === 'answer' ? 'Read only' : 'Delegate'}
-          {selected && ' · ' + selected.name}<ChevronDown size={13}/>
-        </button>}
+          </Popover.Content></Popover.Portal>
+        </Popover.Root>}
+        {!reply && mode !== 'search' && <>
+          {selected && <span className="choice-note" title={selected.name}>{selected.name}</span>}
+          {model && <span className="choice-note" title={JSON.parse(model).provider}>{JSON.parse(model).model}</span>}
+          {elevated ? <span className="access-warning"><ShieldAlert size={15}/>Full access</span> :
+            access && mode !== 'answer' && <span className="choice-note">{access === 'home' ? 'Home sandbox' : 'Worktrees only'}</span>}
+        </>}
         {reply && <small>{waiting ? 'Working…' : current?.kind === 'change' ? 'Continue task' : 'Continue conversation'}</small>}
         {!reply && mode !== 'search' && input.trim() && <button type="button" disabled={busy || dictating || attachments.documents.reading}
-          onClick={() => send({ input, kind: 'save', projectId, connectionId, execution: model ? JSON.parse(model) : 'auto' })}>Save task</button>}
+          aria-label="Save task" title="Save task for later" onClick={() => send({ input, kind: 'save', projectId, connectionId, execution: model ? JSON.parse(model) : 'auto' })}><Bookmark size={16}/></button>}
         <span className="compose-space"/>
         <Dictate disabled={busy} onBusy={listen} onError={fail} onText={text => {
           const draft = input.trimEnd() + (input.trim() ? ' ' : '') + text;

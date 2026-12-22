@@ -63,9 +63,9 @@ const answerQuestion = (run, options) => ({ answers: { answer }, requestId, ...a
 const asksQuestion = (run, request, question) => Boolean(question) && !run.supersededBy && !request && composerMode(run) === 'followup';
 export const hasPendingDecision = (run, request, question) => Boolean(request) || asksQuestion(run, request, question);
 
-export function PendingDecision({ run, request, question, onUpdate, onOpenArtifact, answerRef, showQuestion = false }) {
+export function PendingDecision({ run, request, question, onContinue, onUpdate, onOpenArtifact, answerRef, showQuestion = false }) {
   const agent = agentName(run);
-  const answered = next => { onUpdate(next); if (next.id !== run.id) navigate(`/runs/${next.id}`); };
+  const answered = next => { onUpdate(next); if (next.id !== run.id) onContinue ? onContinue(next.id) : navigate(`/runs/${next.id}`); };
   if (request) return <Decision key={request.id} runId={run.id} request={request} agent={agent} onAnswered={onUpdate} screenshot={run.artifacts?.find(artifact => artifact.id === request.screenshotId) ?? null} artifacts={run.artifacts ?? []} appUrl={request.source === 'risk' ? null : runningAppUrl(run)} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>;
   if (!asksQuestion(run, request, question)) return null;
   return <>
@@ -74,7 +74,7 @@ export function PendingDecision({ run, request, question, onUpdate, onOpenArtifa
   </>;
 }
 
-export function ChatTile({ run, history, labels, request, question, draft, setDraft, composerRef, answerRef, onUpdate, onOpenArtifact, activity = true, decisionElsewhere = false }) {
+export function ChatTile({ run, history, labels, request, question, draft, setDraft, composerRef, answerRef, onContinue, onUpdate, onOpenArtifact, activity = true, decisionElsewhere = false }) {
   const done = terminal.has(run.status), working = !done && run.status !== 'queued', agent = agentName(run);
   const asking = asksQuestion(run, request, question);
   const showComposer = !run.supersededBy && !request && !asking && Boolean(!done || run.sessionId || draft.trim());
@@ -88,7 +88,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
     <section ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
       {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request}>{transcript}</DecisionSummary> : transcript}
       {run.streamingMessage && <StreamingMessage agent={agent} text={run.streamingMessage}/>}
-      {!decisionElsewhere && <PendingDecision run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
+      {!decisionElsewhere && <PendingDecision onContinue={onContinue} run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
       {done && <HandoffOutcome run={run}/>}
       {landing && <LandingTurn landing={landing}/>}
       {working && !request && state.desktop && <p className="muted" role="status">{currentActivity(run, labels) || "Working…"}</p>}
@@ -97,7 +97,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
     <AnimatePresence>{!summary && !scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
     {(run.supersededBy || showComposer) && <div className="run-dock">
       {run.supersededBy && <Button variant="outline" asChild><Link href={`/runs/${run.supersededBy}`}>Continued in a newer turn · Open<ArrowUpRight aria-hidden="true"/></Link></Button>}
-      {showComposer && <RunComposer key={run.id} run={run} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} onUpdate={onUpdate}/>}
+      {showComposer && <RunComposer onContinue={onContinue} key={run.id} run={run} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} onUpdate={onUpdate}/>}
     </div>}
   </div>;
 }

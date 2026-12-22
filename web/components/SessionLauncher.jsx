@@ -20,7 +20,7 @@ const canStart = result => ['ready', 'native'].includes(result?.state);
 const actions = { login: 'Sign in', connect: 'Connect', error: 'Retry check' };
 const displayName = (result, label) => result.unified ? 'Grok Build / Cursor' : label;
 
-export function SessionLauncher({ open, onChange, state, workspaceId, initialFolder, opened, canSplit }) {
+export function SessionLauncher({ open, onChange, state, workspaceId, initialFolder, restore, opened, canSplit }) {
   const [busy, starting] = useState(false);
   const launched = useRef(false);
   return <Dialog.Root open={open} onOpenChange={next => { if (!busy) onChange(next); }}>
@@ -37,15 +37,15 @@ export function SessionLauncher({ open, onChange, state, workspaceId, initialFol
         <header><Dialog.Title>New session</Dialog.Title>
           <Dialog.Close aria-label="Cancel" disabled={busy}><X size={18}/></Dialog.Close>
         </header>
-        <LaunchOptions state={state} workspaceId={workspaceId} initialFolder={initialFolder} canSplit={canSplit}
-          busy={busy} starting={starting} opened={(id, beside) => { launched.current = true; opened(id, beside); }}/>
+        <LaunchOptions state={state} workspaceId={workspaceId} initialFolder={initialFolder} restore={restore} canSplit={canSplit}
+          busy={busy} starting={starting} opened={(session, beside) => { launched.current = true; opened(session, beside); }}/>
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;
 }
 
-function LaunchOptions({ state, workspaceId, initialFolder, opened, canSplit, busy, starting }) {
-  const [selection, pick] = useState(null), [access, permit] = useState('standard');
+function LaunchOptions({ state, workspaceId, initialFolder, restore, opened, canSplit, busy, starting }) {
+  const [selection, pick] = useState(restore?.profile), [access, permit] = useState('standard');
   const [catalog, show] = useState(null), [checking, check] = useState('all');
   const group = useRef(null);
   const available = profiles.filter(([id]) => canStart(catalog?.[id]));
@@ -54,7 +54,7 @@ function LaunchOptions({ state, workspaceId, initialFolder, opened, canSplit, bu
   const profile = canStart(catalog?.[selection]) ? selection : available[0]?.[0];
   const [beside, split] = useState(false), [error, fail] = useState('');
   const worktrees = state.runs.filter(r => r.worktree && !r.supersededBy && !r.worktreeRemovedAt && terminal.has(r.status));
-  const [folder, choose] = useState(() => initialFolder ? 'run:' + initialFolder : state.projects.length === 1 ? state.projects[0].id : '');
+  const [folder, choose] = useState(() => initialFolder ? 'run:' + initialFolder : restore ? restore.projectId ?? '' : state.projects.length === 1 ? state.projects[0].id : '');
   const worktree = folder.startsWith('run:');
   const unavailable = worktree ? !worktrees.some(r => r.id === folder.slice(4)) : folder && !state.projects.some(p => p.id === folder);
   const history = ['codex', 'claude'].includes(profile);
@@ -90,7 +90,7 @@ function LaunchOptions({ state, workspaceId, initialFolder, opened, canSplit, bu
       const session = await api('/api/terminals', login
         ? { workspaceId, profile: login, access: 'standard', login: true }
         : { ...target, workspaceId, profile, access, history: resume });
-      opened(session.id, canSplit && beside);
+      opened(session, canSplit && beside);
       window.dispatchEvent(new Event('dispatch-refresh'));
     } catch (error) { fail(error.message); }
     finally { starting(false); }
@@ -127,7 +127,7 @@ function LaunchOptions({ state, workspaceId, initialFolder, opened, canSplit, bu
     </div>
     {profile && <>
       <div className="session-settings">
-        <div><span>Folder</span>
+        <div>
           <SearchSelect aria-label="Working folder" searchLabel="Find a folder" icon={Folder} value={folder} limit={20}
             disabled={busy || !!checking} onChange={event => { choose(event.target.value); reset(); }}>
             <option value="">Home folder</option>
@@ -136,8 +136,8 @@ function LaunchOptions({ state, workspaceId, initialFolder, opened, canSplit, bu
             {unavailable && <option disabled value={folder}>Unavailable</option>}
           </SearchSelect>
         </div>
-        {history && <div><span>Access</span>
-          <Select aria-label="Terminal access" icon={Shield} disabled={busy || !!checking} value={access} onChange={event => permit(event.target.value)}>
+        {history && <div>
+          <Select aria-label="Terminal access" title={modes[access]} data-risk={access === 'full'} icon={Shield} disabled={busy || !!checking} value={access} onChange={event => permit(event.target.value)}>
             {(profile === 'codex' ? Object.keys(modes) : ['standard','full']).map(k => <option key={k} value={k}>{modes[k]}</option>)}
           </Select>
         </div>}

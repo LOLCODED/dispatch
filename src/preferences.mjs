@@ -5,9 +5,27 @@ const enumOf = (values, cache, description) => ({ type: 'enum', values, default:
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const shortJson = value => JSON.stringify(value).length <= 4000;
 
+const sessionId = id => typeof id === 'string' && /^[a-f0-9-]{1,64}$/.test(id);
+const uniqueIds = ids => Array.isArray(ids) && ids.every(sessionId) && new Set(ids).size === ids.length;
+export function validSessionLayout(layout) {
+  return record(layout) && uniqueIds(layout.tabs) && uniqueIds(layout.panes) && layout.panes.length <= 2 &&
+    layout.panes.every(id => layout.tabs.includes(id)) && [0, 1].includes(layout.focus) &&
+    typeof layout.vertical === 'boolean' && (layout.ratio === undefined || (Number.isInteger(layout.ratio) && layout.ratio >= 25 && layout.ratio <= 75)) &&
+    record(layout.views ?? {}) && Object.entries(layout.views ?? {}).every(([id, panel]) =>
+      sessionId(id) && ['chat','terminal','diff','browser','files','checks'].includes(panel)) &&
+    Array.isArray(layout.terminals ?? []) && (layout.terminals ?? []).every(t => record(t) && layout.tabs.includes(t.id) &&
+      typeof t.profile === 'string' && typeof t.name === 'string' && (!t.projectId || sessionId(t.projectId)) && (!t.runId || sessionId(t.runId)));
+}
+
 const homeWidgets = ['terminal','decision','active','review','completed','automation'];
 const homeLayouts = ['Director','Workspace','Overview'];
 export const preferenceSpecs = {
+  'desktop.scope': { type: 'string', default: '', cache: 'desk.scope', description: 'Selected desktop workspace ID, or empty for all.', valid: id => id === '' || sessionId(id) },
+  'desktop.sessions': {
+    type: 'json', default: {}, cache: 'desk.layouts', description: 'Open tabs, panes and terminal launch locations by workspace.',
+    valid: value => record(value) && JSON.stringify(value).length <= 128000 &&
+      Object.entries(value).every(([key, layout]) => (key === 'all' || sessionId(key)) && validSessionLayout(layout)),
+  },
   'desktop.workspaces': {
     type: 'json', default: [], cache: 'dispatch-workspaces', description: 'Named groups of connected repository IDs.',
     valid: groups => Array.isArray(groups) && groups.length <= 40 && new Set(groups.map(g => g?.id)).size === groups.length &&

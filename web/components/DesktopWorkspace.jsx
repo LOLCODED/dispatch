@@ -1,20 +1,19 @@
 import { useState } from 'react';
-import { FolderPlus, Layers } from 'lucide-react';
+import { FolderPlus, Layers, Pencil } from 'lucide-react';
 import { Select } from '@/components/Select';
 import { usePreference, setPreference } from '@/lib/server-preferences';
-import { preference, savePreference, useWorkspace } from '@/lib/workspace';
+import { useWorkspace } from '@/lib/workspace';
 
 export function useDesktopWorkspace() {
   const { state } = useWorkspace();
   const groups = usePreference('desktop.workspaces');
-  const [id, select] = useState(() => preference('desk.scope'));
+  const id = usePreference('desktop.scope');
   const scope = groups.find(group => group.id === id);
   const projects = state.projects.filter(p => p.id !== state.homeProjectId);
   const includes = item => !scope || (item.workspaceId ? item.workspaceId === scope.id : scope.projectIds.includes(item.projectId));
   const runs = state.runs.filter(includes);
   const choose = value => {
-    select(value);
-    savePreference('desk.scope', value);
+    setPreference('desktop.scope', value);
   };
   return { groups, scope, choose, projects, state: { ...state, runs, projects: projects.filter(p => !scope || scope.projectIds.includes(p.id)),
     tasks: (state.tasks ?? []).filter(includes),
@@ -36,7 +35,7 @@ export function WorkspacePicker({ workspace }) {
     setDraft(null);
   }
   return <>
-    <Select icon={Layers} aria-label="Workspace" value={scope?.id ?? ''} onChange={event => { choose(event.target.value); setDraft(null); }}>
+    <Select icon={Layers} title={scope?.name ?? 'All workspaces'} data-compact={!scope} aria-label="Workspace" value={scope?.id ?? ''} onChange={event => { choose(event.target.value); setDraft(null); }}>
       <option value="">All workspaces</option>
       {groups.map(g => <option key={g.id} value={g.id}>{g.name} · {g.projectIds.length}</option>)}
     </Select>
@@ -44,7 +43,7 @@ export function WorkspacePicker({ workspace }) {
       onClick={() => { fail(''); setDraft({ id: crypto.randomUUID(), name: '', projectIds: projects.map(p => p.id) }); }}>
       <FolderPlus size={15}/>
     </button>
-    {scope && <button type="button" onClick={() => { fail(''); setDraft(scope); }}>Edit workspace</button>}
+    {scope && <button type="button" aria-label="Edit workspace" title="Edit workspace" onClick={() => { fail(''); setDraft(scope); }}><Pencil size={15}/></button>}
     {draft && <section className="scope-editor" aria-label="Workspace repositories">
       <input aria-label="Workspace name" placeholder="Workspace name" value={draft.name} maxLength={60}
         onChange={event => setDraft({ ...draft, name: event.target.value })}/>

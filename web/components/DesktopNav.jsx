@@ -15,10 +15,10 @@ function Palette({ state, plugins, close }) {
   const controls = useListControls(sorts);
   const [index, select] = useState(0);
   const rows = [
-    ...[...pages, ['/#tasks', 'View all work'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
+    ...[...pages, ['/#tasks', 'View all work'], ['/sessions?new=1', 'New session'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
       .map(([href, label]) => ({ href, label, kind: 'Go to' })),
     ...plugins.map(view => ({ href: extensionPath(view), label: view.title, kind: 'Plugin' })),
-    ...(state.sessions ?? []).map(s => ({ href: '/sessions?id=' + s.id, label: s.name, kind: s.profile + ' · ' + s.activity })),
+    ...(state.sessions ?? []).map(s => ({ href: '/sessions?open=' + s.id, label: s.name, kind: s.profile + ' · ' + s.activity })),
     ...Object.values(boardView(state)).flat().map(({ title, key, latest, request, state }) => ({
       href: latest ? '/runs/' + latest.id : '/?task=' + key + '#tasks', label: title, kind: latest?.project?.name || state,
       keywords: [request, latest?.excerpt, latest?.delivery?.pr?.url, latest?.provider],

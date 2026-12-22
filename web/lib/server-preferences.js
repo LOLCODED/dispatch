@@ -25,8 +25,10 @@ export const preferenceNow = key => values[key];
 
 export function setPreference(key, value) {
   if (store(key, value)) emit();
-  pending.set(key, (pending.get(key) ?? 0) + 1);
-  send(key, value).catch(() => {}).finally(() => { const left = pending.get(key) - 1; if (left) pending.set(key, left); else pending.delete(key); });
+  // Serialize writes per key. A slow resize must never overwrite a later split.
+  const write = (pending.get(key) ?? Promise.resolve()).then(() => send(key, value)).catch(() => {});
+  pending.set(key, write);
+  write.finally(() => { if (pending.get(key) === write) pending.delete(key); });
 }
 
 // The first refresh after this change moves what this browser had saved to the server once, for anything the install never stored.

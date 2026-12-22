@@ -463,3 +463,30 @@ test('a shared ticket queue needs no repository and never activates on selection
   expect(writes[0]).toEqual([{ workspaceId: 'all', source: 'tickets', mode: 'observe', trigger: 'schedule',
     connector: 'tracker', connectionId: 'queue-shared' }]);
 });
+
+test('Sessions keeps completed work out of the switcher and restores a split without browser storage', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request);
+  state.runs = [{ id: 'c', title: 'Completed review', status: 'ready', kind: 'answer' }];
+  state.sessions = ['a', 'b'].map(id => ({ id, profile: 'shell', name: 'Shell ' + id, status: 'running', activity: 'Quiet' }));
+  const launches = [];
+  await page.route('/api/settings', route => {
+    const { key, value } = route.request().postDataJSON();
+    state.preferences.values[key] = value;
+    return route.fulfill({ json: {} });
+  });
+  await page.route('/api/terminals', route => { launches.push(route.request().postDataJSON()); return route.abort(); });
+  await page.route(/\/api\/terminals\/[ab]$/, route => route.fulfill({ contentType: 'text/event-stream', body: ': attached\n\n' }));
+  await page.goto('/sessions');
+  await page.getByRole('button', { name: 'All sessions' }).click();
+  await expect(page.getByText(/Completed review/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Open beside · Shell a' }).click();
+  await page.getByRole('separator', { name: 'Pane size' }).press('ArrowRight');
+  await expect.poll(() => state.preferences.values['desktop.sessions']?.all?.ratio).toBe(55);
+  state.sessions = [];
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByText(/Terminal disconnected/)).toHaveCount(2);
+  await expect(page.getByRole('separator', { name: 'Pane size' })).toHaveAttribute('aria-valuenow', '55');
+  await expect(page.getByRole('application')).toHaveCount(0);
+  expect(launches).toEqual([]);
+});
