@@ -15,6 +15,7 @@ function TileBar({ tiles, available, layout, compact }) {
   const { keybinds } = usePreferences();
   return <div className="tile-switcher" role="group" aria-label="Tiles">{available.map((tile, index) => {
     const { title, icon: Icon, live } = tiles[tile], full = layout.full === tile, shortcut = shortcutLabel(`${keybinds.tileFocus}+${index + 1}`);
+    if (tiles[tile].action) return tiles[tile].action(shortcut);
     const pressed = layout.full ? full : compact ? layout.visible[0] === tile : layout.isOpen(tile);
     return <Tooltip key={tile} label={`${title} · ${shortcut}`}><button type="button" aria-label={title} aria-keyshortcuts={shortcut} className={`tile-toggle ${live ? 'is-live' : ''} ${full ? 'is-full' : ''}`} aria-pressed={pressed} onClick={() => compact ? (layout.full || tile === 'walkthrough' ? layout.show(tile) : layout.focus(tile)) : layout.toggle(tile)}><Icon size={14} aria-hidden="true"/>{(tile === 'walkthrough' || tiles[tile].detach) && <span className="walkthrough-tab-label">{title}</span>}</button></Tooltip>;
   })}</div>;
@@ -34,6 +35,7 @@ function RunState({ run, labels, elapsed }) {
 
 export function RunHeader({ run, labels, elapsed, done, tiles, available, layout, compact, drawer, onDrawer, onCancel }) {
   const { state } = useWorkspace();
+  const linked = state.sessions?.find(s => s.runId === run.id && !s.chatShell && s.status === 'running');
   return <header className="run-heading">
     <Link href="/" className="back-link" aria-label={state.desktop ? 'Back to Home' : 'All work'}><ArrowLeft size={15} aria-hidden="true"/></Link>
     <Tooltip label={run.title}><h1 tabIndex={0}>{run.title}</h1></Tooltip>
@@ -42,9 +44,9 @@ export function RunHeader({ run, labels, elapsed, done, tiles, available, layout
       {available.length > 1 && <TileBar tiles={tiles} available={available} layout={layout} compact={compact}/>}
       <IconButton label="Result" icon={ClipboardCheck} className={done ? `result-button tone-${statusTone(run)}` : undefined} aria-pressed={Boolean(drawer)} onClick={() => onDrawer(drawer ? null : 'manual')}/>
       {!done && <IconButton label="Cancel run" icon={CircleStop} onClick={onCancel}/>}
-      {state.desktop && tiles.terminal?.live && <IconButton label="Open in CLI" icon={SquareTerminal}
-        href={'/sessions?open=' + run.id + '&panel=terminal'}/>}
-      {state.desktop && done && !run.supersededBy && run.baseSha && run.kind !== 'answer' && !run.worktreeRemovedAt && !run.shadow && !tiles.terminal?.live &&
+      {state.desktop && linked && <IconButton label="Open in CLI" icon={SquareTerminal}
+        href={'/sessions?open=' + linked.id + '&panel=terminal'}/>}
+      {state.desktop && done && !run.supersededBy && run.baseSha && run.kind !== 'answer' && !run.worktreeRemovedAt && !run.shadow && !linked &&
         <IconButton label="Open worktree in CLI" icon={FolderGit2} href={'/sessions?worktree=' + run.id}/>}
       {state.desktop && layout.visible.length === 1 && tiles[layout.visible[0]]?.detach &&
         <IconButton label="Detach panel" icon={ArrowUpRight} href={tiles[layout.visible[0]].detach} target="_blank" rel="noopener"/>}

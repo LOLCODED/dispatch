@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/workspace';
 
 const keys = {
@@ -14,27 +14,55 @@ const keys = {
 };
 const arrows = { ArrowUp: 'A', ArrowDown: 'B', ArrowLeft: 'D', ArrowRight: 'C' };
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
+// A split can exceed the browser's per-host connection limit. Route frames
+// directly to the interested screen so output never re-renders its siblings.
+const Stream = createContext(null);
+export function TerminalStream({ ids, children }) {
+  const stream = useRef({ listeners: new Map(), frames: new Map() }).current;
+  const key = [...ids].sort().join(',');
+  useEffect(() => {
+    if (!key) return;
+    const source = new EventSource('/api/terminals/stream?ids=' + key);
+    source.onmessage = event => {
+      const { id, frame, exit } = JSON.parse(event.data);
+      if (exit) refresh();
+      else {
+        stream.frames.set(id, frame);
+        stream.listeners.get(id)?.update(frame);
+      }
+    };
+    source.onerror = () => stream.listeners.forEach(listener => listener.error());
+    return () => { source.close(); stream.frames.clear(); };
+  }, [key]);
+  return <Stream.Provider value={stream}>{children}</Stream.Provider>;
+}
+
 export function Screen({ session }) {
   const [frame, setFrame] = useState(null),
     [problem, setProblem] = useState('');
   const el = useRef(),
     queue = useRef(Promise.resolve());
+  const stream = useContext(Stream);
   const path = '/api/terminals/' + session.id;
   function send(data) {
     queue.current = queue.current.then(() => api(path, data)).catch((error) => setProblem(error.message));
   }
   useEffect(() => {
-    const source = new EventSource(path);
-    source.onmessage = (event) => {
-      setFrame(JSON.parse(event.data));
-      setProblem('');
-    };
-    source.onerror = () => setProblem('Reconnecting…');
-    source.addEventListener('exit', () => {
-      source.close();
-      refresh();
-    });
-    if (el.current.closest('[data-focused=true]')) el.current.focus();
+    const update = value => { setFrame(value); setProblem(''); };
+    const error = () => setProblem('Reconnecting…');
+    let source;
+    if (stream) {
+      stream.listeners.set(session.id, { update, error });
+      if (stream.frames.has(session.id)) update(stream.frames.get(session.id));
+    }
+    else {
+      source = new EventSource(path);
+      source.onmessage = event => update(JSON.parse(event.data));
+      source.onerror = error;
+      source.addEventListener('exit', () => { source.close(); refresh(); });
+    }
+    if (el.current.closest('[data-focused=true]') && !document.activeElement?.matches('input, textarea, [contenteditable]'))
+      el.current.focus({ preventScroll: true });
     const resize = new ResizeObserver(
       ([
         {
@@ -51,11 +79,12 @@ export function Screen({ session }) {
     resize.observe(el.current);
     return () => {
       resize.disconnect();
-      source.close();
+      source?.close();
+      stream?.listeners.delete(session.id);
     };
-  }, [path, session.status]);
+  }, [path, session.status, stream]);
   function key(e) {
-    if ((e.ctrlKey && [']', '[', 'k', 'K'].includes(e.key)) || e.metaKey || e.isComposing || session.status !== 'running') return;
+    if ((e.shiftKey && e.key === 'Tab') || (e.ctrlKey && [']', '[', 'k', 'K'].includes(e.key)) || e.metaKey || e.isComposing || session.status !== 'running') return;
     let input = Object.hasOwn(keys, e.key) ? keys[e.key] : null;
     if (Object.hasOwn(arrows, e.key)) input = '\x1b' + (frame?.application ? 'O' : '[') + arrows[e.key];
     if (e.key.length === 1) input = e.ctrlKey ? String.fromCharCode(e.key.toUpperCase().charCodeAt(0) & 31) : e.key;

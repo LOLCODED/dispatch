@@ -438,3 +438,21 @@
   .desk-actions .composer-model-name { max-width:74px; }
   .desktop-shell .composer-pickers .turn-model { max-width:130px; }
 }
+
+/* Nested terminal panes share the CLI toolbar and focus treatment. */
+.chat-shells .session-panes { margin:0; }
+.chat-shells .session-toolbar { flex-wrap:nowrap; }
+.chat-shells .session-toolbar .pane-grip { flex:1; max-width:none; }
+.chat-shells .session-toolbar .pane-grip:not(:has(svg)) { cursor:default; }
+.chat-shells .session-toolbar a { display:inline-flex; align-items:center; }
+.shell-error { display:flex; align-items:center; justify-content:space-between; }
+.desk.shell-picker { width:min(380px,92vw); max-height:min(72vh,var(--radix-popover-content-available-height)); padding:8px; z-index:94; border:1px solid var(--border); border-radius:13px; background:var(--card); box-shadow:var(--shadow); font-size:13px; }
+.shell-picker :is(header,footer,label) { display:flex; gap:9px; align-items:center; padding:6px; }
+.shell-picker header { justify-content:space-between; }
+.shell-picker label { border-radius:7px; padding-block:9px; cursor:pointer; }
+.shell-picker label:hover { background:var(--secondary); }
+.shell-picker input { accent-color:var(--primary); flex:none; }
+.shell-picker small:last-child { display:block; margin-top:2px; overflow-wrap:anywhere; }
+.shell-picker footer { justify-content:end; border-top:1px solid var(--border); margin-top:6px; padding-top:10px; }
+.shell-picker header button { background:transparent; color:var(--muted-foreground); }
+.desktop-shell .tile-switcher { flex-wrap:wrap; max-width:100%; }

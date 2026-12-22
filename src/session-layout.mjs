@@ -54,3 +54,22 @@ export function placePanel(groups, source, target, edge, wholeTab = false) {
   return prune(groups, id => !moved.includes(id)).map(g => leaves(g.tree).includes(target)
     ? { ...g, tree: mapPanels(g.tree, id => id === target ? split : id), focus: source, ...(name && { name }) } : g);
 }
+
+// Restore surviving leaves before placing new shells. A balanced initial split
+// keeps a batch of repositories usable without changing manually resized dividers.
+export function shellGroup(saved, ids, placement) {
+  let [group] = prune(saved ? [saved] : [], id => ids.includes(id));
+  const kept = group ? leaves(group.tree) : [];
+  const added = ids.filter(id => !kept.includes(id));
+  if (!added.length) return group;
+  function split(items, vertical = false) {
+    if (items.length === 1) return items[0];
+    const middle = Math.ceil(items.length / 2);
+    return { vertical, ratio: 50,
+      a: split(items.slice(0, middle), !vertical), b: split(items.slice(middle), !vertical) };
+  }
+  if (!group) return { tree: split(added), focus: added[0] };
+  const target = kept.includes(placement?.target) ? placement.target : group.focus;
+  const [next] = placePanel([group], added[0], target, placement?.edge || 'right');
+  return { ...next, tree: mapPanels(next.tree, id => id === added[0] ? split(added, true) : id) };
+}

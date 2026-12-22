@@ -1,7 +1,8 @@
-import { Screen } from '@/components/TerminalScreen';
+import { useChatTerminal } from '@/components/run/ChatTerminal';
+import { IconButton } from '@/components/IconButton';
 import { FilesTile } from '@/components/run/FilesTile';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Folder, SquareTerminal, FileText, FlaskConical, Gamepad2, Globe, Images, MessageSquare, Puzzle, Server } from 'lucide-react';
+import { Folder, X, FileText, FlaskConical, Gamepad2, Globe, Images, MessageSquare, Puzzle, Server } from 'lucide-react';
 import { ExtensionFrame } from '@/components/ExtensionFrame';
 import { RunHeader } from '@/components/run/RunHeader';
 import { UsageRecovery } from '@/components/run/UsageRecovery';
@@ -42,19 +43,21 @@ export function blockedQuestion(run) {
 
 const editable = target => target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable]'));
 
-function useTileShortcuts(available, layout, compact, keybinds) {
+function useTileShortcuts(available, layout, compact, keybinds, shells) {
   useEffect(() => {
     const key = event => {
+      if (event.defaultPrevented || event.target.closest?.('[role=dialog], [role=alertdialog]')) return;
       if (event.key === 'Escape' && layout.full && !editable(event.target)) { layout.exitFull(); return; }
       const typing = editable(event.target);
       if (!compact && matches(event, keybinds.fullScreen) && (usesCommandModifier(keybinds.fullScreen) || !typing)) { event.preventDefault(); layout.toggleFull(); return; }
       const tile = available[tileIndex(event, keybinds.tileFocus)];
       if (!tile) return;
       event.preventDefault();
+      if (tile === 'terminal') return shells.focus();
       compact && !layout.full && tile !== 'walkthrough' ? layout.focus(tile) : layout.show(tile);
     };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
-  }, [available.join(), layout, compact, keybinds]);
+  }, [available.join(), layout, compact, keybinds, shells]);
 }
 
 // The result lives in the drawer, so a run that finishes while watched opens it once; closing it sticks. On a phone the drawer covers the chat, so it only opens on request.
@@ -85,11 +88,10 @@ function RunWorkspace({ run, setRun, mode }) {
   const contributed = Object.fromEntries((state.extensions ?? []).filter(view => view.kind === 'run' && view.projects.some(project => project.id === run.projectId)).map(view => [
     `extension/${view.connector}/${view.id}`, { title: view.title, icon: Puzzle, bare: true, render: () => <ExtensionFrame view={view} scope={{ runId: run.id }}/> },
   ]));
-  const session = state.sessions?.find(s => s.runId === run.id && s.status === 'running');
   const extra = state.desktop ? [
     ...(run.baseSha ? ['files'] : []),
     ...(browsed && !workspaceTiles.includes('browser') ? ['browser'] : []),
-    ...(session ? ['terminal'] : []),
+    ...(!run.supersededBy && run.kind !== 'landing' ? ['terminal'] : []),
   ] : [];
   const available = [...workspaceTiles, ...extra, ...(reviewing ? ['walkthrough'] : []), ...Object.keys(contributed)];
   const layout = useTiles(available, mode, reviewing && !state.desktop ? run.id : null), watchDiff = policy.diff !== 'manual' && !hasChanges;
@@ -103,7 +105,8 @@ function RunWorkspace({ run, setRun, mode }) {
   const [error, setError] = useState('');
   const answerRef = useRef(null);
   const focusMode = usePreference('runs.tileFocus'), strokeMode = usePreference('runs.tileStroke'), { keybinds } = usePreferences(), fullKey = shortcutLabel(keybinds.fullScreen);
-  useTileShortcuts(available, layout, compact, keybinds);
+  const shells = useChatTerminal(run, layout, compact, compact && drawer);
+  useTileShortcuts(available, layout, compact, keybinds, shells);
   useOpenOnFinish(done, compact, reviewing || state.desktop, setDrawer);
   const request = run.interactions?.find(item => item.status === 'pending'), question = blockedQuestion(run), decision = request?.id ?? question?.question ?? null;
   const barred = policy.question === 'bar' && hasPendingDecision(run, request, question);
@@ -131,7 +134,7 @@ function RunWorkspace({ run, setRun, mode }) {
   const tiles = {
     ...contributed,
     files: { title: 'Files', icon: Folder, render: () => <FilesTile live={live} onReference={referenceLine}/> },
-    terminal: { title: 'Terminal', live: Boolean(session), icon: SquareTerminal, render: () => session && <Screen session={session}/> },
+    terminal: shells,
     walkthrough: { title: 'Walkthrough', icon: Images, bare: true, render: () => <iframe className="walkthrough-frame" title="Walkthrough report" sandbox="allow-downloads" src={`/api/runs/${run.id}/walkthrough?embed=1`}/> },
     chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
     diff: { title: 'Diff', icon: FileText, live: !done, render: () => <DiffTile run={run} live={live} onReference={referenceLine}/> },
@@ -140,14 +143,15 @@ function RunWorkspace({ run, setRun, mode }) {
     backend: { title: 'Backend', icon: Server, live: !done, render: () => <BackendTile run={run}/> },
     games: { title: 'Games', icon: Gamepad2, render: () => <GamesTile paused={Boolean(decision)} onPlaying={setPlaying}/> },
   };
-  if (state.desktop) for (const tile of ['chat', 'diff', 'checks', 'files', 'browser', 'terminal']) {
-    tiles[tile].detach = tile === 'terminal' ? '/sessions?id=' + session?.id + '&panel=terminal' : '/chat/' + run.id + '?panel=' + tile;
+  if (state.desktop) for (const tile of ['chat', 'diff', 'checks', 'files', 'browser']) {
+    tiles[tile].detach = '/chat/' + run.id + '?panel=' + tile;
   }
   return <main className={`run-page ${drawer ? 'has-drawer' : ''}`} data-run-id={run.id}>
     <RunHeader run={run} labels={state.labels} elapsed={totalElapsed} done={done} tiles={tiles} available={available} layout={layout} compact={compact} drawer={drawer} onDrawer={setDrawer} onCancel={cancel}/>
     <UsageRecovery run={run} onUpdate={setRun}/>
     {reviewing && <RunReview run={run} onChecks={available.includes('checks') ? showChecks : null} decision={Boolean(question)} onContinue={!run.supersededBy && !run.handingOff && !run.worktreeRemovedAt && run.sessionId ? continueTask : null}/>}
     {error && <p className="error run-error" role="alert">{error}</p>}
+    {shells.error && <div className="error run-error shell-error" role="alert">{shells.error}<IconButton label="Dismiss terminal error" icon={X} onClick={shells.clear}/></div>}
     {barred && <QuestionBar run={run} request={request} question={question} onUpdate={setRun} onOpenArtifact={setPreview} answerRef={answerRef}/>}
     <div className="run-body"><TileLayout tiles={tiles} layout={layout} compact={compact} focusMode={focusMode} stroke={strokeMode === 'on'} fullKey={fullKey}/><RunDrawer open={Boolean(drawer)} focus={drawer === 'manual'} onClose={() => setDrawer(null)} run={run} elapsed={elapsed} totalElapsed={totalElapsed} durations={durations} done={done} onUpdate={setRun} timeline={hasTimeline ? timeline : null} timelineOpen={timelineOpen} onTimelineOpen={setTimelineOpen}/></div>
     <Lightbox preview={preview} onClose={() => setPreview(null)} onReference={reference} onNavigate={setPreview}/>

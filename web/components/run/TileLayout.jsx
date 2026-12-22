@@ -87,28 +87,28 @@ function useTileDrag(onSwap) {
   return { ...drag, start };
 }
 
-function TileBar({ tile, detach, title, icon: Icon, primary, full, fullKey, layout, drag }) {
+function TileBar({ tile, hide, detach, title, icon: Icon, primary, full, fullKey, layout, drag }) {
   return <header className={`tile-bar ${full ? '' : 'is-movable'}`} onPointerDown={full ? undefined : event => drag.start(event, tile)} title={full ? undefined : 'Drag to move this tile'}>
     <span className="tile-title"><Icon size={13} aria-hidden="true"/>{title}</span>
     <span className="tile-actions">
       {detach && <IconButton label={`Detach ${title}`} icon={ArrowUpRight} href={detach} target="_blank" rel="noopener"/>}
       {!primary && !full && <IconButton label={`Make ${title} primary`} icon={PanelLeft} onClick={() => layout.focus(tile)}/>}
       <IconButton label={full ? 'Exit full screen' : 'Full screen'} shortcut={full ? 'Escape' : fullKey} icon={full ? Minimize2 : Maximize2} aria-pressed={full} onClick={() => layout.toggleFull(tile)}/>
-      {!full && <IconButton label={`Close ${title}`} icon={X} onClick={() => layout.toggle(tile)}/>}
+      {!full && <IconButton label={hide ? `Hide ${title} · Keep shells running` : `Close ${title}`} icon={X} onClick={hide ?? (() => layout.toggle(tile))}/>}
     </span>
   </header>;
 }
 
-function Tile({ tile, index, count, tiles, layout, drag, focusMode, fullKey }) {
+function Tile({ tile, index, hidden, count, tiles, layout, drag, focusMode, fullKey }) {
   const { title, icon, render, bare, className = '' } = tiles[tile], full = layout.full === tile;
   const body = useRef(null);
   useScrollShadow(body);
   const area = index === 0 ? { gridColumn: 1, gridRow: `1 / span ${Math.max(1, count - 1)}` } : { gridColumn: 3, gridRow: index };
   const focus = () => { if (layout.focused !== tile) layout.setFocused(tile); };
   const state = drag.tile === tile ? 'is-lifted' : drag.target === tile ? 'is-drop-target' : '';
-  return <motion.section {...tileMotion} data-tile={tile} style={area} className={`tile tile-${tile} ${index === 0 ? 'is-primary' : ''} ${layout.focused === tile && count > 1 ? 'is-focused' : ''} ${state} ${className}`} aria-label={title}
+  return <motion.section {...tileMotion} data-tile={tile} style={hidden ? { display: 'none' } : area} className={`tile tile-${tile} ${index === 0 ? 'is-primary' : ''} ${layout.focused === tile && count > 1 ? 'is-focused' : ''} ${state} ${className}`} aria-label={title}
     onPointerEnter={focusMode === 'hover' ? focus : undefined} onPointerDown={focus} onFocus={focus}>
-    {(count > 1 || full) && !bare && <TileBar tile={tile} detach={tiles[tile].detach} title={title} icon={icon} primary={index === 0} full={full} fullKey={fullKey} layout={layout} drag={drag}/>}
+    {(count > 1 || full) && !bare && <TileBar tile={tile} hide={tiles[tile].hide} detach={tiles[tile].detach} title={title} icon={icon} primary={index === 0} full={full} fullKey={fullKey} layout={layout} drag={drag}/>}
     <div ref={body} className="tile-body">{render()}</div>
   </motion.section>;
 }
@@ -116,11 +116,14 @@ function Tile({ tile, index, count, tiles, layout, drag, focusMode, fullKey }) {
 export function TileLayout({ tiles, layout, compact, focusMode, stroke = true, fullKey }) {
   const container = useRef(null), drag = useTileDrag(layout.swap);
   const shown = layout.full ? [layout.full] : compact ? layout.visible.slice(0, 1) : layout.visible;
+  // Keep the draft, transcript scroll and open evidence in the mounted chat
+  // when a narrow display can only show the terminal.
+  const mounted = shown.length === 1 && shown[0] === 'terminal' && layout.isOpen('chat') ? [...shown, 'chat'] : shown;
   const split = shown.length > 1;
   const gridTemplateColumns = useSplitColumns(split, layout.ratio);
   const style = compact ? undefined : { gridTemplateColumns, gridTemplateRows: `repeat(${Math.max(1, shown.length - 1)}, minmax(0, 1fr))` };
   return <motion.div ref={container} className={`tiles ${split ? 'is-split' : ''} ${compact ? 'is-compact' : ''} ${layout.full ? 'is-full' : ''} ${drag.tile ? 'is-dragging' : ''} ${stroke ? '' : 'no-stroke'}`} style={style}>
-    <AnimatePresence initial={false}>{shown.map((tile, index) => <Tile key={tile} tile={tile} index={index} count={shown.length} tiles={tiles} layout={layout} drag={drag} focusMode={focusMode} fullKey={fullKey}/>)}</AnimatePresence>
+    <AnimatePresence initial={false}>{mounted.map((tile, index) => <Tile key={tile} hidden={index >= shown.length} tile={tile} index={index} count={shown.length} tiles={tiles} layout={layout} drag={drag} focusMode={focusMode} fullKey={fullKey}/>)}</AnimatePresence>
     {split && <div className="gutter-slot" style={{ gridColumn: 2, gridRow: `1 / span ${shown.length - 1}` }}><Gutter ratio={layout.ratio} onRatio={layout.setRatio} container={container}/></div>}
   </motion.div>;
 }

@@ -1,4 +1,3 @@
-import { Screen } from '@/components/TerminalScreen';
 import { DiffTile } from '@/components/run/DiffTile';
 import { FilesTile } from '@/components/run/FilesTile';
 import { ChecksTile } from '@/components/run/ChecksTile';
@@ -9,11 +8,10 @@ import { matches as matchesKey, tileIndex, usesCommandModifier } from '@/lib/key
 import { leaves, single, restoreLayout, replacePanel, placePanel, prune } from '../../src/session-layout.mjs';
 import { preferenceNow, setPreference, usePreference } from '@/lib/server-preferences';
 import { validSessionLayout } from '../../src/preferences.mjs';
-import { Tooltip } from '@/components/IconButton';
 import { SessionLauncher, modes } from '@/components/SessionLauncher';
-import { SessionPanes, SessionTab, CloseSessions, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
+import { SessionPanes, SessionTab, SessionPane, panelNames, panelIcons, evidence, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, GitCompare, FolderOpen, ListChecks, MessageSquare, Globe, ShieldAlert, Columns2, GripVertical, Plus, Search, SquareTerminal } from 'lucide-react';
+import { ArrowUpRight, MessageSquare, Columns2, GripVertical, Search, SquareTerminal } from 'lucide-react';
 import { api, Link, preference, savePreference, navigate, useWorkspace } from '@/lib/workspace';
 import { ChatTile } from '@/components/run/ChatTile';
 import { Lightbox } from '@/components/run/Artifacts';
@@ -71,9 +69,6 @@ function readLayout(key) {
   return { groups: [], current: null };
 }
 
-const evidence = { diff: 'Diff', browser: 'Preview', files: 'Files', checks: 'Checks' };
-const panelNames = { terminal: 'Terminal', ...evidence };
-const panelIcons = { terminal: SquareTerminal, diff: GitCompare, browser: Globe, files: FolderOpen, checks: ListChecks };
 
 export function DetachedPanel({ id, panel }) {
   const [selected, select] = useState(Object.hasOwn(evidence, panel) ? panel : 'chat');
@@ -88,56 +83,6 @@ export function DetachedPanel({ id, panel }) {
       history.replaceState(null, '', '/chat/' + id + '?panel=chat');
     }}/>
   </main>;
-}
-
-function SessionPane({ session, restart, focused, focus, visible, panel, switchTo, drag, expand, add, close, preview, hover }) {
-  const { state } = useWorkspace();
-  const id = session.runId;
-  const run = id && state.runs.find(item => item.id === id);
-  const available = { terminal: true, diff: run?.worktree, browser: run?.preview, files: run?.worktree, checks: run?.hasChecks };
-  const selected = Object.hasOwn(available, panel) && available[panel] ? panel : 'terminal';
-  const title = session.name + ' · ' + session.profile;
-  function enter(event) {
-    if (event.pointerType !== 'mouse' || event.buttons || document.querySelector('[role="dialog"],[role="alertdialog"],.session-rename')) return;
-    if (document.activeElement?.matches('textarea, input, [contenteditable=true]')) return;
-    const screen = event.currentTarget.querySelector('.desk-screen');
-    if (screen || document.activeElement?.matches('.desk-screen')) (screen ?? event.currentTarget).focus({ preventScroll: true });
-    else focus();
-  }
-  return <section className={'tile session-pane' + (focused && expand ? ' is-focused' : '')}
-    data-pane-id={session.id} data-focused={focused} aria-label={title} tabIndex={-1}
-    onPointerEnter={hover ? enter : undefined} onPointerDown={focus} onFocus={focus}>
-    <header className="desk-tools session-toolbar">
-      {expand && <span className="pane-grip tile-title" {...drag}
-        title={title + ' · ' + session.activity + ' · Drag to move or double-click to expand'}
-        onDoubleClick={expand}><GripVertical size={14}/><i data-activity={session.activity}/><span>{title}</span></span>}
-      {!session.disconnected && (!expand || run) && Object.entries(panelNames).map(([key, label]) => {
-        const Icon = panelIcons[key];
-        return available[key] && <Tooltip key={key} label={label}>
-          <button aria-label={label} aria-pressed={selected === key} onClick={() => switchTo(key)}>
-            <Icon size={16}/>{selected === key && !expand && <span>{label}</span>}
-          </button>
-        </Tooltip>;
-      })}
-      {session.access === 'full' && <span className="access-warning"><ShieldAlert size={15}/>Full access</span>}
-      <span className="compose-space"/>
-      {id && <Tooltip label="Open chat">
-        <Link href={'/chat/' + id} aria-label="Open chat"><MessageSquare size={16}/></Link>
-      </Tooltip>}
-      {add && <button aria-label="New panel" title="New panel · Drag to an edge to split" {...add}><Plus size={17}/></button>}
-      {!session.disconnected && <a href={selected === 'terminal' ? '/sessions?id=' + session.id + '&panel=terminal' : '/chat/' + id + '?panel=' + selected} aria-label="Pop out" title="Pop out" target="_blank" rel="noreferrer"><ArrowUpRight size={16}/></a>}
-      {expand && <CloseSessions sessions={[session]} name={session.name} close={close}/>}
-    </header>
-    {session.disconnected ? <div className="desk-empty">
-      <SquareTerminal size={26}/><strong>{title}</strong>
-      <span>Terminal disconnected. No commands were replayed.</span>
-      <button onClick={restart}>Reopen…</button>
-    </div> : visible && (selected === 'terminal' ? <Screen key={session.id} session={session}/> :
-      <WorkPanel key={id} id={id} panel={selected}/>)}
-    {preview?.target === session.id && <div className="session-drops">
-      <div data-area={preview.edge || 'whole'}><span>{preview.label}</span></div>
-    </div>}
-  </section>;
 }
 
 function SessionDesk({ workspace, embedded, detached }) {
@@ -391,7 +336,9 @@ function SessionDesk({ workspace, embedded, detached }) {
           add={!detached && { ...dragProps(id, 'add'), onClick: () => newPanel(id) }} close={() => close([id])}
           panel={layout.views?.[id] ?? (detached && new URLSearchParams(location.search).get('panel'))}
           switchTo={panel => focusPanel(id, { views: { ...layout.views, [id]: panel } })}
-          focus={() => { if (current !== id) focusPanel(id); }} visible={visible}/>}/>
+          focus={() => { if (current !== id) focusPanel(id); }} visible={visible}>
+          {panel => <WorkPanel key={byId.get(id).runId} id={byId.get(id).runId} panel={panel}/>}
+        </SessionPane>}/>
     </div> : <div className="desk-empty session-empty">
       <SquareTerminal size={36} strokeWidth={1.5}/>
       {detached ? <><strong>Session unavailable</strong><Link href="/sessions">Open CLI</Link></> : <>
