@@ -8,6 +8,7 @@ import { RunHistory } from '@/components/RunHistory';
 import { Decision } from '@/components/Decision';
 import { composerMode, RunComposer } from '@/components/run/RunComposer';
 import { AgentPulse } from '@/components/run/AgentPulse';
+import { Subagents } from '@/components/run/Subagents';
 import { runningAppUrl } from '@/components/run/AppFrame';
 import { api, Link, navigate, terminal, useWorkspace } from '@/lib/workspace';
 import { useScrollShadow } from '@/lib/scroll-shadow';
@@ -92,6 +93,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
       {!decisionElsewhere && <PendingDecision onContinue={onContinue} run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
       {done && <HandoffOutcome run={run}/>}
       {landing && <LandingTurn landing={landing}/>}
+      <Subagents agents={run.subagents}/>
       {working && !request && state.desktop && <p className="muted" role="status">{currentActivity(run, labels) || "Working…"}</p>}
       {working && !request && !state.desktop && <AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/>}
     </section>

@@ -1,3 +1,4 @@
+import { finishSubagents, observeSubagent } from './subagents.mjs';
 import { reviewRequest } from './briefing.mjs';
 import { requestedProjects, namedRoute, workspaceBrief, workspaceMembers, workspaceOf, workspaceProjects, workspaceRoute } from './workspaces.mjs';
 import { readerFor } from './ticket-sources.mjs';
@@ -199,8 +200,9 @@ export class LiveService {
     this.migrateConnectors();
     this.steps = new StepLog(engine.dataDir, { store: engine.store }); this.toolCalls = new DispatchToolCalls(this);
     this.browsers = new Map(); this.devServers = new Map(); this.browserSession = browserSession; this.profileRoot = join(resolve(engine.dataDir), 'browser-profiles');
-    engine.onTransition = (run, status, message) => { if (run.mode !== 'live') return; this.steps.append(run, { kind: 'status', status, message }); if (status !== 'ready' || run.kind === 'answer') this.emit(`run.${status}`, run, message); };
+    engine.onTransition = (run, status, message) => { if (run.mode !== 'live') return; if (terminal.has(status)) finishSubagents(run); this.steps.append(run, { kind: 'status', status, message }); if (status !== 'ready' || run.kind === 'answer') this.emit(`run.${status}`, run, message); };
     this.steps.recover(engine.runs);
+    for (const run of engine.runs) if (run.status === 'interrupted') finishSubagents(run);
     for (const run of engine.runs) if (run.mode === 'live' && run.project?.repositoryPath === this.homePath) run.scratch = true;
     this.pending = new Set(); this.clients = new Set();
     this.interactions = new Interactions(this); this.recipeQueue = []; this.recipeActive = false;
@@ -903,6 +905,7 @@ export class LiveService {
   }
   recordTool(run, event) {
     if (!event || event.server === 'dispatch' || /^mcp__dispatch__/.test(event.name ?? '')) return;
+    observeSubagent(run, event, redact);
     if (event.phase === 'started') this.steps.append(run, { kind: 'tool.call', callId: String(event.id ?? ''), name: String(event.name ?? 'tool'), server: event.server ?? null, input: event.input ?? {}, ...(event.parentId && { parentId: String(event.parentId) }) });
     else { this.noteDeniedHosts(run, event.output); this.steps.append(run, { kind: 'tool.result', callId: String(event.id ?? ''), name: String(event.name ?? 'tool'), server: event.server ?? null, output: String(event.output ?? ''), isError: event.isError === true, imageArtifactIds: this.keepToolImages(run, event), ...(event.parentId && { parentId: String(event.parentId) }) }); }
   }
@@ -1334,6 +1337,7 @@ export class LiveService {
       },
       onMemory: args => { const result = this.memoryTool(run, args); e.store.saveSoon(); return result; },
       onSpawn: pid => { run.workerPid = pid; e.store.save(); }, onSession: id => { run.sessionId = id; e.store.save(); }, onEvent: (kind, message) => this.log(run, kind, message) }).finally(() => this.browserEvidence.forget(run));
+    finishSubagents(run);
     await this.removePlaceholders(run, signal);
     const usage = this.turnUsage(run, result, resumedFrom);
     Object.assign(turn, { finishedAt: new Date().toISOString(), durationMs: Math.max(0, Date.now() - Date.parse(turn.startedAt)), status: result.outcome, usage });

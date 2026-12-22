@@ -45,6 +45,85 @@ test('native worker resumes explicitly, decodes UTF-8, streams text and reports 
   assert.equal(result.outcome, 'completed'); assert.equal(result.summary, 'Done ✓'); assert.deepEqual([result.usage.input_tokens, result.usage.cached_input_tokens, result.usage.output_tokens], [10, 3, 2]); assert.ok(progress.includes('Thinking ✓'));
   assert.equal(seen.find(request => request.method === 'thread/resume').params.threadId, 'session-1'); assert.equal(seen.find(request => request.method === 'turn/start').params.input[0].text, 'literal $(text)');
 });
+async function agentTurn(notify, subagents = true) {
+  const tools = [], events = [];
+  const turn = () => transport((request, emit) => basic(request, emit, () => {
+    notify((item, params = {}, method = 'item/completed') => {
+      emit({ method, params: { threadId: 'session-1', turnId: 'turn-1', item, ...params } });
+    });
+    complete(emit);
+  }));
+  const result = await runAppServer({ workspace: '/tmp', prompt: 'task', fullAccess: true, subagents, spawnProcess: turn(),
+    onTool: value => tools.push(value), onEvent: (...args) => events.push(args) });
+  assert.equal(result.outcome, 'completed');
+  assert.equal(result.summary, 'Done ✓');
+  assert.doesNotMatch(JSON.stringify({ tools, events, result }), /private details/);
+  return tools;
+}
+const collaboration = (id, tool, targets, options) => ({
+  id, type: 'collabAgentToolCall', tool, status: 'completed', senderThreadId: 'session-1',
+  receiverThreadIds: Object.keys(targets), prompt: null, model: null, reasoningEffort: null,
+  agentsStates: Object.fromEntries(Object.entries(targets).map(([target, status]) => [target, { status, message: 'private details' }])),
+  ...options,
+});
+const lifecycle = (agentThreadId, kind) => ({ type: 'subAgentActivity', agentThreadId, agentPath: '/root/reviewer', id: 'activity-' + kind, kind });
+
+test('Codex child lifetimes use receiver state, not completion of the spawn or wait operation', async () => {
+  const tools = await agentTurn(send => {
+    send(collaboration('one', 'spawnAgent', {}, { status: 'inProgress', prompt: 'Review changes\nprivate details' }), {}, 'item/started');
+    send(collaboration('one', 'spawnAgent', { first: 'pendingInit' }));
+    send(collaboration('two', 'spawnAgent', { second: 'running' }, { prompt: 'Check tests' }));
+    send(collaboration('three', 'wait', { first: 'running', second: 'running' }));
+    send(collaboration('four', 'wait', { first: 'completed', second: 'running' }));
+    send(collaboration('five', 'wait', { first: 'completed', second: 'errored' }));
+    send(lifecycle('first', 'completed'));
+  });
+  assert.deepEqual(tools.map(t => [t.id, t.phase, t.agentStatus]), [
+    ['first', 'started', 'running'], ['second', 'started', 'running'],
+    ['first', 'completed', 'completed'], ['second', 'completed', 'failed'],
+  ]);
+  assert.ok(tools.every(t => t.name === 'Agent'));
+  assert.equal(tools[0].input.description, 'Review changes');
+  assert.equal(tools[2].isError, false);
+  assert.equal(tools[3].isError, true);
+});
+
+test('Codex lifecycle and collaboration updates deduplicate one child without inferring a successful exit', async () => {
+  const tools = await agentTurn(send => {
+    send(lifecycle('one', 'started'), {}, 'item/started');
+    send(lifecycle('one', 'started'));
+    send(collaboration('a', 'spawnAgent', { one: 'running' }));
+    send(lifecycle('one', 'interacted'));
+    send(lifecycle('one', 'interrupted'));
+    send(collaboration('b', 'closeAgent', { one: 'shutdown' }));
+    send(collaboration('c', 'resumeAgent', { one: 'running' }));
+    send(lifecycle('one', 'completed'));
+    send(collaboration('d', 'spawnAgent', { two: 'running' }));
+    send(collaboration('e', 'wait', { two: 'running' }, { status: 'failed' }));
+  });
+  assert.equal(tools[0].input.description, 'reviewer');
+  assert.deepEqual(tools.map(t => [t.id, t.agentStatus]), [
+    ['one', 'running'], ['one', 'stopped'], ['one', 'running'], ['one', 'completed'], ['two', 'running'],
+  ]);
+});
+
+test('Codex ignores unrelated, unconfirmed and disabled child activity', async () => {
+  const ignored = await agentTurn(send => {
+    const spawn = collaboration('one', 'spawnAgent', { child: 'running' });
+    send(spawn, { threadId: 'other' });
+    send(spawn, { turnId: 'other' });
+    send(spawn, { threadId: undefined });
+    send(lifecycle('other', 'started'), { threadId: 'child' });
+    send({ ...spawn, senderThreadId: 'unrelated' });
+    send({ ...spawn, status: 'failed' });
+    send(collaboration('two', 'spawnAgent', { 'session-1': 'running', absent: 'notFound' }));
+    send(collaboration('three', 'listAgents', { unrelated: 'completed' }));
+    send({ id: 'message', type: 'agentMessage', text: 'private details' }, { threadId: 'child' });
+  });
+  assert.deepEqual(ignored, []);
+  assert.deepEqual(await agentTurn(send => send(lifecycle('child', 'started')), false), []);
+});
+
 test('owner turns stay in the workspace sandbox, decline native escalation and grant no unknown tools', async () => {
   let denied = false, refused = false;
   const spawnProcess = transport((request, emit) => {

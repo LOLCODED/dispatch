@@ -13,6 +13,45 @@ function turnUsage(tokenUsage, baseline) {
   return { baseline: start, usage: { ...(usageDelta(total, start) ?? unknownUsage), last, total } };
 }
 
+// A collaboration item describes a tool invocation, not the lifetime of its
+// recipients. Correlate the owner's two native event formats by child thread.
+function agentReporter(onTool) {
+  const children = new Map();
+  const finish = (id, agentStatus) => {
+    if (children.get(id) !== 'running') return;
+    children.set(id, agentStatus);
+    onTool({ id, name: 'Agent', phase: 'completed', agentStatus, isError: agentStatus === 'failed',
+      output: agentStatus === 'failed' ? 'Failed' : agentStatus === 'stopped' ? 'Stopped' : 'Completed' });
+  };
+  const start = (id, label, resume = false) => {
+    if (children.has(id) && (!resume || children.get(id) === 'running')) return;
+    children.set(id, 'running');
+    onTool({ id, name: 'Agent', phase: 'started', agentStatus: 'running',
+      input: { description: label || 'Codex agent', subagent_type: 'Codex' } });
+  };
+  return (item, owner, description) => {
+    const valid = id => typeof id === 'string' && id.length > 0 && id.length <= 200 && id !== owner;
+    if (item.type === 'subAgentActivity') {
+      const id = item.agentThreadId;
+      if (!valid(id)) return;
+      if (item.kind === 'started') start(id, typeof item.agentPath === 'string' ? item.agentPath.split('/').at(-1).slice(0, 100) : '');
+      if (item.kind === 'completed' || item.kind === 'interrupted') finish(id, item.kind === 'completed' ? 'completed' : 'stopped');
+      return;
+    }
+    if (item.senderThreadId !== owner || !Array.isArray(item.receiverThreadIds)) return;
+    for (const id of item.receiverThreadIds) {
+      if (!valid(id)) continue;
+      const state = item.agentsStates?.[id]?.status;
+      if (item.tool === 'spawnAgent' && item.status === 'completed' && state !== 'notFound') start(id, description);
+      if ((item.tool === 'resumeAgent' || item.tool === 'followupTask') && item.status === 'completed' && state === 'running')
+        start(id, description, true);
+      if (state === 'completed') finish(id, 'completed');
+      if (state === 'errored') finish(id, 'failed');
+      if (state === 'interrupted' || state === 'shutdown') finish(id, 'stopped');
+    }
+  };
+}
+
 // One native app-server connection per worker turn. No polling, credential copy,
 // auto-approval, session-wide grant, or model call for routing.
 export function runAppServer({ command = 'codex', spawnProcess = spawn, subagents = false, workspace, writableRoots = [], fullAccess = false, sessionId, prompt, images = [], signal, timeoutMs = null, execution, onSpawn, onSession, onEvent, onProgress, onQuestion, onBrowser, onTool, extraArgs = [] }) {
@@ -20,6 +59,7 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
     if (signal?.aborted) return resolve({ outcome: 'cancelled', sessionId });
     let buffer = '', nextId = 0, threadId = sessionId, turnId, summary = '', usage = null, usageBaseline, terminalResult = null, closing = false, failure = '', timer, killer, progressAt = 0, activeRequests = 0;
     const pending = new Map(), items = new Map(), decoder = new StringDecoder('utf8');
+    const reportAgent = subagents && onTool ? agentReporter(onTool) : null;
     const sandbox = fullAccess ? 'danger-full-access' : 'workspace-write';
     const args = ['app-server', '--listen', 'stdio://', '-c', 'approval_policy="never"', '-c', `sandbox_mode="${sandbox}"`, '-c', 'sandbox_workspace_write.network_access=false', '-c', `features.multi_agent=${subagents}`, ...extraArgs];
     const child = spawnProcess(command, args, { cwd: workspace, env: agentEnvironment(fullAccess), detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
@@ -57,6 +97,23 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
         if (turnId && turnId !== p.turn?.id) { fail('Codex changed the active turn.'); return; } turnId = p.turn?.id;
       }
       if (p.turnId && turnId && p.turnId !== turnId) return;
+      if ((event.method === 'item/started' || event.method === 'item/completed') &&
+          (p.item?.type === 'collabAgentToolCall' || p.item?.type === 'subAgentActivity')) {
+        if (!reportAgent || !threadId || !turnId || p.threadId !== threadId || p.turnId !== turnId) return;
+        const item = p.item;
+        // Keep only the first line of the owner's assignment. Child messages
+        // never enter the tool log, progress stream, or final answer.
+        const description = typeof item.prompt === 'string' ? item.prompt.trim().split(/[\r\n]/, 1)[0].slice(0, 120) : '';
+        if (event.method === 'item/started') {
+          if (item.type === 'subAgentActivity' && item.kind === 'started') reportAgent(item, threadId);
+          if (description && item.senderThreadId === threadId) items.set(item.id, { description });
+          if (items.size > 200) items.delete(items.keys().next().value);
+        } else {
+          reportAgent(item, threadId, description || items.get(item.id)?.description);
+          items.delete(item.id);
+        }
+        return;
+      }
       if (event.method === 'item/started') {
         const item = p.item; if (!item) return;
         items.set(item.id, item);
