@@ -55,12 +55,12 @@ Use Command-K to find tasks, terminal sessions, plugins and settings across work
 ### Widgets
 
 - Drag a widget by its top bar, or its empty space with a mouse, and the others make room. Drag its lower right corner to resize it. With the keyboard, focus a widget: arrow keys move it, Shift with arrow keys resizes it and Delete removes it.
-- Point at a widget and choose **Remove**. dispatch asks first.
+- Point at a widget to remove it; dispatch asks first. On one you made, **Edit in chat** opens the chat that made it, with the preview beside it.
 - Ask in a chat to change Home: "move the terminal widget to the top" or "add the workflows widget". Built-in widgets are Needs you, In progress, Ready for review, Terminal and Workflows.
-- Ask for one of your own, such as "make a widget with my sprint tickets". It previews beside the chat with a list of what it can read. It reaches Home only when you choose **Add to Home**.
+- Ask for one of your own with `/widget my sprint tickets`, or in your own words: "make a widget with my sprint tickets". It previews beside the chat with a list of what it can read. It reaches Home only when you choose **Add to Home**.
 - A widget you make reads only the sources on that list, through read-only connector tools. It has no internet access, files or logins. If a later change reads something new, Home asks before showing it. A new look applies at once.
 - Connector data refreshes every five minutes while the window is visible.
-- A request that names a saved repository, such as "add a widget to storefront", is treated as work in that repository.
+- A request that names a saved repository, such as "add a widget to storefront", is treated as work in that repository. `/widget` always means Home.
 
 ### Dictate a draft
 

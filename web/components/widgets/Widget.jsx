@@ -1,6 +1,5 @@
 import { motion, useDragControls, useMotionValue, useTransform } from 'motion/react';
-import { X } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
+import { WidgetTools } from './WidgetTools';
 
 const interactive = 'a, button, iframe, .desk-screen, .widget-resize';
 const spring = { type: 'spring', stiffness: 420, damping: 34, mass: 0.9 };
@@ -11,7 +10,7 @@ function ResizeHandle({ onResize, onDone }) {
   return <span className="widget-resize" aria-hidden="true" onPointerDown={event => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={move} onLostPointerCapture={onDone}/>;
 }
 
-export function Widget({ ref, item, note, layoutKey, lifted, arrange, onRemove, children }) {
+export function Widget({ ref, item, note, layoutKey, lifted, arrange, onEdit, onRemove, children }) {
   const controls = useDragControls(), x = useMotionValue(0), y = useMotionValue(0);
   const zIndex = useTransform([x, y], ([left, top]) => left || top ? 5 : 0);
   const grab = event => {
@@ -31,9 +30,10 @@ export function Widget({ ref, item, note, layoutKey, lifted, arrange, onRemove, 
     drag dragListener={false} dragControls={controls} dragSnapToOrigin dragMomentum={false} dragTransition={{ bounceStiffness: 420, bounceDamping: 30 }} whileDrag={{ scale: 1.04 }}
     onPointerDown={grab} onKeyDown={key} onDragStart={() => arrange.lift(item.id)} onDrag={(event, { point }) => arrange.over(item.id, point)} onDragEnd={arrange.drop}>
     <div className="widget-card">
-      <header><h2>{item.title}</h2>{note !== undefined && note !== 0 && <small>{note}</small>}<IconButton type="button" size="icon-xs" className="widget-remove" label="Remove" icon={X} onClick={onRemove}/></header>
+      <header><h2>{item.title}</h2>{note !== undefined && note !== 0 && <small>{note}</small>}</header>
       <div className="widget-body">{children}</div>
       <ResizeHandle onResize={point => arrange.resize(item.id, point)} onDone={arrange.drop}/>
     </div>
+    <WidgetTools onEdit={onEdit} onRemove={onRemove}/>
   </motion.section>;
 }

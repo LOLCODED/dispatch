@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
-import { compose, deleteWidget, takeOffHome } from '@/lib/widgets';
+import { deleteWidget, editWidget, takeOffHome } from '@/lib/widgets';
 import { builtinContent, madeContent } from './WidgetBody';
 import { useArrange } from './useArrange';
 import { Widget } from './Widget';
@@ -27,10 +26,10 @@ export function WidgetGrid({ items, state, view, brief, children }) {
     <div ref={grid} className="widget-grid" data-arranging={Boolean(lifted) || undefined}>
       <AnimatePresence initial={false} mode="popLayout">{shown.map(item => {
         const { note, body } = item.made ? madeContent(item.made) : builtin[item.id];
-        return <Widget key={item.id} ref={register(item.id)} item={item} note={note} layoutKey={layoutKey} lifted={lifted === item.id} arrange={arrange} onRemove={() => setRemoving(item)}>{body}</Widget>;
+        return <Widget key={item.id} ref={register(item.id)} item={item} note={note} layoutKey={layoutKey} lifted={lifted === item.id} arrange={arrange} onEdit={item.made && (() => editWidget(item.made, state.runs))} onRemove={() => setRemoving(item)}>{body}</Widget>;
       })}</AnimatePresence>
     </div>
-    <div className="widgets-foot"><Button type="button" size="sm" variant="ghost" onClick={() => compose('Make a widget that shows ')}><Plus/>New widget</Button>{children}</div>
+    <div className="widgets-foot">{children}</div>
     <p id="widget-keys" className="sr-only">Arrow keys move this widget, Shift with arrow keys resizes it, and Delete removes it.</p>
     <p className="sr-only" aria-live="polite">{said}</p>
     {removing && <RemoveWidget item={removing} onClose={() => setRemoving(null)}/>}

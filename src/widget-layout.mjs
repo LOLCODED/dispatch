@@ -20,7 +20,9 @@ export const nearestSpan = (kind, value) => widgetSpans[kind].reduce((best, span
 
 const verbs = /^(?:please |can you |could you )?(?:make|create|build|add|remove|move|put|swap|resize|rearrange|arrange|reorder|change|update|show|hide)\b/i;
 // "Add a widget to Storefront" is work in that repository, so a named one always wins.
+export const widgetCommand = text => /^\s*\/widget(?:\s|$)/i.test(text);
 export function widgetRequest(text, repositoryNames = []) {
+  if (widgetCommand(text)) return true;
   const line = text.trim().split('\n')[0], lower = line.toLowerCase();
   if (!verbs.test(line) || !/\bwidgets?\b/i.test(line)) return false;
   return !repositoryNames.some(name => lower.includes(name.toLowerCase()));

@@ -47,14 +47,13 @@ At most one filled button is visible in a view. Labels say what happens: "Group"
 - `SearchInput` is the only search field. `ListControls` adds sorting and `Pager` adds pages.
 - `Select` for a short list, `SearchSelect` for a long one or several choices, `Switch` for on or off.
 
-## Widgets and pieces
+## Widgets
 
-- `Widget` in `components/widgets/` is the only card on Home: a title, one short note and a body. Its remove button shows on hover and asks in a `Modal`. Content uses rows with a status dot. Widgets people make run in `WidgetFrame`, which gives them the same colours.
-- `Piece` and `PieceTray` from `components/ui/piece.jsx`: things that are built up from parts, such as the repositories of a project. Use `SearchSelect` for an ordinary choice.
+- `Widget` in `components/widgets/` is the only card on Home: a title, one short note and a body. Its actions float on the card's top edge on hover, and Remove asks in a `Modal`. Content uses rows with a status dot. Widgets people make run in `WidgetFrame`, which gives them the same colours.
 
 ## Tokens
 
-- Text: `--text-caption`, `--text-small`, `--text-body`, `--text-reading`, `--text-heading`, `--text-title`.
+- Text: `--text-caption`, `--text-small`, `--text-body`, `--text-reading`, `--text-heading`, `--text-composer`, `--text-title`.
 - Corners: `--radius-control` for buttons and fields, `--radius-box` for rows and notices, `--radius-panel` for modals and cards, `--radius-round` for pills.
 - Colour: `--attention` needs the owner, `--danger` failed, `--success` done, `--active` running. Everything else is neutral.
 

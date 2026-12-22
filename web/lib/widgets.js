@@ -1,9 +1,20 @@
 import { preferenceNow, setPreference, usePreference } from '@/lib/server-preferences';
-import { api, useWorkspace } from '@/lib/workspace';
+import { api, navigate, useWorkspace } from '@/lib/workspace';
 import { builtinWidgets } from '../../src/widget-layout.mjs';
 
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 const act = async (widget, action) => { const result = await api(`/api/widgets/${widget.id.slice(5)}/${action}`, {}); refresh(); return result; };
+
+function latestChat(widget, runs) {
+  let run = runs.findLast(item => widget.runs.includes(item.id)) ?? null;
+  while (run?.supersededBy) run = runs.find(item => item.id === run.supersededBy) ?? null;
+  return run;
+}
+
+export function editWidget(widget, runs) {
+  const chat = latestChat(widget, runs);
+  if (chat) navigate(`/chat/${chat.id}`); else compose(`/widget Change “${widget.title}”: `);
+}
 
 export const saveHome = items => setPreference('desktop.home', items);
 export const takeOffHome = id => saveHome(preferenceNow('desktop.home').filter(item => item.id !== id));

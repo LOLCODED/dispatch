@@ -76,6 +76,8 @@ test('asking for a widget is a Home request unless it names a repository', () =>
   assert.ok(widgetRequest('Make a widget with my sprint tickets'));
   assert.ok(widgetRequest('move the terminal widget to the top'));
   assert.ok(!widgetRequest('Add a widget to the storefront checkout page', ['Storefront']));
+  assert.ok(widgetRequest('/widget storefront orders', ['Storefront']));
+  assert.ok(!widgetRequest('/widgets-old notes'));
   assert.ok(!widgetRequest('Why does the widget flicker?'));
   assert.ok(!reviewRequest({ kind: 'answer', input: 'Remove the ready for review widget' }));
 });

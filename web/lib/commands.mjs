@@ -10,11 +10,11 @@ export function parseCommand(input) {
   return { name: 'forget', text: (match[1] ?? '').trim() };
 }
 
-const prefix = /^(\s*)(\/(?:todo|forget))/;
+const prefix = /^(\s*)(\/(?:todo|forget|widget))/, widget = /^\s*\/widget(?:\s|$)/;
 
 export function commandToken(input) {
   const text = String(input ?? '');
-  if (!parseCommand(text)) return null;
+  if (!parseCommand(text) && !widget.test(text)) return null;
   const [, lead, name] = prefix.exec(text);
   return { lead, name, rest: text.slice(lead.length + name.length) };
 }

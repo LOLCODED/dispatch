@@ -23,6 +23,10 @@ import { api, Link, navigate, preference, savePreference, terminal, useWorkspace
 import { boardView } from '@/lib/board.mjs';
 import { desktopBrief } from '../../src/briefing.mjs';
 import { WidgetGrid } from '@/components/widgets/WidgetGrid';
+import { ComposerTips } from '@/components/work/ComposerTips';
+import { CommandTextarea } from '@/components/CommandTextarea';
+import { widgetCommand } from '../../src/widget-layout.mjs';
+import { useReducedMotionConfig } from 'motion/react';
 import { onCompose, useHomeWidgets } from '@/lib/widgets';
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 function Composer({ state, workspace, taskRef, children, quiet }) {
@@ -150,11 +154,12 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
       const text = workflowRequest(input);
       if (text !== null) return composeWorkflow({ text });
     }
+    if (/^\s*\/widget\s*$/i.test(input)) return fail('Describe the widget after /widget.');
     if (!question)
       send({
         input,
         projectId, connectionId,
-        kind: mode,
+        kind: widgetCommand(input) ? 'auto' : mode,
         execution: model ?? 'auto',
         ...(access && mode !== 'answer' && { access }),
       });
@@ -174,6 +179,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   }
   const choose = patch => send({ ...question.request, ...patch });
   const result = response || topic;
+  const calm = useReducedMotionConfig(), tips = !calm && !input && !reply && mode !== 'search';
   return <>
     {workflow && <WorkflowEditor workspace={workspace} initial={workflow} close={() => composeWorkflow(null)}
       saved={policy => {
@@ -231,7 +237,8 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         </section>
       )}
     <form className="desk-compose" onSubmit={submit}>
-      <textarea
+      <div className="composer-ask" data-tips={tips || undefined}>
+      <CommandTextarea
         rows={2}
         ref={taskRef}
         maxLength={12000}
@@ -251,6 +258,8 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !e.repeat) submit(e);
         }}
       />
+      {tips && <ComposerTips/>}
+      </div>
       <AttachmentList attachments={attachments} busy={busy}/>
       <div className="desk-tools desk-actions">
         {mode !== 'search' && <AttachButton attachments={attachments} disabled={busy}/>}

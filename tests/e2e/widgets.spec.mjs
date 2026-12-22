@@ -67,7 +67,8 @@ test('Widgets are lifted, make room for each other and keep their new place', { 
 });
 
 test('A widget is moved and resized from the keyboard, resized by its corner and removed after asking', { tag: '@ui' }, async ({ page, request }, testInfo) => {
-  const { state } = await home(page, request);
+  const { state } = await home(page, request), blocked = [];
+  page.on('console', message => { if (message.text().includes("a hash ('sha256-47DEQ")) blocked.push(message.text()); });
   const saved = () => state.preferences.values['desktop.home'].map(({ id, w, h }) => id + w + h);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
@@ -94,9 +95,8 @@ test('A widget is moved and resized from the keyboard, resized by its corner and
   await page.keyboard.press('Delete');
   await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(widget(page, 'Ready for review')).toHaveCount(0);
-  await page.getByRole('button', { name: 'New widget' }).click();
-  await expect(page.getByLabel('Request', { exact: true })).toHaveValue('Make a widget that shows ');
-  await expect(page.getByLabel('Request', { exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'New widget' })).toHaveCount(0);
+  expect(blocked).toEqual([]);
 });
 
 test('A widget made in a chat previews beside it, says what it can use and is added by the owner', { tag: '@ui' }, async ({ page, request }, testInfo) => {
@@ -119,6 +119,12 @@ test('A widget made in a chat previews beside it, says what it can use and is ad
   await expect(widget(page, 'My sprint')).toBeVisible();
   await page.frameLocator('iframe[title="My sprint"]').getByRole('button', { name: 'Plan the next one' }).click();
   await expect(page.getByLabel('Request', { exact: true })).toHaveValue('Plan the next ticket');
+  await widget(page, 'My sprint').hover();
+  await page.screenshot({ path: testInfo.outputPath('tools.png') });
+  await widget(page, 'My sprint').getByRole('button', { name: 'Edit in chat' }).click();
+  await expect(page).toHaveURL(`/chat/${run.id}`);
+  await expect(preview).toBeVisible();
+  await page.goto('/');
   state.widgets = [sprint({ allowed: false })];
   await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
   await expect(widget(page, 'My sprint').getByRole('button', { name: 'Allow' })).toBeVisible();
@@ -132,4 +138,29 @@ test('Widgets stack on a phone', { tag: '@ui' }, async ({ page, request }, testI
   expect(second.y).toBeGreaterThan(first.y + first.height);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.screenshot({ path: testInfo.outputPath('phone.png') });
+});
+
+test('The message box suggests things to try, and /widget asks for one directly', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const sent = [];
+  await home(page, request, { widgets: [sprint()], layout: full });
+  await page.route('/api/director/messages', route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 400, json: { error: 'Stopped here.' } }); });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const tips = page.locator('.composer-tips'), field = page.getByLabel('Request', { exact: true });
+  await expect(tips).toHaveText('What should I handle?');
+  await expect(tips).toHaveText('/widget my token use this week');
+  await page.screenshot({ path: testInfo.outputPath('tips.png') });
+  await field.fill('/widget');
+  await expect(tips).toHaveCount(0);
+  await field.press('Enter');
+  await expect(page.getByText('Describe the widget after /widget.')).toBeVisible();
+  await field.fill('/widget my sprint tickets');
+  await expect(page.locator('.command-name')).toHaveText('/widget');
+  await page.screenshot({ path: testInfo.outputPath('command.png') });
+  await field.press('Enter');
+  await expect.poll(() => sent.map(({ input, kind }) => [input, kind])).toEqual([['/widget my sprint tickets', 'auto']]);
+  await widget(page, 'My sprint').hover();
+  await field.fill('');
+  await widget(page, 'My sprint').getByRole('button', { name: 'Edit in chat' }).click();
+  await expect(field).toHaveValue('/widget Change “My sprint”: ');
 });

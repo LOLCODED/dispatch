@@ -109,7 +109,14 @@
 .background-work { color:var(--muted-foreground); gap:0; }
 .desk-compose { border:1px solid color-mix(in srgb,var(--border) 80%,var(--muted-foreground)); border-radius:21px; padding:17px 16px 13px; background:var(--card); box-shadow:0 7px 25px #00000008; }
 .desk-compose:focus-within { border-color:var(--muted-foreground); }
-.desk-compose textarea { display:block; background:transparent; width:100%; min-height:54px; max-height:35vh; field-sizing:content; padding:2px 5px; font-size:17px; outline:none; resize:none; }
+.desk-compose textarea { display:block; background:transparent; width:100%; min-height:54px; max-height:35vh; field-sizing:content; padding:2px 5px; font-size:var(--text-composer); outline:none; resize:none; }
+.composer-ask { position:relative; }
+.desk-compose .command-field textarea { border:0; border-radius:0; box-shadow:none; line-height:1.5; }
+.desk-compose .command-name { color:var(--success); }
+.composer-ask[data-tips] textarea::placeholder { color:transparent; }
+.composer-tips { position:absolute; inset:2px 5px auto; overflow:hidden; color:var(--muted-foreground); font-size:var(--text-composer); line-height:1.5; white-space:nowrap; pointer-events:none; }
+.composer-tips span { display:block; overflow:hidden; text-overflow:ellipsis; }
+.composer-tips b { color:var(--success); font-weight:550; }
 .desk-actions { margin-top:8px; gap:5px; }
 .desk .desk-actions .desk-primary { justify-content:center; width:35px; height:35px; border-radius:11px; }
 .desk .desk-actions button:not(.desk-primary) { color:var(--muted-foreground); }

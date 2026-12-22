@@ -16,7 +16,7 @@
   --background:#f1f2eb; --foreground:#222820; --card:#fafbf6; --primary:#b7d94d; --primary-foreground:#202718; --secondary:#e5e8de; --muted-foreground:#596252; --border:#ced3c5; --radius:.375rem;
   --success:#4d8a1f; --danger:#c2452f; --attention:#a87400; --active:#2f6fcf; --added:#70b584; --removed:#df7669;
   --syntax-keyword:#8445b0; --syntax-string:#3d7a1c; --syntax-number:#b0560b; --syntax-function:#2b62b8; --syntax-type:#96680a; --syntax-property:#17707f; --syntax-tag:#b8402c;
-  --text-caption:11px; --text-small:12px; --text-body:13.5px; --text-reading:15px; --text-heading:16px; --text-title:26px;
+  --text-caption:11px; --text-small:12px; --text-body:13.5px; --text-reading:15px; --text-heading:16px; --text-composer:17px; --text-title:26px;
   --radius-control:6px; --radius-box:8px; --radius-panel:12px; --radius-round:999px;
   --header-height:52px; --shadow:0 4px 14px #00000012; --mono:ui-monospace,"SF Mono",Menlo,monospace;
   color-scheme:light;

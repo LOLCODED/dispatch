@@ -1,5 +1,5 @@
 import { frameHeaders, widgetRoute } from './widgets.mjs';
-import { widgetRequest } from './widget-layout.mjs';
+import { widgetCommand, widgetRequest } from './widget-layout.mjs';
 import { loadShellEnvironment } from './shell-environment.mjs';
 import { ticketCatalog, ticketSources } from './ticket-sources.mjs';
 // First, so an outdated Node.js stops with its version before any later module can fail obscurely.
@@ -142,6 +142,8 @@ async function connectorPluginRoute(live, req, path) {
     return [200, removed];
   }
 }
+// The animation library adds an empty <style> and fills it through CSSOM. This hash allows only an empty one.
+const emptyStyle = "'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='";
 export function createServer(engine, { desktop, assetRoot = root, devFraming = false, updates = new Updates({ root, version: appVersion, installed: false }) } = {}) {
   const live = engine.live ?? new LiveService(engine);
   const extensions = new ExtensionUI(live);
@@ -169,7 +171,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
     res.setHeader('X-Content-Type-Options', 'nosniff');
     // Worktree previews are embedded by dispatch on a different loopback port.
     const ancestors = devFraming ? "'self' http://127.0.0.1:* http://localhost:*" : "'self'";
-    res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:*; frame-ancestors ${ancestors}; base-uri 'none'; form-action 'self'`);
+    res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' ${emptyStyle}; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:*; frame-ancestors ${ancestors}; base-uri 'none'; form-action 'self'`);
     try {
       // Loopback only. Reject foreign host/origin requests, including DNS rebinding.
       const authority = `127.0.0.1:${serverPort(res)}`;
@@ -245,11 +247,12 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
             const id=input.projectId==='auto' ? undefined : input.projectId;
             const scope = workspaceOf(live, input.workspaceId);
             const options = { projectId: id, scope, connectionId: input.connectionId };
-            if (input.kind === 'matchAction') return json(res, 200, matchAction(live, input.input, options));
-            if (!input.files?.length && !input.images?.length) {
+            const command = widgetCommand(input.input);
+            if (input.kind === 'matchAction') return json(res, 200, command ? { matched: false } : matchAction(live, input.input, options));
+            if (!command && !input.files?.length && !input.images?.length) {
               const preview = await previewAction(live, input.input, options);
               if (!conversational || preview.matched !== false) return json(res, 200, preview);
-            } else if (!conversational) throw new InputError('Remove attachments to preview this action.');
+            } else if (!command && !conversational) throw new InputError('Remove attachments to preview this action.');
             const named = /\bmy (?:open |assigned )?([a-z][a-z0-9]+) (tickets|work items)[?!.]*$/i.exec(input.input.trim());
             const sourceId = named && ticketSources(live).find(({ connector }) => connector.id === named[1].toLowerCase())?.connector.id;
             const action = intent(sourceId ? input.input.replace(named[0], 'my ' + named[2]) : input.input);
@@ -258,7 +261,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
             if (action === 'tickets' || action === 'pickup')
               return json(res, 200, await assigned(live, id, undefined, { scope, pickup: action === 'pickup', connectionId: input.connectionId, sourceId }));
             if (action==='pause' || action==='resume') return json(res,200,{confirm:action});
-            const widget = input.projectId === 'auto' && widgetRequest(input.input, live.savedProjects().map(project => project.name));
+            const widget = command || input.projectId === 'auto' && widgetRequest(input.input, live.savedProjects().map(project => project.name));
             input.kind=action==='clarify' || widget ? 'answer' : action;
           }
           const run=await live.create(input,{director:true, conversational, ownerAccess});
