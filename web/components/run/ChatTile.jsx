@@ -80,14 +80,15 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const showComposer = !run.supersededBy && !request && !asking && Boolean(!done || run.sessionId || draft.trim());
   const { state } = useWorkspace(), entry = useTaskEntry(run.id), landing = entry?.landing;
   const summary = Boolean(state.desktop && !decisionElsewhere && entry?.latest.id === run.id &&
-    (request || question || done && (run.kind === 'answer' || entry.state === 'decision' || entry.latest.linkedBlockers?.length)));
+    (request || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' || entry.latest.linkedBlockers?.length)));
+  const direct = state.desktop && run.kind === 'answer' && !summary;
   const scroll = useFollowScroll(summary);
-  const transcript = <RunHistory run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity}/>;
+  const transcript = <RunHistory direct={direct} run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity}/>;
   useScrollShadow(scroll.ref);
-  return <div className="chat-tile">
+  return <div className="chat-tile" data-direct={direct || undefined}>
     <section ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
       {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request}>{transcript}</DecisionSummary> : transcript}
-      {run.streamingMessage && <StreamingMessage agent={agent} text={run.streamingMessage}/>}
+      {run.streamingMessage && <StreamingMessage agent={direct ? 'Dispatch' : agent} text={run.streamingMessage}/>}
       {!decisionElsewhere && <PendingDecision onContinue={onContinue} run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
       {done && <HandoffOutcome run={run}/>}
       {landing && <LandingTurn landing={landing}/>}

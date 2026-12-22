@@ -5,7 +5,7 @@ import { needsAttention, workflowKey } from '../../src/workflow-definition.mjs';
 import { Logo } from './Logo';
 import { extensionPath } from './ExtensionFrame';
 import { ListControls, Pager, useListControls, usePage } from './ListControls';
-import { activeStatuses, boardView } from '@/lib/board.mjs';
+import { boardView } from '@/lib/board.mjs';
 import { byText, filterSort, textMatches } from '@/lib/list-view.mjs';
 import { Link, navigate, preference, savePreference, useWorkspace } from '@/lib/workspace';
 
@@ -21,7 +21,7 @@ function Palette({ state, plugins, close }) {
     ...plugins.map(view => ({ href: extensionPath(view), label: view.title, kind: 'Plugin' })),
     ...(state.sessions ?? []).map(s => ({ href: '/sessions?open=' + s.id, label: s.name, kind: s.profile + ' · ' + s.activity })),
     ...Object.values(boardView(state)).flat().map(({ title, key, latest, request, state }) => ({
-      href: latest ? '/runs/' + latest.id : '/?task=' + key + '#tasks', label: title, kind: latest?.project?.name || state,
+      href: latest ? '/chat/' + latest.id : '/?task=' + key + '#tasks', label: title, kind: latest?.project?.name || state,
       keywords: [request, latest?.excerpt, latest?.delivery?.pr?.url, latest?.provider],
     })),
   ];
@@ -76,9 +76,7 @@ export function DesktopNav({ path }) {
     return result && updated(result) > seen && w.notify !== 'never' &&
       (w.notify === 'always' || result.attention || needsAttention(runs.get(result.run)));
   }).length;
-  const terminals = state.sessions?.filter(s => s.status === 'running') ?? [];
-  const linked = new Set(terminals.map(t => t.runId));
-  const sessions = terminals.length + state.runs.filter(r => activeStatuses.has(r.status) && !linked.has(r.id) && !r.supersededBy).length;
+  const sessions = state.sessions?.filter(s => s.status === 'running').length ?? 0;
   useEffect(() => {
     const key = event => {
       if (event.metaKey && event.key.toLowerCase() === 't' && location.pathname !== '/sessions' &&
@@ -95,7 +93,7 @@ export function DesktopNav({ path }) {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
-  const current = path === '/director' || path.startsWith('/runs/') ? '/' : path === '/activity' ? '/workflows' : path;
+  const current = path === '/director' || path.startsWith('/runs/') || path.startsWith('/chat/') ? '/' : path === '/activity' ? '/workflows' : path;
   const item = ([href, label, Icon]) => <Link key={href} href={href} title={label} aria-label={label}
     aria-current={(href === '/setup' ? /^\/(setup|brain|admin)/.test(current) : href === current) ? 'page' : undefined}>
     <Icon size={18}/><span>{label}</span>{href === '/sessions' && sessions > 0 && <small>{sessions}</small>}

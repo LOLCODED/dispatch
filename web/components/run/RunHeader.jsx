@@ -23,7 +23,9 @@ function TileBar({ tiles, available, layout, compact }) {
 function RunState({ run, labels, elapsed }) {
   const entry = useTaskEntry(run.id), own = entry?.latest.id === run.id, completed = own && entry.state === 'completed';
   const landing = own && showsLanding(entry), resolving = own && resolvesConflicts(entry.latest);
-  const label = run.supersededBy ? 'Continued in a newer run' : completed ? stateLabels.completed : resolving ? entryLabel(entry) : run.handingOff ? stateLabels.reviewing : openRemaining(run) && !reviewableChange(run) ? labels.blocked : labels[run.status] ?? run.status;
+  const { state } = useWorkspace();
+  const replied = state.desktop && run.kind === 'answer' && run.status === 'ready' && !entry?.latest.reviewOutcome;
+  const label = run.supersededBy ? 'Continued in a newer run' : completed ? stateLabels.completed : resolving ? entryLabel(entry) : run.handingOff ? stateLabels.reviewing : openRemaining(run) && !reviewableChange(run) ? labels.blocked : replied ? 'Replied' : labels[run.status] ?? run.status;
   const outcome = own && !completed && entry.latest.reviewOutcome;
   const review = { incomplete: 'Incomplete', findings: 'Findings', unknown: 'Unclassified', clear: 'No findings reported' }[outcome];
   const tone = review && outcome !== 'clear' ? 'attention' : completed ? 'completed' : landing || run.handingOff ? 'active' : statusTone(run);
@@ -40,8 +42,8 @@ export function RunHeader({ run, labels, elapsed, done, tiles, available, layout
       {available.length > 1 && <TileBar tiles={tiles} available={available} layout={layout} compact={compact}/>}
       <IconButton label="Result" icon={ClipboardCheck} className={done ? `result-button tone-${statusTone(run)}` : undefined} aria-pressed={Boolean(drawer)} onClick={() => onDrawer(drawer ? null : 'manual')}/>
       {!done && <IconButton label="Cancel run" icon={CircleStop} onClick={onCancel}/>}
-      {state.desktop && !run.supersededBy && <IconButton label="Open in CLI" icon={SquareTerminal}
-        href={'/sessions?open=' + run.id + '&panel=' + (layout.full || (layout.visible.length === 1 ? layout.visible[0] : 'chat'))}/>}
+      {state.desktop && tiles.terminal?.live && <IconButton label="Open in CLI" icon={SquareTerminal}
+        href={'/sessions?open=' + run.id + '&panel=terminal'}/>}
       {state.desktop && done && !run.supersededBy && run.baseSha && run.kind !== 'answer' && !run.worktreeRemovedAt && !run.shadow && !tiles.terminal?.live &&
         <IconButton label="Open worktree in CLI" icon={FolderGit2} href={'/sessions?worktree=' + run.id}/>}
       {state.desktop && layout.visible.length === 1 && tiles[layout.visible[0]]?.detach &&

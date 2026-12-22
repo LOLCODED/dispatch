@@ -5,7 +5,7 @@ import { AlertDialog } from 'radix-ui';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 
 export function CloseSessions({ sessions, name, close }) {
-  const live = sessions.filter(s => s.status === 'running' && !s.chat && !s.disconnected);
+  const live = sessions.filter(s => s.status === 'running' && !s.disconnected);
   const action = live.length ? live.length === 1 ? 'End session' : 'End ' + live.length + ' sessions' : 'Close tab';
   const label = action + ' · ' + name + (sessions.length === 1 ? ' (' + sessions[0].profile + ')' : '');
   const dismiss = <button className="session-dismiss" aria-label={label}

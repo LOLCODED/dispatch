@@ -481,7 +481,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         return json(res, 200, engine.cancel(cancel[1]));
       }
       if (await evidenceRoute({ live, engine, viewRun, traceViewer }, req, res, url, path)) return;
-      const clientRoute = (desktop && ['/director','/sessions','/activity','/workflows'].includes(path)) || /^\/(?:setup(?:\/keyboard|\/integrations)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|runs\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
+      const clientRoute = (desktop && ['/director','/sessions','/activity','/workflows'].includes(path)) || /^\/(?:setup(?:\/keyboard|\/integrations)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
       const clientAsset = /^\/assets\/[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(path);
       if (req.method === 'GET' && (clientRoute || clientAsset)) {
         const name = clientRoute ? 'index.html' : path, content = appAssets.get(name);

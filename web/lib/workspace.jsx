@@ -8,8 +8,16 @@ export async function api(path, data, signal) {
 }
 export function preference(key, fallback = '') { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } }
 export function savePreference(key, value) { try { localStorage.setItem(key, value); } catch { /* Storage can be disabled. */ } }
-export function navigate(path, { replace = false } = {}) { history[replace ? 'replaceState' : 'pushState']({}, '', path); window.dispatchEvent(new PopStateEvent('popstate')); window.scrollTo(0, 0); }
-export function Link({ href, onClick, ...props }) { return <a href={href} {...props} onClick={event => { onClick?.(event); if (!event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0 && !props.target && props.download === undefined && href.startsWith('/')) { event.preventDefault(); navigate(href); } }} />; }
+// Keep existing run links usable in the browser and conversation links stable across desktop turns.
+const chatPath = path => path.replace(/^\/runs\/(?=[a-f0-9-]+(?:[?#]|$))/, '/chat/');
+export function navigate(path, { replace = false } = {}) {
+  if (location.pathname.startsWith('/chat/')) path = chatPath(path);
+  history[replace ? 'replaceState' : 'pushState']({}, '', path); window.dispatchEvent(new PopStateEvent('popstate')); window.scrollTo(0, 0);
+}
+export function Link({ href, onClick, ...props }) {
+  if (useContext(WorkspaceContext)?.state.desktop && href) href = chatPath(href);
+  return <a href={href} {...props} onClick={event => { onClick?.(event); if (!event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0 && !props.target && props.download === undefined && href.startsWith('/')) { event.preventDefault(); navigate(href); } }} />;
+}
 export function usePath() { const [path, setPath] = useState(location.pathname); useEffect(() => { const update = () => setPath(location.pathname); window.addEventListener('popstate', update); return () => window.removeEventListener('popstate', update); }, []); return path; }
 const WorkspaceContext = createContext(null);
 export function WorkspaceProvider({ children }) {

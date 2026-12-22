@@ -4,7 +4,6 @@ import { FilesTile } from '@/components/run/FilesTile';
 import { ChecksTile } from '@/components/run/ChecksTile';
 import { BrowserTile } from '@/components/run/LiveBrowser';
 import { lineReference } from '@/lib/diff.mjs';
-import { activeStatuses } from '@/lib/board.mjs';
 import { usePreferences } from '@/lib/preferences';
 import { matches as matchesKey, tileIndex, usesCommandModifier } from '@/lib/keybinds.mjs';
 import { leaves, single, restoreLayout, replacePanel, placePanel, prune } from '../../src/session-layout.mjs';
@@ -14,8 +13,8 @@ import { Tooltip } from '@/components/IconButton';
 import { SessionLauncher, modes } from '@/components/SessionLauncher';
 import { SessionPanes, SessionTab, CloseSessions, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, GitCompare, FolderOpen, ListChecks, MessageSquare, Globe, ShieldAlert, Columns2, ClipboardList, GripVertical, Plus, Search, SquareTerminal } from 'lucide-react';
-import { api, Link, preference, navigate, useWorkspace } from '@/lib/workspace';
+import { ArrowUpRight, GitCompare, FolderOpen, ListChecks, MessageSquare, Globe, ShieldAlert, Columns2, GripVertical, Plus, Search, SquareTerminal } from 'lucide-react';
+import { api, Link, preference, savePreference, navigate, useWorkspace } from '@/lib/workspace';
 import { ChatTile } from '@/components/run/ChatTile';
 import { Lightbox } from '@/components/run/Artifacts';
 import { appendReference } from '@/components/run/RunComposer';
@@ -26,27 +25,36 @@ import { ListControls, Pager, useListControls, usePage } from '@/components/List
 import { filterSort, textMatches } from '@/lib/list-view.mjs';
 
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
-function Conversation({ id, panel, switchTo, continued }) {
+function WorkPanel({ id, panel, onReference }) {
   const { state } = useWorkspace();
   const { run, setRun, error } = useRunStream(id), { history } = useRunHistory(id, panel === 'chat');
   const live = useLiveDiff(id, run, panel === 'diff' || panel === 'files');
-  const [draft, setDraft] = useDraft('dispatch-followup-' + id);
+  const draftKey = 'dispatch-followup-' + id;
+  const [draft, setDraft] = useDraft(draftKey);
   const [preview, show] = useState(null), composerRef = useRef(null), answerRef = useRef(null);
   if (!run) return <p>{error || 'Opening conversation…'}</p>;
-  function reference(line) {
-    setDraft(value => appendReference(value, lineReference(line)));
-    switchTo('chat');
+  function reference(text) {
+    if (answerRef.current) return answerRef.current(text);
+    if (panel === 'chat') return setDraft(current => appendReference(current, text));
+    const value = appendReference(preference(draftKey), text);
+    if (onReference) {
+      setDraft(value);
+      onReference();
+    } else {
+      savePreference(draftKey, value);
+      navigate('/chat/' + id);
+    }
   }
+  const referenceLine = line => reference(lineReference(line));
   return <div className={'session-chat panel-' + panel}>
-    {panel === 'diff' ? <DiffTile run={run} live={live} onReference={reference}/> :
-      panel === 'files' ? <FilesTile live={live} onReference={reference}/> :
+    {panel === 'diff' ? <DiffTile run={run} live={live} onReference={referenceLine}/> :
+      panel === 'files' ? <FilesTile live={live} onReference={referenceLine}/> :
       panel === 'browser' ? <BrowserTile run={run} onOpenArtifact={show}/> :
       panel === 'checks' ? <ChecksTile run={run}/> :
       <ChatTile run={run} history={history} labels={state.labels} request={run.interactions?.find(i => i.status === 'pending')}
       question={blockedQuestion(run)} draft={draft} setDraft={setDraft} composerRef={composerRef}
-      answerRef={answerRef} onContinue={continued} onUpdate={setRun} onOpenArtifact={show}/>}
-    <Lightbox preview={preview} onClose={() => show(null)} onNavigate={show}
-      onReference={text => answerRef.current ? answerRef.current(text) : setDraft(value => appendReference(value, text))}/>
+      answerRef={answerRef} onContinue={next => navigate('/chat/' + next + '?panel=chat', { replace: true })} onUpdate={setRun} onOpenArtifact={show}/>}
+    <Lightbox preview={preview} onClose={() => show(null)} onNavigate={show} onReference={reference}/>
   </div>;
 }
 
@@ -63,15 +71,31 @@ function readLayout(key) {
   return { groups: [], current: null };
 }
 
-const panelNames = { chat: 'Chat', terminal: 'Terminal', diff: 'Diff', browser: 'Preview', files: 'Files', checks: 'Checks' };
-const panelIcons = { chat: MessageSquare, terminal: SquareTerminal, diff: GitCompare, browser: Globe, files: FolderOpen, checks: ListChecks };
-function SessionPane({ session, restart, continued, focused, focus, visible, panel, switchTo, drag, expand, add, close, preview, hover }) {
+const evidence = { diff: 'Diff', browser: 'Preview', files: 'Files', checks: 'Checks' };
+const panelNames = { terminal: 'Terminal', ...evidence };
+const panelIcons = { terminal: SquareTerminal, diff: GitCompare, browser: Globe, files: FolderOpen, checks: ListChecks };
+
+export function DetachedPanel({ id, panel }) {
+  const [selected, select] = useState(Object.hasOwn(evidence, panel) ? panel : 'chat');
+  const Icon = panelIcons[selected] ?? MessageSquare;
+  return <main className="tile">
+    <header className="tile-bar">
+      <span className="tile-title"><Icon size={14} aria-hidden="true"/>{evidence[selected] ?? 'Chat'}</span>
+      <a href={'/chat/' + id} aria-label="Open full conversation" title="Open full conversation"><ArrowUpRight size={16}/></a>
+    </header>
+    <WorkPanel key={id} id={id} panel={selected} onReference={() => {
+      select('chat');
+      history.replaceState(null, '', '/chat/' + id + '?panel=chat');
+    }}/>
+  </main>;
+}
+
+function SessionPane({ session, restart, focused, focus, visible, panel, switchTo, drag, expand, add, close, preview, hover }) {
   const { state } = useWorkspace();
-  const id = session.chat ? session.id : session.runId;
+  const id = session.runId;
   const run = id && state.runs.find(item => item.id === id);
-  const native = session.chat ? state.sessions?.find(item => item.runId === id) : session;
-  const available = { chat: run, terminal: native, diff: run?.worktree, browser: run?.preview, files: run?.worktree, checks: run?.hasChecks };
-  const selected = available[panel] ? panel : session.chat ? 'chat' : 'terminal';
+  const available = { terminal: true, diff: run?.worktree, browser: run?.preview, files: run?.worktree, checks: run?.hasChecks };
+  const selected = Object.hasOwn(available, panel) && available[panel] ? panel : 'terminal';
   const title = session.name + ' · ' + session.profile;
   function enter(event) {
     if (event.pointerType !== 'mouse' || event.buttons || document.querySelector('[role="dialog"],[role="alertdialog"],.session-rename')) return;
@@ -95,21 +119,21 @@ function SessionPane({ session, restart, continued, focused, focus, visible, pan
           </button>
         </Tooltip>;
       })}
-      {native?.access === 'full' && <span className="access-warning"><ShieldAlert size={15}/>Full access</span>}
+      {session.access === 'full' && <span className="access-warning"><ShieldAlert size={15}/>Full access</span>}
       <span className="compose-space"/>
-      {id && <Tooltip label="Open task & evidence">
-        <Link href={'/runs/' + id} aria-label="Open task & evidence"><ClipboardList size={16}/></Link>
+      {id && <Tooltip label="Open chat">
+        <Link href={'/chat/' + id} aria-label="Open chat"><MessageSquare size={16}/></Link>
       </Tooltip>}
       {add && <button aria-label="New panel" title="New panel · Drag to an edge to split" {...add}><Plus size={17}/></button>}
-      {!session.disconnected && <a href={'/sessions?id=' + session.id + '&panel=' + selected} aria-label="Pop out" title="Pop out" target="_blank" rel="noreferrer"><ArrowUpRight size={16}/></a>}
+      {!session.disconnected && <a href={selected === 'terminal' ? '/sessions?id=' + session.id + '&panel=terminal' : '/chat/' + id + '?panel=' + selected} aria-label="Pop out" title="Pop out" target="_blank" rel="noreferrer"><ArrowUpRight size={16}/></a>}
       {expand && <CloseSessions sessions={[session]} name={session.name} close={close}/>}
     </header>
     {session.disconnected ? <div className="desk-empty">
       <SquareTerminal size={26}/><strong>{title}</strong>
       <span>Terminal disconnected. No commands were replayed.</span>
       <button onClick={restart}>Reopen…</button>
-    </div> : visible && (selected === 'terminal' ? <Screen key={native.id} session={native}/> :
-      <Conversation continued={continued} key={id} id={id} panel={selected} switchTo={switchTo}/>)}
+    </div> : visible && (selected === 'terminal' ? <Screen key={session.id} session={session}/> :
+      <WorkPanel key={id} id={id} panel={selected}/>)}
     {preview?.target === session.id && <div className="session-drops">
       <div data-area={preview.edge || 'whole'}><span>{preview.label}</span></div>
     </div>}
@@ -135,21 +159,16 @@ function SessionDesk({ workspace, embedded, detached }) {
   const { keybinds } = usePreferences();
   const openIds = new Set(layout.groups.flatMap(g => leaves(g.tree)));
   const nativeIds = new Set(state.sessions.map(s => s.id));
-  const linked = new Set(state.sessions.map(s => s.runId));
   const missing = (layout.terminals ?? []).filter(t => !nativeIds.has(t.id))
     .map(t => ({ ...t, disconnected: true, activity: 'Disconnected' }));
-  const chats = state.runs.filter(r => openIds.has(r.id) || r.id === destination ||
-    (!r.supersededBy && !linked.has(r.id) && activeStatuses.has(r.status))).map(r => ({
-    chat: true, createdAt: r.createdAt, id: r.id, profile: r.provider || 'Chat', name: layout.names?.[r.id] ?? r.title, project: r.project?.name,
-    activity: r.pendingRequest || r.status === 'blocked' ? 'Waiting' : state.labels[r.status] || r.status,
-  }));
-  const items = [...state.sessions, ...missing, ...chats];
+  // Older layouts can contain run IDs alongside terminals. Keep only native
+  // sessions and saved terminal descriptors, preserving the remaining splits.
+  const items = [...state.sessions, ...missing];
   const byId = new Map(items.map(s => [s.id, s]));
   const groups = prune(layout.groups, id => byId.has(id));
   if (!detached) for (const { id } of state.sessions) if (!openIds.has(id)) groups.push(single(id));
   const active = groups.find(g => leaves(g.tree).includes(layout.current)) ?? groups.at(-1);
   const current = active?.focus, panes = active ? leaves(active.tree) : [];
-  const background = chats.filter(chat => !openIds.has(chat.id));
   const matches = filterSort(items, { query: controls.query, compare: controls.compare,
     matches: (s, q) => textMatches([s.name, s.profile, s.activity, s.project,
       groups.find(g => g.name && leaves(g.tree).includes(s.id))?.name], q) });
@@ -158,7 +177,7 @@ function SessionDesk({ workspace, embedded, detached }) {
     const next = { ...layout, groups, current: current ?? null, ...patch };
     if (!detached) {
       const ids = new Set(next.groups.flatMap(g => leaves(g.tree)));
-      next.views = Object.fromEntries(Object.entries(next.views ?? {}).filter(([id]) => ids.has(id)));
+      next.views = Object.fromEntries(Object.entries(next.views ?? {}).filter(([id, panel]) => ids.has(id) && Object.hasOwn(panelNames, panel)));
       if (next.names) next.names = Object.fromEntries(Object.entries(next.names).filter(([id]) => ids.has(id)));
       next.terminals = (patch.terminals ?? [...state.sessions, ...missing]).filter(t => ids.has(t.id))
         .map(({ id, profile, name, projectId, runId }) => ({ id, profile, name, projectId, runId }));
@@ -206,7 +225,7 @@ function SessionDesk({ workspace, embedded, detached }) {
     if (detached) return;
     if (params.has('new') || target) history.replaceState(null, '', '/sessions');
     if (requested && byId.has(destination)) {
-      const panel = params.get('panel') || (linkedTerminal && 'chat');
+      const panel = params.get('panel') || 'terminal';
       open(destination, null, Object.hasOwn(panelNames, panel) ? { views: { ...layout.views, [destination]: panel } } : {});
       history.replaceState(null, '', '/sessions');
     } else if (requested) fail('Session unavailable in this workspace.');
@@ -227,8 +246,7 @@ function SessionDesk({ workspace, embedded, detached }) {
   async function rename(group, name) {
     fail('');
     if (typeof group.tree !== 'string') return save({ groups: groups.map(g => g === group ? { ...g, name } : g) });
-    const { id, chat, disconnected } = byId.get(group.focus);
-    if (chat) return save({ names: { ...layout.names, [id]: name } });
+    const { id, disconnected } = byId.get(group.focus);
     if (disconnected) return save({ terminals: [...state.sessions, ...missing].map(t => t.id === id ? { ...t, name } : t) });
     try { await api('/api/terminals/' + id, { name }); refresh(); }
     catch (error) { fail(error.message); }
@@ -329,7 +347,6 @@ function SessionDesk({ workspace, embedded, detached }) {
           {active && launcher}
         </div>
       </div>
-      {background.length > 0 && <div className="desk-tools"><button onClick={showSessions}>{background.length} in background · View sessions</button></div>}
       {browse && <div className="desk-tools" ref={search} onKeyDown={event => {
         if (event.key === 'Enter' && event.target.type === 'search' && page.items.length) open(page.items[0].id);
         if (event.key === 'Escape') { controls.setQuery(''); toggle(false); }
@@ -370,12 +387,6 @@ function SessionDesk({ workspace, embedded, detached }) {
       <SessionPanes tree={zoom && panes.includes(zoom) ? zoom : active.tree} narrow={narrow} change={change}
         render={id => <SessionPane key={id} session={byId.get(id)} focused={current === id} hover={hover} preview={preview}
           restart={() => { reopen(byId.get(id)); configure(true); }}
-          continued={next => {
-            refresh();
-            if (detached) return navigate('/sessions?id=' + next + '&panel=chat', { replace: true });
-            const names = layout.names?.[id] ? { ...layout.names, [next]: layout.names[id] } : layout.names;
-            open(next, null, { groups: replacePanel(groups, id, next), names, views: { ...layout.views, [next]: 'chat' } });
-          }}
           drag={dragProps(id, 'grip')} expand={panes.length > 1 ? () => expand(id) : null}
           add={!detached && { ...dragProps(id, 'add'), onClick: () => newPanel(id) }} close={() => close([id])}
           panel={layout.views?.[id] ?? (detached && new URLSearchParams(location.search).get('panel'))}
@@ -385,7 +396,7 @@ function SessionDesk({ workspace, embedded, detached }) {
       <SquareTerminal size={36} strokeWidth={1.5}/>
       {detached ? <><strong>Session unavailable</strong><Link href="/sessions">Open CLI</Link></> : <>
         <strong>Open a terminal</strong>
-        <span>Start a CLI or open a conversation from Home.</span>
+        <span>Run a shell or start a coding agent.</span>
         {launcher}
         <Link href="/#tasks">View all work</Link>
       </>}
@@ -401,11 +412,20 @@ export function Sessions({ embedded = false }) {
     window.addEventListener('popstate', read);
     return () => window.removeEventListener('popstate', read);
   }, []);
-  const detached = !embedded && new URLSearchParams(query).get('id');
-  const open = new URLSearchParams(query).get('open');
-  const outside = open && workspace.scope && ![...workspace.state.runs, ...workspace.state.sessions].some(item => item.id === open) &&
-    [...state.runs, ...(state.sessions ?? [])].some(item => item.id === open);
+  const params = new URLSearchParams(location.search);
+  const detached = !embedded && params.get('id');
+  const open = params.get('open'), target = detached || open, panel = params.get('panel');
+  // Resolve old task deep links before mounting the terminal manager, which
+  // would otherwise save its layout or change the selected workspace.
+  const native = target && (state.sessions?.find(s => s.id === target) ??
+    state.sessions?.find(s => s.runId === target && s.status === 'running'));
+  const runId = target && (native?.runId ?? state.runs.find(r => r.id === target)?.id);
+  const redirect = runId && (!native || panel === 'chat' || detached && Object.hasOwn(evidence, panel))
+    ? '/chat/' + runId + (detached ? '?panel=' + (Object.hasOwn(evidence, panel) ? panel : 'chat') : '') : null;
+  useEffect(() => { if (redirect) navigate(redirect, { replace: true }); }, [redirect]);
+  const outside = !redirect && open && workspace.scope && native && !workspace.state.sessions.some(item => item.id === native.id);
   useEffect(() => { if (outside) workspace.choose(''); }, [outside]);
+  if (redirect) return null;
   const source = detached || outside ? { ...workspace, scope: null, state: { ...state, projects: workspace.projects, sessions: state.sessions ?? [] } } : workspace;
   return <SessionDesk key={query + (source.scope?.id || 'all')} workspace={source} embedded={embedded} detached={detached}/>;
 }

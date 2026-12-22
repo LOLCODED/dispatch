@@ -2,7 +2,9 @@ import { Dictate } from '@/components/Dictate';
 import { WorkflowEditor } from '@/components/WorkflowEditor';
 import { workflowRequest } from '../../src/workflow-definition.mjs';
 import { Popover } from 'radix-ui';
-import { Tooltip } from '@/components/IconButton';
+import { usePreferences } from '@/lib/preferences';
+import { TicketPreview } from '@/components/TicketPreview';
+import { isTicketMove } from '../../src/ticket-move.mjs';
 import { SearchSelect } from '@/components/SearchSelect';
 import { Select } from '@/components/Select';
 import { useEffect, useRef, useState } from 'react';
@@ -11,14 +13,15 @@ import { TaskBoard } from '@/components/work/TaskBoard';
 import { AllWork, Briefing } from '@/components/work/Briefing';
 import { AttachButton, AttachmentList, savedTaskImages, useAttachments } from '@/components/work/Attachments';
 import { WorkspacePicker, useDesktopWorkspace } from '@/components/DesktopWorkspace';
-import { ArrowLeft, ArrowUp, ArrowUpRight, ChevronDown, Search, SlidersHorizontal, GitBranch, Cpu, Shield, ShieldAlert, Bookmark, SquareTerminal, WandSparkles } from 'lucide-react';
+import { ArrowLeft, ArrowUp, ArrowUpRight, ChevronDown, Search, SlidersHorizontal, GitBranch, Cpu, Shield, ShieldAlert, Bookmark, WandSparkles } from 'lucide-react';
 import { Markdown } from '@/components/Markdown';
-import { api, Link, preference, savePreference, terminal, useWorkspace } from '@/lib/workspace';
+import { api, Link, navigate, preference, savePreference, terminal, useWorkspace } from '@/lib/workspace';
 import { boardView } from '@/lib/board.mjs';
 import { desktopBrief } from '../../src/briefing.mjs';
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 function Composer({ state, workspace, taskRef, children, quiet }) {
   const workspaceId = workspace.scope?.id;
+  const { afterDispatch } = usePreferences();
   const [workflow, composeWorkflow] = useState(null);
   const [connectionId, setConnection] = useState();
   const draftKey = workspaceId ? 'desk.draft.' + workspaceId : 'desk.draft';
@@ -81,9 +84,9 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         show({ message: matches.length ? 'Matching work' : 'No matching work.', rows: matches });
         return;
       }
-      if (reply) {
-        const next = await api('/api/runs/' + reply.id + '/followup', { input: request.input, ...attachments.payload() });
-        setReply({ id: next.id, title: request.input });
+      let next;
+      if (reply && !(request.kind === 'auto' && !attachments.any && isTicketMove(request.input))) {
+        next = await api('/api/runs/' + reply.id + '/followup', { input: request.input, ...attachments.payload() });
       } else {
         const result = await api('/api/director/messages', { ...request, workspaceId, ...attachments.payload() });
         if (result.confirm) {
@@ -96,17 +99,16 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
           refresh();
           return;
         }
-        if (result.kind === 'answer') setReply({ id: result.id, title: request.input });
-        if (result.kind === 'change') {
-          edit('');
-          attachments.clear();
-          show({ message: 'Task submitted.', rows: [{ id: result.id, title: request.input.split('\n')[0].slice(0, 96), state: 'Open task' }] });
-          refresh();
-          return;
-        }
+        next = result;
       }
       edit('');
       attachments.clear();
+      if (afterDispatch === 'open' && taskRef.current?.isConnected) {
+        navigate('/chat/' + next.id);
+        return;
+      }
+      if (!reply && next.kind === 'change') show({ message: 'Task submitted.', rows: [{ id: next.id, title: request.input.split('\n')[0].slice(0, 96), state: 'Open chat' }] });
+      else setReply({ id: next.id, title: request.input });
       refresh();
     } catch (e) {
       if (e.question) ask({ ...e.question, request });
@@ -160,11 +162,10 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
       <blockquote>{topic.title}</blockquote>
       {waiting ? <p role="status">Working on it…</p> : <Markdown>{(answer?.id === current.id && answer.answer) || current.question || current.excerpt || current.reason || state.labels[current.status]}</Markdown>}
       <div className="reply-links">
-        <Link href={'/runs/' + topic.id}>Open conversation <ArrowUpRight size={14}/></Link>
-        <Tooltip label="Open in CLI"><Link aria-label="Open in CLI" href={'/sessions?open=' + topic.id}><SquareTerminal size={17}/></Link></Tooltip>
+        <Link href={'/chat/' + topic.id}>Open chat <ArrowUpRight size={14}/></Link>
       </div>
     </article>}
-    {response && (
+    {response?.board ? <TicketPreview result={response} dismiss={() => show(null)}/> : response && (
         <section className="desk-question" aria-live="polite">
           <div className="desk-title"><p>{response.message}</p><button type="button" onClick={() => show(null)}>Dismiss</button></div>
           {response.workflow && <Link href="/workflows" onClick={() => {
@@ -311,7 +312,6 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
           {elevated ? <span className="access-warning"><ShieldAlert size={15}/>Full access</span> :
             access && mode !== 'answer' && <span className="choice-note">{access === 'home' ? 'Home sandbox' : 'Worktrees only'}</span>}
         </>}
-        {reply && <small>{waiting ? 'Working…' : current?.kind === 'change' ? 'Continue task' : 'Continue conversation'}</small>}
         {!reply && mode !== 'search' && input.trim() && <button type="button" disabled={busy || dictating || attachments.documents.reading}
           aria-label="Save task" title="Save task for later" onClick={() => send({ input, kind: 'save', projectId, connectionId, execution: model ? JSON.parse(model) : 'auto' })}><Bookmark size={16}/></button>}
         <span className="compose-space"/>

@@ -20,12 +20,12 @@ import { PreferencesProvider } from '@/lib/preferences';
 import { useAttention } from '@/lib/use-attention';
 import { Home } from '@/pages/Home';
 import { Workflows } from '@/pages/Workflows';
-import { Sessions } from '@/pages/Sessions';
+import { Sessions, DetachedPanel } from '@/pages/Sessions';
 import './styles.css';
 import './desktop.css';
 
 function route(path, finishSetup, desktop) {
-  const run = path.match(/^\/runs\/([a-f0-9-]+)$/), project = path.match(/^\/admin\/projects\/([a-f0-9-]+)$/);
+  const run = path.match(/^\/(?:runs|chat)\/([a-f0-9-]+)$/), project = path.match(/^\/admin\/projects\/([a-f0-9-]+)$/);
   const extension = path.match(/^\/extensions\/([a-z][a-z0-9]{1,30})\/([a-zA-Z][a-zA-Z0-9]{0,39})$/);
   if (extension) return <Extension key={path} connector={extension[1]} id={extension[2]}/>;
   if (path === '/director' || (desktop && path === '/')) return <Home/>;
@@ -37,7 +37,11 @@ function route(path, finishSetup, desktop) {
   if (path === '/setup/keyboard') return <Keyboard/>;
   if (path === '/setup/integrations') return <Integrations/>;
   if (path === '/brain') return <Brain/>;
-  if (run) return <Run key={run[1]} id={run[1]}/>;
+  if (run) {
+    const panel = desktop && path.startsWith('/chat/') && new URLSearchParams(location.search).get('panel');
+    if (['chat', 'diff', 'browser', 'files', 'checks'].includes(panel)) return <DetachedPanel key={path} id={run[1]} panel={panel}/>;
+    return <Run key={run[1]} id={run[1]}/>;
+  }
   if (path === '/admin') return <Admin/>;
   if (path === '/admin/projects') return <Projects/>;
   if (path === '/admin/projects/new') return <ProjectForm key="new"/>;
@@ -62,7 +66,7 @@ function App() {
   const { state, loaded } = useWorkspace();
   const path = usePath(), firstRun = useFirstRun(path);
   useAttention();
-  if (!loaded && ['/', '/sessions', '/director', '/workflows', '/activity'].includes(path)) return <main className="desk-empty" role="status">Connecting to Dispatch…</main>;
+  if (!loaded && (path.startsWith('/chat/') || ['/', '/sessions', '/director', '/workflows', '/activity'].includes(path))) return <main className="desk-empty" role="status">Connecting to Dispatch…</main>;
   if (state.desktop && path !== '/welcome') return <div className="desktop-shell">
     <DesktopNav path={path}/>{route(path, firstRun.finish, true)}<WhatsNew/>
   </div>;

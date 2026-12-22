@@ -12,12 +12,13 @@ export function Extension({ connector, id }) {
   const url = new URL(location.href);
   const project = view.projects.find(item => item.id === selected) ?? view.projects[0];
   const select = event => {
+    url.searchParams.delete('sprint');
     url.searchParams.set('repository', event.target.value);
     history.replaceState(history.state, '', url);
     setSelected(event.target.value);
   };
   return <main className="extension-page">
-    <ExtensionFrame key={project.id} view={view} scope={{ projectId: project.id }} heading={<div className="extension-heading">
+    <ExtensionFrame key={project.id} view={view} scope={{ projectId: project.id }} sprint={project.id === selected && url.searchParams.get('sprint')} heading={<div className="extension-heading">
       <div className="extension-title"><PanelsTopLeft size={16} aria-hidden="true"/><h1>{view.title}</h1></div>
       {view.projects.length > 1 && <Select aria-label="Board configuration" value={project.id} onChange={select}>{view.projects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>}
     </div>}/>

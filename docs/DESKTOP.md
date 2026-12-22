@@ -28,7 +28,8 @@ Home shows one composer. When something needs attention, the same screen shows u
 
 Use Command-K to find tasks, terminal sessions, plugins and settings across workspaces. Arrow keys select a match and Enter opens it. The sidebar can collapse to icons. Press / to focus the composer. Enter sends and Shift+Enter inserts a newline. The microphone on Home and task follow-ups requests microphone and speech recognition access on first use. It requires on-device recognition for your Mac's language. Stop to insert the transcript into your editable draft. Recording stops when the window loses focus or after 55 seconds. Dispatch sends the text only when you submit it.
 
-- Ask a question to start a read-only conversation. Continue it with another message or choose **New topic**. Home fetches the active answer on completion. Open the conversation for the full response and follow-up controls. Expand **Conversation and activity** to inspect the transcript.
+- Send a request from Home to open Chat at `/chat/<id>`. Prior turns appear above the reply box. Reviews and decisions lead with the verdict and keep the transcript under **Conversation and activity**. Existing `/runs/<id>` links still work.
+- Under **Settings → Home → After dispatch**, choose **Stay on home** to keep the composer in place. You can continue a reply inline, start a **New topic** or choose **Open chat**. Briefings, searches, saved tasks and ticket previews stay on Home.
 - Use **Save task** or start with `/todo` to file a request. **View all work** keeps folders, search, status filters, sorting, history and batch controls. Task search includes repository names and short answer excerpts. **Review on this page** queues visible review requests individually and skips archived, parked and implementation tasks. A “Read-only” heading on line one or two also marks a saved review.
 - Questions and reviews skip worktrees, setup, validation and publication. The Dispatch browser tool is offered for read-only work only when explicitly requested, for example “use the browser”. Network and tool access still depend on provider support. Missing evidence can leave a review inconclusive.
 - Review counts describe recorded replies, not distinct PRs or passing checks. Explicit verdicts can report findings or no findings. Missing evidence and unsuccessful attempts count as incomplete. Unrecognized wording stays unclassified. Check the report for qualifications.
@@ -53,13 +54,15 @@ Desktop changes stop at local review. Use the explicit pull request action after
 
 Supported conversations expose `dispatch_director` for status and assigned work. A writable session can propose a separate local task with the same access. Each proposal needs a decision and cannot delegate again through this tool. Use `dispatch_settings` to propose a settings change. The CLI and integrations retain `director.workflows` and `director.paused`.
 
+With a compatible board connection, ask in Auto to move your New tickets from the previous sprint to the current sprint. Dispatch requests a read-only preview and checks the specific write permission. **Check board** retries a supported lookup from a previous conversation. **Open board** shows the source sprint for review. State and iteration changes require separate permissions and explicit confirmation on the board.
+
 ## CLI
 
 Choose **New tab** or press Command-T from the main desktop window. Pick a CLI with the arrow keys and press Return to start. **Connect** checks an installed tool for use in CLI tabs only. **Sign in** opens the provider’s own login command in your home folder with default permissions. **More providers** links to installation guides. Refresh the list after installing a CLI or signing in elsewhere.
 
 Dispatch checks enabled providers and those you connect in CLI. Checks run on demand and reuse results for up to a minute. Session connections last for the service lifetime and leave tracked provider settings and workflows unchanged. Grok Build and Cursor share one entry when they point to the same executable. Separate installations stay separate. **CLI manages sign-in** means the native tool handles authentication when opened. Dispatch has not verified an account or model entitlement.
 
-Use **Folder** to search repositories and stopped tasks’ available Git worktrees, or choose your home folder. **CLI history** uses the provider's own resume picker for Codex and Claude Code with default access. Native input goes directly to the CLI outside tracked checks, delivery controls and queue limits. Tracked conversations and background work appear alongside terminals. Tracked conversations and terminals attached to a run can switch between Chat, Terminal, Diff, Preview, Files and Checks as evidence becomes available. Files shows the changed paths in the patch. A standalone CLI has no tracked diff or verification record.
+Use **Folder** to search repositories and stopped tasks’ available Git worktrees, or choose your home folder. **CLI history** uses the provider's own resume picker for Codex and Claude Code with default access. Native input goes directly to the CLI outside tracked checks, delivery controls and queue limits. CLI lists native terminals. A linked terminal can show Diff, Preview, Files and Checks as evidence becomes available. Use **Open chat** for the conversation. Files shows the changed paths in the patch. A standalone CLI has no tracked diff or verification record.
 
 **New tab** starts a separate tab. Click **+** in a panel header to add a CLI beside it in the same tab. Drag **+** to any panel edge to pick the position before choosing a CLI. Cancelling leaves the layout intact. Repeat to split a panel again. Narrow windows stack panels automatically.
 
@@ -68,15 +71,15 @@ Use **Folder** to search repositories and stopped tasks’ available Git worktre
 - Resize at the dividing line. Double-click it to balance or use the arrow keys and Return while it has focus. Double-click a panel title to expand or restore it.
 - Ctrl+] and Ctrl+[ switch whole tabs. Chat and CLI use the same **Tiles** settings for mouse focus and focus outlines. The focus-by-number and full-screen shortcuts in **Keyboard** work within the selected group.
 
-Double-click a tab or focus it and press F2 to rename it. Return or clicking away saves the name. Escape cancels. Naming a group or conversation tab leaves its underlying task titles unchanged. **Open task & evidence** returns to linked work.
+Double-click a tab or focus it and press F2 to rename it. Return or clicking away saves the name. Escape cancels. Naming a group leaves its underlying task titles unchanged.
 
-Use **×** on a panel for that session or on a tab for the entire group. Dispatch lists live processes before ending them in all windows. Closing a conversation tab leaves its task running. **Pop out** opens a separate viewer. Closing that window leaves the terminal running. Only visible panels subscribe to output.
+Use **×** on a panel for that session or on a tab for the entire group. Dispatch lists live processes before ending them in all windows. **Pop out** opens a separate viewer. Closing that window leaves the terminal running. Only visible panels subscribe to output.
 
 Running and Quiet describe recent output. Input likely is inferred from visible prompts. Only process exit determines Completed or Exited. Tracked tasks use their recorded lifecycle.
 
 ### Session continuity
 
-Completed reviews used to crowd the session switcher. Find past work from Home or Command-K and choose **Open in CLI** on a task to keep it alongside live sessions. Follow-ups stay in the pane. Command-K opens native sessions in the main layout. Pop out remains a separate viewer.
+Find conversations in **View all work** or with Command-K. Opening a conversation or detaching one of its panels leaves the CLI layout alone. **Open in CLI** returns to a linked live terminal. **Open worktree in CLI** opens the launcher for an available worktree.
 
 The desktop service saves workspace selection, named tab groups, panel order, selected views, focus and split proportions through `desktop.scope` and `desktop.sessions`. Older layouts migrate when opened on their original browser origin. After a port change a saved terminal appears disconnected. **Reopen** offers a new launch with default permissions and the saved folder. Use CLI history where supported. No terminal output or commands are saved in layout preferences.
 

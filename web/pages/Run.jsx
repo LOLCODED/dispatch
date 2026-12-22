@@ -93,6 +93,9 @@ function RunWorkspace({ run, setRun, mode }) {
   ] : [];
   const available = [...workspaceTiles, ...extra, ...(reviewing ? ['walkthrough'] : []), ...Object.keys(contributed)];
   const layout = useTiles(available, mode, reviewing && !state.desktop ? run.id : null), watchDiff = policy.diff !== 'manual' && !hasChanges;
+  useEffect(() => {
+    if (state.desktop && !layout.isOpen('chat')) layout.open('chat');
+  }, [run.id, state.desktop]);
   const live = useLiveDiff(run.id, run, Boolean(run.baseSha) && (watchDiff || layout.isOpen('diff') || layout.isOpen('files')));
   useEffect(() => setHasChanges(Boolean(live.diff?.diff?.trim())), [live.diff]);
   const [timelineOpen, setTimelineOpen] = useState(() => hashStep(location.hash, run.id) !== null), hasTimeline = done && Boolean(run.stepCount);
@@ -138,7 +141,7 @@ function RunWorkspace({ run, setRun, mode }) {
     games: { title: 'Games', icon: Gamepad2, render: () => <GamesTile paused={Boolean(decision)} onPlaying={setPlaying}/> },
   };
   if (state.desktop) for (const tile of ['chat', 'diff', 'checks', 'files', 'browser', 'terminal']) {
-    tiles[tile].detach = '/sessions?id=' + (tile === 'terminal' ? session?.id : run.id) + '&panel=' + tile;
+    tiles[tile].detach = tile === 'terminal' ? '/sessions?id=' + session?.id + '&panel=terminal' : '/chat/' + run.id + '?panel=' + tile;
   }
   return <main className={`run-page ${drawer ? 'has-drawer' : ''}`} data-run-id={run.id}>
     <RunHeader run={run} labels={state.labels} elapsed={totalElapsed} done={done} tiles={tiles} available={available} layout={layout} compact={compact} drawer={drawer} onDrawer={setDrawer} onCancel={cancel}/>

@@ -44,8 +44,101 @@ test('Home opens the document picker and preserves the draft across removal and 
   expect(sends).toEqual([]);
 });
 
+test('Home opens a full chat, keeps its turns above the composer and leaves CLI empty', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const state = await desktop(page, request);
+  const make = (id, input, summary, previousRunId) => ({ id, input, title: input, summary, previousRunId,
+    createdAt: new Date().toISOString(), mode: 'live', kind: 'answer', status: 'ready', provider: 'codex',
+    project: { name: 'Workspace' }, sessionId: 'conversation', director: true, events: [], interactions: [], checks: [], artifacts: [] });
+  const first = make('a11', 'Compare the two build reports', 'Both builds passed. The second finished in half the time.');
+  const second = make('a12', 'Which step changed?', 'The dependency cache was reused.', first.id);
+  const runs = [first, second];
+  await page.route('/api/director/messages', route => {
+    state.runs = [first];
+    return route.fulfill({ json: { id: first.id, kind: first.kind } });
+  });
+  await page.route('/api/runs/a11/followup', route => {
+    state.runs = [second, { ...first, supersededBy: second.id }];
+    return route.fulfill({ json: second });
+  });
+  for (const run of runs) {
+    await page.route('/api/runs/' + run.id + '/events', route => route.fulfill({ contentType: 'text/event-stream', body: 'data: ' + JSON.stringify(run) + '\n\n' }));
+    await page.route('/api/runs/' + run.id + '/history', route => route.fulfill({ json: run.previousRunId ? [first] : [] }));
+  }
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: 'Request' });
+  await input.fill(first.input);
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/chat\/a11$/);
+  await expect(page.getByLabel('Conversation history')).toContainText(first.summary);
+  await expect(page.getByText('Conversation and activity')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Open in CLI' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+  const reply = page.getByPlaceholder('Reply to Dispatch…');
+  await reply.fill(second.input);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\/a12$/);
+  await page.reload();
+  const history = page.getByLabel('Conversation history');
+  await expect(history).toContainText(first.summary);
+  await expect(history).toContainText(second.summary);
+  await expect(history).not.toContainText('Historical evidence');
+  await expect(page.getByRole('link', { name: 'Open turn 1' })).toHaveAttribute('href', '/chat/a11');
+  await expect(page.getByText('Ready for review', { exact: true })).toHaveCount(0);
+  await expect(reply).toBeVisible();
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('chat-light.png') });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 390, height: 820 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await expect(reply).toBeInViewport();
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('chat-narrow-dark.png') });
+  await page.getByRole('link', { name: 'CLI', exact: true }).click();
+  await expect(page.getByText('Open a terminal')).toBeVisible();
+  await expect(page.locator('.session-tab')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.route('/api/director/messages', route => route.fulfill({ json: { id: 'a11', kind: 'change' } }));
+  await input.fill('Fix the slow build step');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/chat\/a11$/);
+});
+
+test('a failed ticket request can check a board without resubmitting work or changing permissions', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const state = await desktop(page, request), requests = [];
+  const run = { id: 'b00', input: 'Move my New tickets from last sprint to this sprint', title: 'Check tickets', summary: 'The earlier lookup failed.',
+    createdAt: new Date().toISOString(), mode: 'live', kind: 'answer', status: 'ready', project: { name: 'Workspace' },
+    director: true, sessionId: 'owner', events: [], interactions: [], checks: [], artifacts: [] };
+  state.runs = [run];
+  state.extensions = [{ connector: 'sample', id: 'queue', kind: 'workspace', title: 'Tickets', projects: [{ id: 'board1', name: 'Team' }] }];
+  await page.route('/api/extensions/sample/queue?projectId=board1', route => route.fulfill({ contentType: 'text/html', body: '<p>Source board</p>' }));
+  await page.route('/api/runs/b00/events', route => route.fulfill({ contentType: 'text/event-stream', body: 'data: ' + JSON.stringify(run) + '\n\n' }));
+  await page.route('/api/runs/b00/history', route => route.fulfill({ json: [] }));
+  await page.route('/api/director/messages', route => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ json: { message: 'Assigned to me · Sprint 4 → Sprint 5. 1 verified in New. No tickets were moved. Move iteration is switched off.',
+      rows: [{ input: 'https://board.example/1', title: 'Update release notes', state: 'New' }],
+      board: { connector: 'sample', id: 'queue', connectionId: 'board1', sprint: 'previous' }, permission: 'Move iteration' } });
+  });
+  await page.goto('/chat/b00');
+  await page.getByRole('button', { name: 'Check board' }).click();
+  await expect(page.getByText(/No tickets were moved/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Review permissions' })).toHaveAttribute('href', '/setup/integrations#connectors');
+  await expect(page.getByRole('link', { name: 'Open board' })).toHaveAttribute('href', '/extensions/sample/queue?repository=board1&sprint=previous');
+  await page.getByText('Matching tickets (1)').click();
+  await expect(page.getByText('Update release notes')).toBeVisible();
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('ticket-preview.png') });
+  expect(requests).toEqual([{ input: run.input, kind: 'previewMove', projectId: 'auto' }]);
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Request' }).fill(run.input);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText(/No tickets were moved/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Use ticket' })).toHaveCount(0);
+  expect(requests[1]).toMatchObject({ input: run.input, kind: 'auto' });
+  await page.getByRole('link', { name: 'Open board' }).click();
+  await expect(page.locator('iframe[title="Tickets"]')).toHaveAttribute('src', '/api/extensions/sample/queue?projectId=board1#sprint=previous');
+});
+
 test('Home continues a read-only conversation until New topic', { tag: '@ui' }, async ({ page, request }) => {
   const state = await desktop(page, request), paths = [];
+  state.preferences.values['composer.afterDispatch'] = 'stay';
   await page.route(/\/api\/(director\/messages|runs\/[^/]+\/followup)$/, route => {
     paths.push(new URL(route.request().url()).pathname);
     const input = route.request().postDataJSON().input;
@@ -63,6 +156,7 @@ test('Home continues a read-only conversation until New topic', { tag: '@ui' }, 
   await expect(input).toHaveValue('What changed?\n');
   await input.press('Enter');
   await expect(page.getByText('A direct reply 1')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open chat' })).toHaveAttribute('href', '/chat/1');
   await input.fill('Why?');
   await input.press('Enter');
   await expect(page.getByText('A direct reply 2')).toBeVisible();
@@ -339,30 +433,36 @@ test('Session tabs rename inline and only end a live process after confirmation'
   expect(writes).toEqual([{ id: 'a', name: 'Local server' }, { id: 'c', close: true }, { id: 'b', close: true }]);
 });
 
-test('A conversation tab can be renamed and closed without editing or stopping the task', { tag: '@ui' }, async ({ page, request }) => {
-  const state = await desktop(page, request), writes = [];
-  const run = { id: 'aaa', title: 'Check retries', status: 'implementing', kind: 'answer', events: [], interactions: [], checks: [], artifacts: [] };
+test('CLI ignores active work and old conversation tabs, and legacy links reopen Chat directly', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request), writes = [], streams = [];
+  const run = { id: 'aaa', title: 'Check retries', input: 'Check retries', project: { name: 'Checkout' }, createdAt: new Date().toISOString(),
+    mode: 'live', status: 'implementing', kind: 'answer', events: [], interactions: [], checks: [], artifacts: [] };
   state.runs = [run];
   state.preferences.values['desktop.sessions'] = { all: { tabs: ['aaa'], panes: ['aaa'], focus: 0, vertical: false } };
-  await page.route('/api/settings', route => {
-    const { key, value } = route.request().postDataJSON();
-    state.preferences.values[key] = value;
-    return route.fulfill({ json: {} });
+  await page.route('/api/runs/aaa/events', route => {
+    streams.push('aaa');
+    return route.fulfill({ contentType: 'text/event-stream', body: 'data: ' + JSON.stringify(run) + '\n\n' });
   });
-  await page.route('/api/runs/aaa/events', route => route.fulfill({ contentType: 'text/event-stream', body: 'data: ' + JSON.stringify(run) + '\n\n' }));
   await page.route('/api/runs/aaa/history', route => route.fulfill({ json: [] }));
-  page.on('request', req => { if (req.method() === 'POST' && !req.url().endsWith('/api/settings')) writes.push(req.url()); });
+  await page.route(/\/sessions\?/, async route => route.fulfill({ response: await request.get('/') }));
+  page.on('request', req => { if (req.method() === 'POST' && /\/api\/(runs|terminals)/.test(req.url())) writes.push(req.url()); });
   await page.goto('/');
-  await page.getByRole('link', { name: 'CLI', exact: true }).click();
-  await page.locator('.session-label').dblclick();
-  await page.getByLabel('Session name').fill('Retry review');
-  await page.getByRole('heading', { name: 'CLI' }).click();
-  await expect.poll(() => state.preferences.values['desktop.sessions'].all.names?.aaa).toBe('Retry review');
-  await page.getByRole('button', { name: 'Close tab · Retry review (Chat)' }).click();
+  const cli = page.getByRole('link', { name: 'CLI', exact: true });
+  await cli.click();
+  await expect(cli.locator('small')).toHaveCount(0);
+  await expect(page.getByText('Open a terminal')).toBeVisible();
   await expect(page.locator('.session-tab')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /1 in background/ })).toBeVisible();
-  await expect.poll(() => state.preferences.values['desktop.sessions'].all.groups).toEqual([]);
-  expect(state.preferences.values['desktop.sessions'].all.names).toEqual({});
+  await page.getByRole('button', { name: 'All sessions' }).click();
+  await expect(page.getByText('No matching sessions.')).toBeVisible();
+  expect(streams).toEqual([]);
+  await page.goto('/sessions?open=aaa');
+  await expect(page).toHaveURL(/\/chat\/aaa$/);
+  await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByLabel('Task conversation')).toBeVisible();
+  await page.goto('/sessions?id=aaa&panel=chat');
+  await expect(page).toHaveURL(/\/chat\/aaa\?panel=chat$/);
+  await expect(page.getByLabel('Task conversation')).toBeVisible();
+  await expect(page.locator('.session-tab, .new-session')).toHaveCount(0);
   expect(writes).toEqual([]);
 });
 
@@ -565,7 +665,7 @@ test('Home adapts to current evidence and search exposes quiet work', { tag: '@u
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
   await page.keyboard.press('Meta+k');
   await page.getByLabel('Find work or commands').fill('Review PR 11');
-  await expect(page.getByRole('link', { name: /Review PR 11/ })).toHaveAttribute('href', '/runs/10');
+  await expect(page.getByRole('link', { name: /Review PR 11/ })).toHaveAttribute('href', '/chat/10');
   await page.keyboard.press('Escape');
   await page.getByRole('link', { name: 'View all work' }).click();
   await page.goBack();
@@ -628,7 +728,8 @@ test('A worktree terminal opens recorded files and checks without fetching hidde
   await page.goto('/');
   await page.getByRole('link', { name: 'CLI', exact: true }).click();
   await expect(page.getByText('✓ Retry test passed')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open task & evidence' })).toHaveAttribute('href', '/runs/aaa');
+  await expect(page.getByRole('link', { name: 'Open chat' })).toHaveAttribute('href', '/chat/aaa');
+  await expect(page.getByRole('button', { name: 'Chat', exact: true })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('sessions.png') });
   expect(loads).toEqual([]);
   await page.getByRole('button', { name: 'Files', exact: true }).click();
@@ -636,7 +737,7 @@ test('A worktree terminal opens recorded files and checks without fetching hidde
   await expect(page.getByText('Changed files', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Checks', exact: true }).click();
   await expect(page.getByText('Retry test')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Pop out' })).toHaveAttribute('href', '/sessions?id=bbb&panel=checks');
+  await expect(page.getByRole('link', { name: 'Pop out' })).toHaveAttribute('href', '/chat/aaa?panel=checks');
   expect(loads).toEqual(['diff']);
 });
 

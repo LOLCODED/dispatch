@@ -1,3 +1,5 @@
+import { TicketPreview } from '@/components/TicketPreview';
+import { isTicketMove } from '../../../src/ticket-move.mjs';
 import { Dictate } from '@/components/Dictate';
 import { useId, useState } from 'react';
 import { ArrowUpRight, Eraser, ListPlus, Square } from 'lucide-react';
@@ -51,16 +53,29 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
   const [dictating, listen] = useState(false);
   const [forget, setForget] = useState(null), [savedTask, setSavedTask] = useState('');
   const { state } = useWorkspace(), { keybinds } = usePreferences(), command = question ? null : parseCommand(draft);
-  const { busy, error, setError, perform } = useAction(), drop = useReferenceDrop(setDraft);
+  const { busy, error, setError, perform, question: choice, setQuestion } = useAction(), drop = useReferenceDrop(setDraft);
   const attachments = useAttachments(`run:${run.id}`, setError), reading = attachments.documents.reading;
   const mode = composerMode(run), locked = mode === 'handoff', canSend = mode === 'followup' || mode === 'interrupt', suggestion = mode === 'followup' && !(state.desktop && run.kind === 'answer') ? suggestedReply(run) : null;
   const conversation = state.desktop && run.kind === 'answer' && mode === 'followup';
+  const [preview, setPreview] = useState(null), [lookup, setLookup] = useState('');
+  const canPreview = state.desktop && run.director && conversation && !question;
+  const checkBoard = (input, connectionId) => perform(async () => {
+    setQuestion(null);
+    setLookup(input);
+    const result = await api('/api/director/messages', {
+      kind: 'previewMove', input, connectionId, workspaceId: run.scope?.id,
+      projectId: run.repositorySelection?.mode === 'manual' ? run.projectId : 'auto',
+    });
+    if (input === draft) setDraft('');
+    setPreview(result);
+  });
   const submit = event => {
     event.preventDefault();
     if (locked || dictating) return;
     if (command?.name === 'todo') { perform(async () => { if (!command.text) throw new Error('Describe the task after /todo.'); const task = await api('/api/tasks', { projectId: run.projectId, input: command.text, sourceRunId: run.id, ...savedTaskImages(attachments) }); setDraft(''); attachments.clear(); setSavedTask(task.title); window.dispatchEvent(new Event('dispatch-refresh')); }); return; }
     if (command) { if (!command.text) { navigate('/brain'); return; } perform(async () => { const result = await api('/api/brain/forget', { text: command.text, projectId: run.projectId }); setForget({ query: command.text, matches: result.matches }); }); return; }
     if (!canSend || !draft.trim() || reading) return;
+    if (canPreview && !attachments.any && isTicketMove(draft)) return checkBoard(draft);
     perform(async () => {
       const next = await api(`/api/runs/${run.id}/${mode === 'interrupt' ? 'interrupt' : 'followup'}`, { input: draft, ...attachments.payload() });
       setDraft('');
@@ -72,14 +87,20 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
   };
   const keys = event => { submitOnShortcut(event, keybinds.send); acceptSuggestion(event, suggestion, draft, setDraft); };
   const change = event => { setDraft(event.target.value); setSavedTask(''); };
-  return <form onSubmit={submit} onPaste={attachments.pasted.paste} className={`composer run-composer ${drop.over ? 'is-drop-target' : ''}`} {...drop.handlers}>
+  return <>
+    {preview && <TicketPreview result={preview} dismiss={() => setPreview(null)}/>}
+    <form onSubmit={submit} onPaste={attachments.pasted.paste} className={`composer run-composer ${drop.over ? 'is-drop-target' : ''}`} {...drop.handlers}>
     <label className="sr-only" htmlFor={field}>{question ? 'Your answer' : 'Continue this ticket'}</label>
     <CommandTextarea ref={composerRef} id={field} value={draft} accent={!question} onChange={change} onKeyDown={keys} placeholder={conversation ? 'Reply to Dispatch…' : suggestion ?? placeholders[mode]} aria-describedby={suggestion ? hint : undefined} maxLength={12000} rows={2} disabled={locked}/>
     <AttachmentList attachments={attachments} busy={busy}/>
     {forget && <ForgetCard query={forget.query} matches={forget.matches} projects={state.projects} onDone={() => { setForget(null); setDraft(''); }}/>}
+    {choice?.kind === 'connection' && <div className="composer-actions">{choice.candidates.map(item =>
+      <button type="button" key={item.id} disabled={busy} onClick={() => checkBoard(lookup, item.id)}>{item.name}</button>)}</div>}
     <div className="composer-bar">
       <div className="composer-pickers">{conversation ? <small className="muted">Read only</small> : run.kind !== 'landing' && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError}/>}</div>
       <div className="composer-actions">
+        {canPreview && !preview && !draft && !choice && isTicketMove(run.input) &&
+          <button type="button" className="check-board" disabled={busy} onClick={() => checkBoard(run.input)}>{busy ? 'Checking…' : 'Check board'}</button>}
         {suggestion && !question && !draft.trim() && <small id={hint} className="suggestion-hint"><kbd>Tab</kbd> to use</small>}
         {state.desktop && <Dictate disabled={busy || locked} onBusy={listen} onError={setError} onText={text => {
           const next = draft.trimEnd() + (draft.trim() ? ' ' : '') + text;
@@ -93,5 +114,5 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
     </div>
     {savedTask && <p className="muted" role="status">Saved to Todo: {savedTask}</p>}
     {error && <p className="error" role="alert">{error}</p>}
-  </form>;
+  </form></>;
 }
