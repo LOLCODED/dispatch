@@ -30,7 +30,7 @@ function pairPage(res, error = false) {
   form{width:min(25rem,100%);padding:24px}header{display:flex;align-items:center;font-size:21px;font-weight:750;letter-spacing:-1px;margin-bottom:46px}
   svg{width:31px;margin-right:9px}span{color:var(--accent)}h1{font-size:26px;letter-spacing:-.9px;margin:0}p{margin:8px 0 22px;color:var(--muted);font-size:14px}
   code{color:var(--fg)}label{font-size:14px;font-weight:550}input,button{width:100%;min-height:44px;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit}
-  input{margin:6px 0 16px;font-size:16px}button{background:#d3f66b;color:#202718;border:none;font-weight:650;margin-top:4px;cursor:pointer}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  input{margin:6px 0 16px;font-size:16px}input:focus{outline:none;border-color:var(--muted)}button{background:#d3f66b;color:#202718;border:none;font-weight:650;margin-top:4px;cursor:pointer}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   </style><form method="post" action="/pair"><header>${logo}dispatch<span>.</span></header>
   <h1>Pair this device</h1><p>Run <code>npm run host -- pair</code> on your server. The code works once and expires in 10 minutes.</p>
   ${error ? '<p role="alert">That code is invalid or expired. Check the device name and try a fresh code.</p>' : ''}

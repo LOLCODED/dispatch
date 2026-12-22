@@ -51,6 +51,12 @@ a { color:inherit; text-decoration:none; }
 button, input, textarea, select { font:inherit; }
 svg { flex-shrink:0; }
 :focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
+:is(textarea,input:not([type=checkbox],[type=radio],[type=range],[type=button],[type=submit],[type=file],[type=color])):focus-visible {
+  outline:none;
+  box-shadow:none;
+  border-color:var(--muted-foreground);
+}
+:is(input,textarea)[aria-invalid=true]:focus-visible { border-color:var(--danger); }
 textarea { resize:vertical; }
 code { font-family:var(--mono); font-size:11px; background:var(--secondary); padding:2px 5px; border-radius:4px; }
 kbd { font-family:var(--mono); font-size:10px; padding:1px 5px; border:1px solid var(--border); border-bottom-width:2px; border-radius:4px; background:var(--card); }
@@ -324,7 +330,7 @@ a.board-title:hover { text-decoration:underline; text-underline-offset:4px; text
 .board-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px; }
 .list-controls { display:flex; align-items:center; gap:4px; margin-left:auto; }
 .list-search { display:inline-flex; align-items:center; gap:6px; width:180px; max-width:100%; height:28px; padding:0 8px; border:1px solid var(--border); border-radius:5px; color:var(--muted-foreground); cursor:text; }
-.list-search:focus-within { border-color:var(--ring); }
+.list-search:focus-within { border-color:var(--muted-foreground); }
 .list-search input { flex:1; min-width:0; border:0; outline:none; background:transparent; color:var(--foreground); font-size:12px; }
 .list-search input::-webkit-search-cancel-button { cursor:pointer; }
 .list-sort { color:var(--muted-foreground); }

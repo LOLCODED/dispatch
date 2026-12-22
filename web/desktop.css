@@ -114,7 +114,7 @@
 .background-work { color:var(--muted-foreground); gap:0; }
 .home-brief:has(.home-decisions) .background-work { float:right; }
 .desk-compose { border:1px solid color-mix(in srgb,var(--border) 80%,var(--muted-foreground)); border-radius:21px; padding:17px 16px 13px; background:var(--card); box-shadow:0 7px 25px #00000008; }
-.desk-compose:focus-within { border-color:var(--success); }
+.desk-compose:focus-within { border-color:var(--muted-foreground); }
 .desk-compose textarea { display:block; background:transparent; width:100%; min-height:54px; max-height:35vh; field-sizing:content; padding:2px 5px; font-size:17px; outline:none; resize:none; }
 .desk-actions { margin-top:8px; gap:5px; }
 .desk .desk-actions .desk-primary { justify-content:center; width:35px; height:35px; border-radius:11px; }
@@ -361,7 +361,7 @@
 .desk.workflow-editor .select-trigger[data-risk=true] { color:var(--attention); }
 .workflow-editor .select-trigger>svg { flex:none; color:var(--muted-foreground); }
 .workflow-editor .select-trigger>span:first-of-type { flex:1; text-align:left; }
-.workflow-editor :is(textarea,input) { resize:vertical; outline-color:var(--success); }
+.workflow-editor :is(textarea,input) { resize:vertical; }
 .workflow-editor summary { cursor:pointer; color:var(--muted-foreground); }
 .workflow-preview { display:grid; gap:7px; overflow-wrap:anywhere; }
 .workflow-editor footer { border-top:1px solid var(--border); padding-top:14px; }
