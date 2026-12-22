@@ -62,7 +62,7 @@ function AutoTiers({ models, busy, perform }) {
     <div className="setting-row"><span>Auto tiers</span><IconButton label="Add tier" icon={Plus} disabled={busy || !unused || tiers.length >= 8} onClick={() => save([...tiers, { provider: unused.provider, model: unused.model, effort: unused.defaultReasoningEffort ?? null }])}/></div>
     {tiers.length > 0 && <ol className="tier-list" aria-label="Auto tiers">{tiers.map((tier, index) => <TierRow key={`${index}:${tier.provider}:${tier.model}`} tier={tier} index={index} count={tiers.length} models={catalog} busy={busy}
       onChange={value => save(tiers.map((item, at) => at === index ? value : item))} onMove={by => move(index, by)} onRemove={() => save(tiers.filter((_, at) => at !== index))}/>)}</ol>}
-    <p className="muted">Lightest first. Auto starts on the first tier; when checks or review still fail after the repair, it gets one more attempt on the next tier. Models missing from the last refresh are skipped. With no tiers, Auto uses the provider’s default.</p>
+    <p className="muted">To start with a lower-cost model, put it first. Auto uses the repository preference when available, then the first available tier, then the provider default. If checks or review still fail after repair, Auto can try the next tier once.</p>
   </div>;
 }
 
@@ -106,7 +106,7 @@ function Models({ models, busy, perform, onRefresh, onToggle }) {
     <DefaultModel models={models}/>
     <AutoTiers models={models} busy={busy} perform={perform}/>
     <ModelList models={models} busy={busy} onToggle={onToggle}/>
-    <p className="muted">Choose a model and reasoning level in the composer, or switch it on the run page from the next turn. Replies and repairs keep the session unless the provider changes.</p>
+    <p className="muted">Choose a model and reasoning level in the composer, or switch it on the run page from the next turn. A switch starts a fresh session if the provider changes or cannot switch models in place.</p>
   </section>;
 }
 

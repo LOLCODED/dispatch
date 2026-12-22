@@ -3,6 +3,7 @@ import { WorkflowEditor } from '@/components/WorkflowEditor';
 import { workflowRequest } from '../../src/workflow-definition.mjs';
 import { Popover } from 'radix-ui';
 import { usePreferences } from '@/lib/preferences';
+import { usePreference } from '@/lib/server-preferences';
 import { ActionPreview, previewAction } from '@/components/ActionPreview';
 import { ModelPicker } from '@/components/ModelPicker';
 import { RunModel } from '@/components/run/RunModel';
@@ -28,10 +29,11 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   const [connectionId, setConnection] = useState();
   const draftKey = workspaceId ? 'desk.draft.' + workspaceId : 'desk.draft';
   const [input, write] = useState(() => preference(draftKey));
+  const savedModel = usePreference('composer.model');
   const [projectId, project] = useState('auto'),
     [mode, setMode] = useState('auto'),
     [access, setAccess] = useState(''),
-    [model, setModel] = useState(null);
+    [model, setModel] = useState(() => savedModel?.model ? savedModel : null);
   const pendingModel = useRef(null);
   const [busy, setBusy] = useState(false),
     [error, fail] = useState(''),
@@ -63,7 +65,8 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   const effectiveModel = model ?? fallback;
   const displayModel = models.find(m => modelKey(m) === modelKey(effectiveModel))?.displayName || effectiveModel?.model;
   const source = learned?.mode === 'auto' ? 'Repository preference' : fallback?.source === 'tier' ? 'First tier' : 'Provider default';
-  const details = [!model && source, effectiveModel?.provider && providerName(effectiveModel.provider), displayModel, effectiveModel?.effort].filter(Boolean).join(' · ');
+  const origin = !model ? source : model === savedModel ? 'Composer default' : 'Selected here';
+  const details = [origin, effectiveModel?.provider && providerName(effectiveModel.provider), displayModel, effectiveModel?.effort].filter(Boolean).join(' · ');
   function edit(value) {
     write(value);
     setConnection(undefined);
@@ -291,6 +294,10 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
               <ModelPicker label="Model" title={details} models={models} value={model} disabled={busy}
                 defaultLabel={[source, models.find(m => modelKey(m) === modelKey(fallback))?.displayName || fallback?.model || (fallback?.provider && providerName(fallback.provider))].filter(Boolean).join(' · ')}
                 onChange={value => { setModel(value); ask(null); }}/>
+              <small className="col-span-full px-2.5 pb-1">
+                {model ? origin + '. ' : 'Auto follows saved preferences, regardless of task difficulty. '}
+                <Link className="underline underline-offset-2" href="/setup/integrations#models">Model defaults</Link>
+              </small>
               {mode !== 'answer' && (
                 <Select
                   icon={elevated ? ShieldAlert : Shield} data-risk={elevated} title="Worker access" aria-label="Worker access"

@@ -97,3 +97,37 @@ test('a chat sends an immediate follow-up only after the model change is saved',
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect.poll(() => calls).toEqual(['second', 'Continue the review']);
 });
+
+test('Home starts with the saved composer model and keeps one-off Auto choices local', { tag: '@ui' }, async ({ page, request }) => {
+  const original = await (await request.get('/api/workspace')).json();
+  const saved = { provider: 'codex', model: 'compact', effort: 'low' };
+  const models = ['compact', 'regular'].map(model => ({ provider: 'codex', model, displayName: model,
+    defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low' }] }));
+  const state = { ...original, desktop: true, runs: [], tasks: [], messages: [], sessions: [], activity: [], workflows: [],
+    modelDefault: { provider: 'codex', model: 'regular', source: 'tier' }, modelCatalog: { models, allModels: models } };
+  state.preferences.values['composer.model'] = saved;
+  state.preferences.unset = state.preferences.unset.filter(key => key !== 'composer.model');
+  await page.route('/api/workspace', route => route.fulfill({ json: state }));
+  const choices = [];
+  await page.route('/api/director/messages', route => {
+    choices.push(route.request().postDataJSON().execution);
+    return route.fulfill({ json: { message: 'Done' } });
+  });
+  await page.goto('/');
+  const options = page.getByRole('button', { name: 'Options', exact: true });
+  await expect(options).toHaveAttribute('title', /Composer default.*compact/);
+  const draft = page.getByRole('textbox', { name: 'Request' });
+  await draft.fill('Summarize the notes');
+  await draft.press('Enter');
+  await expect(draft).toHaveValue('');
+  await options.click();
+  await expect(page.getByRole('link', { name: 'Model defaults' })).toHaveAttribute('href', '/setup/integrations#models');
+  await page.getByLabel('Model', { exact: true }).click();
+  await page.getByRole('option', { name: /First tier · regular/ }).click();
+  await page.keyboard.press('Escape');
+  await draft.fill('Summarize the notes again');
+  await draft.press('Enter');
+  await expect.poll(() => choices).toEqual([saved, 'auto']);
+  await page.reload();
+  await expect(options).toHaveAttribute('title', /Composer default.*compact/);
+});
