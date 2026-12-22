@@ -1,5 +1,5 @@
 import { runProcess } from './process.mjs';
-import { cliProblem, localEnvironment } from './local-tools.mjs';
+import { agentEnvironment, cliProblem, localEnvironment } from './local-tools.mjs';
 import { blockedOutcome, runJsonLines } from './cli-stream.mjs';
 
 // Linux caps a single argv string at 128 KiB, and the Cursor CLI takes its prompt only as an argument.
@@ -104,7 +104,7 @@ export class CursorAdapter {
     const text = cursorPrompt(prompt, images);
     if (Buffer.byteLength(text) > maxPromptBytes) return { outcome: 'failed', sessionId, summary: 'The prompt is too large to pass to the Cursor CLI.', usage: null };
     const stream = cursorStream({ sessionId, onEvent, onSession, onTool });
-    const result = await runJsonLines(this.execute, this.command, cursorArgs({ workspace, sessionId, execution, readOnly, fullAccess, prompt: text }), { ...this.options, cwd: workspace, signal, timeoutMs, onSpawn, onEvent: stream.consume });
+    const result = await runJsonLines(this.execute, this.command, cursorArgs({ workspace, sessionId, execution, readOnly, fullAccess, prompt: text }), { ...this.options, env: agentEnvironment(fullAccess), cwd: workspace, signal, timeoutMs, onSpawn, onEvent: stream.consume });
     onProgress?.('');
     return cursorOutcome({ result, state: stream.state, sessionId });
   }

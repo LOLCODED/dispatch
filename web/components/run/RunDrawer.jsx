@@ -7,12 +7,28 @@ import { useScrollShadow } from '@/lib/scroll-shadow';
 import { choiceLabel, runModel } from '@/lib/execution';
 import { Verdict } from '@/components/run/Verdict';
 
+const accessNames = { 'read-only': 'Read only', worktrees: 'Worktrees only', home: 'Home folder', full: 'Full access' };
+const loaded = server => ['connected', 'ready'].includes(server.status);
+
+function AgentEnvironment({ environment }) {
+  const { access, plugins, servers, problems, refused } = environment, missing = servers.filter(server => !loaded(server));
+  return <>
+    {access && <><dt>Access</dt><dd>{accessNames[access] ?? access}</dd></>}
+    {!!plugins.length && <><dt>Plugins</dt><dd>{plugins.join(', ')}</dd></>}
+    {servers.some(loaded) && <><dt>MCP servers</dt><dd>{servers.filter(loaded).map(server => server.name).join(', ')}</dd></>}
+    {!!missing.length && <><dt>Not connected</dt><dd className="break-words">{missing.map(server => `${server.name} (${server.status})`).join(', ')}</dd></>}
+    {!!refused.length && <><dt>Refused</dt><dd className="break-words">{refused.join(', ')}</dd></>}
+    {!!problems.length && <><dt>Problems</dt><dd className="break-words">{problems.join(' ')}</dd></>}
+  </>;
+}
+
 function RunInfo({ run }) {
   const model = choiceLabel(runModel(run));
   return <section className="panel run-info">
     <dl>
       <dt>Repository</dt><dd>{run.project.name} / {run.ticketId}</dd>
       {run.kind !== 'landing' && <><dt>Model</dt><dd title={run.execution?.reason}>{model}</dd></>}
+      {run.agentEnvironment && <AgentEnvironment environment={run.agentEnvironment}/>}
       {run.branch && <><dt>Branch</dt><dd className="break-all">{run.branch}</dd></>}
       {!run.branch && run.project?.git === false && run.kind !== 'answer' && <><dt>Folder</dt><dd className="break-all">{run.workspace}</dd></>}
     </dl>

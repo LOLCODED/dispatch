@@ -4,7 +4,7 @@ import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runProcess } from './process.mjs';
-import { cliProblem, localEnvironment } from './local-tools.mjs';
+import { agentEnvironment, cliProblem, localEnvironment } from './local-tools.mjs';
 import { openToolBridge } from './tool-bridge.mjs';
 import { blockedOutcome, browserPointer, browserTool, runJsonLines } from './cli-stream.mjs';
 
@@ -105,14 +105,14 @@ export class PiAdapter {
     const models = result.exitCode === 0 ? piModels(result.output) : [];
     return { available: models.length > 0, models, message: models.length ? 'Models reported by pi.' : 'pi did not list models. Set up a provider in pi, then refresh.' };
   }
-  async run({ workspace, sessionId, prompt, images = [], signal, onEvent, onSession, onSpawn, timeoutMs = null, readOnly = false, interactive = false, execution, onQuestion, onMemory, tools, onTool, onBrowser, onProgress }, { models = null } = {}) {
+  async run({ workspace, sessionId, prompt, images = [], signal, onEvent, onSession, onSpawn, timeoutMs = null, readOnly = false, fullAccess = false, interactive = false, execution, onQuestion, onMemory, tools, onTool, onBrowser, onProgress }, { models = null } = {}) {
     const id = sessionId ?? randomUUID();
     const handlers = readOnly ? null : tools?.list?.length ? { tools: tools.list, call: tools.call } : interactive ? { onQuestion, onMemory } : null;
     const bridge = handlers ? await this.bridge(handlers) : null;
     let agent = null;
     try {
       agent = await piAgentDir({ home: this.home(), mcp: bridge?.mcp, models });
-      const env = localEnvironment({ PI_CODING_AGENT_DIR: agent.dir, PI_CODING_AGENT_SESSION_DIR: join(this.home(), 'sessions'), PI_OFFLINE: '1', PI_TELEMETRY: '0' });
+      const env = agentEnvironment(fullAccess, { PI_CODING_AGENT_DIR: agent.dir, PI_CODING_AGENT_SESSION_DIR: join(this.home(), 'sessions'), PI_OFFLINE: '1', PI_TELEMETRY: '0' });
       const stream = piStream({ sessionId: id, onEvent, onSession, onTool, onBrowser });
       const result = await runJsonLines(this.execute, this.command, piArgs({ sessionId: id, execution, readOnly, images }), { cwd: workspace, signal, timeoutMs, input: prompt, inheritEnv: false, env, onSpawn, onEvent: stream.consume });
       onProgress?.('');

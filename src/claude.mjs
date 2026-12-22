@@ -4,6 +4,7 @@ import { extname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { runProcess } from './process.mjs';
 import { agentEnvironment, cliProblem, localEnvironment } from './local-tools.mjs';
+import { claudeEnvironment } from './agent-environment.mjs';
 import { openToolBridge } from './tool-bridge.mjs';
 import { blockedOutcome, browserPointer, browserTool, runJsonLines } from './cli-stream.mjs';
 import { claudeLimits, claudeUsageText } from './provider-limits.mjs';
@@ -19,13 +20,14 @@ const mutating = ['Bash', 'Edit', 'Write', 'NotebookEdit'];
 const subagentTools = ['Agent', 'Task', 'ListAgents', 'SendMessage'];
 const excluded = ['AskUserQuestion', 'WebFetch', 'WebSearch', 'EnterPlanMode', 'ExitPlanMode'];
 const sandboxNetwork = network => network?.hosts?.length || network?.localPorts ? { network: { ...(network.hosts?.length ? { allowedDomains: network.hosts } : {}), ...(network.localPorts ? { allowLocalBinding: true } : {}) } } : {};
-const filesystem = (writableRoots, reads) => writableRoots.length || reads ? { filesystem: { ...(writableRoots.length ? { allowWrite: writableRoots } : {}), ...(reads ?? {}) } } : {};
-const sandbox = (writableRoots, network, reads) => ({ sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false, failIfUnavailable: true, ...filesystem(writableRoots, reads), ...sandboxNetwork(network) } });
+const filesystem = (writableRoots, reads, protectedRoots) => writableRoots.length || reads || protectedRoots.length ? { filesystem: { ...(writableRoots.length ? { allowWrite: writableRoots } : {}), ...(protectedRoots.length ? { denyWrite: protectedRoots } : {}), ...(reads ?? {}) } } : {};
+const protectedEdits = roots => roots.length ? { permissions: { deny: roots.map(root => `Edit(/${root}/**)`) } } : {};
+const sandbox = (writableRoots, network, reads, protectedRoots) => ({ ...protectedEdits(protectedRoots), sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false, failIfUnavailable: true, ...filesystem(writableRoots, reads, protectedRoots), ...sandboxNetwork(network) } });
 
 // Owner turns write through Claude's OS sandbox unless the operator chose full access. Prompts go to dispatch's
 // permission tool when the turn has it (it approves sandboxed shell commands and file writes in the worktrees) and are refused otherwise.
 // Review turns cannot call mutating tools.
-export function claudeArgs({ desktop = false, sessionId, resume, execution, readOnly = false, mcpConfig, mcpTools = [], writableRoots = [], readableRoots = [], fullAccess = false, streamInput = false, network = null, reads = null, subagents = false }) {
+export function claudeArgs({ desktop = false, sessionId, resume, execution, readOnly = false, mcpConfig, mcpTools = [], writableRoots = [], readableRoots = [], protectedRoots = [], fullAccess = false, streamInput = false, network = null, reads = null, subagents = false }) {
   const prompts = mcpConfig && !readOnly && mcpTools.includes(permissionTool.name) ? ['host', '--permission-prompt-tool', `mcp__dispatch__${permissionTool.name}`] : ['none'];
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-prompts', ...prompts];
   if (streamInput) args.push('--input-format', 'stream-json');
@@ -35,8 +37,8 @@ export function claudeArgs({ desktop = false, sessionId, resume, execution, read
   const allowed = [...(readOnly ? ['Read', 'Grep', 'Glob'] : []), ...(mcpConfig ? mcpTools.map(name => `mcp__dispatch__${name}`) : [])];
   const sandboxed = !readOnly && !fullAccess;
   args.push('--permission-mode', readOnly ? 'dontAsk' : fullAccess ? 'bypassPermissions' : 'acceptEdits', '--disallowedTools', ...(desktop && fullAccess && !readOnly ? excluded.filter(name => !['WebFetch','WebSearch'].includes(name)) : excluded), ...(subagents ? [] : subagentTools), ...(readOnly ? mutating : []));
-  if (sandboxed) args.push('--settings', JSON.stringify(sandbox(writableRoots, readOnly ? null : network, reads)));
-  if (sandboxed && writableRoots.length) args.push('--add-dir', ...writableRoots);
+  if (sandboxed) args.push('--settings', JSON.stringify(sandbox(writableRoots, network, reads, protectedRoots)));
+  if (sandboxed && (writableRoots.length || protectedRoots.length)) args.push('--add-dir', ...writableRoots, ...protectedRoots);
   if (readOnly && readableRoots.length) args.push('--add-dir', ...readableRoots);
   if (allowed.length) args.push('--allowedTools', ...allowed);
   if (mcpConfig) args.push('--mcp-config', mcpConfig);
@@ -61,7 +63,7 @@ const resultImages = content => (Array.isArray(content) ? content : []).filter(i
 const progressEveryMs = 300;
 export const subagentMark = '↳ ';
 
-export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrowser, onLimits, onTool }) {
+export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrowser, onLimits, onTool, onEnvironment }) {
   const state = { session: null, result: null, mismatch: false, summary: '', progress: '', tools: new Map(), progressAt: 0 };
   const toolUse = (block, parentId) => {
     state.tools.set(block.id, block.name);
@@ -79,7 +81,7 @@ export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrow
     onEvent?.('raw', JSON.stringify(event));
     if (event.type === 'system' && event.subtype === 'init') {
       if (event.session_id !== sessionId) { state.mismatch = true; return; }
-      state.session = event.session_id; onSession?.(event.session_id);
+      state.session = event.session_id; onSession?.(event.session_id); onEnvironment?.(claudeEnvironment(event));
     }
     if (event.type === 'rate_limit_event' && event.rate_limit_info && !event.parent_tool_use_id && (!event.session_id || event.session_id === sessionId)) {
       state.rateLimit = event.rate_limit_info;
@@ -98,6 +100,7 @@ export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrow
     if (event.type === 'result') {
       state.result = event;
       const denied = Array.isArray(event.permission_denials) ? event.permission_denials : [];
+      if (denied.length) onEnvironment?.({ refused: denied.map(item => item.tool_name) });
       if (denied.length) onEvent?.('tool', `Claude Code refused ${denied.length} tool request(s) outside this turn's permissions: ${[...new Set(denied.map(item => item.tool_name))].join(', ').slice(0, 500)}`);
     }
   };
@@ -147,14 +150,14 @@ export class ClaudeAdapter {
   async models() {
     return { available: true, models: aliases.map(([model, displayName, supportedReasoningEfforts]) => ({ model, displayName, isDefault: false, defaultReasoningEffort: null, supportedReasoningEfforts })), message: 'Claude Code model aliases; the CLI resolves each to the newest version your account can use.' };
   }
-  async run({ desktop = false, workspace, sessionId, prompt, images = [], signal, onEvent, onSession, onSpawn, timeoutMs = null, readOnly = false, interactive = false, execution, onQuestion, onMemory, tools, onTool, writableRoots = [], readableRoots = [], fullAccess = false, network = null, reads = null, subagents = false, onProgress, onBrowser, onLimits }, providerEnv = {}) {
+  async run({ desktop = false, workspace, sessionId, prompt, images = [], signal, onEvent, onSession, onSpawn, timeoutMs = null, readOnly = false, interactive = false, execution, onQuestion, onMemory, tools, onTool, writableRoots = [], readableRoots = [], protectedRoots = [], fullAccess = false, network = null, reads = null, subagents = false, onProgress, onBrowser, onLimits, onEnvironment }, providerEnv = {}) {
     const id = sessionId ?? randomUUID();
     const handlers = tools?.list?.length ? { tools: tools.list, call: tools.call } : interactive && !readOnly ? { onQuestion, onMemory } : null;
     const bridge = handlers ? await this.bridge(handlers) : null;
     try {
       const mcpConfig = bridge && await bridge.writeConfig('claude-mcp.json', claudeMcpConfig(bridge.mcp));
-      const stream = claudeStream({ sessionId: id, onEvent, onProgress, onSession, onBrowser, onLimits, onTool });
-      const result = await runJsonLines(this.execute, this.command, claudeArgs({ desktop, sessionId: id, resume: Boolean(sessionId), execution, readOnly, mcpConfig, mcpTools: bridge?.names ?? [], writableRoots, readableRoots, fullAccess, network, reads, subagents, streamInput: images.length > 0 }), { cwd: workspace, signal, timeoutMs, input: claudeInput(prompt, images), inheritEnv: false, env: agentEnvironment(fullAccess, { MCP_TOOL_TIMEOUT: String(timeoutMs ?? unboundedToolTimeoutMs), ...providerEnv }), onSpawn, onEvent: stream.consume });
+      const stream = claudeStream({ sessionId: id, onEvent, onProgress, onSession, onBrowser, onLimits, onTool, onEnvironment });
+      const result = await runJsonLines(this.execute, this.command, claudeArgs({ desktop, sessionId: id, resume: Boolean(sessionId), execution, readOnly, mcpConfig, mcpTools: bridge?.names ?? [], writableRoots, readableRoots, protectedRoots, fullAccess, network, reads, subagents, streamInput: images.length > 0 }), { cwd: workspace, signal, timeoutMs, input: claudeInput(prompt, images), inheritEnv: false, env: agentEnvironment(fullAccess, { MCP_TOOL_TIMEOUT: String(timeoutMs ?? unboundedToolTimeoutMs), ...providerEnv }), onSpawn, onEvent: stream.consume });
       onProgress?.('');
       return claudeOutcome({ result, state: stream.state, sessionId: id });
     } finally { await bridge?.close(); }

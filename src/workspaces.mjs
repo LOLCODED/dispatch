@@ -51,9 +51,9 @@ export function workspaceBrief(live, run, readOnly) {
 }
 
 // The investigation can request targets. Only the live lifecycle creates worktrees,
-// after the read-only provider turn exits successfully and the scope is checked again.
-export function requestedProjects(live, run, paths) {
-  if (!live.engine.desktop || !run.discover || run.kind !== 'answer' ||
+// after the investigating turn exits successfully and the scope is checked again.
+export function requestedProjects(live, run, paths, mayRequest = run.discover && run.kind === 'answer') {
+  if (!live.engine.desktop || !mayRequest ||
       !Array.isArray(paths) || !paths.length || paths.length > maxTaskRepositories || new Set(paths).size !== paths.length)
     throw new InputError('Choose one to eight distinct saved Git repositories.');
   const current = workspaceOf(live, run.scope?.id);

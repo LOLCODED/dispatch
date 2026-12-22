@@ -29,7 +29,7 @@ export const riskTool = {
 
 export const worktreeTool = {
   name: 'dispatch_worktrees', kind: 'worktrees',
-  description: 'Request isolated worktrees for authorized code changes. Supply absolute paths of saved Git repositories, primary first. End the read-only turn after requesting them.',
+  description: 'Request isolated worktrees for authorized code changes. Supply absolute paths of saved Git repositories, primary first. End the turn after requesting them.',
   inputSchema: { type: 'object', additionalProperties: false, required: ['paths'], properties: {
     paths: { type: 'array', minItems: 1, maxItems: maxTaskRepositories, items: { type: 'string' } },
   } },

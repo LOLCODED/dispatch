@@ -1,4 +1,5 @@
 import { requestedProjects } from './workspaces.mjs';
+import { chatConnections, mayRequestWorktrees, readOnlyChat } from './chat-access.mjs';
 import { directorTool, control } from './director-control.mjs';
 import { randomUUID } from 'node:crypto';
 import { InputError } from './engine.mjs';
@@ -22,10 +23,20 @@ export class DispatchToolCalls {
     const allowPreview = !(this.live.engine?.desktop && run.kind === 'answer') ||
       /\b(?:open|use|test in|check in) (?:the |a )?browser\b/i.test(run.input);
     const browser = allowPreview && usesBrowser(run) && Boolean(this.live.browserCall);
-    const connectors = readOnly && contract.readOnlyTools !== true ? [] : this.live.connectors?.agentTools(run.project, { readOnly: readOnly || run.kind === 'answer' }) ?? [];
+    const connectors = readOnly && contract.readOnlyTools !== true ? [] : this.connectorTools(run, readOnly);
     const director = this.live.engine?.desktop && run.director && (!readOnly || contract.readOnlyTools === true);
-    const discovery = readOnly && run.discover && (contract.readOnlyTools || contract.discovery) && this.live.router.saved.length;
-    return [...(director ? [directorTool] : []), ...toolSet({ discovery, risk: !readOnly && riskEnabled(run.project), question: contract.questions === 'tool' && !readOnly && !this.live.afk, memory: run.project?.memory !== false && !readOnly, browser: browser && (!readOnly || contract.readOnlyTools === true), http: !readOnly && run.kind !== 'answer' && Boolean(this.live.httpCall) && httpApps(run).length > 0, sql: Boolean(this.live.databases?.available(run.project).length) && (!readOnly || contract.readOnlyTools === true), service: !readOnly && run.kind !== 'answer' && Boolean(this.live.services) && (browser || [run, ...(run.linked ?? [])].some(owner => owner.project?.services?.length)), ci: !readOnly && Boolean(this.live.ci?.available(run)), settings: !readOnly && Boolean(this.live.settingsTool), database: !readOnly && run.kind === 'change' && Boolean(this.live.taskDatabases) && Boolean(perTask(run.project)), review: !readOnly && run.kind !== 'answer', repository: !readOnly && run.kind === 'change' && Boolean(this.live.repositories), permission: !readOnly && run.kind !== 'answer' && contract.permissionPrompts === 'tool' && Boolean(this.live.sensitiveWrites) }), ...connectors];
+    const discovery = mayRequestWorktrees(run) && (!readOnly || contract.readOnlyTools || contract.discovery) && this.live.router.saved.length;
+    return [...(director ? [directorTool] : []), ...toolSet({ discovery, risk: !readOnly && riskEnabled(run.project), question: contract.questions === 'tool' && !readOnly && !this.live.afk, memory: run.project?.memory !== false && !readOnly, browser: browser && (!readOnly || contract.readOnlyTools === true), http: !readOnly && run.kind !== 'answer' && Boolean(this.live.httpCall) && httpApps(run).length > 0, sql: Boolean(this.live.databases?.available(run.project).length) && (!readOnly || contract.readOnlyTools === true), service: !readOnly && run.kind !== 'answer' && Boolean(this.live.services) && (browser || [run, ...(run.linked ?? [])].some(owner => owner.project?.services?.length)), ci: !readOnly && Boolean(this.live.ci?.available(run)), settings: !readOnly && Boolean(this.live.settingsTool), database: !readOnly && run.kind === 'change' && Boolean(this.live.taskDatabases) && Boolean(perTask(run.project)), review: !readOnly && run.kind !== 'answer', repository: !readOnly && run.kind === 'change' && Boolean(this.live.repositories), permission: !readOnly && contract.permissionPrompts === 'tool' && Boolean(this.live.sensitiveWrites) }), ...connectors];
+  }
+  connectorTools(run, readOnly) {
+    const service = this.live.connectors;
+    if (!service) return [];
+    return [...service.agentTools(run.project, { readOnly: readOnly || readOnlyChat(run) }), ...chatConnections(this.live, run).flatMap(({ connector, project }) =>
+      service.agentTools(project, { readOnly: true }).filter(tool => service.connectorOfTool(tool.name) === connector))];
+  }
+  connectorCall(run, name, args, options) {
+    const service = this.live.connectors, shared = chatConnections(this.live, run).find(item => item.connector === service.connectorOfTool(name));
+    return service.callTool(shared?.project ?? run.project, name, args, { ...options, readOnly: options.readOnly || readOnlyChat(run) || Boolean(shared) });
   }
   async call(run, name, args, { tools, signal, readOnly = false } = {}) {
     const tool = tools.find(item => item.name === name);
@@ -51,8 +62,8 @@ export class DispatchToolCalls {
     if (tool.kind === 'question') return this.question(run, args, options);
     if (tool.kind === 'risk') return this.live.riskChecks.call(run, args, options);
     if (tool.kind === 'worktrees') {
-      if (!options.readOnly || options.signal?.aborted || this.requests.has(run)) throw new InputError('Worktree request unavailable.');
-      const projects = requestedProjects(this.live, run, args.paths);
+      if (options.signal?.aborted || this.requests.has(run)) throw new InputError('Worktree request unavailable.');
+      const projects = requestedProjects(this.live, run, args.paths, mayRequestWorktrees(run));
       this.requests.set(run, projects.map(p => ({ id: p.id, path: p.repositoryPath })));
       return 'Requested. End this turn without editing. Dispatch will resume in isolation.';
     }
@@ -67,7 +78,7 @@ export class DispatchToolCalls {
     if (tool.kind === 'director') return control(this.live, run, args, options);
     if (tool.kind === 'settings') return this.live.settingsTool.call(run, args, options);
     if (tool.kind === 'sql') return this.live.databases.call(run, args, options);
-    if (tool.kind === 'connector') return this.live.connectors.callTool(run.project, tool.name, args, { signal: options.signal, workspace: run.workspace, readOnly: options.readOnly || run.kind === 'answer', ...taskDatabaseOf(this.live, run) });
+    if (tool.kind === 'connector') return this.connectorCall(run, tool.name, args, { signal: options.signal, workspace: run.workspace, readOnly: options.readOnly, ...taskDatabaseOf(this.live, run) });
     throw new InputError('Unknown dispatch tool kind.');
   }
   async review(run, args, { signal, readOnly }) {

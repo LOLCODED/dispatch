@@ -13,6 +13,12 @@ export function setAccessMode(store, mode) {
   return mode;
 }
 
+export function setToolApprovals(store, tools) {
+  if (!Array.isArray(tools) || tools.length > 200 || tools.some(tool => typeof tool !== 'string' || !tool.trim() || tool.length > 200)) throw new InputError('List tool names, up to 200.');
+  store.state.toolApprovals = [...new Set(tools.map(tool => tool.trim()))]; store.save();
+  return store.state.toolApprovals;
+}
+
 export const switchOn = (state, key) => state[key] === true;
 
 export function setSwitch(store, key, enabled) {

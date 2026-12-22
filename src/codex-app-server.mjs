@@ -1,3 +1,4 @@
+import { codexServer } from './agent-environment.mjs';
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { agentEnvironment } from './local-tools.mjs';
@@ -52,15 +53,26 @@ function agentReporter(onTool) {
   };
 }
 
+// Only plugin tool calls may ask; commands and file changes stay inside the sandbox without a way out.
+const toolApprovalPolicy = { granular: { sandbox_approval: false, rules: false, skill_approval: false, request_permissions: false, mcp_elicitations: true } };
+async function toolApproval({ serverName, message, _meta: meta }, onToolApproval) {
+  // Codex names the tool only in the message; without a match the whole message identifies the request.
+  const tool = /run tool "([^"]+)"/.exec(message ?? '')?.[1] ?? message;
+  const allowed = meta?.codex_approval_kind === 'mcp_tool_call' && await onToolApproval({ tool_name: `mcp__${serverName}__${tool}`, input: meta.tool_params ?? {} }).catch(() => false);
+  return { action: allowed ? 'accept' : 'decline', content: allowed ? {} : null, _meta: null };
+}
+
 // One native app-server connection per worker turn. No polling, credential copy,
 // auto-approval, session-wide grant, or model call for routing.
-export function runAppServer({ command = 'codex', spawnProcess = spawn, subagents = false, workspace, writableRoots = [], fullAccess = false, sessionId, prompt, images = [], signal, timeoutMs = null, execution, onSpawn, onSession, onEvent, onProgress, onQuestion, onBrowser, onTool, extraArgs = [] }) {
+export function runAppServer({ command = 'codex', spawnProcess = spawn, subagents = false, workspace, writableRoots = [], protectedRoots = [], fullAccess = false, sessionId, prompt, images = [], signal, timeoutMs = null, execution, onSpawn, onSession, onEvent, onProgress, onQuestion, onBrowser, onTool, onEnvironment, onToolApproval, extraArgs = [] }) {
   return new Promise(resolve => {
     if (signal?.aborted) return resolve({ outcome: 'cancelled', sessionId });
     let buffer = '', nextId = 0, threadId = sessionId, turnId, summary = '', usage = null, usageBaseline, terminalResult = null, closing = false, failure = '', timer, killer, progressAt = 0, activeRequests = 0;
     const pending = new Map(), items = new Map(), decoder = new StringDecoder('utf8');
     const reportAgent = subagents && onTool ? agentReporter(onTool) : null;
-    const sandbox = fullAccess ? 'danger-full-access' : 'workspace-write';
+    const approvalPolicy = !fullAccess && onToolApproval ? toolApprovalPolicy : 'never';
+    const inspecting = !fullAccess && protectedRoots.includes(workspace);
+    const sandbox = fullAccess ? 'danger-full-access' : inspecting ? 'read-only' : 'workspace-write';
     const args = ['app-server', '--listen', 'stdio://', '-c', 'approval_policy="never"', '-c', `sandbox_mode="${sandbox}"`, '-c', 'sandbox_workspace_write.network_access=false', '-c', `features.multi_agent=${subagents}`, ...extraArgs];
     const child = spawnProcess(command, args, { cwd: workspace, env: agentEnvironment(fullAccess), detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
     const kill = sig => { try { if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, sig); else child.kill(sig); } catch { /* Process group already gone. */ } };
@@ -92,6 +104,7 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
     const belongs = params => !params?.threadId || params.threadId === threadId;
     const notification = event => {
       const p = event.params ?? {};
+      if (event.method === 'mcpServer/startupStatus/updated') { if (p.name !== 'dispatch') onEnvironment?.(codexServer(p)); return; }
       if (!belongs(p)) return;
       if (event.method === 'turn/started') {
         if (turnId && turnId !== p.turn?.id) { fail('Codex changed the active turn.'); return; } turnId = p.turn?.id;
@@ -169,6 +182,8 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
       if (event.method === 'item/tool/requestUserInput' && onQuestion) {
         try { send({ id: event.id, result: await onQuestion(p.questions) }); }
         catch { send({ id: event.id, result: { answers: {} } }); }
+      } else if (event.method === 'mcpServer/elicitation/request' && approvalPolicy !== 'never') {
+        send({ id: event.id, result: await toolApproval(p, onToolApproval) });
       } else if (['item/fileChange/requestApproval', 'item/commandExecution/requestApproval'].includes(event.method)) {
         send({ id: event.id, result: { decision: 'decline' } });
         onEvent?.('tool', 'Native permission escalation declined.');
@@ -200,10 +215,10 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
     void (async () => {
       await rpc('initialize', { clientInfo: { name: 'dispatch', title: 'dispatch', version: '1.2.0' }, capabilities: { experimentalApi: true } }); send({ method: 'initialized' });
       const config = { 'features.multi_agent': subagents, 'sandbox_workspace_write.network_access': false };
-      const thread = await rpc(sessionId ? 'thread/resume' : 'thread/start', { ...(sessionId ? { threadId: sessionId, excludeTurns: true } : {}), ...(execution?.model ? { model: execution.model } : {}), cwd: workspace, sandbox, approvalPolicy: 'never', approvalsReviewer: 'user', config: { ...config, ...(execution?.effort ? { model_reasoning_effort: execution.effort } : {}) } });
+      const thread = await rpc(sessionId ? 'thread/resume' : 'thread/start', { ...(sessionId ? { threadId: sessionId, excludeTurns: true } : {}), ...(execution?.model ? { model: execution.model } : {}), cwd: workspace, sandbox, approvalPolicy, approvalsReviewer: 'user', config: { ...config, ...(execution?.effort ? { model_reasoning_effort: execution.effort } : {}) } });
       if (typeof thread?.thread?.id !== 'string' || sessionId && thread.thread.id !== sessionId) throw new Error('Codex did not resume the expected session.');
       threadId = thread.thread.id; onSession?.(threadId);
-      const turn = await rpc('turn/start', { threadId, ...(execution?.model ? { model: execution.model } : {}), ...(execution?.effort ? { effort: execution.effort } : {}), input: [{ type: 'text', text: prompt, text_elements: [] }, ...images.map(path => ({ type: 'localImage', path }))], cwd: workspace, approvalPolicy: 'never', sandboxPolicy: fullAccess ? { type: 'dangerFullAccess' } : { type: 'workspaceWrite', writableRoots: [workspace, ...writableRoots], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true } });
+      const turn = await rpc('turn/start', { threadId, ...(execution?.model ? { model: execution.model } : {}), ...(execution?.effort ? { effort: execution.effort } : {}), input: [{ type: 'text', text: prompt, text_elements: [] }, ...images.map(path => ({ type: 'localImage', path }))], cwd: workspace, approvalPolicy, sandboxPolicy: fullAccess ? { type: 'dangerFullAccess' } : inspecting ? { type: 'readOnly', networkAccess: false } : { type: 'workspaceWrite', writableRoots: [workspace, ...writableRoots], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true } });
       if (typeof turn?.turn?.id !== 'string' || turnId && turn.turn.id !== turnId) throw new Error('Codex did not start the expected turn.');
       turnId = turn.turn.id;
     })().catch(error => { if (!closing) fail(error.message); });

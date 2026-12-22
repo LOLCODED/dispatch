@@ -1,3 +1,4 @@
+import { loadShellEnvironment } from './shell-environment.mjs';
 import { ticketCatalog, ticketSources } from './ticket-sources.mjs';
 // First, so an outdated Node.js stops with its version before any later module can fail obscurely.
 import './node-version.mjs';
@@ -229,7 +230,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
           const input = await body(req, runBodyLimit);
           if (typeof input.input!=='string') throw new InputError('Enter a request.');
-          const conversational = input.kind === 'auto';
+          const conversational = input.kind === 'auto', ownerAccess = input.kind !== 'answer' && !input.connectionId;
           if (conversational || input.kind === 'matchAction' || input.kind === 'previewAction') {
             const id=input.projectId==='auto' ? undefined : input.projectId;
             const scope = workspaceOf(live, input.workspaceId);
@@ -249,7 +250,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
             if (action==='pause' || action==='resume') return json(res,200,{confirm:action});
             input.kind=action==='clarify' ? 'answer' : action;
           }
-          const run=await live.create(input,{director:true, conversational});
+          const run=await live.create(input,{director:true, conversational, ownerAccess});
           engine.store.save();
           return json(res,201,{id:run.id,kind:run.kind});
         }
@@ -550,6 +551,7 @@ export async function startServer({ dataDir = resolve(process.env.DISPATCH_DATA_
   const updates = new Updates({ root, version: appVersion });
   const server = createServer(engine, { desktop, devFraming: process.env.DISPATCH_DEV_FRAMING === '1', updates });
   const stopChecking = updates.schedule();
+  void loadShellEnvironment();
   for (const failure of await engine.live.loadConnectors()) console.error(`dispatch: connector ${failure.path} did not load: ${failure.error}`);
   server.on('error', error => { unlock(); console.error(error); process.exitCode = 1; });
   server.listen(port, '127.0.0.1', () => { if (desktop) writeFileSync(join(dataDir,'desktop.json'),JSON.stringify({pid:process.pid,port:server.address().port,token:desktop.token,origin}),{mode:0o600}); console.log(`dispatch: http://127.0.0.1:${server.address().port}`); engine.pump(); });

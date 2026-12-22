@@ -138,6 +138,22 @@ test('owner turns stay in the workspace sandbox, decline native escalation and g
   const result = await runAppServer({ workspace: '/tmp', prompt: 'task', spawnProcess });
   assert.equal(result.outcome, 'completed'); assert.ok(denied && refused); assert.equal(result.usage, null);
 });
+test('a sandboxed turn asks before a plugin tool runs and refuses every other server request', async () => {
+  const asked = [], answers = {};
+  const ask = (id, meta, message = 'Allow the desk MCP server to run tool "ping"?') => ({ id, method: 'mcpServer/elicitation/request', params: { threadId: 'session-1', turnId: 'turn-1', serverName: 'desk', mode: 'form', message, _meta: meta, requestedSchema: { type: 'object', properties: {} } } });
+  const spawnProcess = transport((request, emit) => {
+    basic(request, emit, () => { assert.equal(request.params.approvalPolicy.granular.sandbox_approval, false); assert.equal(request.params.approvalPolicy.granular.mcp_elicitations, true); emit(ask('one', { codex_approval_kind: 'mcp_tool_call', tool_params: { id: 1 } })); });
+    if (!request.result?.action) return;
+    answers[request.id] = request.result.action;
+    if (request.id === 'one') emit(ask('two', { codex_approval_kind: 'mcp_tool_call' }));
+    if (request.id === 'two') emit(ask('three', null, 'Enter your password'));
+    if (request.id === 'three') complete(emit);
+  }, () => {});
+  const result = await runAppServer({ workspace: '/tmp', prompt: 'task', spawnProcess, onToolApproval: async request => { asked.push(request); return asked.length === 1; } });
+  assert.equal(result.outcome, 'completed', result.summary);
+  assert.deepEqual(answers, { one: 'accept', two: 'decline', three: 'decline' });
+  assert.deepEqual(asked, [{ tool_name: 'mcp__desk__ping', input: { id: 1 } }, { tool_name: 'mcp__desk__ping', input: {} }]);
+});
 test('native transport fails closed on malformed output, wrong session, failed turn and early exit', async () => {
   for (const kind of ['malformed', 'session', 'failed', 'exit']) {
     const spawnProcess = transport((request, emit, child) => {

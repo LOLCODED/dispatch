@@ -23,8 +23,8 @@ export class CodexAdapter {
     try { return await this.turn(options, bridge ? codexMcpArgs(bridge) : []); }
     finally { await bridge?.close(); }
   }
-  async turn({ desktop, subagents, workspace, sessionId, prompt, images = [], signal, onEvent, onSession, onSpawn, timeoutMs = null, readOnly = false, interactive = false, execution, onQuestion, writableRoots, fullAccess, onProgress, onBrowser, onTool }, extraArgs) {
-    if (interactive && !readOnly) return runAppServer({ subagents: Boolean(desktop && fullAccess && subagents), command: this.command, workspace, writableRoots, fullAccess, sessionId, prompt, images, signal, onEvent, onSession, onSpawn, timeoutMs, execution, onQuestion, onProgress, onBrowser, onTool, extraArgs });
+  async turn({ desktop, subagents, workspace, sessionId, prompt, images = [], signal, onEvent, onSession, onSpawn, timeoutMs = null, readOnly = false, interactive = false, execution, onQuestion, writableRoots, fullAccess, onProgress, onBrowser, onTool, onEnvironment, onToolApproval, protectedRoots }, extraArgs) {
+    if (interactive && !readOnly) return runAppServer({ subagents: Boolean(desktop && fullAccess && subagents), command: this.command, workspace, writableRoots, fullAccess, sessionId, prompt, images, signal, onEvent, onSession, onSpawn, timeoutMs, execution, onQuestion, onProgress, onBrowser, onTool, onEnvironment, onToolApproval, protectedRoots, extraArgs });
     const args = ['exec', ...extraArgs];
     if (sessionId) args.push('resume', sessionId);
     args.push('--skip-git-repo-check');

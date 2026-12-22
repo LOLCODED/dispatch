@@ -1,5 +1,5 @@
 import { runProcess } from './process.mjs';
-import { cliProblem, localEnvironment } from './local-tools.mjs';
+import { agentEnvironment, cliProblem, localEnvironment } from './local-tools.mjs';
 import { openToolBridge } from './tool-bridge.mjs';
 import { blockedOutcome, browserTool, runJsonLines } from './cli-stream.mjs';
 
@@ -88,11 +88,11 @@ export class OpencodeAdapter {
     const models = result.exitCode === 0 ? opencodeModels(result.output) : [];
     return { available: models.length > 0, models, message: models.length ? 'Models reported by OpenCode.' : 'OpenCode did not list models. Set up a provider in OpenCode, then refresh.' };
   }
-  async run({ workspace, sessionId, prompt, images = [], signal, onEvent, onSession, onSpawn, timeoutMs = null, readOnly = false, interactive = false, execution, onQuestion, onMemory, tools, onTool, onBrowser, onProgress }, extraConfig = {}) {
+  async run({ workspace, sessionId, prompt, images = [], signal, onEvent, onSession, onSpawn, timeoutMs = null, readOnly = false, fullAccess = false, interactive = false, execution, onQuestion, onMemory, tools, onTool, onBrowser, onProgress }, extraConfig = {}) {
     const handlers = tools?.list?.length ? { tools: tools.list, call: tools.call } : interactive && !readOnly ? { onQuestion, onMemory } : null;
     const bridge = handlers ? await this.bridge(handlers) : null;
     try {
-      const env = localEnvironment({ OPENCODE_CONFIG_CONTENT: JSON.stringify(opencodeConfig({ readOnly, bridge, extra: extraConfig })) });
+      const env = agentEnvironment(fullAccess, { OPENCODE_CONFIG_CONTENT: JSON.stringify(opencodeConfig({ readOnly, bridge, extra: extraConfig })) });
       const stream = opencodeStream({ sessionId, onEvent, onSession, onTool, onBrowser });
       const result = await runJsonLines(this.execute, this.command, opencodeArgs({ sessionId, execution, images }), { cwd: workspace, signal, timeoutMs, input: prompt, inheritEnv: false, env, onSpawn, onEvent: stream.consume });
       onProgress?.('');

@@ -1,6 +1,9 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 const approve = 'Allow', decline = 'Not now';
+const once = 'Allow once', always = 'Always in this profile', refuse = 'Deny';
+// Worktree access promises that these stay inside the task, so they are never offered for approval.
+const nativeReads = ['Read', 'Grep', 'Glob', 'NotebookRead', 'LS'];
 const pathFields = { Write: 'file_path', Edit: 'file_path', MultiEdit: 'file_path', NotebookEdit: 'notebook_path' };
 // Git metadata and agent settings can change isolation or the agent's own permissions, so they always need the operator.
 const alwaysAsk = ['.git', '.claude'];
@@ -23,16 +26,30 @@ export function sandboxedShell(run, args) {
   return allow(args.input);
 }
 
+export function toolLabel(name) {
+  const [, server, tool] = /^mcp__(.+?)__(.+)$/.exec(name) ?? [];
+  return tool ? `${tool} from ${server.replace(/^plugin_/, 'plugin ').replaceAll('_', ' ')}` : name;
+}
+
 export const needsOperator = ({ inner }) => inner.split(sep).some(part => alwaysAsk.includes(part));
 
 // Answers Claude Code's permission prompts for a run. Shell commands pass while the OS sandbox contains them: Claude Code
 // also asks about commands it cannot parse (inline variables, compound commands), and refusing those only made agents rephrase in a loop.
+// Plugin and other tools run outside that sandbox, so the operator allows each one once or for the whole profile.
 // File writes pass inside the task's worktrees, when the repository allows sensitive files or the operator approves the path.
 export class SensitiveWrites {
-  constructor(live) { this.live = live; }
+  constructor(live) { this.live = live; this.waiting = new WeakMap(); }
 
-  async call(run, args, { signal } = {}) {
+  // Claude can request several tools at once, while a run holds one open question.
+  call(run, args, options) {
+    const next = (this.waiting.get(run) ?? Promise.resolve()).then(() => this.decide(run, args, options));
+    this.waiting.set(run, next.catch(() => {}));
+    return next;
+  }
+
+  async decide(run, args, { signal } = {}) {
     if (args?.tool_name === 'Bash') return sandboxedShell({ ...run, access: this.live.runAccess?.(run) ?? run.access }, args);
+    if (this.approvable(args?.tool_name)) return this.tool(run, args, signal);
     const target = writeTarget(run, args);
     if (!target) return deny('dispatch only approves file edits inside this task\'s worktrees; nobody can approve anything else during a run.');
     if ((run.sensitiveApprovals ?? []).includes(target.path)) return allow(args.input);
@@ -41,6 +58,19 @@ export class SensitiveWrites {
     if (answer !== approve) return deny(`The operator did not allow writing ${target.inner}. Do not try another way to write it; continue without it or explain why it is needed.`);
     run.sensitiveApprovals = [...(run.sensitiveApprovals ?? []), target.path]; this.live.engine.store.save();
     return allow(args.input);
+  }
+
+  approvable(tool) { return typeof tool === 'string' && tool.length > 0 && !pathFields[tool] && !nativeReads.includes(tool); }
+
+  async tool(run, args, signal) {
+    const name = args.tool_name;
+    if (this.live.toolApprovals?.includes(name)) return allow(args.input);
+    const { answers } = await this.live.interactions.request(run, { kind: 'question', source: 'tool', questions: [{ id: 'tool', header: 'Tool access',
+      question: `Allow ${toolLabel(name)}? It runs outside the sandbox with your account.\n${JSON.stringify(args.input ?? {}).slice(0, 600)}`,
+      options: [{ label: once, description: 'Run this request only.' }, { label: always, description: 'Stop asking about this tool in every chat and task.' }, { label: refuse, description: 'Keep working without it.' }] }] }, signal);
+    const answer = answers?.tool?.answers?.[0];
+    if (answer === always) this.live.setToolApprovals([...(this.live.toolApprovals ?? []), name]);
+    return answer === once || answer === always ? allow(args.input) : deny(`The operator did not allow ${toolLabel(name)}. Continue without it, or explain why it is needed.`);
   }
 
   async approval(run, target, signal) {
