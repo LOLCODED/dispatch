@@ -531,6 +531,7 @@ export class LiveService {
       const ticket = await this.readTicket(input.input, intakeProject);
       if (this.engine.stopping) throw new InputError('Server is stopping', 503);
       const text = `${ticket.title}\n${ticket.description}\n${ticket.acceptance}`;
+      if (conversational && ref && intent(input.input) === 'clarify') input = { ...input, kind: 'change' };
       const queuedTicket = Boolean(this.engine.desktop && ref && (ticketReader || workflow?.workspaceId || desktopAuto));
       const automatic = desktopAuto || queuedTicket;
       const ticketIntent = queuedTicket && intent(ticket.title);

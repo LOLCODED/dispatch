@@ -3,8 +3,7 @@ import { WorkflowEditor } from '@/components/WorkflowEditor';
 import { workflowRequest } from '../../src/workflow-definition.mjs';
 import { Popover } from 'radix-ui';
 import { usePreferences } from '@/lib/preferences';
-import { TicketPreview } from '@/components/TicketPreview';
-import { isTicketMove } from '../../src/ticket-move.mjs';
+import { ActionPreview, previewAction } from '@/components/ActionPreview';
 import { SearchSelect } from '@/components/SearchSelect';
 import { Select } from '@/components/Select';
 import { useEffect, useRef, useState } from 'react';
@@ -85,17 +84,20 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         return;
       }
       let next;
-      if (reply && !(request.kind === 'auto' && !attachments.any && isTicketMove(request.input))) {
+      const lookup = { input: request.input, projectId: request.projectId, workspaceId, connectionId: request.connectionId };
+      const check = reply && state.chatActions && !attachments.any;
+      const preview = check ? await previewAction(lookup) : null;
+      if (reply && (!preview || preview.matched === false)) {
         next = await api('/api/runs/' + reply.id + '/followup', { input: request.input, ...attachments.payload() });
       } else {
-        const result = await api('/api/director/messages', { ...request, workspaceId, ...attachments.payload() });
+        const result = preview ?? await api('/api/director/messages', { ...request, workspaceId, ...attachments.payload() });
         if (result.confirm) {
           ask({ kind: result.confirm, request });
           return;
         }
         if (result.message) {
           edit('');
-          show(result.board ? { ...result, lookup: { input: request.input, projectId: request.projectId, workspaceId } } : result);
+          show(result.preview ? { ...result, lookup } : result);
           refresh();
           return;
         }
@@ -165,8 +167,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         <Link href={'/chat/' + topic.id}>Open chat <ArrowUpRight size={14}/></Link>
       </div>
     </article>}
-    {response?.board ? <TicketPreview result={response} dismiss={() => show(null)}
-      onRecheck={connectionId => api('/api/director/messages', { ...response.lookup, kind: 'previewMove', connectionId })}/> : response && (
+    {response?.preview ? <ActionPreview result={response} lookup={response.lookup} dismiss={() => show(null)}/> : response && (
         <section className="desk-question" aria-live="polite">
           <div className="desk-title"><p>{response.message}</p><button type="button" onClick={() => show(null)}>Dismiss</button></div>
           {response.workflow && <Link href="/workflows" onClick={() => {

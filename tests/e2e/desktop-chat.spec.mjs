@@ -46,6 +46,8 @@ test('Home opens the document picker and preserves the draft across removal and 
 
 test('Home opens a full chat, keeps its turns above the composer and leaves CLI empty', { tag: '@ui' }, async ({ page, request }, testInfo) => {
   const state = await desktop(page, request);
+  state.chatActions = false;
+  const calls = [];
   const make = (id, input, summary, previousRunId) => ({ id, input, title: input, summary, previousRunId,
     createdAt: new Date().toISOString(), mode: 'live', kind: 'answer', status: 'ready', provider: 'codex',
     project: { name: 'Workspace' }, sessionId: 'conversation', director: true, events: [], interactions: [], checks: [], artifacts: [] });
@@ -53,6 +55,7 @@ test('Home opens a full chat, keeps its turns above the composer and leaves CLI 
   const second = make('a12', 'Which step changed?', 'The dependency cache was reused.', first.id);
   const runs = [first, second];
   await page.route('/api/director/messages', route => {
+    calls.push(route.request().postDataJSON().kind);
     state.runs = [first];
     return route.fulfill({ json: { id: first.id, kind: first.kind } });
   });
@@ -77,6 +80,8 @@ test('Home opens a full chat, keeps its turns above the composer and leaves CLI 
   await reply.fill(second.input);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page).toHaveURL(/\/chat\/a12$/);
+  await expect(page.getByRole('region', { name: 'Action preview' })).toHaveCount(0);
+  expect(calls).toEqual(['auto']);
   await page.reload();
   const history = page.getByLabel('Conversation history');
   await expect(history).toContainText(first.summary);
@@ -101,148 +106,178 @@ test('Home opens a full chat, keeps its turns above the composer and leaves CLI 
   await expect(page).toHaveURL(/\/chat\/a11$/);
 });
 
-function ticketPlan(token, count = 1) {
+function actionPlan(token, count = 1) {
   return {
-    message: 'Assigned to me · Sprint 4 → Sprint 5. ' + count + ' verified in New.',
-    rows: Array.from({ length: count }, (_, i) => ({ input: 'https://board.example/' + (i + 1), title: 'Release task ' + (i + 1), state: 'New' })),
-    board: { connector: 'sample', id: 'queue', connectionId: 'board1', sprint: 'previous' },
-    move: { token, connector: 'Tracker', destination: 'Sprint 5' },
+    message: 'Workspace · ' + count + ' unpublished drafts.',
+    rows: Array.from({ length: count }, (_, i) => ({ title: 'Draft ' + (i + 1), state: 'Unpublished' })),
+    preview: { token, connector: 'Editor', connectionId: 'docs', itemsLabel: 'Matching drafts',
+      confirmLabel: 'Archive ' + count + (count === 1 ? ' draft' : ' drafts') },
   };
 }
 
-test('Chat enables only the requested permission, then separately confirms and reports a partial move', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+test('Chat enables only the requested permission, then separately confirms and reports partial results', { tag: '@ui' }, async ({ page, request }, testInfo) => {
   const state = await desktop(page, request), requests = [];
-  const run = { id: 'b00', input: 'Move my New tickets from last sprint to this sprint', title: 'Check tickets', summary: 'The earlier lookup failed.',
+  const run = { id: 'b00', input: 'Archive my unpublished drafts', title: 'Review drafts', summary: 'The earlier lookup failed.',
     createdAt: new Date().toISOString(), mode: 'live', kind: 'answer', status: 'ready', project: { name: 'Workspace' },
     director: true, sessionId: 'owner', events: [], interactions: [], checks: [], artifacts: [] };
   state.runs = [run];
+  state.chatActions = true;
   await page.route('/api/runs/b00/events', route => route.fulfill({ contentType: 'text/event-stream', body: 'data: ' + JSON.stringify(run) + '\n\n' }));
   await page.route('/api/runs/b00/history', route => route.fulfill({ json: [] }));
-  const initial = ticketPlan('permission', 5);
-  initial.permission = 'Move work-item iteration';
-  initial.move.permissionScope = 'Release team';
+  const initial = actionPlan('permission', 5);
+  initial.preview.permission = 'Archive drafts';
+  initial.preview.permissionScope = 'Release team';
   await page.route('/api/director/messages', route => {
-    requests.push(route.request().postDataJSON());
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    if (body.kind === 'matchAction') return route.fulfill({ json: { label: 'Preview archiving' } });
     return route.fulfill({ json: initial });
   });
   let allow;
   const gate = new Promise(resolve => { allow = resolve; });
-  await page.route('/api/director/ticket-moves', async route => {
+  await page.route('/api/director/actions', async route => {
     const action = route.request().postDataJSON();
     requests.push(action);
     if (action.operation === 'enable') {
       await gate;
-      return route.fulfill({ json: ticketPlan('confirmed', 5) });
+      return route.fulfill({ json: actionPlan('confirmed', 5) });
     }
-    return route.fulfill({ json: { completed: true, moved: 4, total: 5, message: 'Moved 4 of 5 tickets to Sprint 5.',
-      failures: [{ title: 'Release task 3', reason: 'The ticket changed.' }] } });
+    return route.fulfill({ json: { completed: true, confirmed: 4, total: 5, message: 'Archived 4 of 5 drafts.',
+      failures: [{ title: 'Draft 3', reason: 'The draft changed.' }] } });
   });
   await page.goto('/chat/b00');
-  await page.getByRole('button', { name: 'Check board' }).click();
-  await expect(page.getByText(/5 verified in New/)).toBeVisible();
-  const preview = page.getByRole('region', { name: 'Ticket move preview' });
+  await page.getByRole('button', { name: 'Preview archiving' }).click();
+  await expect(page.getByText(/5 unpublished drafts/)).toBeVisible();
+  const preview = page.getByRole('region', { name: 'Action preview' });
   await expect(preview.getByRole('link')).toHaveCount(0);
-  const enable = preview.getByRole('button', { name: 'Enable “Move work-item iteration”' });
-  await expect(enable).toHaveAccessibleDescription(/Tracker · Release team/);
-  await preview.getByText('Matching tickets (5)').click();
+  const enable = preview.getByRole('button', { name: 'Enable “Archive drafts”' });
+  await expect(enable).toHaveAccessibleDescription(/Editor · Release team/);
+  await preview.getByText('Matching drafts (5)').click();
   await expect(preview.getByRole('listitem')).toHaveCount(4);
   await preview.getByRole('button', { name: 'Next page' }).click();
-  await expect(preview.getByText('Release task 5')).toBeVisible();
-  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('ticket-preview.png') });
-  expect(requests).toEqual([{ input: run.input, kind: 'previewMove', projectId: 'auto' }]);
+  await expect(preview.getByText('Draft 5')).toBeVisible();
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('action-preview.png') });
+  expect(requests).toEqual(['matchAction', 'previewAction'].map(kind => ({ input: run.input, kind, projectId: 'auto' })));
   await enable.dblclick();
   await expect(enable).toBeDisabled();
   await expect(preview.getByRole('button', { name: 'Dismiss preview' })).toBeDisabled();
   allow();
-  const move = preview.getByRole('button', { name: 'Move 5 tickets to Sprint 5' });
-  await expect(move).toBeEnabled();
-  expect(requests.slice(1)).toEqual([{ token: 'permission', operation: 'enable' }]);
-  await move.click();
-  await expect(page.getByText('Moved 4 of 5 tickets to Sprint 5.')).toBeVisible();
-  await expect(page.getByText('The ticket changed.')).toBeVisible();
-  await expect(move).toHaveCount(0);
+  const confirm = preview.getByRole('button', { name: 'Archive 5 drafts' });
+  await expect(confirm).toBeEnabled();
+  expect(requests.slice(2)).toEqual([{ token: 'permission', operation: 'enable' }]);
+  await confirm.click();
+  await expect(page.getByText('Archived 4 of 5 drafts.')).toBeVisible();
+  await expect(page.getByText('The draft changed.')).toBeVisible();
+  await expect(confirm).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Refresh preview' })).toHaveCount(0);
-  expect(requests.slice(2)).toEqual([{ token: 'confirmed', operation: 'move' }]);
+  expect(requests.slice(3)).toEqual([{ token: 'confirmed', operation: 'confirm' }]);
   await page.getByRole('button', { name: 'Dismiss preview' }).click();
-  await expect(page.getByRole('button', { name: 'Check board' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Preview archiving' })).toBeVisible();
 });
 
-test('Home requires a fresh preview and another confirmation after a stale ticket request', { tag: '@ui' }, async ({ page, request }, testInfo) => {
-  await desktop(page, request);
+test('Home requires a fresh preview and another confirmation after a stale action', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const state = await desktop(page, request);
+  state.chatActions = true;
   const actions = [];
-  await page.route('/api/director/messages', route => route.fulfill({ json: ticketPlan('old', 2) }));
-  await page.route('/api/director/ticket-moves', route => {
+  await page.route('/api/director/messages', route => route.fulfill({ json: actionPlan('old', 2) }));
+  await page.route('/api/director/actions', route => {
     const action = route.request().postDataJSON();
     actions.push(action);
-    if (action.operation === 'refresh') return route.fulfill({ json: ticketPlan('fresh') });
+    if (action.operation === 'refresh') return route.fulfill({ json: actionPlan('fresh') });
     if (action.token === 'old') return route.fulfill({ status: 409, json: { error: 'The selection changed.' } });
-    return route.fulfill({ json: { completed: true, moved: 1, total: 1, message: 'Moved 1 ticket to Sprint 5.', failures: [] } });
+    return route.fulfill({ json: { completed: true, confirmed: 1, total: 1, message: 'Archived 1 draft.', failures: [] } });
   });
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize({ width: 390, height: 820 });
   await page.goto('/');
-  await page.getByRole('textbox', { name: 'Request' }).fill('Move my New tickets from last sprint to this sprint');
+  await page.getByRole('textbox', { name: 'Request' }).fill('Archive my unpublished drafts');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await page.getByRole('button', { name: 'Move 2 tickets to Sprint 5' }).click();
+  await page.getByRole('button', { name: 'Archive 2 drafts' }).click();
   await expect(page.getByRole('alert')).toHaveText('The selection changed.');
-  await expect(page.getByRole('button', { name: /^Move \d/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Archive \d/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Refresh preview' }).click();
-  const confirm = page.getByRole('button', { name: 'Move 1 ticket to Sprint 5' });
+  const confirm = page.getByRole('button', { name: 'Archive 1 draft' });
   await expect(confirm).toBeInViewport();
-  expect(actions).toEqual([{ operation: 'move', token: 'old' }, { operation: 'refresh', token: 'old' }]);
+  expect(actions).toEqual([{ operation: 'confirm', token: 'old' }, { operation: 'refresh', token: 'old' }]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('ticket-confirm-narrow-dark.png') });
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('action-confirm-narrow-dark.png') });
   await confirm.click();
-  await expect(page.getByText('Moved 1 ticket to Sprint 5.')).toBeVisible();
-  expect(actions.slice(2)).toEqual([{ operation: 'move', token: 'fresh' }]);
+  await expect(page.getByText('Archived 1 draft.')).toBeVisible();
+  expect(actions.slice(2)).toEqual([{ operation: 'confirm', token: 'fresh' }]);
 });
 
-test('an expired move can only repeat the original lookup until the new selection is confirmed', { tag: '@ui' }, async ({ page, request }) => {
-  await desktop(page, request);
-  const input = 'Move my New tickets from last sprint to this sprint';
+test('an expired action can only repeat the original lookup until the new selection is confirmed', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request);
+  state.chatActions = true;
+  const input = 'Archive my unpublished drafts';
   const reads = [], writes = [];
   await page.route('/api/director/messages', route => {
     reads.push(route.request().postDataJSON());
-    return route.fulfill({ json: ticketPlan('token' + reads.length, reads.length) });
+    return route.fulfill({ json: actionPlan('token' + reads.length, reads.length) });
   });
-  await page.route('/api/director/ticket-moves', route => {
+  await page.route('/api/director/actions', route => {
     writes.push(route.request().postDataJSON());
     return route.fulfill({ status: 409, json: { error: 'This preview expired or was already used.' } });
   });
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Request' }).fill(input);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await page.getByRole('button', { name: 'Move 1 ticket to Sprint 5' }).click();
+  await page.getByRole('button', { name: 'Archive 1 draft' }).click();
   await expect(page.getByRole('alert')).toContainText('expired');
   await page.getByRole('button', { name: 'Refresh preview' }).click();
-  await expect(page.getByRole('button', { name: 'Move 2 tickets to Sprint 5' })).toBeVisible();
-  expect(reads[1]).toMatchObject({ input, kind: 'previewMove', connectionId: 'board1' });
-  expect(writes).toEqual([{ operation: 'move', token: 'token1' }]);
+  await expect(page.getByRole('button', { name: 'Archive 2 drafts' })).toBeVisible();
+  expect(reads[1]).toMatchObject({ input, kind: 'previewAction', connectionId: 'docs' });
+  expect(writes).toEqual([{ operation: 'confirm', token: 'token1' }]);
 });
 
-test('a read-only board without an actionable ticket plan keeps its sprint link', { tag: '@ui' }, async ({ page, request }) => {
-  const state = await desktop(page, request);
-  state.extensions = [{ connector: 'sample', id: 'queue', kind: 'workspace', title: 'Tickets', projects: [{ id: 'board1', name: 'Team' }] }];
-  await page.route('/api/extensions/sample/queue?projectId=board1', route => route.fulfill({ contentType: 'text/html', body: '<p>Source board</p>' }));
-  const { message, board, rows } = ticketPlan('unused');
-  await page.route('/api/director/messages', route => route.fulfill({ json: { message: message + ' No tickets were moved.', board, rows, permission: 'Move iteration' } }));
-  await page.goto('/');
-  await page.getByRole('textbox', { name: 'Request' }).fill('Move my New tickets from last sprint to this sprint');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(page.getByText(/No tickets were moved/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Enable “Move work-item iteration”' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Use ticket' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Open board' })).toHaveAttribute('href', '/extensions/sample/queue?repository=board1&sprint=previous');
-  await page.getByRole('link', { name: 'Open board' }).click();
-  await expect(page.locator('iframe[title="Tickets"]')).toHaveAttribute('src', '/api/extensions/sample/queue?projectId=board1#sprint=previous');
+test('Chat asks for a connection, handles a non-actionable response, then sends unrelated replies normally', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request), actions = [], followups = [];
+  state.chatActions = true;
+  const run = { id: 'c11', input: 'Review drafts', title: 'Review', summary: 'Two are still unpublished.',
+    createdAt: new Date().toISOString(), mode: 'live', kind: 'answer', status: 'ready', project: { name: 'Workspace' },
+    director: true, sessionId: 'owner', events: [], interactions: [], checks: [], artifacts: [] };
+  state.runs = [run];
+  await page.route('/api/runs/c11/events', route => route.fulfill({ contentType: 'text/event-stream', body: 'data: ' + JSON.stringify(run) + '\n\n' }));
+  await page.route('/api/runs/c11/history', route => route.fulfill({ json: [] }));
+  await page.route('/api/director/messages', route => {
+    const body = route.request().postDataJSON();
+    actions.push(body);
+    if (body.kind === 'matchAction') return route.fulfill({ json: {} });
+    if (body.input === 'Why?') return route.fulfill({ json: { matched: false } });
+    if (!body.connectionId) return route.fulfill({ status: 409, json: { error: 'Choose a connection',
+      question: { kind: 'connection', candidates: [{ id: 'docs', name: 'Documentation' }] } } });
+    return route.fulfill({ json: { message: 'There are no drafts to archive.', preview: {}, rows: [] } });
+  });
+  await page.route('/api/runs/c11/followup', route => {
+    followups.push(route.request().postDataJSON());
+    return route.fulfill({ json: run });
+  });
+  await page.goto('/chat/c11');
+  const input = page.getByPlaceholder('Reply to Dispatch…');
+  const send = page.getByRole('button', { name: 'Continue', exact: true });
+  await input.fill('Archive drafts');
+  await send.click();
+  await page.getByRole('button', { name: 'Documentation' }).click();
+  await expect(page.getByText('There are no drafts to archive.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Archive/ })).toHaveCount(0);
+  expect(followups).toEqual([]);
+  expect(actions.at(-1)).toEqual({ input: 'Archive drafts', kind: 'previewAction', connectionId: 'docs', projectId: 'auto' });
+  await input.fill('Why?');
+  await send.click();
+  await expect.poll(() => followups).toEqual([{ input: 'Why?' }]);
 });
 
 test('Home continues a read-only conversation until New topic', { tag: '@ui' }, async ({ page, request }) => {
   const state = await desktop(page, request), paths = [];
   state.preferences.values['composer.afterDispatch'] = 'stay';
+  state.chatActions = true;
   await page.route(/\/api\/(director\/messages|runs\/[^/]+\/followup)$/, route => {
+    const { input, kind } = route.request().postDataJSON();
+    if (kind === 'previewAction') {
+      paths.push(kind);
+      return route.fulfill({ json: input === 'Archive drafts' ? actionPlan('drafts') : { matched: false } });
+    }
     paths.push(new URL(route.request().url()).pathname);
-    const input = route.request().postDataJSON().input;
     const run = { id: String(paths.length), mode: 'live', title: input, project: { name: 'Example' },
       status: 'ready', kind: 'answer', resumable: true, createdAt: new Date().toISOString() };
     state.runs.unshift(run);
@@ -258,14 +293,18 @@ test('Home continues a read-only conversation until New topic', { tag: '@ui' }, 
   await input.press('Enter');
   await expect(page.getByText('A direct reply 1')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open chat' })).toHaveAttribute('href', '/chat/1');
+  await input.fill('Archive drafts');
+  await input.press('Enter');
+  await expect(page.getByRole('button', { name: 'Archive 1 draft' })).toBeVisible();
+  await page.getByRole('button', { name: 'Dismiss preview' }).click();
   await input.fill('Why?');
   await input.press('Enter');
-  await expect(page.getByText('A direct reply 2')).toBeVisible();
+  await expect(page.getByText('A direct reply 4')).toBeVisible();
   await page.getByRole('button', { name: 'New topic' }).click();
   await input.fill('Tell me about another project');
   await input.press('Enter');
-  await expect(page.getByText('A direct reply 3')).toBeVisible();
-  expect(paths).toEqual(['/api/director/messages', '/api/runs/1/followup', '/api/director/messages']);
+  await expect(page.getByText('A direct reply 5')).toBeVisible();
+  expect(paths).toEqual(['/api/director/messages', 'previewAction', 'previewAction', '/api/runs/1/followup', '/api/director/messages']);
 });
 
 test('Review sends only visible questions and keeps a failed submission retryable', { tag: '@tasks' }, async ({ page, request }) => {

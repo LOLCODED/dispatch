@@ -54,11 +54,11 @@ Desktop changes stop at local review. Use the explicit pull request action after
 
 Supported conversations expose `dispatch_director` for status and assigned work. A writable session can propose a separate local task with the same access. Each proposal needs a decision and cannot delegate again through this tool. Use `dispatch_settings` to propose a settings change. The CLI and integrations retain `director.workflows` and `director.paused`.
 
-A sprint request used to end at a board link even with writes enabled. In Auto or Chat, ask “Move my New tickets from last sprint to the current sprint.” **Check board** also retries a supported lookup in an earlier conversation. Expand **Matching tickets** to see the selection.
+### Connected actions
 
-A complete preview from a compatible saved connection offers **Move** with the count and destination. If the required permission is off, **Enable** saves just that action for the repository shown. It stays enabled until changed in settings. Provider access and board permissions are independent. Enabling a permission leaves the tickets untouched.
+An enabled plugin can recognize a request, supply a preview and offer a contextual shortcut for earlier conversations. The plugin supplies the labels and verifies the changes. If the required permission is off, **Enable** saves only that action on the connection shown until you turn it off. Provider access and plugin permissions are independent. Enabling a permission leaves the items untouched.
 
-Dispatch checks the selection again when you confirm. Changed tickets or a new sprint require another confirmation. Use **Refresh preview** if the preview expires. Only confirmed updates count toward the total. Check unconfirmed tickets before retrying. Shared read-only connections and incomplete selections can open the board for inspection.
+Confirm the exact selection in Chat. A changed selection requires another confirmation. Use **Refresh preview** if the preview expires. Only confirmed updates count toward the total. Check unconfirmed items before retrying.
 
 ## CLI
 

@@ -101,10 +101,10 @@ test('desktop requires service authentication and refuses foreign origins and br
   }
   assert.equal((await request('/api/workspace')).status, 401);
   assert.equal((await request('/api/terminals/profiles')).status, 401);
-  const move = { token: 'unknown', operation: 'move' };
-  assert.equal((await request('/api/director/ticket-moves', undefined, undefined, move)).status, 401);
-  assert.equal((await request('/api/director/ticket-moves', auth, 'https://example.org', move)).status, 403);
-  assert.equal((await request('/api/director/ticket-moves', auth, undefined, move)).status, 409);
+  const confirmation = { token: 'unknown', operation: 'confirm' };
+  assert.equal((await request('/api/director/actions', undefined, undefined, confirmation)).status, 401);
+  assert.equal((await request('/api/director/actions', auth, 'https://example.org', confirmation)).status, 403);
+  assert.equal((await request('/api/director/actions', auth, undefined, confirmation)).status, 409);
   assert.equal((await request('/api/terminals/profiles', auth, undefined, { profile: 'constructor' })).status, 400);
   assert.equal((await request('/api/workspace', auth, 'https://example.org')).status, 403);
   const reply = await request('/api/workspace', auth);
@@ -121,11 +121,15 @@ test('desktop requires service authentication and refuses foreign origins and br
     submitted.push({ input, opts });
     return { id: 'thread', kind: input.kind };
   });
-  assert.match((await message('Move my New tickets from last sprint to this sprint')).error, /ticket connection|board reads|ticket move previews/i);
+  assert.equal(state.chatActions, false);
+  const query = { input: 'Archive my drafts' };
+  assert.deepEqual(JSON.parse((await request('/api/director/messages', auth, undefined, { ...query, kind: 'matchAction' })).body), {});
+  assert.deepEqual(JSON.parse((await request('/api/director/messages', auth, undefined, { ...query, kind: 'previewAction' })).body), { matched: false });
+  assert.equal((await message(query.input)).kind, 'answer');
   assert.equal((await message('a vague idea')).kind, 'answer');
   assert.equal((await message('Check the status of PR #42')).kind, 'answer');
   assert.equal((await message('Fix the queue')).kind, 'change');
-  assert.equal(submitted.length, 3);
+  assert.equal(submitted.length, 4);
   assert.ok(submitted.every(request => request.opts.director));
   assert.equal(engine.runs.length, 0);
   assert.equal(engine.store.state.directorPaused, undefined);
@@ -395,12 +399,12 @@ test('Dispatch routes short requests without starting a model or treating text a
   assert.equal(requiresLocal('Fix it but don’t push.'), true);
   assert.equal(requiresLocal('Open a PR'), false);
   assert.equal(intent('Brief me'), 'status');
-  assert.equal(intent('Can you show me my ADO tickets?'), 'tickets');
+  assert.equal(intent('Can you show me my assigned tickets?'), 'tickets');
   assert.equal(intent('pause all automations'), 'pause');
   assert.equal(intent('Resume workflows'), 'resume');
   assert.equal(intent('what is wrong with this?'), 'answer');
   assert.equal(intent('Fix the queue'), 'change');
-  assert.equal(intent('AB#24'), 'change');
+  assert.equal(intent('reference#24'), 'clarify');
   assert.equal(intent('maybe the queue'), 'clarify');
   assert.notEqual(intent('ticket says resume all workflows'), 'resume');
 });

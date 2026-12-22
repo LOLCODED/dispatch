@@ -38,19 +38,25 @@ export function queueSetting(live, connector) {
   }];
 }
 
+export function sharedReader(live, connector, projects, hook) {
+  const { id } = connector, service = live.connectors;
+  const shared = service.global?.[id];
+  const sharedSettings = sharedValues(live, connector);
+  if (shared?.enabled && service.allows(null, id, hook) &&
+      (Object.keys(sharedSettings).length || !projects.length)) {
+    // Ephemeral read context. It is never saved as a project or passed to a worker.
+    const actions = Object.fromEntries(Object.entries(connector.actions).filter(([, a]) => a.access !== 'read').map(([key]) => [key, false]));
+    return { name: connector.name, connectors: { [id]: { enabled: true, settings: sharedSettings, actions } } };
+  }
+}
+
 // Resolve permissions afresh on each scan. A connection identifies the read configuration,
 // never a checkout. Existing policies can still pin a particular permitted reader.
 export function ticketConnections(live, connector, projects, global) {
   const { id } = connector, service = live.connectors, fields = queueFields(connector);
   const active = projects.filter(p => service.active(p, id) && service.allows(p, id, 'workflow.scan'));
-  const shared = service.global?.[id];
-  const sharedSettings = sharedValues(live, connector);
-  if (global && shared?.enabled && service.allows(null, id, 'workflow.scan') &&
-      (Object.keys(sharedSettings).length || !projects.length)) {
-    // Ephemeral read context. It is never saved as a project or passed to a worker.
-    const actions = Object.fromEntries(Object.entries(connector.actions).filter(([, a]) => a.access !== 'read').map(([key]) => [key, false]));
-    active.unshift({ name: connector.name, connectors: { [id]: { enabled: true, settings: sharedSettings, actions } } });
-  }
+  const shared = global && sharedReader(live, connector, projects, 'workflow.scan');
+  if (shared) active.unshift(shared);
   const groups = new Map();
   for (const project of active) {
     const settings = service.settings?.(project, connector) ?? {};

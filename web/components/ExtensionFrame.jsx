@@ -9,7 +9,7 @@ export const extensionPath = view => `/extensions/${view.connector}/${view.id}`;
 const sorts = [{ value: 'default', label: 'Board order' }, { value: 'title', label: 'Title' }];
 const appearanceTokens = ['background', 'foreground', 'card', 'primary', 'primary-foreground', 'secondary', 'muted-foreground', 'border', 'success', 'danger', 'attention', 'active', 'mono'];
 
-export function ExtensionFrame({ view, scope, heading, sprint }) {
+export function ExtensionFrame({ view, scope, heading, fragment }) {
   const frame = useRef(null), alive = useRef(false), waiting = useRef(false);
   const [pending, setPending] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [result, setResult] = useState(null), [list, setList] = useState(null), [page, setPage] = useState(0);
@@ -100,6 +100,6 @@ export function ExtensionFrame({ view, scope, heading, sprint }) {
     </section>}
     {error && <p role="alert" className="error">{error}</p>}
     {result && <p role="status" className="extension-result">Ticket linked to a Dispatch run. <Link href={`/runs/${result}`}>Open run</Link></p>}
-    <iframe ref={frame} title={view.title} sandbox="allow-scripts" src={`${endpoint}?${context}` + (sprint ? '#sprint=' + encodeURIComponent(sprint) : '')} onLoad={() => { sendList(); sendAppearance(); }}/>
+    <iframe ref={frame} title={view.title} sandbox="allow-scripts" src={`${endpoint}?${context}` + (fragment || '')} onLoad={() => { sendList(); sendAppearance(); }}/>
   </div>;
 }

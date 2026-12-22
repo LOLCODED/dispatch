@@ -3,7 +3,7 @@ export const contractVersion = 1;
 export const runEvents = ['run.ready', 'run.blocked', 'run.failed', 'run.cancelled'];
 
 export const hookNames = new Set([
-  'workflow.inbox', 'workflow.merge', 'workflow.scan', 'ticket.detect', 'ticket.read', 'ticket.previewMove', 'ticket.revision', 'ticket.comment', 'ticket.states', 'ticket.setState',
+  'workflow.inbox', 'workflow.merge', 'workflow.scan', 'ticket.detect', 'ticket.read', 'chat.match', 'chat.preview', 'ticket.revision', 'ticket.comment', 'ticket.states', 'ticket.setState',
   'database.url', 'database.connect', 'database.disconnect', 'database.query', 'database.provision', 'database.release', 'database.snapshot', 'database.changes',
   'delivery.push', 'delivery.findPullRequest', 'delivery.openPullRequest', 'delivery.describe', 'delivery.checks', 'delivery.checkLogs', 'delivery.reviews',
   ...runEvents,
@@ -44,11 +44,15 @@ function validateAction(connector, id, action, seen, tools) {
   if (!['read', 'write'].includes(action.access)) fail(connector, `action ${id} access must be read or write.`);
   if ((action.hooks !== undefined && !isRecord(action.hooks)) || (action.tools !== undefined && !isRecord(action.tools))) fail(connector, `action ${id} hooks and tools must be objects.`);
   if (action.ui !== undefined && (!isRecord(action.ui) || Object.entries(action.ui).some(([name, handler]) => !actionId.test(name) || typeof handler !== 'function'))) fail(connector, `action ${id} ui must map operation ids to functions.`);
-  if (!Object.keys(action.hooks ?? {}).length && !Object.keys(action.tools ?? {}).length && !Object.keys(action.ui ?? {}).length) fail(connector, `action ${id} needs a hook, tool or UI operation.`);
+  if (action.chatApply !== undefined && (typeof action.chatApply !== 'function' || action.access !== 'write'))
+    fail(connector, 'chatApply needs a write action and a function.');
+  if (Boolean(action.hooks?.['chat.match']) !== Boolean(action.hooks?.['chat.preview']))
+    fail(connector, 'chat.match and chat.preview belong on the same read action.');
+  if (!action.chatApply && !Object.keys(action.hooks ?? {}).length && !Object.keys(action.tools ?? {}).length && !Object.keys(action.ui ?? {}).length) fail(connector, `action ${id} needs a hook, tool or UI operation.`);
   for (const [name, tool] of Object.entries(action.tools ?? {})) validateTool(connector, name, tool, tools);
   for (const [name, hook] of Object.entries(action.hooks ?? {})) {
     if (!hookNames.has(name)) fail(connector, `unknown hook ${name}.`);
-    if (name === 'ticket.previewMove' && action.access !== 'read') fail(connector, 'ticket.previewMove needs a read action.');
+    if (name.startsWith('chat.') && action.access !== 'read') fail(connector, name + ' needs a read action.');
     if (typeof hook !== 'function') fail(connector, `hook ${name} must be a function.`);
     if (seen.has(name)) fail(connector, `hook ${name} belongs to two actions.`);
     seen.add(name);

@@ -1,12 +1,11 @@
-import { ticketCatalog } from './ticket-sources.mjs';
+import { ticketCatalog, ticketSources } from './ticket-sources.mjs';
 // First, so an outdated Node.js stops with its version before any later module can fail obscurely.
 import './node-version.mjs';
 import { randomBytes } from 'node:crypto';
 import { verifyEvent, verifyTicketEvent } from './review-events.mjs';
 import { workspaceOf } from './workspaces.mjs';
 import { reviewOutcome, linkedBlockers } from './briefing.mjs';
-import { isTicketMove } from './ticket-move.mjs';
-import { ticketMove } from './ticket-move-service.mjs';
+import { chatAction, hasChatActions, matchAction, previewAction } from './chat-actions.mjs';
 import { assigned, blockers, reviewExcerpt, briefing, desktopTaskKind, intent } from './director-control.mjs';
 import { stagedSchedules } from './schedule-import.mjs';
 import { Director } from './director.mjs';
@@ -224,24 +223,29 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           if (run.kind !== 'answer') throw new InputError('Choose a conversation.', 404);
           return json(res, 200, { id: run.id, answer: run.question || run.summary?.slice(0, 4000) });
         }
-        if (req.method === 'POST' && path === '/api/director/ticket-moves')
-          return json(res, 200, await ticketMove(live, await jsonBody(req, 2048)));
+        if (req.method === 'POST' && path === '/api/director/actions')
+          return json(res, 200, await chatAction(live, await jsonBody(req, 2048)));
         if (req.method==='POST' && path==='/api/director/messages') {
           if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
           const input = await body(req, runBodyLimit);
           if (typeof input.input!=='string') throw new InputError('Enter a request.');
           const conversational = input.kind === 'auto';
-          if (conversational || input.kind === 'previewMove') {
-            const action=intent(input.input);
+          if (conversational || input.kind === 'matchAction' || input.kind === 'previewAction') {
             const id=input.projectId==='auto' ? undefined : input.projectId;
             const scope = workspaceOf(live, input.workspaceId);
-            if (isTicketMove(input.input) && !input.files?.length && !input.images?.length)
-              return json(res, 200, await assigned(live, id, undefined, { scope, connectionId: input.connectionId, move: input.input }));
-            if (input.kind === 'previewMove') throw new InputError('Describe the ticket move without attachments.');
+            const options = { projectId: id, scope, connectionId: input.connectionId };
+            if (input.kind === 'matchAction') return json(res, 200, matchAction(live, input.input, options));
+            if (!input.files?.length && !input.images?.length) {
+              const preview = await previewAction(live, input.input, options);
+              if (!conversational || preview.matched !== false) return json(res, 200, preview);
+            } else if (!conversational) throw new InputError('Remove attachments to preview this action.');
+            const named = /\bmy (?:open |assigned )?([a-z][a-z0-9]+) (tickets|work items)[?!.]*$/i.exec(input.input.trim());
+            const sourceId = named && ticketSources(live).find(({ connector }) => connector.id === named[1].toLowerCase())?.connector.id;
+            const action = intent(sourceId ? input.input.replace(named[0], 'my ' + named[2]) : input.input);
             if (action === 'status') return json(res, 200, briefing(engine, id, scope));
             if (action === 'blockers') return json(res, 200, blockers(engine, id, scope));
             if (action === 'tickets' || action === 'pickup')
-              return json(res, 200, await assigned(live, id, undefined, { scope, pickup: action === 'pickup', connectionId: input.connectionId }));
+              return json(res, 200, await assigned(live, id, undefined, { scope, pickup: action === 'pickup', connectionId: input.connectionId, sourceId }));
             if (action==='pause' || action==='resume') return json(res,200,{confirm:action});
             input.kind=action==='clarify' ? 'answer' : action;
           }
@@ -276,7 +280,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
       if (req.method === 'GET' && path === '/api/workspace') { live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
       if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
-        ...(host && { hosted: true }), ticketSources:ticketCatalog(live),
+        ...(host && { hosted: true }), ticketSources:ticketCatalog(live), chatActions:hasChatActions(live),
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
           projects:live.projects.filter(p=>live.connectors.active(p,connector.id) && live.connectors.allows(p,connector.id,'workflow.scan')).map(p=>p.id)

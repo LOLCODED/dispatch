@@ -1,6 +1,4 @@
 import { ticketConnections, ticketSources } from './ticket-sources.mjs';
-import { previewMove } from './ticket-move-service.mjs';
-import { isTicketMove } from './ticket-move.mjs';
 import { desktopBrief } from './briefing.mjs';
 import { boardView, pullRequestState } from './board-state.mjs';
 import { InputError } from './engine.mjs';
@@ -37,7 +35,7 @@ export function intent(text) {
   if (/^what(?:'s|’s| is) blocking my (?:prs|pull requests)$/.test(line)) return 'blockers';
   if (line === 'check what needs my attention') return 'status';
   if (
-    /^(?:(?:show|list|pull|get|fetch|check)(?: me)? )?(?:my (?:open |assigned )?(?:ado )?(?:tickets|work items)|(?:tickets|work items) assigned to me)$/.test(
+    /^(?:(?:show|list|pull|get|fetch|check)(?: me)? )?(?:my (?:open |assigned )?(?:tickets|work items)|(?:tickets|work items) assigned to me)$/.test(
       line,
     )
   )
@@ -56,7 +54,7 @@ export function intent(text) {
   )
     return 'answer';
   if (
-    /^(?:(?:fix|change|add|update|implement|create|build|make|remove|refactor|write|start|work on|delegate|set|enable|disable|switch|turn on|turn off)\b|https?:\/\/\S+$|ab#\d+$)/.test(
+    /^(?:(?:fix|change|add|update|implement|create|build|make|remove|refactor|write|start|work on|delegate|set|enable|disable|switch|turn on|turn off)\b|https?:\/\/\S+$)/.test(
       line,
     )
   )
@@ -120,10 +118,10 @@ export function briefing(engine, projectId, scope) {
   };
 }
 
-export async function assigned(live, projectId, signal, { scope, pickup = false, connectionId, move } = {}) {
+export async function assigned(live, projectId, signal, { scope, pickup = false, connectionId, sourceId } = {}) {
   const projects = (live.router?.saved ?? live.projects)
     .filter(p => (!projectId || p.id === projectId) && (!scope || scope.projectIds.includes(p.id)));
-  let options = ticketSources(live).flatMap(({ connector }) =>
+  let options = ticketSources(live).filter(({ connector }) => !sourceId || connector.id === sourceId).flatMap(({ connector }) =>
     ticketConnections(live, connector, projects, !scope && !projectId));
   const saved = live.engine?.store.state.workflows?.find(w => !w.paused && w.source === 'tickets' && w.workspaceId === (scope?.id ?? 'all'));
   if (connectionId) options = options.filter(o => o.key === connectionId);
@@ -140,10 +138,6 @@ export async function assigned(live, projectId, signal, { scope, pickup = false,
   }
   const timeout = AbortSignal.timeout(55000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  if (move !== undefined) {
-    if (pickup || !isTicketMove(move)) throw new InputError('Choose a ticket move to preview.');
-    return previewMove(live, options[0], move, requestSignal);
-  }
   const [{ project, connector, label, key, read }] = options;
   if (pickup && !read) throw new InputError('Enable ticket reads before starting work.');
   let items;

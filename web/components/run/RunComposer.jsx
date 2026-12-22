@@ -1,8 +1,7 @@
-import { TicketPreview } from '@/components/TicketPreview';
-import { isTicketMove } from '../../../src/ticket-move.mjs';
+import { ActionPreview, previewAction } from '@/components/ActionPreview';
 import { Dictate } from '@/components/Dictate';
-import { useId, useState } from 'react';
-import { ArrowUpRight, Eraser, ListPlus, Square } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { ArrowUpRight, Eraser, ListChecks, ListPlus, Square } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { RunModel } from '@/components/run/RunModel';
 import { CommandTextarea } from '@/components/CommandTextarea';
@@ -57,28 +56,41 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
   const attachments = useAttachments(`run:${run.id}`, setError), reading = attachments.documents.reading;
   const mode = composerMode(run), locked = mode === 'handoff', canSend = mode === 'followup' || mode === 'interrupt', suggestion = mode === 'followup' && !(state.desktop && run.kind === 'answer') ? suggestedReply(run) : null;
   const conversation = state.desktop && run.kind === 'answer' && mode === 'followup';
-  const [preview, setPreview] = useState(null), [lookup, setLookup] = useState('');
-  const canPreview = state.desktop && run.director && conversation && !question;
-  const readBoard = (input, connectionId) => api('/api/director/messages', {
-    kind: 'previewMove', input, connectionId, workspaceId: run.scope?.id,
-    projectId: run.repositorySelection?.mode === 'manual' ? run.projectId : 'auto',
-  });
-  const checkBoard = (input, connectionId) => perform(async () => {
+  const [preview, setPreview] = useState(null), [lookup, setLookup] = useState(null);
+  const [actionLabel, setActionLabel] = useState('');
+  const canPreview = Boolean(state.chatActions && run.director && conversation && !question);
+  const workspaceId = run.scope?.id, projectId = run.repositorySelection?.mode === 'manual' ? run.projectId : 'auto';
+  useEffect(() => {
+    setActionLabel('');
+    if (!canPreview || !run.input) return;
+    const controller = new AbortController();
+    api('/api/director/messages', { kind: 'matchAction', input: run.input, projectId, workspaceId }, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setActionLabel(result.label ?? ''); })
+      .catch(() => {}); // This optional shortcut never prevents a normal reply.
+    return () => controller.abort();
+  }, [canPreview, run.input, projectId, workspaceId]);
+  const checkAction = async (input, connectionId, followup = false) => {
     setQuestion(null);
     setPreview(null);
-    setLookup(input);
-    const result = await readBoard(input, connectionId);
+    const request = { input, connectionId, projectId, workspaceId };
+    setLookup(request);
+    const result = await previewAction(request);
+    if (result.matched === false) {
+      if (followup) return false;
+      throw new Error('This action is no longer available.');
+    }
     if (input === draft) setDraft('');
     setPreview(result);
-  });
+    return true;
+  };
   const submit = event => {
     event.preventDefault();
-    if (locked || dictating) return;
+    if (locked || dictating || busy) return;
     if (command?.name === 'todo') { perform(async () => { if (!command.text) throw new Error('Describe the task after /todo.'); const task = await api('/api/tasks', { projectId: run.projectId, input: command.text, sourceRunId: run.id, ...savedTaskImages(attachments) }); setDraft(''); attachments.clear(); setSavedTask(task.title); window.dispatchEvent(new Event('dispatch-refresh')); }); return; }
     if (command) { if (!command.text) { navigate('/brain'); return; } perform(async () => { const result = await api('/api/brain/forget', { text: command.text, projectId: run.projectId }); setForget({ query: command.text, matches: result.matches }); }); return; }
     if (!canSend || !draft.trim() || reading) return;
-    if (canPreview && !attachments.any && isTicketMove(draft)) return checkBoard(draft);
     perform(async () => {
+      if (canPreview && !attachments.any && await checkAction(draft, undefined, true)) return;
       const next = await api(`/api/runs/${run.id}/${mode === 'interrupt' ? 'interrupt' : 'followup'}`, { input: draft, ...attachments.payload() });
       setDraft('');
       attachments.clear();
@@ -90,20 +102,20 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
   const keys = event => { submitOnShortcut(event, keybinds.send); acceptSuggestion(event, suggestion, draft, setDraft); };
   const change = event => { setDraft(event.target.value); setSavedTask(''); };
   return <>
-    {preview && <TicketPreview result={preview} dismiss={() => setPreview(null)}
-      onRecheck={connectionId => readBoard(lookup, connectionId)}/>}
+    {preview && <ActionPreview result={preview} lookup={lookup} dismiss={() => setPreview(null)}/>}
     <form onSubmit={submit} onPaste={attachments.pasted.paste} className={`composer run-composer ${drop.over ? 'is-drop-target' : ''}`} {...drop.handlers}>
     <label className="sr-only" htmlFor={field}>{question ? 'Your answer' : 'Continue this ticket'}</label>
     <CommandTextarea ref={composerRef} id={field} value={draft} accent={!question} onChange={change} onKeyDown={keys} placeholder={conversation ? 'Reply to Dispatch…' : suggestion ?? placeholders[mode]} aria-describedby={suggestion ? hint : undefined} maxLength={12000} rows={2} disabled={locked}/>
     <AttachmentList attachments={attachments} busy={busy}/>
     {forget && <ForgetCard query={forget.query} matches={forget.matches} projects={state.projects} onDone={() => { setForget(null); setDraft(''); }}/>}
-    {choice?.kind === 'connection' && <div className="composer-actions">{choice.candidates.map(item =>
-      <button type="button" key={item.id} disabled={busy} onClick={() => checkBoard(lookup, item.id)}>{item.name}</button>)}</div>}
+    {canPreview && lookup && choice?.kind === 'connection' && <div className="composer-actions">{choice.candidates.map(item =>
+      <button type="button" key={item.id} disabled={busy} onClick={() => perform(() => checkAction(lookup.input, item.id))}>{item.name}</button>)}</div>}
     <div className="composer-bar">
       <div className="composer-pickers">{conversation ? <small className="muted">{preview ? 'Read-only agent' : 'Read only'}</small> : run.kind !== 'landing' && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError}/>}</div>
       <div className="composer-actions">
-        {canPreview && !preview && !draft && !choice && isTicketMove(run.input) &&
-          <button type="button" className="check-board" disabled={busy} onClick={() => checkBoard(run.input)}>{busy ? 'Checking…' : 'Check board'}</button>}
+        {canPreview && actionLabel && !preview && !draft && !choice && !attachments.any &&
+          <IconButton type="button" icon={ListChecks} label={actionLabel} disabled={busy}
+            onClick={() => perform(() => checkAction(run.input))}/>}
         {suggestion && !question && !draft.trim() && <small id={hint} className="suggestion-hint"><kbd>Tab</kbd> to use</small>}
         {state.desktop && <Dictate disabled={busy || locked} onBusy={listen} onError={setError} onText={text => {
           const next = draft.trimEnd() + (draft.trim() ? ' ' : '') + text;

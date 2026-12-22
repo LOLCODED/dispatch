@@ -29,7 +29,7 @@ test('a contributed board queues one verified change and opens its run tile', { 
     await expect(board.getByRole('status')).toHaveText('Current sprint · New');
     await board.getByRole('button', { name: 'Apply move' }).click();
     await expect(board.getByRole('alert')).toContainText('is switched off');
-    const configuration = page.getByRole('combobox', { name: 'Board configuration' });
+    const configuration = page.getByRole('combobox', { name: 'Connection' });
     const source = await configuration.getAttribute('data-value');
     await configuration.click();
     await expect(page.getByRole('option', { name: secondary.name })).toBeVisible();
