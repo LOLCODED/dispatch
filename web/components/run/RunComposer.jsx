@@ -1,5 +1,5 @@
 import { Dictate } from '@/components/Dictate';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ArrowUpRight, Eraser, ListPlus, Square } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { RunModel } from '@/components/run/RunModel';
@@ -47,6 +47,7 @@ function SubmitButton({ mode, command, question, disabled }) {
 }
 
 export function RunComposer({ run, question, draft, setDraft, composerRef, onUpdate, onContinue }) {
+  const field = useId(), hint = field + '-hint';
   const [dictating, listen] = useState(false);
   const [forget, setForget] = useState(null), [savedTask, setSavedTask] = useState('');
   const { state } = useWorkspace(), { keybinds } = usePreferences(), command = question ? null : parseCommand(draft);
@@ -60,19 +61,26 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
     if (command?.name === 'todo') { perform(async () => { if (!command.text) throw new Error('Describe the task after /todo.'); const task = await api('/api/tasks', { projectId: run.projectId, input: command.text, sourceRunId: run.id, ...savedTaskImages(attachments) }); setDraft(''); attachments.clear(); setSavedTask(task.title); window.dispatchEvent(new Event('dispatch-refresh')); }); return; }
     if (command) { if (!command.text) { navigate('/brain'); return; } perform(async () => { const result = await api('/api/brain/forget', { text: command.text, projectId: run.projectId }); setForget({ query: command.text, matches: result.matches }); }); return; }
     if (!canSend || !draft.trim() || reading) return;
-    perform(async () => { const next = await api(`/api/runs/${run.id}/${mode === 'interrupt' ? 'interrupt' : 'followup'}`, { input: draft, ...attachments.payload() }); setDraft(''); attachments.clear(); onUpdate(next); if (onContinue) onContinue(next.id); else navigate(`/runs/${next.id}`); });
+    perform(async () => {
+      const next = await api(`/api/runs/${run.id}/${mode === 'interrupt' ? 'interrupt' : 'followup'}`, { input: draft, ...attachments.payload() });
+      setDraft('');
+      attachments.clear();
+      onUpdate(next);
+      if (onContinue) onContinue(next.id);
+      else navigate(`/runs/${next.id}`);
+    });
   };
   const keys = event => { submitOnShortcut(event, keybinds.send); acceptSuggestion(event, suggestion, draft, setDraft); };
   const change = event => { setDraft(event.target.value); setSavedTask(''); };
   return <form onSubmit={submit} onPaste={attachments.pasted.paste} className={`composer run-composer ${drop.over ? 'is-drop-target' : ''}`} {...drop.handlers}>
-    <label className="sr-only" htmlFor="followup-input">{question ? 'Your answer' : 'Continue this ticket'}</label>
-    <CommandTextarea ref={composerRef} id="followup-input" value={draft} accent={!question} onChange={change} onKeyDown={keys} placeholder={conversation ? 'Reply to Dispatch…' : suggestion ?? placeholders[mode]} aria-describedby={suggestion ? 'followup-suggestion' : undefined} maxLength={12000} rows={2} disabled={locked}/>
+    <label className="sr-only" htmlFor={field}>{question ? 'Your answer' : 'Continue this ticket'}</label>
+    <CommandTextarea ref={composerRef} id={field} value={draft} accent={!question} onChange={change} onKeyDown={keys} placeholder={conversation ? 'Reply to Dispatch…' : suggestion ?? placeholders[mode]} aria-describedby={suggestion ? hint : undefined} maxLength={12000} rows={2} disabled={locked}/>
     <AttachmentList attachments={attachments} busy={busy}/>
     {forget && <ForgetCard query={forget.query} matches={forget.matches} projects={state.projects} onDone={() => { setForget(null); setDraft(''); }}/>}
     <div className="composer-bar">
       <div className="composer-pickers">{conversation ? <small className="muted">Read only</small> : run.kind !== 'landing' && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError}/>}</div>
       <div className="composer-actions">
-        {suggestion && !question && !draft.trim() && <small id="followup-suggestion" className="suggestion-hint"><kbd>Tab</kbd> to use</small>}
+        {suggestion && !question && !draft.trim() && <small id={hint} className="suggestion-hint"><kbd>Tab</kbd> to use</small>}
         {state.desktop && <Dictate disabled={busy || locked} onBusy={listen} onError={setError} onText={text => {
           const next = draft.trimEnd() + (draft.trim() ? ' ' : '') + text;
           if (next.length > 12000) return setError('Shorten your draft before dictating.');

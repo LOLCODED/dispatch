@@ -34,7 +34,7 @@ export function Briefing({ brief, connected }) {
       })}
       {count > 3 && <Link href="/#attention">{count - 3} more items need attention <ArrowRight size={14}/></Link>}
     </div>}
-    {background > 0 && <Link className="background-work" href="/sessions">{background} in progress</Link>}
+    {background > 0 && <Link className="background-work" href="/sessions?live=1">{background} in progress</Link>}
     {count > 0 && <AllWork/>}
   </section>;
 }

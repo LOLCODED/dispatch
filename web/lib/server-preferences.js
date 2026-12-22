@@ -26,9 +26,10 @@ export const preferenceNow = key => values[key];
 export function setPreference(key, value) {
   if (store(key, value)) emit();
   // Serialize writes per key. A slow resize must never overwrite a later split.
-  const write = (pending.get(key) ?? Promise.resolve()).then(() => send(key, value)).catch(() => {});
+  const write = (pending.get(key) ?? Promise.resolve()).then(() => send(key, value)).then(response => response.ok, () => false);
   pending.set(key, write);
   write.finally(() => { if (pending.get(key) === write) pending.delete(key); });
+  return write;
 }
 
 // The first refresh after this change moves what this browser had saved to the server once, for anything the install never stored.

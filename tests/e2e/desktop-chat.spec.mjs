@@ -278,6 +278,10 @@ test('Sessions restores split order, keeps terminal shortcuts out of the PTY and
   await expect(page.getByLabel('Search sessions')).toHaveCount(0);
   await expect(panes).toHaveCount(2);
   await expect(panes.last()).toHaveAccessibleName('codex terminal');
+  await page.locator('.pane-grip').last().dragTo(tab('codex'));
+  await expect(panes).toHaveCount(1);
+  await expect(panes.first()).toHaveAccessibleName('claude terminal');
+  await expect(tab('codex')).toBeVisible();
   expect(inputs).toEqual([]);
 });
 
@@ -476,6 +480,8 @@ test('Sessions keeps completed work out of the switcher and restores a split wit
   });
   await page.route('/api/terminals', route => { launches.push(route.request().postDataJSON()); return route.abort(); });
   await page.route(/\/api\/terminals\/[ab]$/, route => route.fulfill({ contentType: 'text/event-stream', body: ': attached\n\n' }));
+  // The test server serves the browser shell. Desktop routes come from the mocked workspace.
+  await page.route('/sessions', async route => route.fulfill({ response: await request.get('/') }));
   await page.goto('/sessions');
   await page.getByRole('button', { name: 'All sessions' }).click();
   await expect(page.getByText(/Completed review/)).toHaveCount(0);

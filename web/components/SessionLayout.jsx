@@ -88,7 +88,11 @@ export function useSessionLayout({ panes, tabs, ratio = 50, vertical, place, mov
     if (!surface.current) return null;
     const rect = surface.current.getBoundingClientRect();
     if (event.clientY < rect.top) {
-      const tab = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-session-tab]');
+      const target = document.elementFromPoint(event.clientX, event.clientY);
+      if (start.current?.grip && panes.length === 2 && target?.closest('.desk-tabs')) {
+        return { area: 'whole', label: 'Return to tabs', change: { panes: panes.filter(p => p !== id), focus: 0 } };
+      }
+      const tab = target?.closest('[data-session-tab]');
       const index = tabs.indexOf(tab?.dataset.sessionTab);
       if (index >= 0 && tabs.includes(id) && tabs[index] !== id) return { index, side: index > tabs.indexOf(id) ? 'after' : 'before' };
       return null;
@@ -99,14 +103,14 @@ export function useSessionLayout({ panes, tabs, ratio = 50, vertical, place, mov
     start.current = null;
     show(null);
   }
-  function dragProps(id) {
+  function dragProps(id, grip = false) {
     return {
       onPointerDown(event) {
         if (!event.isPrimary) return;
         moved.current = false;
         if (event.button !== 0 || event.pointerType === 'touch') return;
         event.currentTarget.setPointerCapture(event.pointerId);
-        start.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId };
+        start.current = { grip, x: event.clientX, y: event.clientY, pointer: event.pointerId };
       },
       onPointerMove(event) {
         const origin = start.current;

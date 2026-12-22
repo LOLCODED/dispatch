@@ -62,7 +62,7 @@ function App() {
   const { state, loaded } = useWorkspace();
   const path = usePath(), firstRun = useFirstRun(path);
   useAttention();
-  if (!loaded && path === '/') return <main className="desk-empty" role="status">Connecting to Dispatch…</main>;
+  if (!loaded && ['/', '/sessions', '/director', '/workflows', '/activity'].includes(path)) return <main className="desk-empty" role="status">Connecting to Dispatch…</main>;
   if (state.desktop && path !== '/welcome') return <div className="desktop-shell">
     <DesktopNav path={path}/>{route(path, firstRun.finish, true)}<WhatsNew/>
   </div>;

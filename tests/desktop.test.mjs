@@ -617,3 +617,28 @@ test('sign-in only runs fixed native commands from home and invalidates the logi
   assert.equal((await profiles.list()).codex.state, 'ready');
   await assert.rejects(profiles.resolve('codex', request), /Check this provider/);
 });
+
+test('desktop settings restore session layout after reopening the store without any live terminal processes', async t => {
+  const engine = setup(t);
+  const server = createServer(engine, { desktop: { resources: '.', token: 'test' } });
+  t.after(() => server.stopDesktop());
+  const layout = { tabs: ['b', 'a'], panes: ['a', 'b'], vertical: false, focus: 1, ratio: 62, views: { a: 'checks', b: 'terminal' },
+    terminals: [{ id: 'b', profile: 'shell', name: 'Example', projectId: 'aa' }] };
+  const settings = engine.live.settingsRegistry;
+  await settings.set('desktop.scope', 'abc');
+  await settings.set('desktop.sessions', { abc: layout });
+  for (const invalid of [{ ratio: 99 }, { tabs: ['a','a'] }, { panes: ['f'] }, { views: { a: 'unknown' } }])
+    await assert.rejects(settings.set('desktop.sessions', { abc: { ...layout, ...invalid } }), /does not take/);
+  const second = new Engine({ dataDir: engine.dataDir, desktop: true });
+  const next = createServer(second, { desktop: { resources: '.', token: 'other' } });
+  try {
+    const { values } = second.live.settingsRegistry.preferences();
+    assert.equal(values['desktop.scope'], 'abc');
+    assert.deepEqual(values['desktop.sessions'].abc, layout);
+    assert.deepEqual(new Terminals(second, '.').list(), []);
+  } finally {
+    next.stopDesktop();
+    await second.shutdown();
+    second.store.db.close();
+  }
+});

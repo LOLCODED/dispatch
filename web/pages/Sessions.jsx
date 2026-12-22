@@ -88,7 +88,7 @@ function SessionPane({ session, restart, continued, focused, focus, close, fail,
   </section>;
   return <section className="session-pane" data-focused={focused} onPointerDown={focus} onFocus={focus}>
     <header className="desk-tools session-toolbar">
-      {expand && <span className="pane-grip" {...drag} title={session.name + ' · Drag to move or double-click to expand'}
+      {expand && <span className="pane-grip" {...drag} title={session.name + ' · Drag to move, return to the tab strip or double-click to expand'}
         onDoubleClick={expand}><GripVertical size={15}/><span>{session.name} · {session.profile}</span></span>}
       {Object.entries(panelNames).map(([key, label]) => {
         const Icon = panelIcons[key];
@@ -134,8 +134,8 @@ function SessionDesk({ workspace, embedded, detached }) {
   const [restore, reopen] = useState(null);
   const [layout, update] = useState(() => detached ? { tabs: [detached], panes: [detached], focus: 0 } : readLayout(key));
   const [error, fail] = useState(''), [visible, display] = useState(true);
-  const [browse, toggle] = useState(false), controls = useListControls(sorts);
-  const target = params.get('worktree');
+  const [browse, toggle] = useState(params.has('live')), controls = useListControls(sorts);
+  const [target, setTarget] = useState(params.get('worktree'));
   const [launch, configure] = useState(Boolean(target || params.has('new')));
   const search = useRef(null), container = useRef(null);
   const openIds = new Set([...layout.tabs, destination]);
@@ -166,7 +166,9 @@ function SessionDesk({ workspace, embedded, detached }) {
       next.views = Object.fromEntries(Object.entries(next.views ?? {}).filter(([id]) => ids.has(id)));
       next.terminals = (patch.terminals ?? [...state.sessions, ...missing]).filter(t => ids.has(t.id))
         .map(({ id, profile, name, projectId, runId }) => ({ id, profile, name, projectId, runId }));
-      setPreference('desktop.sessions', { ...preferenceNow('desktop.sessions'), [key]: next });
+      setPreference('desktop.sessions', { ...preferenceNow('desktop.sessions'), [key]: next }).then(ok => {
+        if (!ok) fail('Could not save the layout to the desktop service.');
+      });
     }
     update(next);
   }
@@ -179,6 +181,7 @@ function SessionDesk({ workspace, embedded, detached }) {
     save({ tabs: [...new Set([...tabs, id])], ...change });
     toggle(false);
     configure(false);
+    setTarget(null);
     reopen(null);
     controls.setQuery('');
     requestAnimationFrame(() => container.current?.querySelector('[data-focused=true] .desk-screen')?.focus());
@@ -191,6 +194,7 @@ function SessionDesk({ workspace, embedded, detached }) {
   }
   useEffect(() => {
     if (detached) return;
+    if (params.has('new') || target) history.replaceState(null, '', '/sessions');
     if (requested && byId.has(destination)) {
       const panel = params.get('panel') || (linkedTerminal && 'chat');
       open(destination, false, Object.hasOwn(panelNames, panel) ? { views: { ...layout.views, [destination]: panel } } : {});
@@ -241,7 +245,7 @@ function SessionDesk({ workspace, embedded, detached }) {
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
   });
-  const launcher = <SessionLauncher open={launch} onChange={next => { configure(next); if (next) toggle(false); else reopen(null); }}
+  const launcher = <SessionLauncher open={launch} onChange={next => { configure(next); if (next) toggle(false); else { reopen(null); setTarget(null); } }}
     state={state} workspaceId={scope?.id} opened={launched} restore={restore} initialFolder={restore?.runId ?? target} canSplit={!restore && panes.length === 1}/>;
   return <section ref={container} className={'desk desk-sessions' + (embedded ? ' embedded' : '')}>
     {!detached && <>
@@ -299,7 +303,7 @@ function SessionDesk({ workspace, embedded, detached }) {
           const replace = tab => tab === id ? next : tab;
           place(next, { panes: panes.map(replace), tabs: tabs.map(replace), views: { ...layout.views, [next]: 'chat' } });
         }}
-        drag={dragProps(id)} expand={panes.length === 2 ? () => save({ panes: [id], focus: 0 }) : null}
+        drag={dragProps(id, true)} expand={panes.length === 2 ? () => save({ panes: [id], focus: 0 }) : null}
         panel={layout.views?.[id] ?? (detached && new URLSearchParams(location.search).get('panel'))}
         switchTo={panel => save({ views: { ...layout.views, [id]: panel } })}
         focus={() => { if (index !== focus) save({ focus: index }); }} close={() => close(id)} visible={visible} fail={fail}/>)}
