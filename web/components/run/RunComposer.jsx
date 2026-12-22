@@ -1,6 +1,6 @@
 import { ActionPreview, previewAction } from '@/components/ActionPreview';
 import { Dictate } from '@/components/Dictate';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, Eraser, ListChecks, ListPlus, Square } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { RunModel } from '@/components/run/RunModel';
@@ -48,6 +48,7 @@ function SubmitButton({ mode, command, question, disabled }) {
 }
 
 export function RunComposer({ run, question, draft, setDraft, composerRef, onUpdate, onContinue }) {
+  const pendingModel = useRef(null);
   const field = useId(), hint = field + '-hint';
   const [dictating, listen] = useState(false);
   const [forget, setForget] = useState(null), [savedTask, setSavedTask] = useState('');
@@ -91,6 +92,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
     if (!canSend || !draft.trim() || reading) return;
     perform(async () => {
       if (canPreview && !attachments.any && await checkAction(draft, undefined, true)) return;
+      await pendingModel.current?.();
       const next = await api(`/api/runs/${run.id}/${mode === 'interrupt' ? 'interrupt' : 'followup'}`, { input: draft, ...attachments.payload() });
       setDraft('');
       attachments.clear();
@@ -111,7 +113,12 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
     {canPreview && lookup && choice?.kind === 'connection' && <div className="composer-actions">{choice.candidates.map(item =>
       <button type="button" key={item.id} disabled={busy} onClick={() => perform(() => checkAction(lookup.input, item.id))}>{item.name}</button>)}</div>}
     <div className="composer-bar">
-      <div className="composer-pickers">{conversation ? <small className="muted">{preview ? 'Read-only agent' : 'Read only'}</small> : run.kind !== 'landing' && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError}/>}</div>
+      <div className="composer-pickers">
+        {run.kind !== 'landing' && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError} flushRef={pendingModel}/>}
+        {conversation && <small className="muted" title={run.conversational
+          ? 'This turn investigates with read-only access. A change request can acquire a worktree. Connected actions have their own permissions.'
+          : 'This conversation was opened for read-only questions.'}>{run.conversational ? 'Read-only turn' : 'Read only'}</small>}
+      </div>
       <div className="composer-actions">
         {canPreview && actionLabel && !preview && !draft && !choice && !attachments.any &&
           <IconButton type="button" icon={ListChecks} label={actionLabel} disabled={busy}

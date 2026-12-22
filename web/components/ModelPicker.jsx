@@ -1,5 +1,5 @@
 import { SearchSelect } from '@/components/SearchSelect';
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
 import { Slider } from 'radix-ui';
 import { Brain, Sparkles } from 'lucide-react';
 import { navigate } from '@/lib/workspace';
@@ -8,7 +8,7 @@ import { modelKey, providerName } from '@/lib/providers.mjs';
 const addProviderValue = '__add_provider__';
 
 function effortStops(selected, effort) {
-  const supported = selected.supportedReasoningEfforts.map(option => option.reasoningEffort);
+  const supported = (selected.supportedReasoningEfforts ?? []).map(option => option.reasoningEffort);
   const stale = effort && !supported.includes(effort) ? [effort] : [];
   return [...(selected.defaultReasoningEffort ? [] : [null]), ...stale, ...supported].map(value => ({ value, label: value == null ? 'CLI default' : stale.includes(value) ? `${value} · unavailable` : value }));
 }
@@ -26,17 +26,39 @@ function EffortSlider({ label, selected, value, disabled, onChange }) {
   </div>;
 }
 
-export function ModelPicker({ value, onChange, models, label = 'Model', defaultLabel = 'Auto', disabled = false, addProvider = false }) {
-  const id = useId(), selected = models.find(model => modelKey(model) === modelKey(value));
-  const groups = [...new Set(models.map(model => model.provider))];
-  const option = model => <option key={modelKey(model)} value={modelKey(model)}>{model.displayName}</option>;
-  const list = groups.length > 1 ? groups.map(provider => <optgroup key={provider} label={providerName(provider)}>{models.filter(model => model.provider === provider).map(option)}</optgroup>) : models.map(option);
+function modelOptions(models, key, defaultLabel, unavailable, addProvider) {
+  const groups = new Map();
+  for (const model of models) {
+    if (!groups.has(model.provider)) groups.set(model.provider, []);
+    groups.get(model.provider).push(model);
+  }
+  const options = defaultLabel == null ? [] : [{ value: '', label: defaultLabel }];
+  if (unavailable) options.push({ value: key, label: unavailable + ' · unavailable', disabled: true });
+  // Keep catalog order within each provider, promoting the current choice and provider default.
+  const rank = model => modelKey(model) === key ? 0 : model.isDefault ? 1 : 2;
+  for (const [provider, group] of groups) {
+    const name = providerName(provider);
+    for (const model of group.sort((a, b) => rank(a) - rank(b))) {
+      options.push({ value: modelKey(model), label: model.displayName || model.model, group: name, hint: model.isDefault ? 'Default' : undefined });
+    }
+  }
+  if (addProvider) options.push({ value: addProviderValue, label: '+ Add new provider' });
+  return options;
+}
+
+export function ModelPicker({ value, onChange, models, label = 'Model', title, defaultLabel = 'Auto', disabled = false, addProvider = false }) {
+  const id = useId(), key = modelKey(value), selected = models.find(model => modelKey(model) === key);
+  const unavailable = !selected && value?.model;
+  const options = useMemo(() => modelOptions(models, key, defaultLabel, unavailable, addProvider), [models, key, defaultLabel, unavailable, addProvider]);
   const chooseModel = event => {
     if (event.target.value === addProviderValue) { navigate('/setup/integrations#providers'); return; }
     const model = models.find(model => modelKey(model) === event.target.value);
     onChange(model ? { provider: model.provider, model: model.model, effort: model.defaultReasoningEffort ?? null } : null);
   };
-  return <div className="model-picker"><label className="sr-only" htmlFor={`${id}-model`}>{label}</label><SearchSelect id={`${id}-model`} icon={Sparkles} disabled={disabled} value={modelKey(value)} onChange={chooseModel} searchLabel="Search models">
-    <option value="">{defaultLabel}</option>{value?.model && !selected && <option value={modelKey(value)}>{value.model} · unavailable</option>}{list}{addProvider && <option value={addProviderValue}>+ Add new provider</option>}
-  </SearchSelect>{selected && <EffortSlider label={label} selected={selected} value={value} disabled={disabled} onChange={onChange}/>}</div>;
+  return <div className="model-picker">
+    <label className="sr-only" htmlFor={id}>{label}</label>
+    <SearchSelect id={id} title={title} icon={Sparkles} disabled={disabled} value={key} onChange={chooseModel} searchLabel="Search models"
+      options={options} groupLimit={3} filterLabel="Model providers"/>
+    {selected && <EffortSlider label={label} selected={selected} value={value} disabled={disabled} onChange={onChange}/>}
+  </div>;
 }

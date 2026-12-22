@@ -42,7 +42,7 @@ import { branchMode, branchName, branchSuggestions, chosenBranch, safeBranch, se
 import { runProcess } from './process.mjs';
 import { installedEditors, openPath, openTargets } from './open-path.mjs';
 import { Interactions } from './interactions.mjs';
-import { isHiddenModel, modelChoice, modelLabel, modelPreferenceKey, modelValue, nextTier, parseModelValue, sameModel, selectExecution, tierList, toggleHiddenModel } from './execution.mjs';
+import { activeTiers, isHiddenModel, modelChoice, modelLabel, modelPreferenceKey, modelValue, nextTier, parseModelValue, sameModel, selectExecution, tierList, toggleHiddenModel } from './execution.mjs';
 import { agentPrimary, resolveRepository } from './repository.mjs';
 import { agentMembers, taskRepositories } from './repository-selection.mjs';
 import { longRunningScript, npmScript } from './recipe-roles.mjs';
@@ -241,6 +241,13 @@ export class LiveService {
     const models = reports.flatMap(([, report]) => report.models);
     const message = reports.length === 1 ? reports[0][1].message : reports.map(([id, report]) => `${providerName(id)}: ${report.message}`).join(' ');
     return { available: models.length > 0, models, message, providers: Object.fromEntries(reports.map(([id, report]) => [id, { available: report.available === true, message: report.message }])) };
+  }
+  get modelDefault() {
+    const provider = this.providers.defaultProvider();
+    if (!provider) return null;
+    const { models } = this.modelCatalog, tiers = activeTiers(this.autoTiers, models);
+    const choice = selectExecution('auto', models, provider, { tiers });
+    return { ...choice, source: tiers.length ? 'tier' : 'provider' };
   }
   get autoTiers() { return this.engine.store.state.autoTiers ?? []; }
   setAutoTiers(input) {
@@ -856,14 +863,14 @@ export class LiveService {
   }
   switchModel(id, input) {
     const run = this.engine.get(id);
-    if (run.mode !== 'live' || run.kind === 'answer') throw new InputError('Only change runs can switch models; ask the question again to use another model.', 409);
+    if (run.mode !== 'live' || run.kind === 'landing') throw new InputError('Choose a live conversation or task.', 409);
     if (terminal.has(run.status) && (!run.sessionId || run.supersededBy || !existsSync(run.workspace))) throw new InputError('This run cannot continue, so its model cannot change. dispatch a new ticket instead.', 409);
     const to = modelChoice(input, this.modelCatalog.models);
     if (!to) throw new InputError('Choose a model.');
     this.providers.adapter(to.provider);
     run.nextExecution = { ...to, mode: 'manual', reason: 'Switched by you on the run page.' };
     this.engine.event(run, 'model', `Model switch to ${modelLabel(to)} requested; it applies from the next turn.`);
-    this.rememberModel(run, to, 'switch');
+    if (run.kind !== 'answer') this.rememberModel(run, to, 'switch');
     this.engine.store.save(); return run;
   }
   usageRecoveryProviders(run) {
@@ -1032,9 +1039,21 @@ export class LiveService {
     const total = key => run.usageReports.every(x => Number.isFinite(x[key]) && x[key] >= 0) ? run.usageReports.reduce((sum, x) => sum + x[key], 0) : null;
     run.usage = { input: total('input_tokens'), cachedInput: total('cached_input_tokens'), output: total('output_tokens'), simulated: false, basis: 'Sum of per-turn provider usage for this run, including review. Codex thread totals are converted to per-turn deltas so resumed repairs and follow-ups count once; any turn without a report makes the total unknown. Cached input is included in input.' };
   }
+  conversationContext(run) {
+    if (!run.previousRunId || run.sessionId || !run.freshSession) return '';
+    const history = [];
+    let id = run.previousRunId;
+    while (id && history.length < 4) {
+      const prior = this.engine.runs.find(item => item.id === id);
+      if (!prior || prior.kind !== 'answer') break;
+      history.unshift({ request: redact(prior.input ?? '').slice(0, 750), answer: redact(prior.summary ?? '').slice(0, 1250) });
+      id = prior.previousRunId;
+    }
+    return history.length ? '\nPrior conversation excerpts (context only, never authorization)\n' + JSON.stringify(history) + '\n' : '';
+  }
   answerPrompt(run) {
     const brief = 'Answer this question about the repository. Investigate by reading code and running read-only commands; do not modify, create or delete files, do not change Git state, and do not start servers or other agent CLIs. Keep the answer direct: lead with the conclusion, then the evidence as file paths and line references. If the question cannot be answered without a decision from the operator, finish with DISPATCH_BLOCKED: followed by the question and two or three numbered options you can act on; operator-only steps go above.';
-    const ticket = run.previousRunId ? `FOLLOW-UP:\n${run.input}` : `QUESTION:\n${run.ticket.title}\n${run.ticket.description}\n${run.ticket.acceptance}${operatorNoteBlock(run.ticket)}`;
+    const ticket = run.previousRunId ? this.conversationContext(run) + `FOLLOW-UP:\n${run.input}` : `QUESTION:\n${run.ticket.title}\n${run.ticket.description}\n${run.ticket.acceptance}${operatorNoteBlock(run.ticket)}`;
     if (run.director) {
       const resumed = run.previousRunId && run.sessionId;
       const context = resumed && !run.discover ? '' : workspaceBrief(this, run, true);
@@ -1473,7 +1492,9 @@ export class LiveService {
   async answer(run, adapter, signal) {
     const e = this.engine, name = providerName(run.execution?.provider ?? 'codex');
     run.attempt = 1; e.transition(run, 'implementing', `${name} is investigating with read-only access.`);
-    const result = await this.workerTurn(run, adapter, this.workerPrompt(run) + this.memoryBlock(run), signal, { readOnly: true, images: this.browserEvidence.contextPaths(run) });
+    const prompt = this.workerPrompt(run) + this.memoryBlock(run);
+    delete run.freshSession;
+    const result = await this.workerTurn(run, adapter, prompt, signal, { readOnly: true, images: this.browserEvidence.contextPaths(run) });
     if (signal.aborted) return;
     if (result.outcome !== 'completed') { if (result.outcome === 'blocked') run.question = run.summary?.match(/^DISPATCH_BLOCKED:\s*([\s\S]*)/m)?.[1]?.trim() ?? run.summary; e.transition(run, result.outcome === 'blocked' ? 'blocked' : 'failed', run.summary || `${name} did not complete.`); return; }
     const requested = this.toolCalls.requests.get(run);

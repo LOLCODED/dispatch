@@ -60,6 +60,14 @@ An enabled plugin can recognize a request, supply a preview and offer a contextu
 
 Confirm the exact selection in Chat. A changed selection requires another confirmation. Use **Refresh preview** if the preview expires. Only confirmed updates count toward the total. Check unconfirmed items before retrying.
 
+### Models and delegation
+
+The Home composer shows the starting model when known. Open its options to search by provider or model, browse a provider or set reasoning effort. **Detect action** routes the request. Model choice follows a saved repository preference, then the first available configured tier, then the provider default. It does not estimate difficulty. A repository discovered later can have its own preference.
+
+Choose the next model in Chat, including during an answer. A compatible switch resumes the native session. A different provider or incompatible session starts fresh and receives up to four recent conversation excerpts. Earlier turns stay visible in Dispatch. An answer runs read-only even with Full access selected for changes. A change request in an adaptive conversation can acquire isolated worktrees. Explicitly read-only conversations stay read-only.
+
+The Subagents setting allows supported providers to delegate. Chat shows an expandable summary only after the provider reports activity. The summary uses reported child status and tool counts. An agent without a final result at the end of the turn is marked unconfirmed. Native CLI tabs keep the provider’s own interface.
+
 ## CLI
 
 Choose **New tab** or press Command-T from the main desktop window. Pick a CLI with the arrow keys and press Return to start. **Connect** checks an installed tool for use in CLI tabs only. **Sign in** opens the provider’s own login command in your home folder with default permissions. **More providers** links to installation guides. Refresh the list after installing a CLI or signing in elsewhere.

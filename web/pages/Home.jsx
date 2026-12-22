@@ -4,6 +4,9 @@ import { workflowRequest } from '../../src/workflow-definition.mjs';
 import { Popover } from 'radix-ui';
 import { usePreferences } from '@/lib/preferences';
 import { ActionPreview, previewAction } from '@/components/ActionPreview';
+import { ModelPicker } from '@/components/ModelPicker';
+import { RunModel } from '@/components/run/RunModel';
+import { modelKey, providerName } from '@/lib/providers.mjs';
 import { SearchSelect } from '@/components/SearchSelect';
 import { Select } from '@/components/Select';
 import { useEffect, useRef, useState } from 'react';
@@ -12,7 +15,7 @@ import { TaskBoard } from '@/components/work/TaskBoard';
 import { AllWork, Briefing } from '@/components/work/Briefing';
 import { AttachButton, AttachmentList, savedTaskImages, useAttachments } from '@/components/work/Attachments';
 import { WorkspacePicker, useDesktopWorkspace } from '@/components/DesktopWorkspace';
-import { ArrowLeft, ArrowUp, ArrowUpRight, ChevronDown, Search, SlidersHorizontal, GitBranch, Cpu, Shield, ShieldAlert, Bookmark, WandSparkles } from 'lucide-react';
+import { ArrowLeft, ArrowUp, ArrowUpRight, ChevronDown, Search, SlidersHorizontal, GitBranch, Shield, ShieldAlert, Bookmark, WandSparkles } from 'lucide-react';
 import { Markdown } from '@/components/Markdown';
 import { api, Link, navigate, preference, savePreference, terminal, useWorkspace } from '@/lib/workspace';
 import { boardView } from '@/lib/board.mjs';
@@ -28,7 +31,8 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   const [projectId, project] = useState('auto'),
     [mode, setMode] = useState('auto'),
     [access, setAccess] = useState(''),
-    [model, setModel] = useState('');
+    [model, setModel] = useState(null);
+  const pendingModel = useRef(null);
   const [busy, setBusy] = useState(false),
     [error, fail] = useState(''),
     [topic, setReply] = useState(null);
@@ -53,6 +57,12 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   const effectiveAccess = access || (['worktrees', 'full'].includes(selected?.access) ? selected.access : state.accessMode);
   const elevated = effectiveAccess === 'full' && !['answer', 'search'].includes(mode);
   const models = state.modelCatalog?.models ?? [];
+  const learned = state.modelSuggestions?.[projectId];
+  const fallback = learned?.mode === 'auto' ? learned : state.modelDefault;
+  const effectiveModel = model ?? fallback;
+  const displayModel = models.find(m => modelKey(m) === modelKey(effectiveModel))?.displayName || effectiveModel?.model;
+  const source = learned?.mode === 'auto' ? 'Repository preference' : fallback?.source === 'tier' ? 'First tier' : 'Provider default';
+  const details = [!model && source, effectiveModel?.provider && providerName(effectiveModel.provider), displayModel, effectiveModel?.effort].filter(Boolean).join(' · ');
   function edit(value) {
     write(value);
     setConnection(undefined);
@@ -88,6 +98,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
       const check = reply && state.chatActions && !attachments.any;
       const preview = check ? await previewAction(lookup) : null;
       if (reply && (!preview || preview.matched === false)) {
+        await pendingModel.current?.();
         next = await api('/api/runs/' + reply.id + '/followup', { input: request.input, ...attachments.payload() });
       } else {
         const result = preview ?? await api('/api/director/messages', { ...request, workspaceId, ...attachments.payload() });
@@ -130,7 +141,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         input,
         projectId, connectionId,
         kind: mode,
-        execution: model ? JSON.parse(model) : 'auto',
+        execution: model ?? 'auto',
         ...(access && mode !== 'answer' && { access }),
       });
   }
@@ -195,7 +206,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
                     setConnection(r.connectionId);
                     setMode('auto');
                     setAccess('');
-                    setModel('');
+                    setModel(null);
                   }}
                 >
                   Use ticket
@@ -229,10 +240,12 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
       <AttachmentList attachments={attachments} busy={busy}/>
       <div className="desk-tools desk-actions">
         {mode !== 'search' && <AttachButton attachments={attachments} disabled={busy}/>}
+        {reply && current && <RunModel key={current.id} run={current} disabled={busy || waiting}
+          flushRef={pendingModel} onError={fail} onUpdate={refresh}/>}
         {!reply && <Popover.Root open={advanced} onOpenChange={options}>
-          <Popover.Trigger type="button" aria-label="Options" title="Action, workspace, repository, model and access">
+          <Popover.Trigger type="button" aria-label="Options" title={mode === 'search' ? 'Search history' : details + ' · Options'}>
             <SlidersHorizontal size={16}/>
-            {mode === 'auto' ? 'Auto' : mode === 'search' ? 'Search' : mode === 'answer' ? 'Read only' : 'Delegate'}
+            <span className="composer-model-name">{mode === 'auto' ? displayModel || 'Options' : mode === 'search' ? 'Search' : mode === 'answer' ? 'Read only' : 'Delegate'}</span>
             <ChevronDown size={13}/>
           </Popover.Trigger>
           <Popover.Portal><Popover.Content side="top" align="start" collisionPadding={10} sideOffset={10}
@@ -247,7 +260,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
               show(null);
             }}
           >
-            <option value="auto">Auto</option>
+            <option value="auto">Detect action</option>
             <option value="answer">Ask · read only</option>
             <option value="change">Delegate</option>
             <option value="search">Search history</option>
@@ -272,21 +285,9 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
                   </option>
                 ))}
               </SearchSelect>
-              <SearchSelect searchLabel="Find model" icon={Cpu} title="Provider and model"
-                aria-label="Model"
-                value={model}
-                onChange={(e) => {
-                  setModel(e.target.value);
-                  ask(null);
-                }}
-              >
-                <option value="">Auto model</option>
-                {models.map((m) => (
-                  <option key={m.provider + m.model} value={JSON.stringify({ provider: m.provider, model: m.model })}>
-                    {m.provider} · {m.model}
-                  </option>
-                ))}
-              </SearchSelect>
+              <ModelPicker label="Model" title={details} models={models} value={model} disabled={busy}
+                defaultLabel={[source, models.find(m => modelKey(m) === modelKey(fallback))?.displayName || fallback?.model || (fallback?.provider && providerName(fallback.provider))].filter(Boolean).join(' · ')}
+                onChange={value => { setModel(value); ask(null); }}/>
               {mode !== 'answer' && (
                 <Select
                   icon={elevated ? ShieldAlert : Shield} data-risk={elevated} title="Worker access" aria-label="Worker access"
@@ -310,12 +311,12 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         </Popover.Root>}
         {!reply && mode !== 'search' && <>
           {selected && <span className="choice-note" title={selected.name}>{selected.name}</span>}
-          {model && <span className="choice-note" title={JSON.parse(model).provider}>{JSON.parse(model).model}</span>}
+          {model && mode !== 'auto' && <span className="choice-note" title={details}>{displayModel}</span>}
           {elevated ? <span className="access-warning"><ShieldAlert size={15}/>Full access</span> :
             access && mode !== 'answer' && <span className="choice-note">{access === 'home' ? 'Home sandbox' : 'Worktrees only'}</span>}
         </>}
         {!reply && mode !== 'search' && input.trim() && <button type="button" disabled={busy || dictating || attachments.documents.reading}
-          aria-label="Save task" title="Save task for later" onClick={() => send({ input, kind: 'save', projectId, connectionId, execution: model ? JSON.parse(model) : 'auto' })}><Bookmark size={16}/></button>}
+          aria-label="Save task" title="Save task for later" onClick={() => send({ input, kind: 'save', projectId, connectionId, execution: model ?? 'auto' })}><Bookmark size={16}/></button>}
         <span className="compose-space"/>
         <Dictate disabled={busy} onBusy={listen} onError={fail} onText={text => {
           const draft = input.trimEnd() + (input.trim() ? ' ' : '') + text;

@@ -193,3 +193,30 @@ test('a switch during a running turn waits for the repair turn and stops escalat
   assert.deepEqual(turnModels(adapter), ['light@low', 'light@high']);
   assert.deepEqual([run.status, run.execution.mode, run.escalation], ['failed', 'manual', undefined]);
 });
+
+test('answer turns switch models without changing access, handing off bounded context only for fresh sessions', async t => {
+  const answer = () => ({ outcome: 'completed', sessionId: 'session-1', summary: 'Prior conclusion' });
+  const { live, engine, project, adapter, claude } = await tieredFixture(t, answer, { claude: answer, tiers: [] });
+  assert.equal(live.modelDefault.source, 'provider');
+  assert.equal(live.modelDefault.model, 'heavy');
+  const first = await live.create({ projectId: project.id, kind: 'answer', input: 'Read the changelog' });
+  await settle(engine, first);
+  live.switchModel(first.id, tier('codex', 'light', 'low'));
+  const same = await live.followup(first.id, { input: 'Summarize this' });
+  await settle(engine, same);
+  assert.equal(same.kind, 'answer');
+  assert.equal(adapter.calls.at(-1).sessionId, first.sessionId);
+  assert.equal(adapter.calls.at(-1).execution.model, 'light');
+  assert.equal(adapter.calls.at(-1).readOnly, true);
+  assert.doesNotMatch(adapter.calls.at(-1).prompt, /Prior conversation excerpts/);
+  live.switchModel(same.id, tier('claude', 'opus', 'high'));
+  const fresh = await live.followup(same.id, { input: 'Verify the conclusion' });
+  await settle(engine, fresh);
+  assert.equal(fresh.status, 'ready');
+  assert.equal(fresh.provider, 'claude');
+  assert.equal(fresh.kind, 'answer');
+  assert.equal(claude.calls[0].sessionId, null);
+  assert.equal(claude.calls[0].readOnly, true);
+  assert.match(claude.calls[0].prompt, /Prior conversation excerpts[\s\S]*Read the changelog[\s\S]*Prior conclusion[\s\S]*Summarize this[\s\S]*Verify the conclusion/);
+  assert.equal(live.learnedModel(project.id), null);
+});
