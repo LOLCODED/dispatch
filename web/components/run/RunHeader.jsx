@@ -35,10 +35,11 @@ function RunState({ run, labels, elapsed }) {
 
 export function RunHeader({ run, labels, elapsed, done, tiles, available, layout, compact, drawer, onDrawer, onCancel }) {
   const { state } = useWorkspace();
+  const title = useTaskEntry(run.id)?.item.title ?? run.title;
   const linked = state.sessions?.find(s => s.runId === run.id && !s.chatShell && s.status === 'running');
   return <header className="run-heading">
     <Link href="/" className="back-link" aria-label={state.desktop ? 'Back to Home' : 'All work'}><ArrowLeft size={15} aria-hidden="true"/></Link>
-    <Tooltip label={run.title}><h1 tabIndex={0}>{run.title}</h1></Tooltip>
+    <Tooltip label={title}><h1 tabIndex={0}>{title}</h1></Tooltip>
     <RunState run={run} labels={labels} elapsed={elapsed}/>
     <div className="run-actions">
       {available.length > 1 && <TileBar tiles={tiles} available={available} layout={layout} compact={compact}/>}

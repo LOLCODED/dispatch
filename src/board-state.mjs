@@ -78,8 +78,10 @@ const hiddenLanding = (entry, byId) => isLanding(entry) && (['review', 'complete
 
 function startedEntry(chain, runs, items, landing) {
   const key = conversationKey(chain[0]), latest = latestRun(runs, chain[0]), item = items[key] ?? {}, state = taskState({ latest, item });
-  return { key, title: latest.summary || chain[0].title, request: chain[0].request ?? null, createdAt: chain[0].createdAt, startedAt: chain.find(run => run.startedAt)?.startedAt ?? null, latest, turns: chain.length, item, landing: landing ?? null, state };
+  return { key, title: latest.summary || chain[0].title, request: chain[0].request ?? null, createdAt: chain[0].createdAt, startedAt: chain.find(run => run.startedAt)?.startedAt ?? null, latest, turns: chain.length, chain, item, landing: landing ?? null, state };
 }
+
+export function boardEntries({ runs = [], tasks = [], board = {} }) { return entries({ runs, tasks, items: board.items ?? {} }); }
 
 function entries({ runs, tasks, items }) {
   const byId = new Map(runs.map(run => [run.id, run])), landings = landingsByTask(runs, byId);

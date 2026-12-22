@@ -27,6 +27,10 @@ export function catchupSlot(catchup, date) {
   const latest = times.findLast((time) => time <= clock);
   return latest ? [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join('-') + ' ' + latest : null;
 }
+const searchFields = run => [run.title, run.summary, run.branch, run.ticketId, run.delivery?.pr?.url, run.project?.name, run.status];
+const searchVersion = run => [run.events?.length ?? 0, ...searchFields(run)].join('\n');
+const searchText = run => [run.input, ...(run.events ?? []).filter(event => event.kind === 'message').map(event => event.message), ...searchFields(run)].filter(Boolean).join('\n').slice(0, 200000);
+
 // Older policies remain bound to their original repository until removed.
 // A workspace owns one queue. Its connector reads through a permitted
 // connection. PR monitoring follows each run's own delivery connection.
@@ -34,7 +38,7 @@ export function workflowProjects(live, policy) {
   const { workspaceId, projectId } = policy;
   if (!workspaceId) return live.projects.filter(p => p.id === projectId);
   const group = live.settingsRegistry.get('desktop.workspaces').find(item => item.id === workspaceId);
-  return live.router.saved.filter(p => workspaceId === 'all' || group?.projectIds.includes(p.id));
+  return live.router.saved.filter(p => workspaceId === 'all' || group && (!group.projectIds.length || group.projectIds.includes(p.id)));
 }
 
 function queueReader(live, policy, members) {
@@ -180,20 +184,11 @@ export class Director {
     const ids = new Set();
     for (const run of this.engine.runs) {
       ids.add(run.id);
-      const body = [
-        run.title,
-        run.input,
-        run.summary,
-        run.branch,
-        run.ticketId,
-        run.delivery?.pr?.url,
-        run.project?.name,
-        run.status,
-      ].join(' ');
-      if (this.index.get(run.id) === body) continue;
+      const version = searchVersion(run);
+      if (this.index.get(run.id) === version) continue;
       this.db.prepare('DELETE FROM history WHERE id=?').run(run.id);
-      this.db.prepare('INSERT INTO history VALUES(?,?,?)').run(run.id, run.title ?? '', body);
-      this.index.set(run.id, body);
+      this.db.prepare('INSERT INTO history VALUES(?,?,?)').run(run.id, run.title ?? '', searchText(run));
+      this.index.set(run.id, version);
     }
     for (const id of this.index.keys())
       if (!ids.has(id)) {
@@ -201,7 +196,7 @@ export class Director {
         this.index.delete(id);
       }
     return this.db
-      .prepare('SELECT id,title FROM history WHERE history MATCH ? ORDER BY rank LIMIT 30')
+      .prepare("SELECT id, title, snippet(history, 2, char(1), char(2), '…', 18) AS excerpt FROM history WHERE history MATCH ? ORDER BY rank LIMIT 30")
       .all(terms.map((term) => '"' + term + '"*').join(' AND '))
       .filter((row) => ids.has(row.id));
   }

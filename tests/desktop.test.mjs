@@ -154,6 +154,8 @@ test('FTS matches task history and purges deleted runs', (t) => {
   engine.runs.push({ id: '1', title: 'Fix a form', summary: 'Autumn Intake', branch: 'registration/293', status: 'ready' });
   assert.equal(director.search('intake 293')[0].id, '1');
   assert.deepEqual(director.search('" OR *'), []);
+  engine.runs[0].events = [{ kind: 'message', message: 'The service refuses bursts, so it will retry after 30 seconds.' }];
+  assert.match(director.search('refuses retry')[0].excerpt, /\u0001refuses\u0002 bursts.*\u0001retry\u0002/);
   engine.runs.pop();
   assert.deepEqual(director.search('intake'), []);
 });

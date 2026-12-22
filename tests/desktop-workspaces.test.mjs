@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { liveFixture, temporaryRepository, settle, unitCheck } from './live-double.mjs';
+import { boardEntries } from '../src/board-state.mjs';
+import { chatSections } from '../src/chat-projects.mjs';
 import { Tasks } from '../src/tasks.mjs';
 import { assigned, blockers, intent, reviewExcerpt } from '../src/director-control.mjs';
 import { commandFor, promptVisible, terminalActivity } from '../src/terminals.mjs';
@@ -535,4 +537,34 @@ test('creating a workflow from Home only infers an editable definition for expli
   const daily = suggestWorkflow('Every day at 1 PM check the build');
   assert.deepEqual(daily.times, ['13:00']);
   assert.equal(slot(daily.source, new Date(2026, 11, 19, 14), daily.times, daily.trigger, daily.daily), '2026-12-19 13:00');
+});
+
+test('a project without repositories keeps its chats and reaches every saved one', async t => {
+  const { live, engine, project, ui, other } = await fixture(t, () => ({ sessionId: 'chat', outcome: 'completed', summary: 'Answered' }));
+  await live.settingsRegistry.set('desktop.workspaces', [{ id: 'c1', name: 'AB#9999', projectIds: [], ticket: 'AB#9999' }]);
+  const run = await live.create({ workspaceId: 'c1', input: 'What is a due date?', kind: 'answer' }, { director: true });
+  await settle(engine, run);
+  assert.equal(run.scope.id, 'c1');
+  assert.deepEqual(new Set(run.scope.projectIds), new Set([project.id, ui.id, other.id]));
+});
+
+test('the desktop server saves a ticket project, files chats with it and finds words in their messages', async t => {
+  const { live, engine } = await fixture(t, () => ({ sessionId: 'chat', outcome: 'completed', summary: 'The service refuses bursts.' }));
+  const server = createServer(engine, { desktop: { resources: '.', token: 'test' } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { server.stopDesktop(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
+  const call = async (path, data) => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, { method: data ? 'POST' : 'GET', headers: { authorization: 'Basic ' + Buffer.from('desktop:test').toString('base64'), 'content-type': 'application/json' }, ...(data && { body: JSON.stringify(data) }) });
+    return { status: response.status, body: await response.json() };
+  };
+  const run = await live.create({ input: 'Why is AB#9999 rounded twice?', kind: 'answer' }, { director: true });
+  await settle(engine, run);
+  const group = { id: 'c1', name: 'AB#9999', projectIds: [], ticket: 'AB#9999' };
+  assert.equal((await call('/api/settings', { key: 'desktop.workspaces', value: [group] })).status, 200);
+  assert.equal((await call(`/api/board/items/${run.id}`, { title: 'Rounding', pinned: true, seen: true })).status, 200);
+  const { body: state } = await call('/api/workspace');
+  const context = { groups: state.preferences.values['desktop.workspaces'], projects: state.projects, homeProjectId: state.homeProjectId, seenFrom: state.board.seenFrom };
+  const [row] = chatSections(boardEntries(state), context).rows;
+  assert.deepEqual([row.title, row.home, row.pinned, row.fresh], ['Rounding', 'c1', true, false]);
+  assert.match((await call('/api/director/search?q=bursts')).body[0].excerpt, /\u0001bursts\u0002/);
 });

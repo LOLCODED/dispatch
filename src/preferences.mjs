@@ -35,6 +35,7 @@ export function validSessionLayout(layout) {
       typeof t.profile === 'string' && typeof t.name === 'string' && (!t.projectId || sessionId(t.projectId)) && (!t.runId || sessionId(t.runId)));
 }
 
+const idList = value => Array.isArray(value) && value.length <= 500 && value.every(item => typeof item === 'string' && item.length <= 1000);
 const homeWidgets = ['terminal','decision','active','review','completed','automation'];
 const homeLayouts = ['Director','Workspace','Overview'];
 export const preferenceSpecs = {
@@ -45,14 +46,18 @@ export const preferenceSpecs = {
       Object.entries(value).every(([key, layout]) => (key === 'all' || sessionId(key)) && validSessionLayout(layout)),
   },
   'desktop.workspaces': {
-    type: 'json', default: [], cache: 'dispatch-workspaces', description: 'Named groups of connected repository IDs.',
+    type: 'json', default: [], cache: 'dispatch-workspaces', description: 'Projects: named groups of connected repository IDs, as [{ id, name, projectIds, ticket }]. No IDs means every repository; ticket files chats that mention it.',
     valid: groups => Array.isArray(groups) && groups.length <= 40 && new Set(groups.map(g => g?.id)).size === groups.length &&
       groups.every(g => record(g) && typeof g.id === 'string' && /^[a-f0-9-]{1,64}$/.test(g.id) &&
         typeof g.name === 'string' && g.name.trim() && g.name.length <= 60 &&
-        Array.isArray(g.projectIds) && g.projectIds.length > 0 && g.projectIds.length <= 100 &&
+        Array.isArray(g.projectIds) && g.projectIds.length <= 100 &&
+        (g.ticket === undefined || typeof g.ticket === 'string' && g.ticket.trim() && g.ticket.length <= 80) &&
+        (g.title === undefined || typeof g.title === 'string' && g.title.length <= 200) &&
         g.projectIds.every(id => typeof id === 'string' && /^[a-f0-9-]{1,64}$/.test(id)) &&
         new Set(g.projectIds).size === g.projectIds.length),
   },
+  'desktop.projectOrder': { type: 'json', default: [], cache: 'dispatch-project-order', description: 'Project IDs in sidebar order; repo:<id> stands for a repository outside every project.', valid: idList },
+  'desktop.dismissedOffers': { type: 'json', default: [], cache: 'dispatch-dismissed-offers', description: 'Project suggestions you declined, by ticket or repositories.', valid: idList },
   'desktop.delivery': {type:'json',default:{},cache:'dispatch-desktop-delivery',description:'Remembered Dispatch delivery choices per project id, local or pr.', valid:value=>record(value) && shortJson(value) && Object.entries(value).every(([id,v])=>/^[a-f0-9-]{1,64}$/.test(id) && ['local','pr'].includes(v))},
   'desktop.layout': enumOf(homeLayouts, 'dispatch-desktop-layout', 'Desktop home preset.'),
   'desktop.panels': {type:'json',default:{},cache:'dispatch-desktop-panels',description:'Visible widgets in each desktop layout, in display order.',valid: value => record(value) && Object.entries(value).every(([name,items])=>homeLayouts.includes(name) && Array.isArray(items) && items.length===new Set(items).size && items.every(key=>homeWidgets.includes(key)))},
@@ -94,4 +99,4 @@ export function fromCache(key, text) {
 // What a browser keeps for itself — drafts, dismissed banners, last-used choices, tile positions — and the page's own event and class names.
 // None is a setting; anything else the web code stores must be a preference above (tests/settings.test.mjs).
 export const browserStateKeys = ['dispatch-draft', 'dispatch-text-attachments', 'dispatch-followup-', 'dispatch-chat-shells-', 'dispatch-question-', 'dispatch-game', 'dispatch-game-best-', 'dispatch-tiles', 'dispatch-tiles-', 'dispatch-board-folder', 'dispatch-select-collapsed', 'dispatch-seen-version', 'dispatch-land-strategy', 'dispatch-pr-base-', 'dispatch-usage-alert-dismissed', 'dispatch-review-alert-dismissed-until', 'dispatch-storage-alert-dismissed-until', 'dispatch-folder-alert-dismissed-until', 'dispatch-update-alert-dismissed-until', 'dispatch-browser-dismissed-', 'dispatch-full-screen-key'];
-export const browserEvents = ['dispatch-refresh', 'dispatch-flight', 'dispatch-profile'];
+export const browserEvents = ['dispatch-new-chat', 'dispatch-refresh', 'dispatch-flight', 'dispatch-profile'];

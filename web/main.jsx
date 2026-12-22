@@ -19,15 +19,21 @@ import { ThemeProvider } from '@/lib/theme';
 import { PreferencesProvider } from '@/lib/preferences';
 import { useAttention } from '@/lib/use-attention';
 import { Home } from '@/pages/Home';
+import { Project } from '@/pages/Project';
+import { ChatList } from '@/components/chats/ChatList';
 import { Workflows } from '@/pages/Workflows';
 import { Sessions, DetachedPanel } from '@/pages/Sessions';
 import './styles.css';
 import './desktop.css';
+import './chats.css';
 
 function route(path, finishSetup, desktop) {
   const run = path.match(/^\/(?:runs|chat)\/([a-f0-9-]+)$/), project = path.match(/^\/admin\/projects\/([a-f0-9-]+)$/);
   const extension = path.match(/^\/extensions\/([a-z][a-z0-9]{1,30})\/([a-zA-Z][a-zA-Z0-9]{0,39})$/);
   if (extension) return <Extension key={path} connector={extension[1]} id={extension[2]}/>;
+  const group = desktop && path.match(/^\/projects\/([a-f0-9-]+)$/);
+  if (group) return <Project key={group[1]} id={group[1]}/>;
+  if (desktop && path === '/chats') return <main className="chats-page"><ChatList path={path} roomy/></main>;
   if (path === '/director' || (desktop && path === '/')) return <Home/>;
   if (path === '/sessions') return <Sessions/>;
   if (path === '/workflows' || path === '/activity') return <Workflows/>;

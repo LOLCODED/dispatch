@@ -13,7 +13,7 @@ async function openCatalog(page, request, count = 400) {
     providerSettings: { codex: true, claude: true }, modelCatalog: { models, allModels: models } };
   await page.route('/api/workspace', route => route.fulfill({ json: state }));
   await page.goto('/');
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('link', { name: 'New chat', exact: true }).click();
   await page.getByRole('button', { name: 'Options', exact: true }).click();
   const trigger = page.getByLabel('Model', { exact: true });
   await trigger.click();

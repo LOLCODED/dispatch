@@ -1,0 +1,52 @@
+import { useEffect, useState } from 'react';
+import { FolderPlus } from 'lucide-react';
+import { ChatSection } from './ChatSection';
+import { useBoardAction } from '@/lib/board-actions';
+import { createProject, useChats } from '@/lib/chat-list';
+import { navigate } from '@/lib/workspace';
+
+const undoMs = 8000;
+
+function useCurrentChat(rows, path, send) {
+  const id = path.match(/^\/(?:chat|runs)\/([a-f0-9-]+)$/)?.[1];
+  const current = id && rows.find(row => row.entry.chain.some(run => run.id === id));
+  const unread = current?.fresh ? current.runId : null;
+  useEffect(() => { if (unread) send(`/api/board/items/${current.key}`, { seen: true }); }, [unread]);
+  return current?.key ?? null;
+}
+
+function useSettleUndo() {
+  const [settled, set] = useState(null);
+  useEffect(() => {
+    if (!settled) return;
+    const timer = setTimeout(() => set(null), undoMs);
+    return () => clearTimeout(timer);
+  }, [settled]);
+  return [settled, set];
+}
+
+export function ChatList({ path, roomy = false }) {
+  const { rows, pinned, needs, projects, loose } = useChats(), { error, send } = useBoardAction();
+  const [filter, setFilter] = useState(false), [settled, setSettled] = useSettleUndo(), currentKey = useCurrentChat(rows, path, send);
+  const filtering = filter && needs > 0;
+  const update = async (chat, change) => {
+    const result = await send(`/api/board/items/${chat.key}`, change);
+    if (result && change.settled !== undefined) setSettled(change.settled ? chat : null);
+    return result;
+  };
+  const sections = [{ id: 'pinned', name: 'Pinned', chats: pinned }, ...projects, { id: 'chats', name: 'Chats', chats: loose }]
+    .map(section => filtering ? { ...section, chats: section.chats.filter(chat => chat.needs) } : section)
+    .filter(section => section.chats.length || section.projectIds && !section.automatic && !filtering);
+  const addProject = () => navigate(`/projects/${createProject({ name: 'New project' }).id}`);
+  return <div className="chat-list" data-roomy={roomy || undefined}>
+    <div className="chat-scroll">
+      {needs > 0 && <button type="button" className="chat-needs" aria-pressed={filtering} onClick={() => setFilter(!filtering)}>
+        <span className="chat-marker" data-kind="needs" aria-hidden="true"/><span>{needs} {needs === 1 ? 'needs' : 'need'} you</span>{filtering && <small>Show all</small>}
+      </button>}
+      {sections.map(section => <ChatSection key={section.id} section={section} projects={projects} currentKey={currentKey} filtering={filtering} update={update}/>)}
+      {!filtering && <button type="button" className="chat-more chat-add" onClick={addProject}><FolderPlus aria-hidden="true"/>New project</button>}
+    </div>
+    {error && <p className="error" role="alert">{error}</p>}
+    {settled && <div className="chat-undo" role="status"><span>Settled “{settled.title}”</span><button type="button" onClick={() => update(settled, { settled: false })}>Undo</button></div>}
+  </div>;
+}

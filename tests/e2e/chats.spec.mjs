@@ -1,0 +1,181 @@
+import { test, expect } from './fixtures.mjs';
+import { readyRun } from './ui-helpers.mjs';
+
+const music = { id: 'b1', name: 'Music', projectIds: ['a1', 'a2', 'a3'] };
+const repositories = [['a1', 'player'], ['a2', 'api'], ['a3', 'infra'], ['a4', 'notes']].map(([id, name]) => ({ id, name, repositoryPath: `/code/${name}` }));
+const list = page => page.locator('.chat-list');
+const section = (page, name) => list(page).getByRole('region', { name, exact: true });
+const settings = (page, key) => page.evaluate(name => JSON.parse(localStorage.getItem(name)), key);
+
+function chat(index, title, ids = [], extra = {}) {
+  const at = new Date(Date.UTC(2026, 0, 2) - index * 60000).toISOString(), [projectId = 'home', ...rest] = ids;
+  return { id: `c${index.toString(16).padStart(4, '0')}`, mode: 'live', kind: ids.length ? 'change' : 'answer', title, status: 'ready', projectId, project: { name: 'x' }, repositories: rest.map(id => ({ projectId: id })), createdAt: at, startedAt: at, finishedAt: at, ...extra };
+}
+
+function applyItem(state, key, change) {
+  const run = state.runs.find(item => item.id === key), item = state.board.items[key] ??= {};
+  for (const field of ['pinned', 'title', 'home']) if (field in change) change[field] ? item[field] = change[field] : delete item[field];
+  if (change.settled) item.done = { runId: run.id };
+  if (change.settled === false) { delete item.done; item.reopened = { runId: run.id }; }
+  if (change.seen) item.seenRunId = run.id;
+  return { key, item };
+}
+
+async function seeded(page, request, runs, preferences = {}) {
+  const original = await (await request.get('/api/workspace')).json();
+  const state = { ...original, desktop: true, homeProjectId: 'home', projects: repositories, runs, tasks: [], board: { folders: [], items: {}, seenFrom: '2026-01-01T23:57:30Z' }, sessions: [], activity: [], workflows: [], extensions: [] };
+  state.preferences = { unset: [], values: { ...original.preferences.values, 'desktop.workspaces': [], 'desktop.projectOrder': [], 'desktop.dismissedOffers': [], 'desktop.scope': '', ...preferences } };
+  await page.route('/api/workspace', route => route.fulfill({ json: state }));
+  await page.route('/api/settings', route => { const { key, value } = route.request().postDataJSON(); state.preferences.values[key] = value; return route.fulfill({ json: {} }); });
+  await page.route('/api/board/items/*', route => route.fulfill({ json: applyItem(state, route.request().url().split('/').at(-1), route.request().postDataJSON()) }));
+  return state;
+}
+
+const everyday = () => [
+  chat(1, 'Sync playlists between devices', ['a1', 'a2'], { status: 'blocked', question: 'Which edit wins?' }),
+  chat(2, 'Dock spacing on small phones', ['a1']), chat(3, 'Cover art cache', ['a2']), chat(4, 'Gapless playback', ['a1']),
+  chat(5, 'Move deploys to the new host', ['a3', 'a2']), chat(6, 'Weekly notes template', ['a4'], { status: 'implementing', finishedAt: null }),
+  chat(7, 'How should I back up the Pi?'), chat(8, 'Compare two routers'),
+];
+
+async function openChat(page, request, state, change = {}) {
+  const run = { ...await readyRun(request, 'Seeded conversation'), linked: [], ...change };
+  await page.route(`/api/runs/${run.id}/events`, route => route.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(run)}\n\n` }));
+  Object.assign(state.runs[0], { id: run.id });
+  await page.goto(`/chat/${run.id}`);
+}
+
+test('200 chats stay grouped, bounded and scroll inside the sidebar', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const runs = [...everyday(), ...Array.from({ length: 192 }, (_, index) => chat(index + 10, `Older chat ${index + 1}`, [[], ['a1'], ['a2', 'a3'], ['a4']][index % 4]))];
+  await seeded(page, request, runs, { 'desktop.workspaces': [music] });
+  await page.goto('/');
+  const group = section(page, 'Music');
+  await expect(group.getByRole('listitem')).toHaveCount(3);
+  await expect(section(page, 'notes').getByRole('listitem')).toHaveCount(3);
+  await group.getByRole('button', { name: 'Show 20 more' }).click();
+  await expect(group.getByRole('listitem')).toHaveCount(23);
+  await expect(group.getByRole('link', { name: /Move deploys/ })).toContainText('infra api');
+  const box = await page.evaluate(() => ({ page: document.documentElement.scrollHeight - innerHeight, list: document.querySelector('.chat-scroll').scrollHeight > document.querySelector('.chat-scroll').clientHeight }));
+  expect(box).toEqual({ page: 0, list: true });
+  await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath('200-chats.png') });
+  await group.getByRole('button', { name: /^Music/ }).click();
+  await expect(group.getByRole('listitem')).toHaveCount(0);
+  await page.reload();
+  await expect(section(page, 'Music').getByRole('listitem')).toHaveCount(0);
+});
+
+test('Chats needing you filter in place, and settling can be undone', { tag: '@ui' }, async ({ page, request }) => {
+  await seeded(page, request, everyday(), { 'desktop.workspaces': [music] });
+  await page.goto('/');
+  const needs = list(page).getByRole('button', { name: /1 needs you/ });
+  await needs.click();
+  await expect(list(page).getByRole('listitem')).toHaveCount(1);
+  await needs.click();
+  const row = section(page, 'Chats').getByRole('listitem').filter({ hasText: 'Compare two routers' });
+  await row.hover();
+  await row.getByRole('button', { name: 'Settle Compare two routers' }).click();
+  await expect(row).toHaveCount(0);
+  await list(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(row).toHaveCount(1);
+});
+
+test('A chat can be pinned, renamed and moved, and projects reorder by drag', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await seeded(page, request, everyday(), { 'desktop.workspaces': [music] });
+  await page.goto('/');
+  const more = async (title, action) => {
+    await list(page).getByRole('listitem').filter({ hasText: title }).hover();
+    await list(page).getByRole('button', { name: `More for ${title}` }).click();
+    await page.getByRole('menuitem', { name: action, exact: true }).click();
+  };
+  await more('Compare two routers', 'Pin');
+  await expect(section(page, 'Pinned').getByRole('listitem')).toHaveCount(1);
+  await more('Compare two routers', 'Rename');
+  await page.getByLabel('Chat name').fill('Router choice');
+  await page.keyboard.press('Enter');
+  await expect(section(page, 'Pinned')).toContainText('Router choice');
+  await more('Weekly notes template', 'Move to');
+  await page.getByRole('menuitem', { name: 'Music', exact: true }).click();
+  await expect(section(page, 'Music')).toContainText('Weekly notes template');
+  expect(state.board.items.c0006.home).toBe('b1');
+  state.runs.push(chat(20, 'Another note', ['a4']));
+  await expect(section(page, 'notes')).toBeVisible();
+  await section(page, 'notes').locator('header').dragTo(section(page, 'Music').locator('header'));
+  await expect.poll(() => settings(page, 'dispatch-project-order')).toEqual(['repo:a4', 'b1']);
+});
+
+test('A chat that changes two repositories offers a project, and Undo takes it back', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const state = await seeded(page, request, everyday());
+  await openChat(page, request, state);
+  const offer = page.getByRole('form', { name: 'Suggested project' });
+  await expect(offer).toContainText('This chat works in player and api.');
+  await page.screenshot({ path: testInfo.outputPath('offer.png') });
+  await offer.getByLabel('Name').fill('Music');
+  await offer.getByRole('button', { name: 'Group' }).click();
+  await expect(section(page, 'Music').getByRole('listitem')).toHaveCount(3);
+  await page.getByRole('main').getByRole('button', { name: 'Undo' }).click();
+  await expect(section(page, 'Music')).toHaveCount(0);
+  await offer.getByRole('button', { name: 'Not now' }).click();
+  await expect(offer).toHaveCount(0);
+  await page.reload();
+  await expect(section(page, 'Chats')).toBeVisible();
+  await expect(offer).toHaveCount(0);
+});
+
+test('Two chats about one ticket group under it, even from another project', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const about = { ticketLabel: 'AB#9999', workspaceId: 'b1' };
+  const state = await seeded(page, request, [chat(1, 'Due date is a day off', ['a2'], { ...about, ticketTitle: 'Late invoices' }), chat(2, 'Late banner on invoices', ['a1'], about), ...everyday().slice(2)], { 'desktop.workspaces': [music] });
+  await openChat(page, request, state);
+  const offer = page.getByRole('form', { name: 'Suggested project' });
+  await expect(offer).toContainText('2 chats are about AB#9999.');
+  await page.screenshot({ path: testInfo.outputPath('ticket-offer.png') });
+  await offer.getByRole('button', { name: 'Group' }).click();
+  await expect(section(page, 'AB#9999').getByRole('listitem')).toHaveCount(2);
+  await expect(section(page, 'AB#9999')).toContainText('Late invoices');
+  await page.screenshot({ path: testInfo.outputPath('ticket-grouped.png') });
+});
+
+test('A project is made by hand, takes repositories and starts chats scoped to it', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const state = await seeded(page, request, everyday());
+  await page.goto('/');
+  await list(page).getByRole('button', { name: 'New project' }).click();
+  await page.getByLabel('Project name').fill('AB#1234');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Add a repository' }).click();
+  await page.getByRole('option', { name: 'player' }).click();
+  await expect(page.getByRole('region', { name: 'Repositories' })).toContainText('/code/player');
+  await expect(section(page, 'AB#1234')).toContainText('Dock spacing on small phones');
+  await page.screenshot({ path: testInfo.outputPath('project.png') });
+  await section(page, 'AB#1234').locator('header').hover();
+  await section(page, 'AB#1234').getByRole('button', { name: 'New chat in AB#1234' }).click();
+  await expect(page.getByRole('combobox', { name: 'Project' })).toContainText('AB#1234');
+  expect(state.preferences.values['desktop.scope']).toBe(state.preferences.values['desktop.workspaces'][0].id);
+  await page.getByRole('link', { name: 'New chat', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Project' })).toHaveCount(0);
+});
+
+test('Search finds words inside messages and shows where', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await seeded(page, request, everyday(), { 'desktop.workspaces': [music] });
+  await page.route(/\/api\/director\/search/, route => route.fulfill({ json: [{ id: 'c0003', title: 'Cover art cache', excerpt: 'refuses bursts, so I \u0001retry\u0002 after 30 seconds' }] }));
+  await page.goto('/');
+  await expect(section(page, 'Music')).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('searchbox', { name: 'Find work or commands' }).fill('retry');
+  const found = page.getByRole('dialog').getByRole('link', { name: /Cover art cache/ });
+  await expect(found.locator('mark')).toHaveText('retry');
+  await page.screenshot({ path: testInfo.outputPath('search.png') });
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/chat\/c0003$/);
+});
+
+test('On a phone the list is its own page with touch-sized rows', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seeded(page, request, everyday(), { 'desktop.workspaces': [music] });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Chats', exact: true }).click();
+  const link = page.getByRole('main').getByRole('link', { name: /Sync playlists/ });
+  await expect(link).toBeVisible();
+  expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('phone.png') });
+});

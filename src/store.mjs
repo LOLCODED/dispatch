@@ -24,6 +24,7 @@ export class Store {
     this.state.board ??= { folders: [], items: {} };
     const { folders, items } = this.state.board;
     if (!Array.isArray(folders) || !items || typeof items !== 'object' || Array.isArray(items)) throw new Error('Invalid board. Preserve the state file before restarting.');
+    if (desktop) this.state.board.seenFrom ??= new Date().toISOString();
     this.state.brain ??= [];
     if (!Array.isArray(this.state.brain)) throw new Error('Invalid memory list. Preserve the state file before restarting.');
     this.writes = 0; this.timer = null;

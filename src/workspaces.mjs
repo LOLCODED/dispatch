@@ -8,8 +8,8 @@ export function workspaceOf(live, id) {
   if (!id) return null;
   const group = live.settingsRegistry.get('desktop.workspaces').find(item => item.id === id);
   if (!group) throw new InputError('Choose an existing workspace.', 409);
-  const projects = live.router.saved.filter(project => group.projectIds.includes(project.id));
-  if (!projects.length) throw new InputError('Reconnect a repository in this workspace.', 409);
+  const projects = live.router.saved.filter(project => !group.projectIds.length || group.projectIds.includes(project.id));
+  if (!projects.length && group.projectIds.length) throw new InputError('Reconnect a repository in this workspace.', 409);
   return { id, name: group.name, projectIds: projects.map(p => p.id) };
 }
 

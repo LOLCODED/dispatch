@@ -1,22 +1,47 @@
 import { useEffect, useState } from 'react';
 import { Dialog } from 'radix-ui';
-import { House, SquareTerminal, Workflow, Search, Settings, PanelLeft, Puzzle, X, Laptop, Server, ChevronsUpDown, LogOut } from 'lucide-react';
+import { MessageSquare, Plus, SquareTerminal, Workflow, Search, Settings, PanelLeft, Puzzle, X, Laptop, Server, ChevronsUpDown, LogOut } from 'lucide-react';
 import { needsAttention, workflowKey } from '../../src/workflow-definition.mjs';
 import { Logo } from './Logo';
 import { extensionPath } from './ExtensionFrame';
 import { ListControls, Pager, useListControls, usePage } from './ListControls';
+import { ChatList } from './chats/ChatList';
+import { newChat, useChats } from '@/lib/chat-list';
 import { boardView } from '@/lib/board.mjs';
 import { byText, filterSort, textMatches } from '@/lib/list-view.mjs';
-import { Link, navigate, preference, savePreference, useWorkspace } from '@/lib/workspace';
+import { api, Link, navigate, preference, savePreference, useWorkspace } from '@/lib/workspace';
 
-const pages = [['/', 'Home', House], ['/sessions', 'CLI', SquareTerminal], ['/workflows', 'Workflows', Workflow]];
+const pages = [['/sessions', 'CLI', SquareTerminal], ['/workflows', 'Workflows', Workflow]];
+const searchDelayMs = 180;
+
+function useMessageMatches(query) {
+  const [matches, setMatches] = useState([]);
+  useEffect(() => {
+    if (query.trim().length < 3) { setMatches([]); return; }
+    const controller = new AbortController();
+    const timer = setTimeout(() => api('/api/director/search?q=' + encodeURIComponent(query), undefined, controller.signal).then(setMatches, () => {}), searchDelayMs);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [query]);
+  return matches;
+}
+
+const excerptParts = text => text.split(/\x01([^\x02]*)\x02/).map((part, index) => index % 2 ? <mark key={index}>{part}</mark> : part);
+
+// A match can sit in an earlier turn; its chat opens at the latest one.
+function messageRows(matches, rows, listed) {
+  const chats = new Map(matches.flatMap(match => {
+    const row = rows.find(item => item.entry.chain.some(run => run.id === match.id));
+    return row && !listed.has('/chat/' + row.runId) ? [[row.key, { row, match }]] : [];
+  }).reverse());
+  return [...chats.values()].reverse().map(({ row, match }) => ({ href: '/chat/' + row.runId, label: row.title, kind: row.settled ? 'Settled' : row.repositories.join('  '), excerpt: match.excerpt }));
+}
 const sorts = [{ value: 'default', label: 'Suggested' }, { value: 'name', label: 'Name', compare: byText(row => row.label) }];
 
 function Palette({ state, plugins, close }) {
   const controls = useListControls(sorts);
   const [index, select] = useState(0);
   const rows = [
-    ...[...pages, ['/#tasks', 'View all work'], ['/sessions?new=1', 'New CLI tab'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
+    ...[['/', 'New chat'], ...pages, ['/#tasks', 'View all work'], ['/sessions?new=1', 'New CLI tab'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
       .map(([href, label]) => ({ href, label, kind: 'Go to', keywords: href === '/sessions' ? ['sessions', 'terminals'] : [] })),
     ...plugins.map(view => ({ href: extensionPath(view), label: view.title, kind: 'Plugin' })),
     ...(state.sessions ?? []).map(s => ({ href: '/sessions?open=' + s.id, label: s.name, kind: s.profile + ' · ' + s.activity })),
@@ -25,8 +50,10 @@ function Palette({ state, plugins, close }) {
       keywords: [request, latest?.excerpt, latest?.delivery?.pr?.url, latest?.provider],
     })),
   ];
-  const results = filterSort(rows, { query: controls.query, compare: controls.compare,
+  const found = filterSort(rows, { query: controls.query, compare: controls.compare,
     matches: (row, q) => textMatches([row.label, row.kind, ...(row.keywords ?? [])], q) });
+  const { rows: chats } = useChats(), matches = useMessageMatches(controls.query);
+  const results = [...found, ...messageRows(matches, chats, new Set(found.map(row => row.href)))];
   const page = usePage(results, 8, controls.query + controls.sort);
   useEffect(() => select(0), [controls.query, controls.sort, page.page]);
   function key(event) {
@@ -46,8 +73,8 @@ function Palette({ state, plugins, close }) {
       <Dialog.Title className="sr-only">Search Dispatch</Dialog.Title>
       <header><ListControls controls={controls} sorts={sorts} searchLabel="Find work or commands" placeholder="Find a task, session or command…"/>
         <Dialog.Close aria-label="Close search"><X size={17}/></Dialog.Close></header>
-      {page.items.map(({ href, label, kind }, i) => <Link href={href} key={href} data-selected={index === i} onClick={close}>
-        <span>{label}</span><small>{kind}</small>
+      {page.items.map(({ href, label, kind, excerpt }, i) => <Link href={href} key={href} data-selected={index === i} onClick={close}>
+        <span>{label}{excerpt && <em>{excerptParts(excerpt)}</em>}</span><small>{kind}</small>
       </Link>)}
       {!results.length && <p>No matching work.</p>}
       <Pager paged={page}/>
@@ -108,12 +135,17 @@ export function DesktopNav({ path }) {
       }}><PanelLeft size={16}/></button>
     </div>
     <nav aria-label="Workspace">
-      {pages.map(item)}
+      <Link href="/" title="New chat" aria-label="New chat" aria-current={current === '/' && !path.startsWith('/chat/') ? 'page' : undefined}
+        onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); newChat(); }}><Plus size={18}/><span>New chat</span></Link>
       <Dialog.Root open={search} onOpenChange={show}>
         <Dialog.Trigger aria-label="Search" title="Search (⌘K)"><Search size={18}/><span>Search</span><kbd>⌘ K</kbd></Dialog.Trigger>
         {search && <Palette state={state} plugins={plugins} close={() => show(false)}/>}
       </Dialog.Root>
-      <div className="rail-space"/>
+      {pages.map(item)}
+      <Link className="chats-link" href="/chats" title="Chats" aria-label="Chats" aria-current={path === '/chats' ? 'page' : undefined}><MessageSquare size={18}/><span>Chats</span></Link>
+    </nav>
+    <ChatList path={path}/>
+    <nav className="rail-foot" aria-label="Settings and plugins">
       {plugins.map(view => item([extensionPath(view), view.title, Puzzle]))}
       {item(['/setup', 'Settings', Settings])}
       <ProfileControl hosted={state.hosted}/>

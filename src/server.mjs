@@ -5,6 +5,7 @@ import './node-version.mjs';
 import { randomBytes } from 'node:crypto';
 import { verifyEvent, verifyTicketEvent } from './review-events.mjs';
 import { workspaceOf } from './workspaces.mjs';
+import { ticketOf } from './chat-tickets.mjs';
 import { reviewOutcome, linkedBlockers } from './briefing.mjs';
 import { chatAction, hasChatActions, matchAction, previewAction } from './chat-actions.mjs';
 import { assigned, blockers, reviewExcerpt, briefing, desktopTaskKind, intent } from './director-control.mjs';
@@ -77,7 +78,7 @@ function handoffView(run, live) {
 }
 function runSummary(run, live) {
   return {
-    ...(live.engine.desktop && { workspaceId: run.scope?.id, preview: Boolean(run.stepSummary?.browser), hasChecks: Boolean(run.checks?.length || run.artifacts?.length || run.reviews?.length || run.delivery?.pr), worktree: Boolean(run.baseSha && !run.shadow && run.kind !== 'answer'), provider: run.provider, execution: run.execution, nextExecution: run.nextExecution, excerpt: reviewExcerpt(run), reviewOutcome: reviewOutcome(run), linkedBlockers: linkedBlockers(run) }),
+    ...(live.engine.desktop && { workspaceId: run.scope?.id, ...ticketOf(live, run), preview: Boolean(run.stepSummary?.browser), hasChecks: Boolean(run.checks?.length || run.artifacts?.length || run.reviews?.length || run.delivery?.pr), worktree: Boolean(run.baseSha && !run.shadow && run.kind !== 'answer'), provider: run.provider, execution: run.execution, nextExecution: run.nextExecution, excerpt: reviewExcerpt(run), reviewOutcome: reviewOutcome(run), linkedBlockers: linkedBlockers(run) }),
     id: run.id, mode: run.mode, kind: run.kind ?? 'change', title: run.title, summary: workerSummary(run), request: cap(run.input, requestLength), status: run.status, projectId: run.projectId, project: { name: run.project?.name },
     ticketId: run.ticketId, taskId: run.taskId, createdAt: run.createdAt, startedAt: run.startedAt, finishedAt: run.finishedAt, previousRunId: run.previousRunId, supersededBy: run.supersededBy,
     resumable: Boolean(run.sessionId), question: cap(run.question, 2000), plan: run.plan === true, remaining: run.remaining && { items: run.remaining.items.slice(0, 12), resolution: run.remaining.resolution ?? null }, networkAsk: run.networkAsk ?? null, pendingRequest: pendingRequest(run),

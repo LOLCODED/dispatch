@@ -1,0 +1,69 @@
+import { useState } from 'react';
+import { Check, Ellipsis, FolderInput, FolderPlus, Pencil, Pin, PinOff, Undo2 } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { createProject } from '@/lib/chat-list';
+import { Link, navigate } from '@/lib/workspace';
+import { looseId } from '../../../src/chat-projects.mjs';
+
+const markers = { needs: 'Needs you', working: 'Working', fresh: 'New reply' };
+
+function ChatMarker({ chat }) {
+  const kind = Object.keys(markers).find(key => chat[key]);
+  return <span className="chat-marker" data-kind={kind} role={kind && 'img'} aria-label={kind && markers[kind]} title={kind && markers[kind]}/>;
+}
+
+export function NameField({ initial, label, onSave, onClose }) {
+  const [value, setValue] = useState(initial);
+  const save = () => { if (value.trim() && value.trim() !== initial) onSave(value.trim()); onClose(); };
+  return <input className="chat-name" autoFocus aria-label={label} value={value} maxLength={label === 'Project name' ? 60 : 160}
+    onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} onBlur={save}
+    onKeyDown={event => { if (event.key === 'Enter') save(); else if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}/>;
+}
+
+function MoveMenu({ chat, projects, update }) {
+  const move = home => update(chat, { home });
+  const place = (id, name) => <DropdownMenuItem key={id} onSelect={() => move(id)} aria-current={chat.home === id || undefined}>
+    <span className="chat-menu-check">{chat.home === id && <Check aria-hidden="true"/>}</span>{name}
+  </DropdownMenuItem>;
+  const create = async () => {
+    const group = createProject({ name: 'New project' });
+    if (await update(chat, { home: group.id })) navigate(`/projects/${group.id}`);
+  };
+  return <DropdownMenuSub>
+    <DropdownMenuSubTrigger><FolderInput aria-hidden="true"/>Move to</DropdownMenuSubTrigger>
+    <DropdownMenuSubContent className="chat-menu">
+      {projects.map(({ id, name }) => place(id, name))}{place(looseId, 'Chats')}
+      <DropdownMenuSeparator/>
+      <DropdownMenuItem onSelect={create}><FolderPlus aria-hidden="true"/>New project</DropdownMenuItem>
+    </DropdownMenuSubContent>
+  </DropdownMenuSub>;
+}
+
+function ChatActions({ chat, projects, update, onRename }) {
+  const settle = () => update(chat, { settled: !chat.settled });
+  const SettleIcon = chat.settled ? Undo2 : Check, label = chat.settled ? 'Bring back' : 'Settle';
+  return <span className="chat-actions">
+    {!chat.working && <button type="button" aria-label={`${label} ${chat.title}`} title={label} onClick={settle}><SettleIcon aria-hidden="true"/></button>}
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label={`More for ${chat.title}`} title="More"><Ellipsis aria-hidden="true"/></DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="chat-menu" onCloseAutoFocus={event => { if (document.querySelector('.chat-name')) event.preventDefault(); }}>
+        <DropdownMenuItem onSelect={() => update(chat, { pinned: !chat.pinned })}>{chat.pinned ? <PinOff aria-hidden="true"/> : <Pin aria-hidden="true"/>}{chat.pinned ? 'Unpin' : 'Pin'}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onRename}><Pencil aria-hidden="true"/>Rename</DropdownMenuItem>
+        <MoveMenu chat={chat} projects={projects} update={update}/>
+        {!chat.working && <DropdownMenuItem onSelect={settle}><SettleIcon aria-hidden="true"/>{label}</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  </span>;
+}
+
+export function ChatRow({ chat, projects, current, chips, update }) {
+  const [renaming, rename] = useState(false);
+  if (renaming) return <li className="chat-row"><NameField initial={chat.title} label="Chat name" onSave={title => update(chat, { title })} onClose={() => rename(false)}/></li>;
+  return <li className="chat-row">
+    <Link href={`/chat/${chat.runId}`} aria-current={current ? 'page' : undefined} title={chat.title}>
+      <ChatMarker chat={chat}/><span className="chat-title">{chat.title}</span>
+      {chips && chat.repositories.length > 0 && <small>{chat.repositories.slice(0, 3).join('  ')}{chat.repositories.length > 3 ? ` +${chat.repositories.length - 3}` : ''}</small>}
+    </Link>
+    <ChatActions chat={chat} projects={projects} update={update} onRename={() => rename(true)}/>
+  </li>;
+}

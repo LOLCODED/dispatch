@@ -57,15 +57,30 @@ The shell runs on the current profile’s host with your account’s permissions
 - Click **Terminal** again or close the outer panel to hide it. Reopening reconnects to the running shells and restores the split in this viewer. Follow-ups can reuse shells in unchanged directories. If the agent moves to another directory, earlier shells remain accessible in CLI.
 - **Pop out** opens a separate viewer for one shell. Closing that viewer leaves the process running. Use the shell’s own **×** and confirm **End session** to end it in every window. Command-Q retains the normal local shutdown behavior.
 
+### Organize chats
+
+The sidebar lists every chat under a **project**: a name plus any number of repositories.
+
+- A repository outside every project groups its own chats, so nothing needs setting up.
+- When a chat changes repositories that share no project, a bar above the chat offers to group them. When two or more open chats are about the same ticket, it offers a group named after the ticket, such as `AB#9999`. **Not now** is remembered, and **Undo** ungroups.
+- Dispatch reads the ticket from the item a chat was started from, a link or ID a connector recognizes, or a written reference such as `AB#9999` in the request.
+- **New project** makes one by hand. Without repositories it can use every saved one.
+- A chat is filed under the project you moved it to, else its ticket's project, else the project it was started in, else the only project holding every repository it changed. Anything else stays under **Chats**. A manual move is final.
+- **Settle** hides a finished chat without deleting it, with **Undo**. A new message brings it back, and a merged pull request settles it. Search still finds settled chats.
+- **Needs you** filters the list in place. Drag a project heading, or use **Move up** and **Move down**, to reorder.
+- Search (Ctrl or Command+K) also looks inside requests and agent messages and shows the matching words.
+
+On narrow screens the list is its own page, **Chats**. Projects are stored in `desktop.workspaces`, their order in `desktop.projectOrder` and declined suggestions in `desktop.dismissedOffers`. Task-board folders are separate and unchanged.
+
 ### Work across repositories
 
-Start with a request. To narrow discovery, open **Auto** under the composer and choose a repository or create a named workspace. The active workspace stays visible and scopes Home, CLI and Workflows. A saved task retains its workspace ID and a conversation carries its original scope into follow-ups. Named groups live in `desktop.workspaces`. Existing repository links, grants, branches and check recipes stay with their owners.
+Start with a request. To narrow discovery, open **Auto** under the composer and choose a repository or create a project. The active project stays visible and scopes Home, CLI and Workflows. A saved task retains its project ID and a conversation carries its original scope into follow-ups. Existing repository links, grants, branches and check recipes stay with their owners.
 
 “Update Dashboard and Service together” can select two distinct saved Git repositories in one run. Routing uses explicit mentions, saved links, learned choices and repository fingerprints. When no code target is clear, the provider investigates in a private conversation directory without Git, dependency installation or a routing agent. An eligible implementation request can use `dispatch_worktrees` to request specific saved Git repositories. Dispatch checks the scope and starts isolated work only after the investigation completes. The same owner continues the task. Explicit read-only questions cannot request worktrees. In Auto, an explicit follow-up such as “Fix it” can start implementation.
 
 The provider chooses how to investigate with its available knowledge and tools. Its sandbox, network access and account permissions still apply. A chat without a repository can use a connector’s read tools when exactly one connection is available to it. Ticket read access grants no infrastructure access. Providers without tool support in read-only turns can report a missing code target. Choose the relevant repository under **Auto** for a direct change.
 
-After implementation starts, the worker can request another repository with `dispatch_repository`. Crossing workspace scope requires a decision. A task supports up to eight repositories. Git changes have independent worktrees and checks. Plain folders still use in-place snapshots.
+After implementation starts, the worker can request another repository with `dispatch_repository`. Crossing the project's scope requires a decision. A task supports up to eight repositories. Git changes have independent worktrees and checks. Plain folders still use in-place snapshots.
 
 Desktop changes stop at local review. Use the explicit pull request action after checking the evidence. Each changed Git repository has its own PR and the service links related PRs. Enable the necessary connector actions first. A push can succeed before PR creation fails, so check the remote branch before retrying. Desktop workflows do not publish or merge. A full-access CLI can independently use your credentials.
 
@@ -126,7 +141,7 @@ The previous source switches made it hard to tell how to create a workflow. Choo
 
 Use **Manual only** to keep an enabled workflow out of schedules and webhook processing. Select a row to see recent check history. The Workflows badge can show new checks, only those needing attention, or neither. It does not send external notifications. A scan can start work. Open the linked task for its actual result.
 
-Workflows start paused. They can operate globally or in a named workspace. **Observe** reads live data and records candidates. **Active** can start agents. **Check now** runs only the selected workflow in its saved mode. It leaves pending notifications queued. **Check all now** is available from All workspaces and runs enabled policies across workspaces, including active policies. Pausing stops new scans and leaves existing tasks alone. Earlier repository policies retain their original scope until turned off. Keep one active writer per queue. A private schedule draft supplies timing only and never activates a workflow.
+Workflows start paused. They can operate globally or in a project. **Observe** reads live data and records candidates. **Active** can start agents. **Check now** runs only the selected workflow in its saved mode. It leaves pending notifications queued. **Check all now** is available from All projects and runs enabled policies across projects, including active policies. Pausing stops new scans and leaves existing tasks alone. Earlier repository policies retain their original scope until turned off. Keep one active writer per queue. A private schedule draft supplies timing only and never activates a workflow.
 
 - **Engineering briefing** summarizes existing records without a provider. It needs no repository.
 - **Read-only investigation** can check failed builds, incoming pull requests or operations using the provider’s existing access. Observe records the proposed investigation without making a model call. Active requests evidence against the supplied success criteria. These criteria guide the investigation. They are not automated verification. Missing access can leave work incomplete.

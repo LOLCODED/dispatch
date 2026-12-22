@@ -30,7 +30,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   const draftKey = workspaceId ? 'desk.draft.' + workspaceId : 'desk.draft';
   const [input, write] = useState(() => preference(draftKey));
   const savedModel = usePreference('composer.model');
-  const [projectId, project] = useState('auto'),
+  const [projectId, project] = useState(() => { const asked = new URLSearchParams(location.search).get('repository'); return state.projects.some(p => p.id === asked) ? asked : 'auto'; }),
     [mode, setMode] = useState('auto'),
     [access, setAccess] = useState(''),
     [model, setModel] = useState(() => savedModel?.model ? savedModel : null);
@@ -425,6 +425,7 @@ export function Home() {
   const workspace = useDesktopWorkspace(), { state, scope } = workspace;
   const { connected } = useWorkspace(), view = boardView(state), brief = desktopBrief(view);
   const [route, change] = useState(() => location.search + location.hash);
+  const [chat, restart] = useState(0);
   const board = ['#tasks', '#attention'].includes(location.hash);
   const taskRef = useRef(null);
   useEffect(() => {
@@ -434,10 +435,13 @@ export function Home() {
       event.preventDefault();
       taskRef.current?.focus();
     };
+    const fresh = () => restart(count => count + 1);
+    window.addEventListener('dispatch-new-chat', fresh);
     window.addEventListener('popstate', reveal);
     window.addEventListener('hashchange', reveal);
     window.addEventListener('keydown', focus);
     return () => {
+      window.removeEventListener('dispatch-new-chat', fresh);
       window.removeEventListener('popstate', reveal);
       window.removeEventListener('hashchange', reveal);
       window.removeEventListener('keydown', focus);
@@ -447,7 +451,7 @@ export function Home() {
     {(scope || board) && <div className="desk-tools home-scope"><WorkspacePicker workspace={workspace}/></div>}
     {board ? <WorkList key={route + scope?.id} state={state} view={view} attention={location.hash === '#attention'} taskRef={taskRef}/> :
       <div className="home-center">
-        <Composer key={scope?.id ?? 'all'} state={state} workspace={workspace} taskRef={taskRef} quiet={!brief.decisions.length}>
+        <Composer key={`${scope?.id ?? 'all'}:${chat}`} state={state} workspace={workspace} taskRef={taskRef} quiet={!brief.decisions.length}>
           <Briefing brief={brief} connected={connected}/>
         </Composer>
       </div>}

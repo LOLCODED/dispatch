@@ -4,6 +4,7 @@ import { FilesTile } from '@/components/run/FilesTile';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Folder, X, FileText, FlaskConical, Gamepad2, Globe, Images, MessageSquare, Puzzle, Server } from 'lucide-react';
 import { ExtensionFrame } from '@/components/ExtensionFrame';
+import { GroupOffer } from '@/components/chats/GroupOffer';
 import { RunHeader } from '@/components/run/RunHeader';
 import { UsageRecovery } from '@/components/run/UsageRecovery';
 import { TileLayout } from '@/components/run/TileLayout';
@@ -149,6 +150,7 @@ function RunWorkspace({ run, setRun, mode }) {
   }
   return <main className={`run-page ${drawer ? 'has-drawer' : ''}`} data-run-id={run.id}>
     <RunHeader run={run} labels={state.labels} elapsed={totalElapsed} done={done} tiles={tiles} available={available} layout={layout} compact={compact} drawer={drawer} onDrawer={setDrawer} onCancel={cancel}/>
+    {state.desktop && <GroupOffer key={run.id} runId={run.id}/>}
     <UsageRecovery run={run} onUpdate={setRun}/>
     {reviewing && <RunReview run={run} onChecks={available.includes('checks') ? showChecks : null} decision={Boolean(question)} onContinue={!run.supersededBy && !run.handingOff && !run.worktreeRemovedAt && run.sessionId ? continueTask : null}/>}
     {error && <p className="error run-error" role="alert">{error}</p>}

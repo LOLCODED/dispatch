@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { InputError } from './engine.mjs';
 import { terminal } from './catalog.mjs';
 import { activeStatuses, conversationKey, folderDepth, taskState } from './board-state.mjs';
+import { validHome } from './chat-projects.mjs';
 import { latestRun, rootOf } from './conversations.mjs';
 
 const maxFolders = 200, maxDepth = 5;
@@ -10,6 +11,17 @@ const resumeInput = 'Continue where you left off.';
 function folderName(value) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > 60) throw new InputError('Name the folder (1–60 characters).');
   return value.trim();
+}
+
+function setFlag(item, key, value) {
+  if (typeof value !== 'boolean') throw new InputError(`Choose true or false for ${key}.`);
+  if (value) item[key] = true; else delete item[key];
+}
+
+function setText(item, key, value) {
+  if (value === null || typeof value === 'string' && !value.trim()) { delete item[key]; return; }
+  if (typeof value !== 'string' || value.trim().length > 160) throw new InputError(`Use 1–160 characters for the ${key}.`);
+  item[key] = value.trim();
 }
 
 // Board state is operator metadata keyed by conversation; run records stay untouched evidence.
@@ -69,8 +81,26 @@ export class Board {
     }
     if (input.archived !== undefined) this.setArchived(target, item, input.archived);
     if (input.done !== undefined) this.setDone(target, item, input.done);
+    this.updateChat(target, item, input);
     this.state.items[target.key] = item;
     this.save(); return { key: target.key, item };
+  }
+
+  updateChat(target, item, { pinned, title, home, settled, seen }) {
+    if (pinned !== undefined) setFlag(item, 'pinned', pinned);
+    if (title !== undefined) setText(item, 'title', title);
+    if (home !== undefined) {
+      if (home !== null && !validHome(home)) throw new InputError('Choose a project for this chat.');
+      if (home === null) delete item.home; else item.home = home;
+    }
+    if (settled !== undefined) this.setSettled(target, item, settled);
+    if (seen === true && target.latest) item.seenRunId = target.latest.id;
+  }
+
+  setSettled(target, item, settled) {
+    if (settled) { delete item.reopened; this.setDone(target, item, true); return; }
+    this.setDone(target, item, false); this.setArchived(target, item, false);
+    if (target.latest) item.reopened = { runId: target.latest.id };
   }
 
   setArchived({ latest }, item, archived) {

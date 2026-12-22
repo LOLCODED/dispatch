@@ -19,7 +19,7 @@ test('Home opens the document picker and preserves the draft across removal and 
     return route.abort();
   });
   await page.goto('/');
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('link', { name: 'New chat', exact: true }).click();
   const draft = page.getByRole('textbox', { name: 'Request' });
   await draft.fill('Compare these documents');
   const attach = async files => {
@@ -75,7 +75,7 @@ test('Home opens a full chat, keeps its turns above the composer and leaves CLI 
   await expect(page.getByLabel('Conversation history')).toContainText(first.summary);
   await expect(page.getByText('Conversation and activity')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Open in CLI' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.chat-row [aria-current=page]')).toHaveCount(1);
   const reply = page.getByPlaceholder('Reply to Dispatch…');
   await reply.fill(second.input);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -99,7 +99,7 @@ test('Home opens a full chat, keeps its turns above the composer and leaves CLI 
   await page.getByRole('link', { name: 'CLI', exact: true }).click();
   await expect(page.getByText('Open a terminal')).toBeVisible();
   await expect(page.locator('.session-tab')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('link', { name: 'New chat', exact: true }).click();
   await page.route('/api/director/messages', route => route.fulfill({ json: { id: 'a11', kind: 'change' } }));
   await input.fill('Fix the slow build step');
   await input.press('Enter');
@@ -285,7 +285,7 @@ test('Home continues a read-only conversation until New topic', { tag: '@ui' }, 
     return route.fulfill({ json: run });
   });
   await page.goto('/');
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('link', { name: 'New chat', exact: true }).click();
   const input = page.getByRole('textbox', { name: 'Request' });
   await input.fill('What changed?');
   await input.press('Shift+Enter');
@@ -320,7 +320,7 @@ test('Review sends only visible questions and keeps a failed submission retryabl
     return route.fulfill({ json: { id } });
   });
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: 'New chat', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('link', { name: 'Work', exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Search tasks')).toHaveCount(0);
   await page.getByRole('link', { name: 'View all work' }).click();
@@ -349,7 +349,7 @@ test('Home keeps the active reply, supports dictating a draft and opens workspac
   await expect(page.getByText('Earlier answer')).toHaveCount(0);
   await page.getByRole('link', { name: 'View all work' }).click();
   await expect(page.getByText('Review verdict')).toBeVisible();
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('link', { name: 'New chat', exact: true }).click();
   const draft = page.getByLabel('Request', { exact: true });
   await draft.fill('Please');
   await page.getByRole('button', { name: 'Dictate on this Mac' }).click();
@@ -597,7 +597,7 @@ test('CLI ignores active work and old conversation tabs, and legacy links reopen
   expect(streams).toEqual([]);
   await page.goto('/sessions?open=aaa');
   await expect(page).toHaveURL(/\/chat\/aaa$/);
-  await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.chat-row [aria-current=page]')).toHaveCount(1);
   await expect(page.getByLabel('Task conversation')).toBeVisible();
   await page.goto('/sessions?id=aaa&panel=chat');
   await expect(page).toHaveURL(/\/chat\/aaa\?panel=chat$/);
@@ -651,7 +651,7 @@ test('CLI restores split order, keeps terminal shortcuts out of the PTY and sear
   await expect(divider).toHaveAttribute('aria-valuenow', '60');
   await page.screenshot({ path: test.info().outputPath('split.png') });
   await expect(panes.first()).toHaveAccessibleName('claude terminal');
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('link', { name: 'New chat', exact: true }).click();
   await sessions.click();
   await expect(panes).toHaveCount(2);
   await expect(panes.first()).toHaveAccessibleName('claude terminal');
@@ -738,16 +738,16 @@ test('A named workspace can observe review notifications without choosing a repo
     return route.fulfill({ json: {} });
   });
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'New workspace' })).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('button', { name: 'New project' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Options' }).click();
-  await page.getByRole('button', { name: 'New workspace' }).click();
-  await page.getByLabel('Workspace name').fill('Product');
-  await page.getByRole('button', { name: 'Save workspace' }).click();
-  await expect(page.getByRole('button', { name: 'Edit workspace' })).toBeVisible();
+  await page.getByLabel('Request options').getByRole('button', { name: 'New project' }).click();
+  await page.getByLabel('Project name').fill('Product');
+  await page.getByRole('button', { name: 'Save project' }).click();
+  await expect(page.getByRole('button', { name: 'Edit project' })).toBeVisible();
   await page.getByRole('link', { name: 'Workflows' }).click();
   const picker = name => page.getByRole('combobox', { name, exact: true });
   const option = name => page.getByRole('option', { name, exact: true });
-  await expect(picker('Workspace')).toContainText('Product');
+  await expect(picker('Project')).toContainText('Product');
   const reviews = page.getByRole('button', { name: /^Pull request reviews/ });
   await reviews.click();
   await picker('Trigger').click();
@@ -937,7 +937,7 @@ test('CLI keeps completed work out of the switcher and restores a split without 
   await page.route('/sessions', async route => route.fulfill({ response: await request.get('/') }));
   await page.goto('/sessions');
   await page.getByRole('button', { name: 'All sessions' }).click();
-  await expect(page.getByText(/Completed review/)).toHaveCount(0);
+  await expect(page.getByRole('main').getByText(/Completed review/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Open beside · Shell a' }).click();
   await page.getByRole('separator', { name: 'Pane size' }).press('ArrowRight');
   await expect.poll(() => state.preferences.values['desktop.sessions']?.all?.groups[0]?.tree.ratio).toBe(55);
