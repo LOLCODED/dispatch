@@ -138,7 +138,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const live = engine.live ?? new LiveService(engine);
   const extensions = new ExtensionUI(live);
   const director = desktop && new Director(engine);
-  const staged = desktop && stagedSchedules();
+  const staged = desktop && !desktop.origin ? stagedSchedules(engine.dataDir) : null;
   const terminals = desktop && new Terminals(engine, desktop.resources);
   const host = desktop?.origin && new HostAccess(desktop.origin, engine.store.db);
   let wakeTimer, stopped = false;

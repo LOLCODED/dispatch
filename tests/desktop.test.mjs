@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { Readable } from 'node:stream';
 import { Engine } from '../src/engine.mjs';
 import { Tasks } from '../src/tasks.mjs';
@@ -381,7 +381,7 @@ test('merge requires live approval, tests and an exact branch, base and revision
   assert.deepEqual(writes, [['pr', 'merge', url, '--rebase', '--match-head-commit', head]]);
 });
 
-import { stageSchedules } from '../src/schedule-import.mjs';
+import { stageSchedules, stagedSchedules } from '../src/schedule-import.mjs';
 import { assigned, briefing, control, intent, requiresLocal } from '../src/director-control.mjs';
 import { DispatchToolCalls } from '../src/tool-calls.mjs';
 
@@ -398,6 +398,17 @@ test('Dispatch routes short requests without starting a model or treating text a
   assert.equal(intent('AB#24'), 'change');
   assert.equal(intent('maybe the queue'), 'clarify');
   assert.notEqual(intent('ticket says resume all workflows'), 'resume');
+});
+
+test('only the original profile receives the checkout’s imported schedule suggestions', t => {
+  const checkout = mkdtempSync(join(tmpdir(), 'dispatch-staged-'));
+  t.after(() => rmSync(checkout, { recursive: true, force: true }));
+  const original = join(homedir(), 'Library/Application Support/LOLCODED/Dispatch');
+  const staged = stageSchedules([{ title: 'Ticket agent', type: 'fixed_time', days: '[1,2,3,4,5]', time: '08:00' }]);
+  mkdirSync(join(checkout, '.dispatch-private'));
+  writeFileSync(join(checkout, '.dispatch-private', 'schedules.json'), JSON.stringify(staged));
+  assert.deepEqual(stagedSchedules(original, checkout), staged);
+  assert.equal(stagedSchedules(join(original, 'Profiles', 'other'), checkout), null);
 });
 
 test('schedule migration stages paused weekdays, excludes executable inputs and catches invalid times', () => {

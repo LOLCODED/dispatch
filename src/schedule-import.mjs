@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { root } from './app-assets.mjs';
 
@@ -23,8 +24,10 @@ export function stageSchedules(rows) {
   result.alerts.sort();
   return result;
 }
-export function stagedSchedules() {
-  const file = join(root, '.dispatch-private', 'schedules.json');
+export function stagedSchedules(dataDir, checkout = root) {
+  // The checkout import predates profiles and belongs to the original Mac store.
+  if (dataDir !== join(homedir(), 'Library/Application Support/LOLCODED/Dispatch')) return null;
+  const file = join(checkout, '.dispatch-private', 'schedules.json');
   if (!existsSync(file)) return null;
   try {
     const { tickets, alerts, catchup, reviews, webhooks, unmapped } = JSON.parse(readFileSync(file, 'utf8'));

@@ -135,6 +135,7 @@ test('only a fresh, single-use code pairs a device and origin checks protect all
   const cookie = field.split(';')[0];
   const state = await send('/api/workspace', { headers: { cookie } });
   assert.equal(JSON.parse(state.text).hosted, true);
+  assert.equal(JSON.parse(state.text).staged, null);
   assert.equal((await send('/api/desktop/quit', { headers: { cookie }, data: { confirmed: true } })).status, 403);
   assert.equal((await send('/api/folders/pick', { headers: { cookie }, data: {} })).status, 403);
   assert.equal((await send('/api/runs/abc/open', { headers: { cookie }, data: {} })).status, 403);
