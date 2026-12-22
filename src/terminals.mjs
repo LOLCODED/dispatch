@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { InputError } from './engine.mjs';
 import { workspaceOf } from './workspaces.mjs';
 import { TerminalProfiles } from './terminal-profiles.mjs';
+import { shellDirectories } from './shell-directories.mjs';
 import { terminal } from './catalog.mjs';
 
 export { commandFor } from './terminal-profiles.mjs';
@@ -44,9 +45,8 @@ export class Terminals {
   }
   async start({ projectId, runId, profile, access, history, workspaceId, login = false }) {
     if (login && (login !== true || access !== 'standard' || history || projectId || runId)) throw new InputError('Sign in from home with CLI defaults.');
-    const [command, ...args] = await this.profiles.resolve(profile, { login, access, history: history === true });
+    const command = await this.profiles.resolve(profile, { login, access, history: history === true });
     if (this.engine.stopping) throw new InputError('Service is stopping.', 503);
-    if (this.sessions.size >= 40) throw new InputError('Close an existing session first.');
     const scope = workspaceOf(this.engine.live, workspaceId);
     const run = runId && this.engine.get(runId);
     if (run && (run.kind === 'answer' || !run.baseSha || run.shadow || !terminal.has(run.status) || run.supersededBy || run.worktreeRemovedAt))
@@ -56,14 +56,51 @@ export class Terminals {
       throw new InputError('Choose a folder in this workspace.');
     const cwd = run ? run.workspace : projectId ? project?.repositoryPath : homedir();
     if (!cwd) throw new InputError('Choose an existing project.');
-    const id = randomUUID(),
-      info = { id, profile, access, createdAt: new Date().toISOString(), workspaceId: scope?.id, projectId: run?.projectId ?? project?.id, runId, name: login ? 'Sign in' : run?.title || project?.name || 'Home', status: 'running' };
+    return this.#launch(cwd, command, { profile, access, workspaceId: scope?.id,
+      projectId: run?.projectId ?? project?.id, runId, name: login ? 'Sign in' : run?.title || project?.name || 'Home' }, login);
+  }
+  shells(runId) {
+    const directories = shellDirectories(this.engine, this.engine.get(runId));
+    const ids = new Set(directories.filter(d => !d.error).map(d => d.id));
+    return { directories, sessions: this.list().filter(s => s.chatShell && ids.has(s.directoryId)) };
+  }
+  async startShell(runId, input) {
+    const { directoryId, additional = false } = input;
+    if (Object.keys(input).some(key => !['directoryId', 'additional'].includes(key)) ||
+        typeof directoryId !== 'string' || typeof additional !== 'boolean')
+      throw new InputError('Choose a working directory from this conversation.');
+    // Resolve only the host shell, never a provider, its access flags or its
+    // session. Re-read the run after the async lookup, immediately before spawn.
+    const command = await this.profiles.resolve('shell', { access: 'standard' });
+    if (this.engine.stopping) throw new InputError('Service is stopping.', 503);
+    const run = this.engine.get(runId);
+    const directory = shellDirectories(this.engine, run).find(d => d.id === directoryId && !d.error);
+    if (!directory) throw new InputError('This working directory is no longer available. Reopen Terminal to refresh.', 409);
+    if (!additional) {
+      const existing = [...this.sessions.values()].find(({ info }) => info.directoryId === directoryId && info.status === 'running');
+      if (existing) return existing.ready;
+    }
+    return this.#launch(directory.path, command, { profile: 'shell', access: 'standard', chatShell: true,
+      workspaceId: run.scope?.id, runId, projectId: directory.projectId, directoryId, name: directory.name });
+  }
+  #launch(cwd, [command, ...args], details, login = false) {
+    if (this.sessions.size >= 40) throw new InputError('Close an existing session first.');
+    const id = randomUUID(), info = { ...details, id, createdAt: new Date().toISOString(), status: 'running' };
     const env = { ...process.env };
     for (const key of ['DISPATCH_DESKTOP', 'DISPATCH_DATA_DIR', 'PORT']) delete env[key];
     const child = spawn(this.executable, ['28', '100', command, ...args], { cwd, stdio: 'pipe', env });
     const item = { info, child, frame: null, lastOutput: Date.now(), clients: new Set() };
     this.sessions.set(id, item);
+    // The helper sends its first frame only after opening the PTY. Report a
+    // failed launch to this selection without discarding its successful peers.
+    const ready = info.chatShell && Promise.withResolvers();
+    const timeout = ready && setTimeout(() => child.kill(), 10000);
+    if (ready) item.ready = ready.promise;
     const send = (data) => {
+      if (ready && !item.frame) {
+        clearTimeout(timeout);
+        ready.resolve(info);
+      }
       item.frame = data;
       item.lastOutput = Date.now();
       // Parsing the entire screen on every frame is expensive during output bursts.
@@ -71,7 +108,7 @@ export class Terminals {
         item.prompt = promptVisible(data);
         item.sampledAt = item.lastOutput;
       }
-      for (const res of item.clients) if (!res.writableNeedDrain) res.write('data: ' + data + '\n\n');
+      for (const client of item.clients) client.frame(data);
     };
     let error = '';
     child.stdin.on('error', () => {});
@@ -83,14 +120,19 @@ export class Terminals {
       error = e.message;
     });
     child.once('close', (code) => {
-      if (login) this.profiles.invalidate(profile);
+      if (ready && !item.frame) {
+        clearTimeout(timeout);
+        this.sessions.delete(id);
+        ready.reject(new InputError('Could not open the host shell. Check the shell and terminal helper, then retry.', 503));
+      }
+      if (login) this.profiles.invalidate(info.profile);
       info.status = 'exited';
       info.exitCode = code;
       info.result = error || 'Exited with status ' + code;
-      for (const res of item.clients) res.end('event: exit\ndata: {}\n\n');
+      for (const client of item.clients) client.exit();
       item.clients.clear();
     });
-    return info;
+    return item.ready ?? info;
   }
   get(id) {
     const item = this.sessions.get(id);
@@ -98,13 +140,50 @@ export class Terminals {
     return item;
   }
   subscribe(id, res) {
-    const item = this.get(id);
+    this.get(id);
+    this.stream([id], res, false);
+  }
+  // Multiple panes share a single HTTP connection so streams cannot starve
+  // input, resize and other requests on hosts using HTTP/1.
+  stream(ids, res, multiplex = true) {
+    if (multiplex && (!ids.length || ids.length > 40 || new Set(ids).size !== ids.length || !ids.every(id => /^[a-f0-9-]{1,64}$/.test(id))))
+      throw new InputError('Choose up to 40 distinct terminals.');
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.write(': attached\n\n');
-    if (item.frame) res.write('data: ' + item.frame + '\n\n');
-    if (item.info.status !== 'running') return res.end('event: exit\ndata: {}\n\n');
-    item.clients.add(res);
-    res.on('close', () => item.clients.delete(res));
+    const attached = new Map(), pending = new Set();
+    // Each frame is a complete snapshot. Coalesce output under backpressure
+    // but always deliver the latest frame of every pane, including quiet ones.
+    res.on('drain', () => {
+      for (const client of pending) {
+        if (res.writableNeedDrain) break;
+        pending.delete(client);
+        client.frame(client.item.frame);
+      }
+    });
+    res.on('close', () => { for (const [item, client] of attached) item.clients.delete(client); });
+    for (const id of ids) {
+      const item = this.sessions.get(id);
+      const client = {
+        item,
+        frame: data => {
+          if (res.writableNeedDrain) return pending.add(client);
+          const payload = multiplex ? '{"id":"' + id + '","frame":' + data + '}' : data;
+          res.write('data: ' + payload + '\n\n');
+        },
+        exit: () => {
+          attached.delete(item);
+          pending.delete(client);
+          if (multiplex) res.write('data: {"id":"' + id + '","exit":true}\n\n');
+          else res.end('event: exit\ndata: {}\n\n');
+        },
+      };
+      if (item?.frame) client.frame(item.frame);
+      if (item?.info.status !== 'running') client.exit();
+      else {
+        item.clients.add(client);
+        attached.set(item, client);
+      }
+    }
   }
   control(id, data) {
     const item = this.get(id);

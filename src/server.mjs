@@ -259,6 +259,10 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (req.method==='POST' && path==='/api/director/scan') {
           await director.checkNow(await jsonBody(req)); return json(res,200,director.recent());
         }
+        const shells = path.match(/^\/api\/runs\/([a-f0-9-]+)\/shells$/);
+        if (shells && req.method === 'GET') return json(res, 200, terminals.shells(shells[1]));
+        if (shells && req.method === 'POST') return json(res, 201, await terminals.startShell(shells[1], await jsonBody(req, 1024)));
+        if (path === '/api/terminals/stream' && req.method === 'GET') return terminals.stream((url.searchParams.get('ids') ?? '').split(','), res);
         if (path === '/api/terminals/profiles' && req.method === 'GET') return json(res, 200, await terminals.profiles.list());
         if (path === '/api/terminals/profiles' && req.method === 'POST') return json(res, 200, await terminals.profiles.list(await jsonBody(req)));
         if (req.method==='POST' && path==='/api/terminals') return json(res,201,await terminals.start(await jsonBody(req)));

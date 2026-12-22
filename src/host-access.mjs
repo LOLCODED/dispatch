@@ -103,7 +103,7 @@ export class HostAccess {
       this.redirect(res, '');
       return false;
     }
-    if (req.method === 'GET' && /^\/api\/(terminals\/[a-f0-9-]+|runs\/[a-f0-9-]+\/events)$/.test(path)) {
+    if (req.method === 'GET' && /^\/api\/(terminals\/(?:stream|[a-f0-9-]+)|runs\/[a-f0-9-]+\/events)$/.test(path)) {
       this.streams.set(res, device.id);
       let timer;
       const expire = () => {

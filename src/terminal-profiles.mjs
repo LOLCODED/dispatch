@@ -1,13 +1,22 @@
 import { accessSync, constants, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { InputError } from './engine.mjs';
 import { localEnvironment } from './local-tools.mjs';
 import { runProcess } from './process.mjs';
 
+function hostShell() {
+  if (process.env.SHELL) return process.env.SHELL;
+  try {
+    const shell = userInfo().shell;
+    if (shell) return shell;
+  } catch { /* The host may run without a user database entry. */ }
+  return process.platform === 'darwin' ? '/bin/zsh' : '/bin/sh';
+}
+
 const commands = {
   codex: ['codex'], claude: ['claude'], grok: ['grok'], cursor: ['cursor-agent', 'agent'],
-  opencode: ['opencode'], pi: ['pi'], shell: [process.env.SHELL || (process.platform === 'darwin' ? '/bin/zsh' : '/bin/sh')],
+  opencode: ['opencode'], pi: ['pi'], shell: [hostShell()],
 };
 const loginArgs = { codex: ['login'], claude: ['auth', 'login'], cursor: ['login'] };
 
@@ -121,6 +130,7 @@ export class TerminalProfiles {
   async resolve(profile, { access, history, login }) {
     const [, ...options] = commandFor(profile, access, history);
     const { command, state } = await this.inspect(profile);
+    if (profile === 'shell' && state === 'missing') throw new InputError('Check the default shell on this host and try again.', 409);
     if (login && state === 'login' && Object.hasOwn(loginArgs, profile)) return [command, ...loginArgs[profile]];
     if (login || !['ready', 'native'].includes(state)) throw new InputError('Check this provider in CLI before starting.', 409);
     return [command, ...options];
