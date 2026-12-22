@@ -51,6 +51,12 @@ export function timelinePhases(steps, filter = {}) {
   return items;
 }
 export const phaseRows = items => items.flatMap(item => item.rows ?? []);
+const spoken = new Set(['message', 'question', 'answer']);
+// What the agent did, without the bookkeeping or the words already shown in the chat.
+export function workRows(steps) {
+  const failed = new Set(steps.filter(step => step.kind === 'tool.result' && step.isError).map(step => step.callId));
+  return visibleSteps(steps).filter(step => !folded.has(step.kind) && !spoken.has(step.kind)).map(step => step.kind === 'tool.call' && failed.has(step.callId) ? { ...step, failed: true } : step);
+}
 export const playableSteps = steps => steps.filter(step => step.kind === 'browser.step' && step.screenshotAfter);
 export function neighbour(steps, current, delta) {
   const index = steps.findIndex(step => step.key === current?.key);

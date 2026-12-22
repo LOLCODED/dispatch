@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { ArrowUpRight, Asterisk, Check, ChevronDown, CodeXml, CornerDownLeft, Folder, History, LockKeyhole, RefreshCw, MousePointer2, Orbit, Pi, Plus, Shield, SquareTerminal, Terminal, X } from 'lucide-react';
@@ -146,7 +147,7 @@ function LaunchOptions({ state, workspaceId, initialFolder, restore, opened, bus
       {access === 'full' && <p>This session can run commands without asking for approval.</p>}
       {unavailable && <p role="alert">This folder is unavailable here. Choose its workspace or another folder.</p>}
     </>}
-    {error && <p role="alert">{error}</p>}
+    <Problem>{error}</Problem>
     {profile && <footer>
       {history && access === 'standard' && <button disabled={busy || !!checking || unavailable} onClick={() => launch(true)}><History size={16}/>CLI history</button>}
       <button className="start-session" disabled={busy || !!checking || unavailable} onClick={() => launch(false)}>

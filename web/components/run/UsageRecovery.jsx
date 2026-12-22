@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { Button } from '@/components/ui/button';
 import { useAction } from '@/lib/use-action';
 import { providerName } from '@/lib/providers.mjs';
@@ -22,6 +23,6 @@ export function UsageRecovery({ run, onUpdate }) {
       {options.includes(provider) && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => choose(provider)}>Retry {providerName(provider)}</Button>}
       {options.every(id => id === provider) && <Link href="/setup/integrations#providers" className="back-link">Manage providers</Link>}
     </div>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </section>;
 }

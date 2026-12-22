@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Check, Ellipsis, FolderInput, FolderPlus, MonitorSmartphone, Pencil, Pin, PinOff, Undo2 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { createProject } from '@/lib/chat-list';
-import { Link, navigate } from '@/lib/workspace';
+import { openProject } from '@/lib/chat-list';
+import { Link } from '@/lib/workspace';
 import { looseId } from '../../../src/chat-projects.mjs';
 
 const markers = { needs: 'Needs you', working: 'Working', fresh: 'New reply' };
@@ -25,10 +25,7 @@ function MoveMenu({ chat, projects, update }) {
   const place = (id, name) => <DropdownMenuItem key={id} onSelect={() => move(id)} aria-current={chat.home === id || undefined}>
     <span className="chat-menu-check">{chat.home === id && <Check aria-hidden="true"/>}</span>{name}
   </DropdownMenuItem>;
-  const create = async () => {
-    const group = createProject({ name: 'New project' });
-    if (await update(chat, { home: group.id })) navigate(`/projects/${group.id}`);
-  };
+  const create = () => openProject({ onCreated: group => update(chat, { home: group.id }) });
   return <DropdownMenuSub>
     <DropdownMenuSubTrigger><FolderInput aria-hidden="true"/>Move to</DropdownMenuSubTrigger>
     <DropdownMenuSubContent className="chat-menu">

@@ -114,7 +114,7 @@ export class WorkspaceWindow {
     if (this.window.isDestroyed() || this.panel) return;
     const panel = new WebContentsView({ webPreferences: { partition: 'profile-panel', preload: join(here, 'panel-preload.cjs') } });
     this.panel = panel;
-    this.panelState = { ...this.host.catalog, current: this.profile.id, screen, problem, dark, device: 'PC' };
+    this.panelState = { ...this.host.catalog, current: this.profile.id, screen, problem, dark, device: 'PC', canShare: true };
     panel.setBackgroundColor('#00000000');
     panel.webContents.on('will-navigate', event => event.preventDefault());
     panel.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

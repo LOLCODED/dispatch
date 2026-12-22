@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight, Braces, Check, Copy, Diff, FileText, ListChecks, LoaderCircle, ScrollText, Sheet, FileSpreadsheet, SquareTerminal, Table2 } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -194,7 +195,7 @@ export function BackendTile({ run }) {
   const toggle = id => setOpened(current => { const next = new Set(current); if (!next.delete(id)) next.add(id); return next; });
   return <div className="timeline-tile backend-tile">
     <div className="timeline-toolbar"><span className="timeline-filters">{labels.length > 1 && labels.map(([label, type]) => <IconButton key={label} label={`${label} only`} icon={typeIcons[type] ?? FileText} aria-pressed={only === label} onClick={() => setOnly(only === label ? null : label)}/>)}</span></div>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
     <div ref={list.ref} className="timeline-feed" onScroll={list.onScroll}>{shown.length ? shown.map(entry => <EntryRow key={entry.id} entry={entry} open={opened.has(entry.id)} onToggle={() => toggle(entry.id)} copier={copier}/>) : <p className="muted">HTTP calls, logs, query results, database changes and checks appear here as the agent makes them, from dispatch's tools and from connectors.</p>}</div>
   </div>;
 }

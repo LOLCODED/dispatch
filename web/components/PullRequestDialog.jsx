@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { GitBranch, GitPullRequest, X } from 'lucide-react';
@@ -60,7 +61,7 @@ export function PullRequestForm({ runs, noteId, listTasks = true }) {
       <IconButton label={pullRequestTitle(runs)} icon={GitPullRequest} variant="default" disabled={busy || !ready} onClick={open}/>
     </div>}
     <p id={noteId} className="muted">{opened ? 'Each pull request body lists the SQL to run, where to look and the checks that passed.' : `Each task is pushed on its own branch and opened as a draft pull request into the branch you pick${several ? ' for each repository' : ''}.${runs.length > 1 || several ? ' Pull requests opened together link to each other, across repositories too.' : ''}`}</p>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </>;
 }
 

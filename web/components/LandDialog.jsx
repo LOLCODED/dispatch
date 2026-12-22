@@ -1,6 +1,7 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useRef, useState } from 'react';
-import { Dialog } from 'radix-ui';
-import { GitBranch, GitMerge, X } from 'lucide-react';
+import { GitBranch, GitMerge } from 'lucide-react';
+import { Modal } from '@/components/ui/modal';
 import { IconButton } from '@/components/IconButton';
 import { Select } from '@/components/Select';
 import { SearchSelect } from '@/components/SearchSelect';
@@ -52,21 +53,13 @@ export function LandForm({ runs, onLanded, noteId, note = true }) {
       <IconButton label={`Land on ${landingOn || 'branch'}`} icon={GitMerge} variant="default" disabled={busy || !ready} onClick={land}/>
     </div>
     {note && <p id={noteId} className="muted">Oldest first. A conflict goes back to that task's agent. {landingNote(repositories, targets, landingOn)}Nothing is pushed.</p>}
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </>;
 }
 
 export function LandDialog({ runs, onClose }) {
-  const returnFocus = useRef(document.activeElement);
-  const title = runs.length === 1 ? 'Land this task' : `Land ${runs.length} tasks`;
-  return <Dialog.Root open onOpenChange={open => { if (!open) onClose(); }}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="attachment-overlay"/>
-      <Dialog.Content className="land-dialog" aria-describedby="land-note" onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus(); }}>
-        <div className="section-heading"><Dialog.Title>{title}</Dialog.Title><IconButton label="Close" icon={X} onClick={onClose}/></div>
-        <ul className="land-tasks">{runs.map(run => <li key={run.id}>{run.title}</li>)}</ul>
-        <LandForm runs={runs} onLanded={onClose} noteId="land-note"/>
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>;
+  return <Modal title={runs.length === 1 ? 'Land this task' : `Land ${runs.length} tasks`} onClose={onClose}>
+    <ul className="land-tasks">{runs.map(run => <li key={run.id}>{run.title}</li>)}</ul>
+    <LandForm runs={runs} onLanded={onClose} noteId="land-note"/>
+  </Modal>;
 }

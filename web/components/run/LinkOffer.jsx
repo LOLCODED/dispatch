@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/workspace';
 import { useAction } from '@/lib/use-action';
@@ -15,6 +16,6 @@ export function LinkOffer({ run, onUpdate }) {
       <Button type="button" size="sm" disabled={busy} onClick={() => answer('/api/routing/link')}>Link them</Button>
       <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => answer('/api/routing/dismiss')}>Don't offer again</Button>
     </div>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </div>;
 }

@@ -1,5 +1,6 @@
 const written = /(?<![\w/])[A-Z][A-Z0-9]{1,9}#\d{1,9}\b/;
 const known = new WeakMap();
+export const ticketReference = text => written.exec(text ?? '')?.[0] ?? null;
 
 function detected(live, word) {
   try { return live.connectors.detect(word)?.ref ?? null; } catch { return null; }
@@ -11,7 +12,7 @@ function mentioned(live, text) {
     const ref = detected(live, word);
     if (ref) return ref.reference ?? (/^https?:/i.test(word) ? String(ref.id) : word);
   }
-  return written.exec(text ?? '')?.[0] ?? null;
+  return ticketReference(text);
 }
 
 // The ticket a turn is about: the one it was started from, else the first one its request names.

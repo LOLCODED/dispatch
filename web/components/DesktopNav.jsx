@@ -6,6 +6,7 @@ import { Logo } from './Logo';
 import { extensionPath } from './ExtensionFrame';
 import { ListControls, Pager, useListControls, usePage } from './ListControls';
 import { ChatList } from './chats/ChatList';
+import { ProjectDialog } from './chats/ProjectDialog';
 import { newChat, useChats } from '@/lib/chat-list';
 import { boardView } from '@/lib/board.mjs';
 import { byText, filterSort, textMatches } from '@/lib/list-view.mjs';
@@ -147,6 +148,7 @@ export function DesktopNav({ path }) {
       <Link className="chats-link" href="/chats" title="Chats" aria-label="Chats" aria-current={path === '/chats' ? 'page' : undefined}><MessageSquare size={18}/><span>Chats</span></Link>
     </nav>
     <ChatList path={path}/>
+    <ProjectDialog/>
     <nav className="rail-foot" aria-label="Settings and plugins">
       {plugins.map(view => item([extensionPath(view), view.title, Puzzle]))}
       {item(['/setup', 'Settings', Settings])}

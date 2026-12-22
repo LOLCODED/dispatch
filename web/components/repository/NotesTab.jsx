@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
 import { api, Link } from '@/lib/workspace';
 
@@ -13,7 +14,7 @@ export function NotesTab({ id, enabled }) {
   if (!id) return <section className="tab-section"><p className="muted">Notes appear after the first task finishes.</p></section>;
   return <section className="tab-section">
     <p className="muted">What dispatch learned here. Manage it in <Link href="/brain">Brain</Link>, or edit the files under <code className="break-all">{memory?.path ?? '…'}</code>.</p>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
     {memory && (memory.notes ? <pre className="notes-text">{memory.notes}</pre> : <p className="muted">No notes yet. They appear after the first task finishes.</p>)}
     {!!memory?.tasks?.length && <details className="technical"><summary>Recent tasks</summary>{memory.tasks.slice().reverse().map(task => <p key={task.runId}>{task.at?.slice(0, 10)} · {task.title} · {task.status} · {task.filesChanged} files</p>)}</details>}
   </section>;

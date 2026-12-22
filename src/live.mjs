@@ -1309,7 +1309,7 @@ export class LiveService {
     try { rmSync(this.runProfileDir(run), { recursive: true, force: true, maxRetries: 3 }); } catch { /* Left for Clear browser profiles. */ }
   }
   async browserCall(run, name, args, { signal } = {}) {
-    if (run.kind === 'answer' && !/snapshot|screenshot|console|navigate|wait|scroll|back/.test(name)) throw new Error('Answer-only turns may only look, not act.');
+    if (readOnlyChat(run) && !/snapshot|screenshot|console|navigate|wait|scroll|back/.test(name)) throw new Error('Read-only chats may only look, not act.');
     const session = await this.browserFor(run, signal);
     const resolveUrl = async url => { const { member, path } = this.linked.appTarget(run, url), server = await this.devServerFor(run, signal, member); return new URL(path, server.url).href; };
     const captureTrees = run.kind === 'change' && run.project.verify ? async () => {

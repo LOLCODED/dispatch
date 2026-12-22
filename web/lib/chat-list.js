@@ -1,19 +1,20 @@
 import { useMemo } from 'react';
 import { boardEntries } from '../../src/board-state.mjs';
-import { chatSections } from '../../src/chat-projects.mjs';
+import { chatSections, groupingAfter } from '../../src/chat-projects.mjs';
 import { preferenceNow, setPreference, usePreference } from '@/lib/server-preferences';
 import { navigate, useWorkspace } from '@/lib/workspace';
 
 export function useChats() {
   const { state } = useWorkspace();
+  const tickets = usePreference('desktop.groupTickets'), repositories = usePreference('desktop.groupRepositories');
   const groups = usePreference('desktop.workspaces'), order = usePreference('desktop.projectOrder'), dismissed = usePreference('desktop.dismissedOffers');
   return useMemo(() => {
     const context = {
-      groups, order, dismissed, homeProjectId: state.homeProjectId, seenFrom: state.board?.seenFrom, threads: state.shared?.threads,
+      groups, order, dismissed, grouping: { ticket: tickets, repositories }, homeProjectId: state.homeProjectId, seenFrom: state.board?.seenFrom, threads: state.shared?.threads,
       projects: state.projects.filter(project => project.id !== state.homeProjectId),
     };
     return { context, ...chatSections(boardEntries({ runs: state.runs, board: state.board }), context) };
-  }, [state, groups, order, dismissed]);
+  }, [state, groups, order, dismissed, tickets, repositories]);
 }
 
 const saveGroups = groups => setPreference('desktop.workspaces', groups);
@@ -41,7 +42,33 @@ export function sharedChange({ home, ...change }) {
   return { ...change, project: group ? { name: group.name, ticket: group.ticket, title: group.title } : null };
 }
 
-export const dismissOffer = key => setPreference('desktop.dismissedOffers', [...preferenceNow('desktop.dismissedOffers').filter(item => item !== key), key].slice(-500));
+const groupingKeys = { ticket: 'desktop.groupTickets', repositories: 'desktop.groupRepositories' };
+const dismissOffer = key => setPreference('desktop.dismissedOffers', [...preferenceNow('desktop.dismissedOffers').filter(item => item !== key), key].slice(-500));
+
+export const resumeOffers = (kind, mode = 'ask') => setPreference(groupingKeys[kind], mode);
+
+export function answerOffer(offer, accepted) {
+  const grouping = Object.fromEntries(Object.entries(groupingKeys).map(([kind, key]) => [kind, preferenceNow(key)]));
+  const { stopped, refusals } = groupingAfter({ grouping, refusals: preferenceNow('desktop.groupRefusals') }, offer.kind, Boolean(accepted));
+  setPreference('desktop.groupRefusals', refusals);
+  if (accepted) return { offer, group: createProject({ ...offer, ...accepted }) };
+  dismissOffer(offer.key);
+  if (stopped) resumeOffers(offer.kind, 'never');
+  return { offer, stopped };
+}
+
+export function undoGroup(offer, group) {
+  deleteProject(group.id);
+  dismissOffer(offer.key);
+}
+
+const openProjectEvent = 'dispatch-open-project';
+export const openProject = detail => window.dispatchEvent(new CustomEvent(openProjectEvent, { detail }));
+export function onOpenProject(open) {
+  const receive = event => open(event.detail);
+  window.addEventListener(openProjectEvent, receive);
+  return () => window.removeEventListener(openProjectEvent, receive);
+}
 
 export function moveSection(sections, id, target) {
   const ids = sections.map(section => section.id), from = ids.indexOf(id), to = ids.indexOf(target);

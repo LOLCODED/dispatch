@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useState } from 'react';
 import { FolderInput, Folders, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -22,6 +23,6 @@ export function FolderAlert({ suggestions }) {
     <span>{suggestions.length} unfiled tasks have a suggested folder</span>
     <IconButton label={`Move all ${suggestions.length} to their suggested folders`} icon={FolderInput} size="icon-xs" disabled={busy} onClick={moveAll}/>
     <IconButton label="Remind me tomorrow" icon={X} size="icon-xs" onClick={dismiss}/>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </aside>;
 }

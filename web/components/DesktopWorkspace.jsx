@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useState } from 'react';
 import { FolderPlus, Layers, Pencil } from 'lucide-react';
 import { Select } from '@/components/Select';
@@ -54,7 +55,7 @@ export function WorkspacePicker({ workspace }) {
       </label>)}
       <button type="button" className="desk-primary" onClick={save} disabled={!draft.name.trim() || draft.projectIds.length > 100}>Save project</button>
       <button type="button" onClick={() => setDraft(null)}>Cancel</button>
-      {error && <p role="alert">{error}</p>}
+      <Problem>{error}</Problem>
     </section>}
   </>;
 }

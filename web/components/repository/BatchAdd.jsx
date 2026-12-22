@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useState } from 'react';
 import { FolderBrowser } from '@/components/FolderBrowser';
 import { Button } from '@/components/ui/button';
@@ -41,6 +42,6 @@ export function BatchAdd({ projects, onAdded, hosted }) {
       {chosen.length > 0 && <p className="save-warning">dispatch will run each repository's setup commands {hosted ? 'on the server' : 'on your machine'} before its tasks.</p>}
       <Button type="button" disabled={busy || !chosen.length} onClick={add}>Add {chosen.length} {chosen.length === 1 ? 'repository' : 'repositories'}</Button>
     </>}
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </section>;
 }

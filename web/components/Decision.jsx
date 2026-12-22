@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useImperativeHandle, useState } from 'react';
 import { ChevronLeft, ChevronRight, Gamepad2, Image as ImageIcon, Send } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -49,6 +50,6 @@ export function Decision({ runId, request, onAnswered, agent, screenshot = null,
       <AttachmentList attachments={attachments} busy={busy}/>
       <div className="decision-actions"><AttachButton attachments={attachments} disabled={busy}/>{questionIndex > 0 && <IconButton label="Previous question" icon={ChevronLeft} onClick={() => setQuestionIndex(questionIndex - 1)}/>}<IconButton type="submit" variant="default" label={questionIndex < request.questions.length - 1 ? 'Next question' : 'Send answer'} icon={questionIndex < request.questions.length - 1 ? ChevronRight : Send} disabled={busy || reading || !(answers[question.id] && answers[question.id] !== '__other__' || other[question.id]?.trim())}/></div>
     </form>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </section>;
 }

@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
 import { Check, RefreshCw, Trash2, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -94,6 +95,6 @@ export function StorageSettings() {
     <Purge tasks={tasks} busy={busy || !usage} onPurge={input => act('/api/storage/purge', input, result => `Removed ${plural(result.removed, 'task')}.${result.failed.length ? ` ${result.failed.length} could not be removed: ${result.failed.map(item => `${item.title} (${item.message})`).join('; ')}` : ''}`)}/>
     <TaskList usage={usage} busy={busy} onDelete={id => act(`/api/storage/tasks/${id}/delete`, {}, () => 'Task deleted.')}/>
     {notice && <p className="muted" role="status">{notice}</p>}
-    {error && <p role="alert" className="error">{error}</p>}
+    <Problem>{error}</Problem>
   </>;
 }

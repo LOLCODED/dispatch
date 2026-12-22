@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
 import { Slider } from 'radix-ui';
 import { ArrowUpRight, Bell, BellOff, ChevronsDown, Code, Database, FolderLock, FolderOpen, GitBranch, MessageCircleQuestion, Sparkles, HardDrive, House, Info, LayoutGrid, ScrollText, ListOrdered, MonitorSmartphone, Palette, ShieldCheck, MousePointer2, MousePointerClick, PanelBottomOpen, Square, SquareDashed, Volume1, Volume2 } from 'lucide-react';
@@ -35,7 +36,16 @@ function Appearance() {
   </section>;
 }
 
+const groupingChoices = { ask: 'Suggest it', always: 'Do it for me', never: 'Do nothing' };
+
+function GroupingRow({ label, name }) {
+  const value = usePreference(name);
+  return <div className="setting-row"><span>{label}</span><Select aria-label={label} value={value} onChange={event => setPreference(name, event.target.value)}>
+    {Object.entries(groupingChoices).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</Select></div>;
+}
+
 function Home() {
+  const { state } = useWorkspace();
   const { homeList, setHomeList, afterDispatch, setAfterDispatch } = usePreferences();
   return <section className="panel"><h2>Home</h2>
     <div className="setting-row"><span>Task list</span><div className="segmented" role="group" aria-label="Task list">
@@ -46,6 +56,7 @@ function Home() {
       <IconButton label="Open the run" icon={ArrowUpRight} aria-pressed={afterDispatch === 'open'} onClick={() => setAfterDispatch('open')}/>
       <IconButton label="Stay on home" icon={House} aria-pressed={afterDispatch === 'stay'} onClick={() => setAfterDispatch('stay')}/>
     </div></div>
+    {state.desktop && <><GroupingRow label="Group chats about one ticket" name="desktop.groupTickets"/><GroupingRow label="Group repositories changed together" name="desktop.groupRepositories"/></>}
   </section>;
 }
 
@@ -120,7 +131,7 @@ function Editor() {
     </Select></div>
     {detected?.override && <p className="muted">DISPATCH_EDITOR is set to {detected.default}, so it takes precedence.</p>}
     {detected && !detected.override && !editors.length && <p className="error">No supported editor was found on dispatch’s PATH. Install one, or set DISPATCH_EDITOR for the dispatch server.</p>}
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
     <p className="muted">Automatic uses the first editor found on PATH. The list shows editors dispatch can launch.</p>
   </section>;
 }
@@ -185,6 +196,6 @@ export function Setup() {
   ];
   return <SettingsLayout title="Settings" description="Appearance, home, notifications, tiles, editor, agent access, branches, queue and storage.">
     <SettingsTabs label="Settings sections" tabs={tabs}/>
-    {error && <p role="alert" className="error">{error}</p>}
+    <Problem>{error}</Problem>
   </SettingsLayout>;
 }

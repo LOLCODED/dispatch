@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { DiffTile } from '@/components/run/DiffTile';
 import { FilesTile } from '@/components/run/FilesTile';
 import { ChecksTile } from '@/components/run/ChecksTile';
@@ -327,7 +328,7 @@ function SessionDesk({ workspace, embedded, detached }) {
       {!detached && <LayoutMenu index={groups.indexOf(active)} count={groups.length} tree={active.tree} narrow={narrow}
         change={change} separate={() => separate(current)} move={move} browse={showSessions}/>}
     </div>}
-    {error && <p role="alert">{error}</p>}
+    <Problem>{error}</Problem>
     {active ? <div ref={surface} className={'session-panes tiles' + (stroke ? '' : ' no-stroke')}>
       {preview?.separate && <div className="session-drops"><div data-area="whole"><span>{preview.label}</span></div></div>}
       <SessionPanes tree={zoom && panes.includes(zoom) ? zoom : active.tree} narrow={narrow} change={change}

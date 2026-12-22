@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, Cpu, Plug, Plus, RefreshCw, Trash2, Unplug } from 'lucide-react';
 import { SettingsLayout } from '@/components/SettingsLayout';
@@ -125,6 +126,6 @@ export function Integrations() {
   ];
   return <SettingsLayout title="Integrations" description="Providers, models and connectors.">
     <SettingsTabs label="Integration sections" tabs={tabs}/>
-    {error && <p role="alert" className="error">{error}</p>}
+    <Problem>{error}</Problem>
   </SettingsLayout>;
 }

@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/workspace';
 
@@ -142,7 +143,7 @@ export function Screen({ session }) {
         ))}
         {frame && !frame.hidden && <b style={{ left: frame.cursor[1] + 'ch', top: frame.cursor[0] * 19 }} />}
       </div>
-      {problem && <p role="alert">{problem}</p>}
+      <Problem>{problem}</Problem>
       {session.result && <p>{session.result}</p>}
     </>
   );

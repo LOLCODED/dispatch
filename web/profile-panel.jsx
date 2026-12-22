@@ -1,6 +1,7 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowLeft, Check, Laptop, LogOut, Pencil, Plus, Server, Unlink, X } from 'lucide-react';
+import { ArrowLeft, Check, Laptop, LogOut, MonitorSmartphone, Pencil, Plus, Server, Unlink, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,7 +12,7 @@ import './styles.css';
 import './profile-panel.css';
 
 // This entry runs only in the bundled, network-disabled profile panel.
-const { profiles, current, screen, dark, problem, device = 'Mac' } = window.panelState;
+const { profiles, current, screen, dark, problem, device = 'Mac', canShare = false } = window.panelState;
 const active = profiles.find(item => item.id === current);
 const sorts = [{ value: 'default', label: 'Saved order' }, { value: 'name', label: 'Name', compare: byText(p => p.name) }];
 const titles = { list: 'Profiles', local: 'New local profile', server: 'Connect to server', rename: 'Rename profile',
@@ -42,6 +43,9 @@ function ProfileList({ go, submit, busy }) {
       <button onClick={() => go('local')}><Plus size={17}/>New local profile</button>
       <button onClick={() => go('server')}><Server size={17}/>Connect to server</button>
     </div>
+    {canShare && !active.origin && <div className="profile-actions">
+      <button onClick={() => submit({ action: 'sharing' })}><MonitorSmartphone size={17}/>Share with my devices</button>
+    </div>}
     {active.origin && <div className="profile-actions">
       <button onClick={() => submit({ action: 'signout' })}><LogOut size={17}/>Sign out this device</button>
       <button onClick={() => go('forget')}><Unlink size={17}/>Forget server</button>
@@ -114,7 +118,7 @@ function Panel() {
       <footer><Button type="button" variant="ghost" onClick={back}>Cancel</Button>
         <Button disabled={busy}>{mode === 'rename' ? 'Save' : mode === 'server' ? 'Connect' : 'Create'}</Button></footer>
     </form>}
-    {error && <p role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </main>;
 }
 

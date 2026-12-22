@@ -1,0 +1,9 @@
+.modal-overlay { position:fixed; inset:0; z-index:80; background:#0006; }
+.modal { position:fixed; z-index:81; top:50%; left:50%; transform:translate(-50%,-50%); display:flex; flex-direction:column; gap:16px; width:min(520px,calc(100vw - 32px)); max-height:min(85dvh,760px); padding:20px; border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--card); box-shadow:var(--shadow); font-size:var(--text-body); }
+.modal[data-size=small] { width:min(400px,calc(100vw - 32px)); }
+.modal[data-size=large] { width:min(760px,calc(100vw - 32px)); }
+.modal>header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.modal>header h2 { margin:0; font-size:var(--text-heading); font-weight:600; }
+.modal>p { margin:-8px 0 0; color:var(--muted-foreground); }
+.modal-body { min-height:0; overflow:auto; display:flex; flex-direction:column; gap:14px; }
+.modal>footer { display:flex; justify-content:flex-end; gap:8px; }

@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { ActionPreview, previewAction } from '@/components/ActionPreview';
 import { Dictate } from '@/components/Dictate';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -135,6 +136,6 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
       </div>
     </div>
     {savedTask && <p className="muted" role="status">Saved to Todo: {savedTask}</p>}
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </form></>;
 }

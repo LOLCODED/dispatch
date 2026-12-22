@@ -20,7 +20,7 @@ const textContent = value => [{ type: 'text', text: (typeof value === 'string' ?
 export class DispatchToolCalls {
   constructor(live) { this.live = live; this.requests = new WeakMap(); }
   tools(run, contract, { readOnly = false } = {}) {
-    const allowPreview = !(this.live.engine?.desktop && run.kind === 'answer') ||
+    const allowPreview = !(this.live.engine?.desktop && readOnlyChat(run)) ||
       /\b(?:open|use|test in|check in) (?:the |a )?browser\b/i.test(run.input);
     const browser = allowPreview && usesBrowser(run) && Boolean(this.live.browserCall);
     const connectors = readOnly && contract.readOnlyTools !== true ? [] : this.connectorTools(run, readOnly);

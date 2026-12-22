@@ -58,6 +58,9 @@ export const preferenceSpecs = {
   },
   'desktop.projectOrder': { type: 'json', default: [], cache: 'dispatch-project-order', description: 'Project IDs in sidebar order; repo:<id> stands for a repository outside every project.', valid: idList },
   'desktop.dismissedOffers': { type: 'json', default: [], cache: 'dispatch-dismissed-offers', description: 'Project suggestions you declined, by ticket or repositories.', valid: idList },
+  'desktop.groupTickets': enumOf(['ask', 'always', 'never'], 'dispatch-group-tickets', 'When two open chats mention one ticket: suggest a group, group them, or do nothing.'),
+  'desktop.groupRepositories': enumOf(['ask', 'always', 'never'], 'dispatch-group-repositories', 'When a chat changes several repositories: suggest a project, make one, or do nothing.'),
+  'desktop.groupRefusals': { type: 'json', default: {}, cache: 'dispatch-group-refusals', description: 'Suggestions declined in a row, by kind. Two in a row stop that kind.', valid: value => record(value) && Object.entries(value).every(([kind, count]) => ['ticket', 'repositories'].includes(kind) && Number.isInteger(count) && count >= 0) },
   'desktop.delivery': {type:'json',default:{},cache:'dispatch-desktop-delivery',description:'Remembered Dispatch delivery choices per project id, local or pr.', valid:value=>record(value) && shortJson(value) && Object.entries(value).every(([id,v])=>/^[a-f0-9-]{1,64}$/.test(id) && ['local','pr'].includes(v))},
   'desktop.layout': enumOf(homeLayouts, 'dispatch-desktop-layout', 'Desktop home preset.'),
   'desktop.panels': {type:'json',default:{},cache:'dispatch-desktop-panels',description:'Visible widgets in each desktop layout, in display order.',valid: value => record(value) && Object.entries(value).every(([name,items])=>homeLayouts.includes(name) && Array.isArray(items) && items.length===new Set(items).size && items.every(key=>homeWidgets.includes(key)))},
@@ -99,4 +102,4 @@ export function fromCache(key, text) {
 // What a browser keeps for itself — drafts, dismissed banners, last-used choices, tile positions — and the page's own event and class names.
 // None is a setting; anything else the web code stores must be a preference above (tests/settings.test.mjs).
 export const browserStateKeys = ['dispatch-draft', 'dispatch-text-attachments', 'dispatch-followup-', 'dispatch-chat-shells-', 'dispatch-question-', 'dispatch-game', 'dispatch-game-best-', 'dispatch-tiles', 'dispatch-tiles-', 'dispatch-board-folder', 'dispatch-select-collapsed', 'dispatch-seen-version', 'dispatch-land-strategy', 'dispatch-pr-base-', 'dispatch-usage-alert-dismissed', 'dispatch-review-alert-dismissed-until', 'dispatch-storage-alert-dismissed-until', 'dispatch-folder-alert-dismissed-until', 'dispatch-update-alert-dismissed-until', 'dispatch-browser-dismissed-', 'dispatch-full-screen-key'];
-export const browserEvents = ['dispatch-new-chat', 'dispatch-refresh', 'dispatch-flight', 'dispatch-profile'];
+export const browserEvents = ['dispatch-new-chat', 'dispatch-refresh', 'dispatch-flight', 'dispatch-profile', 'dispatch-open-project'];

@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useState } from 'react';
 import { ArrowUpRight, Check, GitPullRequest, Play, Reply, Send } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -63,7 +64,7 @@ function DecisionRow({ entry, folders }) {
       {ask.text && <p className="decision-ask">{ask.text}</p>}
       <div className="decision-answers"><DecisionActions entry={entry} ask={ask} busy={busy} send={send} onReply={canReply && !replying ? () => setReplying(true) : null}/></div>
       {replying && <ReplyBox title={entry.title} busy={busy} onSend={reply} onClose={() => setReplying(false)}/>}
-      {error && <p className="error" role="alert">{error}</p>}
+      <Problem>{error}</Problem>
     </div>
   </li>;
 }

@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowDownUp, Camera, CornerDownLeft, Eye, Gamepad2, Globe, Hourglass, Keyboard, ListChecks, Lock, Minimize2, MousePointer2, MousePointerClick, Scaling, ScanText, SquareDashedMousePointer, Terminal, TriangleAlert, Undo2 } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -65,5 +66,5 @@ export function LiveBrowser({ run, steps, full, onFull, onOpenArtifact }) {
 
 export function BrowserTile({ run, full, onFull, onOpenArtifact }) {
   const { steps, error } = useRunSteps(run.id, run.stepCount ?? 0);
-  return <>{error && <p className="error" role="alert">{error}</p>}<LiveBrowser run={run} steps={steps} full={full} onFull={onFull} onOpenArtifact={onOpenArtifact}/></>;
+  return <><Problem>{error}</Problem><LiveBrowser run={run} steps={steps} full={full} onFull={onFull} onOpenArtifact={onOpenArtifact}/></>;
 }

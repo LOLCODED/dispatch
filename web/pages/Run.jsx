@@ -2,9 +2,8 @@ import { useChatTerminal } from '@/components/run/ChatTerminal';
 import { IconButton } from '@/components/IconButton';
 import { FilesTile } from '@/components/run/FilesTile';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Folder, X, FileText, FlaskConical, Gamepad2, Globe, Images, MessageSquare, Puzzle, Server } from 'lucide-react';
+import { Folder, X, FileText, FlaskConical, Gamepad2, Globe, Images, ListTree, MessageSquare, Puzzle, Server } from 'lucide-react';
 import { ExtensionFrame } from '@/components/ExtensionFrame';
-import { EarlierElsewhere } from '@/components/chats/EarlierElsewhere';
 import { GroupOffer } from '@/components/chats/GroupOffer';
 import { RunHeader } from '@/components/run/RunHeader';
 import { UsageRecovery } from '@/components/run/UsageRecovery';
@@ -95,6 +94,7 @@ function RunWorkspace({ run, setRun, mode }) {
     ...(run.baseSha ? ['files'] : []),
     ...(browsed && !workspaceTiles.includes('browser') ? ['browser'] : []),
     ...(!run.supersededBy && run.kind !== 'landing' ? ['terminal'] : []),
+    ...(run.stepCount ? ['activity'] : []),
   ] : [];
   const available = [...workspaceTiles, ...extra, ...(reviewing ? ['walkthrough'] : []), ...Object.keys(contributed)];
   const layout = useTiles(available, mode, reviewing && !state.desktop ? run.id : null), watchDiff = policy.diff !== 'manual' && !hasChanges;
@@ -138,6 +138,7 @@ function RunWorkspace({ run, setRun, mode }) {
     ...contributed,
     files: { title: 'Files', icon: Folder, render: () => <FilesTile live={live} onReference={referenceLine}/> },
     terminal: shells,
+    activity: { title: 'Activity', icon: ListTree, live: !done, render: () => <TimelineTile run={run} live={!done} earlierRuns={history} labels={state.labels} traceViewer={state.traceViewer === true} onOpenArtifact={setPreview} onReference={reference} onDiff={() => selectTile('diff')}/> },
     walkthrough: { title: 'Walkthrough', icon: Images, bare: true, render: () => <iframe className="walkthrough-frame" title="Walkthrough report" sandbox="allow-downloads" src={`/api/runs/${run.id}/walkthrough?embed=1`}/> },
     chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
     diff: { title: 'Diff', icon: FileText, live: !done, render: () => <DiffTile run={run} live={live} onReference={referenceLine}/> },
@@ -151,7 +152,6 @@ function RunWorkspace({ run, setRun, mode }) {
   }
   return <main className={`run-page ${drawer ? 'has-drawer' : ''}`} data-run-id={run.id}>
     <RunHeader run={run} labels={state.labels} elapsed={totalElapsed} done={done} tiles={tiles} available={available} layout={layout} compact={compact} drawer={drawer} onDrawer={setDrawer} onCancel={cancel}/>
-    {state.desktop && <EarlierElsewhere run={run}/>}
     {state.desktop && <GroupOffer key={run.id} runId={run.id}/>}
     <UsageRecovery run={run} onUpdate={setRun}/>
     {reviewing && <RunReview run={run} onChecks={available.includes('checks') ? showChecks : null} decision={Boolean(question)} onContinue={!run.supersededBy && !run.handingOff && !run.worktreeRemovedAt && run.sessionId ? continueTask : null}/>}

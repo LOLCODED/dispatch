@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUpRight } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
 import { RunHistory } from '@/components/RunHistory';
+import { EarlierTurns } from '@/components/chats/ElsewhereTurns';
 import { Decision } from '@/components/Decision';
 import { composerMode, RunComposer } from '@/components/run/RunComposer';
 import { AgentPulse } from '@/components/run/AgentPulse';
@@ -84,7 +85,9 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
     (request || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
   const scroll = useFollowScroll(summary);
-  const transcript = <RunHistory direct={direct} run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity}/>;
+  const earlier = [run, ...history].find(item => item.shared)?.shared.previous;
+  const transcript = <>{earlier && <EarlierTurns from={earlier}/>}
+    <RunHistory direct={direct} worklog={state.desktop && activity} device={earlier && state.shared?.name} run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity}/></>;
   useScrollShadow(scroll.ref);
   return <div className="chat-tile" data-direct={direct || undefined}>
     <section ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
@@ -94,8 +97,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
       {done && <HandoffOutcome run={run}/>}
       {landing && <LandingTurn landing={landing}/>}
       <Subagents agents={run.subagents}/>
-      {working && !request && state.desktop && <p className="muted" role="status">{currentActivity(run, labels) || "Working…"}</p>}
-      {working && !request && !state.desktop && <AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/>}
+      {working && !request && <AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/>}
     </section>
     <AnimatePresence>{!summary && !scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
     {(run.supersededBy || showComposer) && <div className="run-dock">

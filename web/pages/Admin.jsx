@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
 import { ChartNoAxesCombined, History } from 'lucide-react';
 import { SettingsLayout } from '@/components/SettingsLayout';
@@ -68,7 +69,7 @@ export function Admin() {
       </> },
       { value: 'history', label: 'History', icon: History, count: insights?.totalRuns, content: <RunHistoryList insights={insights} labels={state.labels} board={state.board}/> },
     ]}/>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
     <p className="muted">Cached input is included in input tokens. Subscription usage cannot be converted to an exact dollar cost.</p>
   </SettingsLayout>;
 }

@@ -8,6 +8,8 @@ import { splitRemaining } from '../../src/remaining.mjs';
 import { heldReplies } from '@/lib/held-reply.mjs';
 import { activeStatuses } from '@/lib/board.mjs';
 import { Markdown } from '@/components/Markdown';
+import { WorkLog } from '@/components/run/WorkLog';
+import { Speaker } from '@/components/chats/ElsewhereTurns';
 
 const attachmentSources = new Set(['context', 'context-file']), messageOrigins = new Set(['Ticket', 'Follow-up']);
 const isMessageAttachment = artifact => attachmentSources.has(artifact.source) && messageOrigins.has(artifact.check);
@@ -80,26 +82,28 @@ function AgentMessage({ agent, text: raw, className = 'message assistant-message
   </>;
 }
 
-function Turn({ cycle, index, current, single, onOpenArtifact, activity, direct }) {
+function Turn({ cycle, index, current, single, onOpenArtifact, activity, direct, device, worklog }) {
   const agent = direct ? 'Dispatch' : agentName(cycle);
   const attachments = cycle.artifacts.filter(isMessageAttachment);
   return <section className="history-turn" id={`turn-${cycle.id}`} aria-label={`Turn ${index + 1}`}>
     {!direct && !single && <div className="turn-heading"><h3>Turn {index + 1}{!current && ' · Historical evidence'}</h3>{!current && <Link href={`/runs/${cycle.id}`}>Open run</Link>}</div>}
+    {direct && device && <Speaker device={device} at={cycle.createdAt}/>}
     <div className="message operator">
-      {direct ? <span className="sr-only">You</span> : <span className="message-author">You<time>{new Date(cycle.createdAt).toLocaleString()}</time></span>}
+      {direct && device ? null : direct ? <span className="sr-only">You</span> : <span className="message-author">You<time>{new Date(cycle.createdAt).toLocaleString()}</time></span>}
       <p>{cycle.input}</p>{attachments.length > 0 && <EvidenceGroup runId={cycle.id} artifacts={attachments} onOpen={onOpenArtifact}/>}</div>
     {direct && !current && <Link className="turn-link" href={`/chat/${cycle.id}`} aria-label={`Open turn ${index + 1}`} title={new Date(cycle.createdAt).toLocaleString()}><Time at={cycle.createdAt}/></Link>}
-    <div className="timeline">{bundles(cycle).filter(bundle => activity || bundle.type === 'message').map((bundle, position) => bundle.type === 'message'
+    <div className="timeline">{bundles(cycle).filter(bundle => activity && !direct || bundle.type === 'message').map((bundle, position) => bundle.type === 'message'
       ? <AgentMessage key={bundle.entry.id} agent={agent} text={bundle.entry.message}/>
       : <details className="activity-bundle" key={position}><summary>Activity · {bundle.entries.length} {bundle.entries.length === 1 ? 'update' : 'updates'}</summary><div>{bundle.entries.map(entry => <ActivityEntry key={entry.id} entry={entry} runId={cycle.id} onOpenArtifact={onOpenArtifact}/>)}</div></details>)}</div>
+    {worklog && <WorkLog run={cycle} live={activeStatuses.has(cycle.status)} onOpenArtifact={onOpenArtifact}/>}
     {cycle.summary && !activeStatuses.has(cycle.status) && !summaryShown(cycle) && <AgentMessage agent={agent} text={cycle.summary} className="result-summary"/>}
   </section>;
 }
 
-export function RunHistory({ run, runs, onOpenArtifact, activity = true, direct = false }) {
+export function RunHistory({ run, runs, onOpenArtifact, activity = true, direct = false, device, worklog = false }) {
   const { chain, earlier } = chainOf(run, runs);
   return <div className="living-history" aria-label="Conversation history">
     {earlier && <Link href={`/runs/${earlier}`}>Open earlier history</Link>}
-    {chain.map((cycle, index) => <Turn direct={direct} key={cycle.id} cycle={cycle} index={index} current={cycle.id === run.id} single={chain.length === 1} onOpenArtifact={onOpenArtifact} activity={activity}/>)}
+    {chain.map((cycle, index) => <Turn direct={direct} device={device} worklog={worklog} key={cycle.id} cycle={cycle} index={index} current={cycle.id === run.id} single={chain.length === 1} onOpenArtifact={onOpenArtifact} activity={activity}/>)}
   </div>;
 }

@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { AlertDialog } from 'radix-ui';
 import { useEffect, useState } from 'react';
 import { Bell, CirclePlay, Ellipsis, GitPullRequest, History, Inbox, Newspaper, Pause, Pencil, Play, Plus, Search, Trash2, Workflow } from 'lucide-react';
@@ -106,7 +107,7 @@ export function Workflows() {
       </button>}
     </div>
     {state.paused && <p role="status">All workflows are paused. Resume workflows from Home when ready.</p>}
-    {error && <p role="alert">{error}</p>}
+    <Problem>{error}</Problem>
     {pending && <ConfirmWorkflow pending={pending} cancel={() => confirm(null)} proceed={() => {
       const { row, action } = pending;
       const current = row && workflows.find(w => workflowKey(w) === workflowKey(row));

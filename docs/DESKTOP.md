@@ -46,7 +46,8 @@ Use Command-K to find tasks, terminal sessions, plugins and settings across work
 - With Worktrees only or Home folder access, a plugin tool asks in the chat first: **Allow once**, **Always in this profile** or **Deny**. Review the always-allowed list with `dispatch settings get access.toolApprovals`.
 - Chats read saved checkouts and move edits into worktrees. The sandbox enforces this for Claude Code, and for Codex when the chat opens on the checkout. Elsewhere it is an instruction: if a saved checkout changed while the chat ran, the result says so.
 - **Result → Run details and usage** lists the access in effect, the plugins and MCP servers the CLI loaded, and anything it refused.
-- Questions and reviews skip worktrees, setup, validation and publication. The Dispatch browser tool is offered for read-only work only when explicitly requested, for example “use the browser”. Network and tool access still depend on provider support. Missing evidence can leave a review inconclusive.
+- While an agent works, the chat lists its tool calls and browser steps with the latest screenshot. Afterwards the list folds into one line. **Activity** opens the full timeline as a panel beside the chat.
+- Questions and reviews skip worktrees, setup, validation and publication. A chat about a repository with the dispatch browser switched on can use it. A read-only chat gets it only when you ask, for example “use the browser”, and can look but not click or type. Network and tool access still depend on provider support. Missing evidence can leave a review inconclusive.
 - Review counts describe recorded replies, not distinct PRs or passing checks. Explicit verdicts can report findings or no findings. Missing evidence and unsuccessful attempts count as incomplete. Unrecognized wording stays unclassified. Check the report for qualifications.
 - **Save fix as task** saves a local task linked to a finding. Open it to review or edit the instructions before starting work. **Later** pauses a stopped task. **Mark done** removes it from the briefing. Neither action publishes a change.
 - In a task, drag a panel by its title, resize the split or detach a supported panel into another window. **Result** opens the full evidence drawer. Drafts and tab layouts are local to the WebView.
@@ -73,9 +74,9 @@ The shell runs on the current profile’s host with your account’s permissions
 The sidebar lists every chat under a **project**: a name plus any number of repositories.
 
 - A repository outside every project groups its own chats, so nothing needs setting up.
-- When a chat changes repositories that share no project, a bar above the chat offers to group them. When two or more open chats are about the same ticket, it offers a group named after the ticket, such as `AB#9999`. **Not now** is remembered, and **Undo** ungroups.
+- When a chat changes repositories that share no project, a bar above the chat offers to group them. When two or more open chats are about the same ticket, it offers a group named after the ticket, such as `AB#9999`. **Not now** is remembered, and **Undo** ungroups. A chat gets one suggestion at most, ticket first. After two refusals in a row dispatch stops suggesting that kind of group, and **Always group** does it without asking. Both are in **Settings → Home**, saved per profile as `desktop.groupTickets` and `desktop.groupRepositories`.
 - Dispatch reads the ticket from the item a chat was started from, a link or ID a connector recognizes, or a written reference such as `AB#9999` in the request.
-- **New project** makes one by hand. Without repositories it can use every saved one.
+- **New project** makes one by hand. A name with a ticket reference, such as `AB#1234`, files chats that mention it.
 - A chat is filed under the project you moved it to, else its ticket's project, else the project it was started in, else the only project holding every repository it changed. Anything else stays under **Chats**. A manual move is final.
 - **Settle** hides a finished chat without deleting it, with **Undo**. A new message brings it back, and a merged pull request settles it. Search still finds settled chats.
 - **Needs you** filters the list in place. Drag a project heading, or use **Move up** and **Move down**, to reorder.

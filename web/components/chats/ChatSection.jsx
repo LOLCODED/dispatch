@@ -2,20 +2,20 @@ import { useState } from 'react';
 import { ArrowDown, ArrowUp, Ellipsis, FolderPlus, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
 import { ChatRow, NameField } from './ChatRow';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { createProject, deleteProject, moveSection, newChat, updateProject } from '@/lib/chat-list';
-import { navigate, preference, savePreference } from '@/lib/workspace';
+import { deleteProject, moveSection, newChat, openProject, updateProject } from '@/lib/chat-list';
+import { preference, savePreference } from '@/lib/workspace';
 
 const firstRows = 3, moreRows = 20;
 
 function ProjectMenu({ section, projects, onRename }) {
   const index = projects.findIndex(item => item.id === section.id);
-  const make = () => navigate(`/projects/${createProject({ name: section.name, projectIds: section.projectIds }).id}`);
+  const make = () => openProject({ name: section.name, projectIds: section.projectIds });
   return <DropdownMenu>
     <DropdownMenuTrigger aria-label={`Options for ${section.name}`} title="Project options"><Ellipsis aria-hidden="true"/></DropdownMenuTrigger>
     <DropdownMenuContent align="start" className="chat-menu" onCloseAutoFocus={event => { if (document.querySelector('.chat-name')) event.preventDefault(); }}>
       {section.automatic ? <DropdownMenuItem onSelect={make}><FolderPlus aria-hidden="true"/>Make a project</DropdownMenuItem> : <>
         <DropdownMenuItem onSelect={onRename}><Pencil aria-hidden="true"/>Rename</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => navigate(`/projects/${section.id}`)}><Settings2 aria-hidden="true"/>Repositories</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openProject({ id: section.id })}><Settings2 aria-hidden="true"/>Edit project</DropdownMenuItem>
       </>}
       {index > 0 && <DropdownMenuItem onSelect={() => moveSection(projects, section.id, projects[index - 1].id)}><ArrowUp aria-hidden="true"/>Move up</DropdownMenuItem>}
       {index >= 0 && index < projects.length - 1 && <DropdownMenuItem onSelect={() => moveSection(projects, section.id, projects[index + 1].id)}><ArrowDown aria-hidden="true"/>Move down</DropdownMenuItem>}

@@ -1,0 +1,47 @@
+import { useEffect, useState } from 'react';
+import { FileDiff, GitBranch, GitPullRequest, TriangleAlert } from 'lucide-react';
+import { Markdown } from '@/components/Markdown';
+import { api, useWorkspace } from '@/lib/workspace';
+import { providerName } from '@/lib/providers.mjs';
+
+export function useSharedChat(id) {
+  const { state } = useWorkspace(), [chat, setChat] = useState(null), [problem, setProblem] = useState('');
+  const latest = state.shared?.threads?.find(thread => thread.id === id || thread.turnIds.includes(id))?.latest.id;
+  useEffect(() => {
+    if (!id) return;
+    const controller = new AbortController();
+    api(`/api/shared/chats/${id}`, undefined, controller.signal).then(value => { setChat(value); setProblem(''); }, error => { if (!controller.signal.aborted) setProblem(error.message); });
+    return () => controller.abort();
+  }, [id, latest]);
+  return { chat, problem };
+}
+
+function TurnFacts({ turn }) {
+  if (!turn.commit && !turn.files.length) return null;
+  return <ul className="shared-facts">
+    {turn.files.length > 0 && <li title={turn.files.join('\n')}><FileDiff aria-hidden="true"/>{turn.files.length} {turn.files.length === 1 ? 'file' : 'files'} changed</li>}
+    {turn.branch && <li><GitBranch aria-hidden="true"/>{turn.branch}</li>}
+    {turn.pr && <li><GitPullRequest aria-hidden="true"/><a href={turn.pr.url} target="_blank" rel="noopener noreferrer">#{turn.pr.number}</a></li>}
+    {turn.commit && !turn.pushed && <li data-warning><TriangleAlert aria-hidden="true"/>Not pushed. The changes are only on {turn.deviceName}.</li>}
+  </ul>;
+}
+
+export const Speaker = ({ device, at }) => <span className="message-author" title={new Date(at).toLocaleString()}>You · {device}</span>;
+
+function Turn({ turn }) {
+  return <section className="history-turn" aria-label={`Turn from ${turn.deviceName}`}>
+    <Speaker device={turn.deviceName} at={turn.createdAt}/>
+    <div className="message operator"><p>{turn.request}</p></div>
+    <article className="message assistant-message"><span className="message-author" title={turn.model}>{turn.provider ? providerName(turn.provider) : 'Agent'}</span>
+      {turn.answer ? <Markdown>{turn.answer}</Markdown> : <p className="muted">Stopped without an answer.</p>}</article>
+    <TurnFacts turn={turn}/>
+  </section>;
+}
+
+export const ElsewhereTurns = ({ turns }) => <div className="living-history" aria-label="Messages from other devices">{turns.map(turn => <Turn key={turn.id} turn={turn}/>)}</div>;
+
+export function EarlierTurns({ from }) {
+  const { chat } = useSharedChat(from);
+  if (!chat) return null;
+  return <ElsewhereTurns turns={chat.turns.slice(0, chat.turns.findIndex(turn => turn.id === from) + 1)}/>;
+}

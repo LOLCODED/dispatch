@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronsRight } from 'lucide-react';
@@ -70,7 +71,7 @@ export function Welcome({ onFinish }) {
       <h1 ref={heading} tabIndex={-1} className="welcome-title">{current.words.map((word, index) => <span key={word}><motion.span className="intro-word" {...rise(index, 0)}>{word}</motion.span>{' '}</span>)}<motion.em {...rise(current.words.length, 0)}>{current.accent}</motion.em></h1>
       <motion.p className="welcome-lede" {...follow(0.12)}>{current.lede}</motion.p>
       <motion.div className="welcome-body" {...follow(0.16)}><StepBody step={step} connections={connections} busy={busy} onProvider={toggle} onConnector={toggleConnector}/></motion.div>
-      {error && <p role="alert" className="error">{error}</p>}
+      <Problem>{error}</Problem>
       <motion.footer className="welcome-nav" {...follow(0.2)}><StepNav step={step} ready={ready} busy={busy} onMove={move} onFinish={finish}/></motion.footer>
     </div>
   </main>;

@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotionConfig } from 'motion/react';
 import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, Diff, Download, FileArchive, Files, Flag, FlaskConical, Globe, HelpCircle, MessageSquare, MessageSquarePlus, Pause, Play, Reply, ScanSearch, Send, Server, Wrench, X } from 'lucide-react';
@@ -13,7 +14,7 @@ const icons = { play: Play, flag: Flag, message: MessageSquare, wrench: Wrench, 
 const playIntervalMs = 1200, noRuns = [], noLabels = {};
 const time = at => at ? new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
 
-function StepIcon({ kind }) { const Icon = icons[stepIcons[kind]] ?? CircleDot; return <Icon size={13} aria-hidden="true"/>; }
+export function StepIcon({ kind }) { const Icon = icons[stepIcons[kind]] ?? CircleDot; return <Icon size={13} aria-hidden="true"/>; }
 
 const rowTime = step => [time(step.at), step.durationMs != null && duration(step.durationMs)].filter(Boolean).join(' · ');
 
@@ -138,7 +139,7 @@ export function TimelineTile({ run, earlierRuns = noRuns, labels = noLabels, liv
   const detail = step => <StepDetail run={runs.get(step.runId) ?? run} step={step} traceViewer={traceViewer} onOpenArtifact={onOpenArtifact} onReference={onReference} onDiff={onDiff}/>;
   return <div className={`timeline-tile ${reduced ? 'is-reduced' : ''}`} tabIndex={0} onKeyDown={keys} aria-label="Timeline">
     <TimelineToolbar visible={visible} position={position} current={current} playing={playing} only={only} hasBrowser={hasBrowser} hasChecks={hasChecks} onSelect={select} onPlaying={setPlaying} onOnly={setOnly}/>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
     <div ref={list.ref} className="timeline-feed" onScroll={list.onScroll}>{phases.length ? <StepFeed phases={phases} current={current} multiRun={chain.length > 1} labels={labels} onToggle={toggle} renderDetail={detail}/> : <p className="muted">Steps appear as the agent works.</p>}</div>
   </div>;
 }

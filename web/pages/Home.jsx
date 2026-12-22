@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { Dictate } from '@/components/Dictate';
 import { WorkflowEditor } from '@/components/WorkflowEditor';
 import { workflowRequest } from '../../src/workflow-definition.mjs';
@@ -387,7 +388,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
           </div>
         </section>
       )}
-      {speechError && <p role="alert">{speechError}</p>}
+      <Problem>{speechError}</Problem>
       {error && (
         <p role="alert">
           {error} <Link href="/setup/integrations">Integrations</Link>

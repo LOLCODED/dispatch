@@ -37,7 +37,7 @@ The device receives a secure, HTTP-only cookie valid for 30 days. Each browser o
 
 A server profile above is a remote screen: everything runs on the server. A **shared** profile is the other way round. Each device keeps its own agents, terminals, files and logins, and the server keeps a copy of the conversation, so any device can continue it with its own account.
 
-Profiles are local until you share them, and a local profile sends nothing. To share one, run `npm run host -- pair` on the server, then open **Settings → Sharing** in the profile and enter the address, a device name and the code. Chats from other devices then appear in the sidebar with a device icon.
+Profiles are local until you share them, and a local profile sends nothing. To share one, run `npm run host -- pair` on the server, then open **Settings → Sharing** in the profile, or on Linux **Share with my devices** in the profile menu, and enter the address, a device name and the code. Chats from other devices then appear in the sidebar with a device icon.
 
 - **What is copied:** every chat in the profile, including earlier ones. That is requests, final answers, project names, repository names and remote addresses, changed file names, branches, commits, pull request links, models and device names. Common token formats are removed first, but that is a safety net: treat chats as readable by anyone who can read the server's disk.
 - **What stays:** terminals, tool output, file contents, attachments, settings and credentials.

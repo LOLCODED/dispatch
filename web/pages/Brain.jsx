@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useMemo, useState } from 'react';
 import { List, Waypoints, X } from 'lucide-react';
 import { SettingsLayout } from '@/components/SettingsLayout';
@@ -74,7 +75,7 @@ export function Brain() {
     {entry && <Detail entry={entry} linked={shown.filter(item => linkedIds.has(item.id))} projects={state.projects} brain={brain} onSelect={setSelected}/>}
   </div></> : emptyBrain;
   return <SettingsLayout title="Brain" className="brain-page" description="Everything dispatch remembers, linked by repository, the run that taught it and shared words. Select a memory to turn it off or forget it, or type /forget in the composer.">
-    {brain.error && <p className="error" role="alert">{brain.error}</p>}
+    <Problem>{brain.error}</Problem>
     <SettingsTabs label="Brain views" tabs={[
       { value: 'map', label: 'Map', icon: Waypoints, content: map },
       { value: 'testing', label: 'Testing decisions', icon: List, count: brain.riskDecisions?.length ?? 0, content: <TestingDecisions decisions={brain.riskDecisions ?? []} projects={state.projects}/> },

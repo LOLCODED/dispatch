@@ -115,11 +115,21 @@ test('A chat that changes two repositories offers a project, and Undo takes it b
   await expect(section(page, 'Music').getByRole('listitem')).toHaveCount(3);
   await page.getByRole('main').getByRole('button', { name: 'Undo' }).click();
   await expect(section(page, 'Music')).toHaveCount(0);
-  await offer.getByRole('button', { name: 'Not now' }).click();
   await expect(offer).toHaveCount(0);
   await page.reload();
   await expect(section(page, 'Chats')).toBeVisible();
   await expect(offer).toHaveCount(0);
+});
+
+test('A second refusal stops that kind of suggestion and can be taken back', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const state = await seeded(page, request, everyday(), { 'desktop.groupRefusals': { repositories: 1 } });
+  await openChat(page, request, state);
+  await page.getByRole('form', { name: 'Suggested project' }).getByRole('button', { name: 'Not now' }).click();
+  await expect(page.getByRole('main')).toContainText('No more suggestions about repositories.');
+  await page.screenshot({ path: testInfo.outputPath('stopped.png') });
+  await expect.poll(() => state.preferences.values['desktop.groupRepositories']).toBe('never');
+  await page.getByRole('button', { name: 'Keep suggesting' }).click();
+  await expect.poll(() => state.preferences.values['desktop.groupRepositories']).toBe('ask');
 });
 
 test('Two chats about one ticket group under it, even from another project', { tag: '@ui' }, async ({ page, request }, testInfo) => {
@@ -139,13 +149,16 @@ test('A project is made by hand, takes repositories and starts chats scoped to i
   const state = await seeded(page, request, everyday());
   await page.goto('/');
   await list(page).getByRole('button', { name: 'New project' }).click();
-  await page.getByLabel('Project name').fill('AB#1234');
-  await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'Add a repository' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New project' });
+  await dialog.getByLabel('Name').fill('AB#1234');
+  await dialog.getByRole('button', { name: 'Repositories' }).click();
   await page.getByRole('option', { name: 'player' }).click();
-  await expect(page.getByRole('region', { name: 'Repositories' })).toContainText('/code/player');
-  await expect(section(page, 'AB#1234')).toContainText('Dock spacing on small phones');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toContainText('Chats that mention AB#1234 are filed here');
   await page.screenshot({ path: testInfo.outputPath('project.png') });
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(section(page, 'AB#1234')).toContainText('Dock spacing on small phones');
+  expect(state.preferences.values['desktop.workspaces'][0].ticket).toBe('AB#1234');
   await section(page, 'AB#1234').locator('header').hover();
   await section(page, 'AB#1234').getByRole('button', { name: 'New chat in AB#1234' }).click();
   await expect(page.getByRole('combobox', { name: 'Project' })).toContainText('AB#1234');
@@ -178,4 +191,19 @@ test('On a phone the list is its own page with touch-sized rows', { tag: '@ui' }
   expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('phone.png') });
+});
+
+test('A chat shows its tool calls and browser steps as they happen', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const state = await seeded(page, request, everyday());
+  const steps = [
+    { seq: 1, kind: 'tool.call', callId: '1', name: 'Bash', input: { command: 'npm run dev' } }, { seq: 2, kind: 'tool.result', callId: '1', output: 'ready' },
+    { seq: 3, kind: 'browser.step', tool: 'dispatch_browser_navigate', args: { url: 'http://localhost:5173/invoices' } }, { seq: 4, kind: 'browser.step', tool: 'dispatch_browser_click', args: { ref: 'e4' }, target: { label: 'Paid' } },
+  ].map(step => ({ ...step, id: String(step.seq), at: '2026-01-02T00:00:00.000Z', turn: { attempt: 1, role: 'worker' } }));
+  await page.route(/\/api\/runs\/[^/]+\/steps/, route => route.fulfill({ json: { steps, next: null, total: 4 } }));
+  await openChat(page, request, state, { kind: 'answer', director: true, status: 'implementing', finishedAt: null, summary: null, baseSha: null, stepCount: 4, stepSummary: { total: 4, tools: 1, browser: 2 }, checks: [], artifacts: [], events: [] });
+  const log = page.getByRole('region', { name: 'Work log' });
+  await expect(log).toContainText('Working · 1 tool call · 2 browser steps');
+  await expect(log.getByRole('listitem')).toHaveText([/Bash npm run dev/, /Open localhost:5173\/invoices/, /Click Paid/]);
+  await expect(page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Activity' })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('work-log.png') });
 });

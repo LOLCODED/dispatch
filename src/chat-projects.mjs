@@ -135,10 +135,17 @@ function repositoryOffer(row, rows, context) {
   return { kind: 'repositories', key: offerKey('repositories', ids), repositories: names(ids, context.projects), name: names(ids, context.projects).join(' + ').slice(0, 60), projectIds: ids, chats: others.length };
 }
 
-// One suggestion per ticket or set of repositories. Declining it is remembered, and a chat you filed yourself never prompts.
+// Two refusals in a row mean this profile does not work that way, so that kind of suggestion stops.
+const refusalsToStop = 2;
+export function groupingAfter({ grouping, refusals }, kind, accepted) {
+  const count = accepted ? 0 : (refusals[kind] ?? 0) + 1, stopped = grouping[kind] === 'ask' && count >= refusalsToStop;
+  return { stopped, refusals: { ...refusals, [kind]: stopped ? 0 : count } };
+}
+
+// One suggestion per chat, ticket first. Declining it is remembered, and a chat you filed yourself never prompts.
 export function groupOffer(rows, runId, context) {
   const row = rows.find(item => item.entry.chain.some(run => run.id === runId));
   if (!row || row.settled || row.entry.item.home || context.groups.length >= 40) return null;
-  const offers = [ticketOffer(row, rows, context), repositoryOffer(row, rows, context)].filter(Boolean);
-  return offers.find(offer => !(context.dismissed ?? []).includes(offer.key)) ?? null;
+  const offer = [ticketOffer(row, rows, context), repositoryOffer(row, rows, context)].find(item => item && context.grouping?.[item.kind] !== 'never');
+  return offer && !(context.dismissed ?? []).includes(offer.key) ? offer : null;
 }

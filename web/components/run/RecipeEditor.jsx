@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -29,7 +30,7 @@ export function RecipeEditor({ run }) {
       <Textarea id={`recipe-${run.id}`} value={text} onChange={event => setText(event.target.value)} rows={Math.min(8, Math.max(2, steps.length + 1))} required/>
       {longRunning && <><p className="muted" role="status">Long-running script; it will not finish as a check.</p><Checkbox checked={confirmed} onChange={setConfirmed}>Run it as a check anyway</Checkbox></>}
       <IconButton type="submit" variant="default" label="Save checks and continue" icon={Check} disabled={busy || !steps.length}/>
-      {error && <p className="error" role="alert">{error}</p>}
+      <Problem>{error}</Problem>
     </form>
   </details>;
 }

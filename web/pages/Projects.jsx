@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useState } from 'react';
 import { motion } from 'motion/react';
 import { settle } from '@/lib/motion';
@@ -59,7 +60,7 @@ function NewRepositoryRow({ path }) {
     <p>New at <code className="break-all">{path}</code> · a Git repository (folder, git init) or a plain folder (no Git); either starts with the browser smoke check</p>
     <Checkbox checked={access} onChange={setAccess}>Full access for this project: the agent can install packages (no sandbox, network on)</Checkbox>
     <div className="verdict-actions"><IconButton label="Create repository" icon={GitBranch} variant="default" disabled={busy} onClick={() => create(true)}/><IconButton label="Create folder (no Git)" icon={FolderPlus} variant="outline" disabled={busy} onClick={() => create(false)}/></div>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </section>;
 }
 
@@ -109,7 +110,7 @@ function SaveBar({ id, state }) {
   if (!formChanged(form, saved) && !error) return null;
   return <div className="save-bar" role="region" aria-label="Unsaved changes">
     <div className="save-bar-text">{commands.length ? <><span className="save-warning">dispatch will run {commands.length === 1 ? 'this command' : 'these commands'} on your machine:</span> {commands.map(line => <code key={line}>{line}</code>)}</> : <span>Unsaved changes</span>}
-      {error && <p className="error" role="alert">{error}</p>}</div>
+      <Problem>{error}</Problem></div>
     {id && <IconButton type="button" label="Discard changes" icon={Undo2} onClick={discard}/>}
     <IconButton type="submit" label="Save repository" icon={Check} variant="default" disabled={busy}/>
   </div>;

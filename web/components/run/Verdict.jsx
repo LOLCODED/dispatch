@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { Check, CheckCheck, Code, Copy, FolderOpen, FolderX, GitCommitHorizontal, Wrench } from 'lucide-react';
 import { IconButton, Tooltip } from '@/components/IconButton';
 import { api, Link, navigate, useWorkspace } from '@/lib/workspace';
@@ -63,7 +64,7 @@ function WorktreeAction({ run, onUpdate }) {
   const { busy, error, perform } = useAction();
   if (run.kind === 'answer' || !run.baseSha || inPlace(run) || run.handingOff) return null;
   if (run.worktreeRemovedAt) return <p className="muted">Worktree removed{run.branchKept ? `; branch ${run.branch} kept because it holds unpushed commits` : ''}.</p>;
-  return <div className="verdict-actions"><IconButton label="Remove worktree" icon={FolderX} variant="outline" disabled={busy} onClick={() => perform(async () => onUpdate(await api(`/api/runs/${run.id}/worktree/remove`, {})))}/>{error && <p className="error" role="alert">{error}</p>}</div>;
+  return <div className="verdict-actions"><IconButton label="Remove worktree" icon={FolderX} variant="outline" disabled={busy} onClick={() => perform(async () => onUpdate(await api(`/api/runs/${run.id}/worktree/remove`, {})))}/><Problem>{error}</Problem></div>;
 }
 
 
@@ -91,7 +92,7 @@ function CiRepair({ run, onUpdate }) {
   return <div className="verdict-ci" role="group" aria-label="CI failed">
     <p>CI failed on {ci.sha.slice(0, 12)}: {failed.map(check => check.name || 'unnamed check').join(', ')}</p>
     <IconButton label="Repair CI failures" icon={Wrench} variant="outline" disabled={busy} onClick={repair}/>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </div>;
 }
 
@@ -104,7 +105,7 @@ function AcceptPreexisting({ run, onUpdate }) {
   return <div className="verdict-ci" role="group" aria-label="Failing before this task">
     <p>{failing.map(check => check.name).join(', ')} also {failing.length === 1 ? 'fails' : 'fail'} on the untouched base commit, so this task did not cause {failing.length === 1 ? 'it' : 'them'}.</p>
     <IconButton label="Accept pre-existing failure" icon={CheckCheck} variant="outline" disabled={busy} onClick={accept}/>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </div>;
 }
 
@@ -116,7 +117,7 @@ function FinishAsIs({ run, onUpdate }) {
   return <div className="verdict-ci" role="group" aria-label="Take the changes as they are">
     <p>{replies > 0 && `Your last ${replies === 1 ? 'reply' : `${replies} replies`} changed no files. `}Take the {plural(files, 'changed file')} as they are: dispatch runs the checks and saves a commit without another agent turn, and lists the open question as work left. You can also open the worktree and finish by hand.</p>
     <IconButton label="Check and save as is" icon={GitCommitHorizontal} variant="outline" disabled={busy} onClick={finish}/>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </div>;
 }
 

@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
 import { Keyboard as KeyboardIcon, Lock, RotateCcw, X } from 'lucide-react';
 import { SettingsLayout } from '@/components/SettingsLayout';
@@ -65,7 +66,7 @@ export function Keyboard() {
   const [recording, setRecording] = useRecorder(capture);
   const shortcuts = <section className="panel"><h2>Shortcuts</h2>
     <ul className="shortcut-list">{keybindActions.map(action => <ShortcutRow key={action.id} action={action} combo={keybinds[action.id]} recording={recording?.id === action.id} onRecord={() => { setError(''); setRecording(action); }} onCancel={() => setRecording(null)} onReset={() => setKeybind(action.id, keybindDefaults[action.id])}/>)}</ul>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
     <p className="muted">Shortcuts without {isMac() ? 'Ctrl, Alt or ⌘' : 'Ctrl or Alt'} are ignored while typing. Some browsers keep Alt+letter shortcuts for their own menus.</p>
   </section>;
   return <SettingsLayout title="Keyboard" description="Shortcuts supplement the visible controls; every action also has a button." actions={<IconButton label="Reset all shortcuts" icon={RotateCcw} variant="outline" onClick={() => { setError(''); resetKeybinds(); }}/>}>

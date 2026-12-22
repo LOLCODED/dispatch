@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { CircleCheck, CircleX, LoaderCircle, CircleDashed, History, ListPlus, Plus, RefreshCw } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { duration, terminal } from '@/lib/workspace';
@@ -31,13 +32,13 @@ function OfferedSteps({ run }) {
   const offers = offeredSteps(run);
   if (!offers.length) return null;
   const add = offer => api(`/api/projects/${run.projectId}/checks`, offer.body).then(() => setDone(current => ({ ...current, [offer.key]: true }))).catch(failure => setError(failure.message));
-  return <div className="offered-steps">{offers.map(offer => <div className="offered-step" key={offer.key}><code>{offer.label}</code><small>{done[offer.key] ? 'added for the next run' : offer.note}</small>{!done[offer.key] && <IconButton label={offer.key.startsWith('setup') ? 'Add as setup' : 'Add'} icon={Plus} variant="outline" onClick={() => add(offer)}/>}</div>)}{error && <p className="error" role="alert">{error}</p>}</div>;
+  return <div className="offered-steps">{offers.map(offer => <div className="offered-step" key={offer.key}><code>{offer.label}</code><small>{done[offer.key] ? 'added for the next run' : offer.note}</small>{!done[offer.key] && <IconButton label={offer.key.startsWith('setup') ? 'Add as setup' : 'Add'} icon={Plus} variant="outline" onClick={() => add(offer)}/>}</div>)}<Problem>{error}</Problem></div>;
 }
 
 function Finding({ run, finding }) {
   const [saved, setSaved] = useState(false), [error, setError] = useState('');
   const save = () => api('/api/tasks', { projectId: run.projectId, input: finding, sourceRunId: run.id }).then(() => { setSaved(true); window.dispatchEvent(new Event('dispatch-refresh')); }).catch(failure => setError(failure.message));
-  return <div className="review-finding"><p>{finding}</p>{saved ? <small className="muted">saved to Todo</small> : <IconButton label="Save as task" icon={ListPlus} onClick={save}/>}{error && <p className="error" role="alert">{error}</p>}</div>;
+  return <div className="review-finding"><p>{finding}</p>{saved ? <small className="muted">saved to Todo</small> : <IconButton label="Save as task" icon={ListPlus} onClick={save}/>}<Problem>{error}</Problem></div>;
 }
 
 function Reviews({ run }) {
@@ -70,7 +71,7 @@ function Delivery({ run }) {
     </dl>
     {delivery.ci?.checks.map((check, index) => <CiRun key={index} check={check}/>)}
     {delivery.error && <p className="error" role="alert">Delivery stopped at {delivery.error.step}: {delivery.error.message} The tested local commit is still valid.</p>}
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
     <p className="muted">CI is read for the exact pushed commit and shown only; it never changes the run status or starts a repair.</p>
   </section>;
 }

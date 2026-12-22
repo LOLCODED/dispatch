@@ -13,6 +13,7 @@ const actions = {
     await host.open(profile, window);
   },
   retry: (host, window) => host.open(window.profile, window),
+  sharing: (_host, window) => { window.closePanel(); return window.page.view.webContents.loadURL(`${window.page.origin}/setup#sharing`); },
   signout: (_host, window) => { window.closePanel(); signOut(window); },
   forget: async (host, window) => {
     const { profile } = window;

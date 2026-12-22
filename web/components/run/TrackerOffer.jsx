@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useState } from 'react';
 import { BellOff, Check, Eraser, SkipForward, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -38,7 +39,7 @@ function AppliedOffer({ run, offer, onUpdate }) {
   return <div className="tracker-offer" aria-label="Work item moved">
     <p>{offer.trackerName} work item {workItem(offer)} moved from {offer.result.previous ?? 'its previous state'} to <strong>{offer.result.value}</strong>{offer.result.auto ? ' automatically, from your remembered preference' : ''}.</p>
     <div className="verdict-actions"><IconButton label="Undo" icon={Undo2} variant="outline" disabled={busy} onClick={undo}/>{offer.preferenceId && <IconButton label="Forget this preference" icon={Eraser} disabled={busy} onClick={forget}/>}</div>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </div>;
 }
 

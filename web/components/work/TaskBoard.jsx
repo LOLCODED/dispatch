@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useState } from 'react';
 import { ArrowUpRight, Check, ChevronDown, CornerUpLeft, GitMerge, GitPullRequest, Pencil } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -62,7 +63,7 @@ function TaskRow({ entry, folders, onEdit, selection, start, starting }) {
     {start && <Button type="button" variant="outline" size="xs" disabled={busy || starting}
       aria-label={`${entry.kind === 'answer' ? 'Review' : 'Start'} ${entry.title}`}
       onClick={() => start([entry])}>{entry.kind === 'answer' ? 'Review' : 'Start'}<ArrowUpRight/></Button>}
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </li>;
 }
 

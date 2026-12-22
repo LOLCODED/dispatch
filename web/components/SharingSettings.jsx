@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,7 +22,7 @@ function ConnectForm() {
     <label>Pairing code<Input name="code" type="password" required maxLength={64} autoComplete="one-time-code" spellCheck={false}/></label>
     <p className="muted">All chats in this profile are copied, including earlier ones: requests, answers, file names, branches and pull request links. Terminals, tool output, files and logins stay here. On the server, run <code>npm run host -- pair</code> for a code.</p>
     <Button disabled={busy}>{busy ? 'Connecting…' : 'Share this profile'}</Button>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </form>;
 }
 
@@ -41,7 +42,7 @@ function Connected({ shared }) {
     <ul className="row-list"><li><SwitchRow label="Also delete from the server" description="Removes what this device sent. Copies your other devices already have stay there." checked={erase} disabled={busy} onChange={setErase}/></li></ul>
     <Button variant="outline" disabled={busy} onClick={stop}>Stop sharing</Button>
     <p className="muted">Chats that ran here stay here. Chats from other devices leave this one.</p>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
   </>;
 }
 

@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { reviewFixTask } from '../../../src/briefing.mjs';
 import { useState } from 'react';
 import { Logo } from '@/components/Logo';
@@ -53,7 +54,7 @@ export function DecisionSummary({ entry, run, question, request, children }) {
       <Button size="sm" variant="secondary" disabled={busy} onClick={() => update('', { done: true })}>Mark done</Button>
       <Button size="sm" variant="ghost" disabled={busy} onClick={() => update('/pause', {})}>Later</Button>
     </div>}
-    {error && <p role="alert" className="error">{error}</p>}
+    <Problem>{error}</Problem>
     <details onToggle={event => expand(event.currentTarget.open)}>
       <summary>Conversation and activity</summary>
       {expanded && children}

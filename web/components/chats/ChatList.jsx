@@ -1,9 +1,9 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
 import { FolderPlus } from 'lucide-react';
 import { ChatSection } from './ChatSection';
 import { useBoardAction } from '@/lib/board-actions';
-import { createProject, sharedChange, useChats } from '@/lib/chat-list';
-import { navigate } from '@/lib/workspace';
+import { openProject, sharedChange, useChats } from '@/lib/chat-list';
 
 const undoMs = 8000;
 
@@ -37,16 +37,15 @@ export function ChatList({ path, roomy = false }) {
   const sections = [{ id: 'pinned', name: 'Pinned', chats: pinned }, ...projects, { id: 'chats', name: 'Chats', chats: loose }]
     .map(section => filtering ? { ...section, chats: section.chats.filter(chat => chat.needs) } : section)
     .filter(section => section.chats.length || section.projectIds && !section.automatic && !filtering);
-  const addProject = () => navigate(`/projects/${createProject({ name: 'New project' }).id}`);
   return <div className="chat-list" data-roomy={roomy || undefined}>
     <div className="chat-scroll">
       {needs > 0 && <button type="button" className="chat-needs" aria-pressed={filtering} onClick={() => setFilter(!filtering)}>
         <span className="chat-marker" data-kind="needs" aria-hidden="true"/><span>{needs} {needs === 1 ? 'needs' : 'need'} you</span>{filtering && <small>Show all</small>}
       </button>}
       {sections.map(section => <ChatSection key={section.id} section={section} projects={projects} currentKey={currentKey} filtering={filtering} update={update}/>)}
-      {!filtering && <button type="button" className="chat-more chat-add" onClick={addProject}><FolderPlus aria-hidden="true"/>New project</button>}
+      {!filtering && <button type="button" className="chat-more chat-add" onClick={() => openProject({})}><FolderPlus aria-hidden="true"/>New project</button>}
     </div>
-    {error && <p className="error" role="alert">{error}</p>}
+    <Problem>{error}</Problem>
     {settled && <div className="chat-undo" role="status"><span>Settled “{settled.title}”</span><button type="button" onClick={() => update(settled, { settled: false })}>Undo</button></div>}
   </div>;
 }

@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useId, useRef, useState } from 'react';
 import { ArrowRight, CircleAlert, CircleCheck, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -71,7 +72,7 @@ function Preview({ result, lookup, dismiss }) {
     </div>
     {!completed && rows.length > 0 && <Matches key={token} rows={rows} label={itemsLabel || 'Items'}/>}
     {completed && failures.length > 0 && <Matches rows={failures} label="Unconfirmed items" failed/>}
-    {error && <p role="alert">{error}</p>}
+    <Problem>{error}</Problem>
     {actionable && <>
       {!error && permission && <p id={description} className="action-scope">
         Applies to <strong>{[connector, permissionScope].filter(Boolean).join(' · ')}</strong> until you turn it off. You’ll confirm the action separately.

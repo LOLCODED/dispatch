@@ -1,3 +1,4 @@
+import { Problem } from '@/components/ui/notice';
 import { useEffect, useRef, useState } from 'react';
 import { ListControls, Pager, useListControls } from '@/components/ListControls';
 import { BranchQuestion } from '@/components/work/BranchQuestion';
@@ -98,7 +99,7 @@ export function ExtensionFrame({ view, scope, heading, fragment }) {
       <BranchQuestion question={pending.question} busy={busy} onChoose={branch => choose({ branch })}/>
       <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={cancel}>Cancel</Button>
     </section>}
-    {error && <p role="alert" className="error">{error}</p>}
+    <Problem>{error}</Problem>
     {result && <p role="status" className="extension-result">Ticket linked to a Dispatch run. <Link href={`/runs/${result}`}>Open run</Link></p>}
     <iframe ref={frame} title={view.title} sandbox="allow-scripts" src={`${endpoint}?${context}` + (fragment || '')} onLoad={() => { sendList(); sendAppearance(); }}/>
   </div>;
