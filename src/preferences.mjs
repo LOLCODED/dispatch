@@ -7,13 +7,31 @@ const shortJson = value => JSON.stringify(value).length <= 4000;
 
 const sessionId = id => typeof id === 'string' && /^[a-f0-9-]{1,64}$/.test(id);
 const uniqueIds = ids => Array.isArray(ids) && ids.every(sessionId) && new Set(ids).size === ids.length;
+const ratio = n => Number.isInteger(n) && n >= 25 && n <= 75;
+const tabName = name => typeof name === 'string' && name.trim() && name.length <= 80;
 export function validSessionLayout(layout) {
-  return record(layout) && uniqueIds(layout.tabs) && uniqueIds(layout.panes) && layout.panes.length <= 2 &&
-    layout.panes.every(id => layout.tabs.includes(id)) && [0, 1].includes(layout.focus) &&
-    typeof layout.vertical === 'boolean' && (layout.ratio === undefined || (Number.isInteger(layout.ratio) && layout.ratio >= 25 && layout.ratio <= 75)) &&
+  if (!record(layout)) return false;
+  const ids = new Set();
+  if (layout.groups !== undefined) {
+    function visit(tree, depth = 0) {
+      if (sessionId(tree) && !ids.has(tree)) { ids.add(tree); return true; }
+      return depth < 64 && record(tree) && typeof tree.vertical === 'boolean' && ratio(tree.ratio) &&
+        visit(tree.a, depth + 1) && visit(tree.b, depth + 1);
+    }
+    if (!Array.isArray(layout.groups) || !layout.groups.every(g => record(g) && !ids.has(g.focus) &&
+      visit(g.tree) && ids.has(g.focus) && (g.name === undefined || tabName(g.name)))) return false;
+    if (ids.size ? !layout.groups.some(g => g.focus === layout.current) : layout.current != null) return false;
+  } else {
+    // Older desktops stored the visible pair separately from the tab strip.
+    if (!uniqueIds(layout.tabs) || !uniqueIds(layout.panes) || layout.panes.length > 2 ||
+        !layout.panes.every(id => layout.tabs.includes(id)) || ![0, 1].includes(layout.focus) ||
+        typeof layout.vertical !== 'boolean' || (layout.ratio !== undefined && !ratio(layout.ratio))) return false;
+    for (const id of layout.tabs) ids.add(id);
+  }
+  return record(layout.names ?? {}) && Object.entries(layout.names ?? {}).every(([id, name]) => ids.has(id) && tabName(name)) &&
     record(layout.views ?? {}) && Object.entries(layout.views ?? {}).every(([id, panel]) =>
       sessionId(id) && ['chat','terminal','diff','browser','files','checks'].includes(panel)) &&
-    Array.isArray(layout.terminals ?? []) && (layout.terminals ?? []).every(t => record(t) && layout.tabs.includes(t.id) &&
+    Array.isArray(layout.terminals ?? []) && (layout.terminals ?? []).every(t => record(t) && ids.has(t.id) &&
       typeof t.profile === 'string' && typeof t.name === 'string' && (!t.projectId || sessionId(t.projectId)) && (!t.runId || sessionId(t.runId)));
 }
 

@@ -12,6 +12,8 @@ import { createServer } from '../src/server.mjs';
 import { Director, policies, slot } from '../src/director.mjs';
 import { commandFor, Terminals } from '../src/terminals.mjs';
 import { TerminalProfiles } from '../src/terminal-profiles.mjs';
+import { leaves, placePanel, prune, replacePanel, restoreLayout, single } from '../src/session-layout.mjs';
+import { validSessionLayout } from '../src/preferences.mjs';
 import { verifyEvent } from '../src/review-events.mjs';
 import queues, { incidents } from '../desktop/sources/queues/index.mjs';
 
@@ -618,23 +620,57 @@ test('sign-in only runs fixed native commands from home and invalidates the logi
   await assert.rejects(profiles.resolve('codex', request), /Check this provider/);
 });
 
+test('an older split becomes one tab and keeps nested splits, swaps and names independent', () => {
+  const original = { tabs: ['a','b','c'], panes: ['c','a'], focus: 1, ratio: 63, vertical: false };
+  const restored = restoreLayout(original);
+  assert.ok(validSessionLayout(restored));
+  assert.deepEqual(restored.groups, [
+    { tree: { a: 'c', b: 'a', ratio: 63, vertical: false }, focus: 'a' }, single('b'),
+  ]);
+  restored.groups[0].name = 'Pair';
+  const nested = placePanel(restored.groups, 'b', 'a', 'bottom');
+  assert.equal(nested.length, 1);
+  assert.equal(nested[0].tree.ratio, 63);
+  assert.deepEqual(nested[0].tree.b, { a: 'a', b: 'b', ratio: 50, vertical: true });
+  assert.ok(validSessionLayout({ groups: nested, current: 'b' }));
+  const swapped = placePanel(nested, 'c', 'b');
+  assert.deepEqual(leaves(swapped[0].tree), ['b','a','c']);
+  const moved = placePanel(swapped, 'c', 'b', 'left');
+  assert.deepEqual(leaves(moved[0].tree), ['c','b','a']);
+  assert.equal(moved[0].name, 'Pair');
+  assert.equal(prune(moved, id => id !== 'b')[0].name, 'Pair');
+  const replaced = replacePanel(moved, 'b', 'd');
+  assert.ok(validSessionLayout({ groups: replaced, current: 'd' }));
+  assert.deepEqual(leaves(replaced[0].tree), ['c','d','a']);
+  const merged = placePanel([...replaced, single('e')], 'd', 'e', 'right', true);
+  assert.deepEqual(leaves(merged[0].tree), ['e','c','d','a']);
+  assert.ok(validSessionLayout({ groups: merged, current: 'd' }));
+  assert.equal(validSessionLayout({ groups: [...nested, single('a')], current: 'a' }), false);
+  assert.equal(validSessionLayout({ groups: nested, current: 'a' }), false);
+  assert.equal(validSessionLayout({ groups: [{ ...nested[0], focus: 'f' }], current: 'f' }), false);
+  assert.equal(validSessionLayout({ groups: [{ ...nested[0], name: ' ' }], current: 'b' }), false);
+});
+
 test('desktop settings restore session layout after reopening the store without any live terminal processes', async t => {
   const engine = setup(t);
   const server = createServer(engine, { desktop: { resources: '.', token: 'test' } });
   t.after(() => server.stopDesktop());
   const layout = { tabs: ['b', 'a'], panes: ['a', 'b'], vertical: false, focus: 1, ratio: 62, views: { a: 'checks', b: 'terminal' },
-    terminals: [{ id: 'b', profile: 'shell', name: 'Example', projectId: 'aa' }] };
+    names: { a: 'Review' }, terminals: [{ id: 'b', profile: 'shell', name: 'Example', projectId: 'aa' }] };
   const settings = engine.live.settingsRegistry;
   await settings.set('desktop.scope', 'abc');
   await settings.set('desktop.sessions', { abc: layout });
-  for (const invalid of [{ ratio: 99 }, { tabs: ['a','a'] }, { panes: ['f'] }, { views: { a: 'unknown' } }])
+  const grouped = restoreLayout(layout);
+  await settings.set('desktop.sessions', { abc: grouped });
+  for (const invalid of [{ ratio: 99 }, { tabs: ['a','a'] }, { panes: ['f'] }, { views: { a: 'unknown' } },
+    { names: { a: ' ' } }, { names: { a: 'x'.repeat(81) } }, { names: { f: 'Missing' } }])
     await assert.rejects(settings.set('desktop.sessions', { abc: { ...layout, ...invalid } }), /does not take/);
   const second = new Engine({ dataDir: engine.dataDir, desktop: true });
   const next = createServer(second, { desktop: { resources: '.', token: 'other' } });
   try {
     const { values } = second.live.settingsRegistry.preferences();
     assert.equal(values['desktop.scope'], 'abc');
-    assert.deepEqual(values['desktop.sessions'].abc, layout);
+    assert.deepEqual(values['desktop.sessions'].abc, grouped);
     assert.deepEqual(new Terminals(second, '.').list(), []);
   } finally {
     next.stopDesktop();
