@@ -26,7 +26,7 @@ Local profiles share the same macOS account, files and command-line credentials.
 
 Home shows one composer. When something needs attention, the same screen shows up to three decisions and a link to the rest. Paused, archived and completed tasks stay in **View all work**. The previous dashboard presets remain stored for compatibility and no longer select a Home layout.
 
-Use Command-K to find tasks, terminal sessions, plugins and settings across workspaces. Arrow keys select a match and Enter opens it. The sidebar can collapse to icons. Press / to focus the composer. Enter sends and Shift+Enter inserts a newline. The microphone on Home and task follow-ups requests microphone and speech recognition access on first use. It requires on-device recognition for your Mac's language. Stop to insert the transcript into your editable draft. Recording stops when the window loses focus or after 55 seconds. Dispatch sends the text only when you submit it.
+Use Command-K to find tasks, terminal sessions, plugins and settings across workspaces. Arrow keys select a match and Enter opens it. The sidebar can collapse to icons. Press / to focus the composer. Enter sends and Shift+Enter inserts a newline.
 
 - Send a request from Home to open Chat at `/chat/<id>`. Prior turns appear above the reply box. Reviews and decisions lead with the verdict and keep the transcript under **Conversation and activity**. Existing `/runs/<id>` links still work.
 - Under **Settings → Home → After dispatch**, choose **Stay on home** to keep the composer in place. You can continue a reply inline, start a **New topic** or choose **Open chat**. Briefings, searches, saved tasks and ticket previews stay on Home.
@@ -35,6 +35,23 @@ Use Command-K to find tasks, terminal sessions, plugins and settings across work
 - Review counts describe recorded replies, not distinct PRs or passing checks. Explicit verdicts can report findings or no findings. Missing evidence and unsuccessful attempts count as incomplete. Unrecognized wording stays unclassified. Check the report for qualifications.
 - **Save fix as task** saves a local task linked to a finding. Open it to review or edit the instructions before starting work. **Later** pauses a stopped task. **Mark done** removes it from the briefing. Neither action publishes a change.
 - In a task, drag a panel by its title, resize the split or detach a supported panel into another window. **Result** opens the full evidence drawer. Drafts and tab layouts are local to the WebView.
+
+### Dictate a draft
+
+In a local Mac profile, click the microphone on Home or in Chat. On first use, macOS requests speech recognition and microphone access. Choose **Stop dictation** to append the transcript to the current draft. **Cancel dictation** or Escape discards the recording. You still decide when to send. Recording stops after 55 seconds or when the window loses focus. Opening the profile switcher or leaving the page cancels the attempt.
+
+If the microphone is crossed out, open a local profile in the Mac app. Remote profiles and browser windows have no speech bridge. For permission errors, check Dispatch under **System Settings → Privacy & Security → Speech Recognition** and **Microphone**. Choose a working input under **Sound → Input**. On-device recognition needs a supported language and downloaded speech files. Check **Keyboard → Dictation**. If the permission sheet took focus, click the window and retry. The development build signs the app locally. A rebuild may require fresh approval.
+
+### Open a terminal in Chat
+
+Use **Terminal** in the Chat header to inspect a working directory while keeping your draft, conversation and evidence open. One directory opens immediately. With multiple repositories, check the paths you want and choose **Open shells**. Each selected folder gets a separate shell in one panel. A missing folder stays unavailable. If a launch fails, the others remain usable. Use **+** to retry the missing selection or deliberately open another shell.
+
+The shell runs on the current profile’s host with your account’s permissions. It has separate input and a separate process from the agent. Commands can change the same files the agent is using, even during a read-only turn. For changes, use the isolated worktree when available. Dispatch waits for a worktree to be ready and never substitutes its source checkout. A question can use its existing checkout or private conversation directory without setup.
+
+- Drag **Terminal** by its title to move the panel. Drag a shell title to a pane edge to split or to the middle to swap. Drag a divider to resize. Focus a divider and use the arrow keys or Return to balance.
+- With a shell focused, use Ctrl+[ and Ctrl+] to cycle panes, or the configured numbered tile shortcuts to jump to a pane. Shift+Tab moves back to the toolbar. The CLI focus and outline preferences apply here too. Narrow panels stack the shells.
+- Click **Terminal** again or close the outer panel to hide it. Reopening reconnects to the running shells and restores the split in this viewer. Follow-ups can reuse shells in unchanged directories. If the agent moves to another directory, earlier shells remain accessible in CLI.
+- **Pop out** opens a separate viewer for one shell. Closing that viewer leaves the process running. Use the shell’s own **×** and confirm **End session** to end it in every window. Command-Q retains the normal local shutdown behavior.
 
 ### Work across repositories
 
@@ -62,9 +79,9 @@ Confirm the exact selection in Chat. A changed selection requires another confir
 
 ### Models and delegation
 
-The Home composer shows the starting model when known. Open its options to search by provider or model, browse a provider or set reasoning effort. **Detect action** routes the request. Model choice follows a saved repository preference, then the first available configured tier, then the provider default. It does not estimate difficulty. A repository discovered later can have its own preference.
+The Home composer shows the starting model when known. Open its options to search by provider or model, browse a provider or set reasoning effort. **Detect action** routes the request. Use **Model defaults** in the composer options to save a starting model, including a lower-cost choice. Auto follows a saved repository preference, then the first available configured tier, then the provider default. It does not estimate difficulty. A repository discovered later can have its own preference.
 
-Choose the next model in Chat, including during an answer. A compatible switch resumes the native session. A different provider or incompatible session starts fresh and receives up to four recent conversation excerpts. Earlier turns stay visible in Dispatch. An answer runs read-only even with Full access selected for changes. A change request in an adaptive conversation can acquire isolated worktrees. Explicitly read-only conversations stay read-only.
+Choose the next model in Chat, including during an answer. A compatible switch resumes the native session. A different provider or incompatible session starts fresh and receives up to four recent conversation excerpts. An incompatible switch between investigation and editing also carries the recent diagnosis into the worktree. Earlier turns stay visible in Dispatch. An answer runs read-only even with Full access selected for changes. A change request in an adaptive conversation can acquire isolated worktrees. Explicitly read-only conversations stay read-only.
 
 The Subagents setting allows supported providers to delegate. Chat shows an expandable summary only after the provider reports activity. The summary uses reported child status and tool counts. An agent without a final result at the end of the turn is marked unconfirmed. Native CLI tabs keep the provider’s own interface.
 
