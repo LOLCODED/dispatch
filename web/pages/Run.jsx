@@ -1,7 +1,7 @@
 import { useChatTerminal } from '@/components/run/ChatTerminal';
 import { IconButton } from '@/components/IconButton';
 import { FilesTile } from '@/components/run/FilesTile';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Folder, X, FileText, FlaskConical, Gamepad2, Globe, Images, MessageSquare, Puzzle, Server } from 'lucide-react';
 import { ExtensionFrame } from '@/components/ExtensionFrame';
 import { RunHeader } from '@/components/run/RunHeader';
@@ -44,20 +44,21 @@ export function blockedQuestion(run) {
 const editable = target => target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable]'));
 
 function useTileShortcuts(available, layout, compact, keybinds, shells) {
+  const press = useEffectEvent(event => {
+    if (event.defaultPrevented || event.target.closest?.('[role=dialog], [role=alertdialog]')) return;
+    if (event.key === 'Escape' && layout.full && !editable(event.target)) { layout.exitFull(); return; }
+    const typing = editable(event.target);
+    if (!compact && matches(event, keybinds.fullScreen) && (usesCommandModifier(keybinds.fullScreen) || !typing)) { event.preventDefault(); layout.toggleFull(); return; }
+    const tile = available[tileIndex(event, keybinds.tileFocus)];
+    if (!tile) return;
+    event.preventDefault();
+    if (tile === 'terminal') return shells.focus();
+    compact && !layout.full && tile !== 'walkthrough' ? layout.focus(tile) : layout.show(tile);
+  });
   useEffect(() => {
-    const key = event => {
-      if (event.defaultPrevented || event.target.closest?.('[role=dialog], [role=alertdialog]')) return;
-      if (event.key === 'Escape' && layout.full && !editable(event.target)) { layout.exitFull(); return; }
-      const typing = editable(event.target);
-      if (!compact && matches(event, keybinds.fullScreen) && (usesCommandModifier(keybinds.fullScreen) || !typing)) { event.preventDefault(); layout.toggleFull(); return; }
-      const tile = available[tileIndex(event, keybinds.tileFocus)];
-      if (!tile) return;
-      event.preventDefault();
-      if (tile === 'terminal') return shells.focus();
-      compact && !layout.full && tile !== 'walkthrough' ? layout.focus(tile) : layout.show(tile);
-    };
+    const key = event => press(event);
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
-  }, [available.join(), layout, compact, keybinds, shells]);
+  }, []);
 }
 
 // The result lives in the drawer, so a run that finishes while watched opens it once; closing it sticks. On a phone the drawer covers the chat, so it only opens on request.
