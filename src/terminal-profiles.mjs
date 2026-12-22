@@ -122,7 +122,7 @@ export class TerminalProfiles {
     const [, ...options] = commandFor(profile, access, history);
     const { command, state } = await this.inspect(profile);
     if (login && state === 'login' && Object.hasOwn(loginArgs, profile)) return [command, ...loginArgs[profile]];
-    if (login || !['ready', 'native'].includes(state)) throw new InputError('Check this provider in New session before starting.', 409);
+    if (login || !['ready', 'native'].includes(state)) throw new InputError('Check this provider in CLI before starting.', 409);
     return [command, ...options];
   }
   invalidate(profile) {

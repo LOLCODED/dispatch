@@ -4,10 +4,11 @@ import { Home } from '@/pages/Home';
 import { Workflows } from '@/pages/Workflows';
 import { Sessions } from '@/pages/Sessions';
 import { WorkspaceProvider } from '@/lib/workspace';
+import { PreferencesProvider } from '@/lib/preferences';
 import { receivePreferences } from '@/lib/server-preferences';
 
 globalThis.location = new URL('http://127.0.0.1/director');
-const render = (element) => renderToStaticMarkup(<WorkspaceProvider>{element}</WorkspaceProvider>);
+const render = (element) => renderToStaticMarkup(<PreferencesProvider><WorkspaceProvider>{element}</WorkspaceProvider></PreferencesProvider>);
 for (const layout of ['Director', 'Workspace', 'Overview']) {
   receivePreferences({ values: { 'desktop.layout': layout } });
   const markup = render(<Home />);
@@ -20,5 +21,5 @@ for (const layout of ['Director', 'Workspace', 'Overview']) {
 globalThis.location.hash = '#tasks';
 assert.match(render(<Home />), /id="tasks"/);
 assert.match(render(<Workflows />), /Ticket queue/);
-assert.match(render(<Sessions />), /New session/);
-console.log('Adaptive Home, workflows and sessions rendered.');
+assert.match(render(<Sessions />), /New tab/);
+console.log('Adaptive Home, Workflows and CLI rendered.');

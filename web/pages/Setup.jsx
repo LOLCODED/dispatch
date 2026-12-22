@@ -90,6 +90,7 @@ function Notifications() {
 }
 
 function Tiles() {
+  const { state } = useWorkspace();
   const focus = usePreference('runs.tileFocus'), setFocus = value => setPreference('runs.tileFocus', value), stroke = usePreference('runs.tileStroke'), setStroke = value => setPreference('runs.tileStroke', value), { layout, setLayout } = usePreferences();
   return <section className="panel" id="tiles"><h2>Tiles</h2>
     <div className="setting-row is-stacked"><span>Layout</span><LayoutPicker value={layout} onChange={setLayout}/></div>
@@ -101,7 +102,7 @@ function Tiles() {
       <IconButton label="Outline the focused tile" icon={Square} aria-pressed={stroke === 'on'} onClick={() => setStroke('on')}/>
       <IconButton label="Hide the focus outline" icon={SquareDashed} aria-pressed={stroke === 'off'} onClick={() => setStroke('off')}/>
     </div></div>
-    <p className="muted">Tile shortcuts live in <Link href="/setup/keyboard">Keyboard</Link>.</p>
+    <p className="muted">{state.desktop && 'Chat and CLI share these settings. '}Tile shortcuts live in <Link href="/setup/keyboard">Keyboard</Link>.</p>
   </section>;
 }
 

@@ -25,7 +25,7 @@ Use Command-K to find tasks, terminal sessions, plugins and settings across work
 
 ### Work across repositories
 
-Start with a request. To narrow discovery, open **Auto** under the composer and choose a repository or create a named workspace. The active workspace stays visible and scopes Home, Sessions and Workflows. A saved task retains its workspace ID and a conversation carries its original scope into follow-ups. Named groups live in `desktop.workspaces`. Existing repository links, grants, branches and check recipes stay with their owners.
+Start with a request. To narrow discovery, open **Auto** under the composer and choose a repository or create a named workspace. The active workspace stays visible and scopes Home, CLI and Workflows. A saved task retains its workspace ID and a conversation carries its original scope into follow-ups. Named groups live in `desktop.workspaces`. Existing repository links, grants, branches and check recipes stay with their owners.
 
 “Update Dashboard and Service together” can select two distinct saved Git repositories in one run. Routing uses explicit mentions, saved links, learned choices and repository fingerprints. When no code target is clear, the provider investigates in a private conversation directory without Git, dependency installation or a routing agent. An eligible implementation request can use `dispatch_worktrees` to request specific saved Git repositories. Dispatch checks the scope and starts isolated work only after the investigation completes. The same owner continues the task. Explicit read-only questions cannot request worktrees. In Auto, an explicit follow-up such as “Fix it” can start implementation.
 
@@ -41,27 +41,32 @@ Desktop changes stop at local review. Use the explicit pull request action after
 
 Supported conversations expose `dispatch_director` for status and assigned work. A writable session can propose a separate local task with the same access. Each proposal needs a decision and cannot delegate again through this tool. Use `dispatch_settings` to propose a settings change. The CLI and integrations retain `director.workflows` and `director.paused`.
 
-## Sessions
+## CLI
 
-Choose **New session** or press Command-T from the main desktop window. Pick a CLI with the arrow keys and press Return to start. **Connect** checks an installed CLI for Sessions only. **Sign in** opens the provider’s own login command in your home folder with default permissions. **More providers** links to installation guides. Refresh the list after installing a CLI or signing in elsewhere.
+Choose **New tab** or press Command-T from the main desktop window. Pick a CLI with the arrow keys and press Return to start. **Connect** checks an installed tool for use in CLI tabs only. **Sign in** opens the provider’s own login command in your home folder with default permissions. **More providers** links to installation guides. Refresh the list after installing a CLI or signing in elsewhere.
 
-Dispatch checks enabled providers and those you connect in Sessions. Checks run on demand and reuse results for up to a minute. Session connections last for the service lifetime and leave tracked provider settings and workflows unchanged. Grok Build and Cursor share one entry when they point to the same executable. Separate installations stay separate. **CLI manages sign-in** means the native tool handles authentication when opened. Dispatch has not verified an account or model entitlement.
+Dispatch checks enabled providers and those you connect in CLI. Checks run on demand and reuse results for up to a minute. Session connections last for the service lifetime and leave tracked provider settings and workflows unchanged. Grok Build and Cursor share one entry when they point to the same executable. Separate installations stay separate. **CLI manages sign-in** means the native tool handles authentication when opened. Dispatch has not verified an account or model entitlement.
 
-Use **Folder** to search repositories and stopped tasks’ available Git worktrees, or choose your home folder. With one pane open, select **Open beside current session** to keep it visible. **CLI history** uses the provider's own resume picker for Codex and Claude Code with default access. Native input goes directly to the CLI outside tracked checks, delivery controls and queue limits. Tracked conversations and background work appear alongside terminals. Tracked conversations and terminals attached to a run can switch between Chat, Terminal, Diff, Preview, Files and Checks as evidence becomes available. Files shows the changed paths in the patch. A standalone CLI has no tracked diff or verification record.
+Use **Folder** to search repositories and stopped tasks’ available Git worktrees, or choose your home folder. **CLI history** uses the provider's own resume picker for Codex and Claude Code with default access. Native input goes directly to the CLI outside tracked checks, delivery controls and queue limits. Tracked conversations and background work appear alongside terminals. Tracked conversations and terminals attached to a run can switch between Chat, Terminal, Diff, Preview, Files and Checks as evidence becomes available. Files shows the changed paths in the patch. A standalone CLI has no tracked diff or verification record.
 
-Use the Sessions search icon or press Command-F to search the current workspace. Use Ctrl+] or Ctrl+[ to switch tabs.
+**New tab** starts a separate tab. Click **+** in a panel header to add a CLI beside it in the same tab. Drag **+** to any panel edge to pick the position before choosing a CLI. Cancelling leaves the layout intact. Repeat to split a panel again. Narrow windows stack panels automatically.
 
-Drag tabs along the strip to reorder them. Drag another tab or a search result to a left or right edge to split, or to the top or bottom to stack. Check the highlighted area before dropping or press Escape to cancel. Drag a pane title onto the other pane to swap them. Drag a title back to the tab strip to remove its pane while keeping the tab open. Drop a third tab on either pane to replace just that view. Drag the divider to resize and double-click it to balance the panes. Double-click a pane title to expand it. **Session layout** provides menu controls, and a focused divider accepts arrow keys and Return. Narrow windows stack panes automatically.
+- Drag a tab along the strip to reorder it, or to a panel edge to combine it with that tab. Command-F finds sessions by name, group, or provider. Drag a search result to an edge to add it.
+- Drag a panel title onto another panel to swap, onto an edge to split, or back to the strip to make a separate tab. Escape cancels a drag.
+- Resize at the dividing line. Double-click it to balance or use the arrow keys and Return while it has focus. Double-click a panel title to expand or restore it.
+- Ctrl+] and Ctrl+[ switch whole tabs. Chat and CLI use the same **Tiles** settings for mouse focus and focus outlines. The focus-by-number and full-screen shortcuts in **Keyboard** work within the selected group.
 
-Use **Pop out** to open a session in another window. Only visible panes subscribe to output. Closing a viewer leaves terminal processes alive. Use **Session options** to rename a terminal or choose **End session** to terminate the process. Layouts persist, but running PTYs require the original service. A service restart does not automatically relaunch CLI commands.
+Double-click a tab or focus it and press F2 to rename it. Return or clicking away saves the name. Escape cancels. Naming a group or conversation tab leaves its underlying task titles unchanged. **Open task & evidence** returns to linked work.
+
+Use **×** on a panel for that session or on a tab for the entire group. Dispatch lists live processes before ending them in all windows. Closing a conversation tab leaves its task running. **Pop out** opens a separate viewer. Closing that window leaves the terminal running. Only visible panels subscribe to output.
 
 Running and Quiet describe recent output. Input likely is inferred from visible prompts. Only process exit determines Completed or Exited. Tracked tasks use their recorded lifecycle.
 
 ### Session continuity
 
-Completed reviews used to crowd the session switcher. Find past work from Home or Command-K and choose **Open in Sessions** on a task to keep it alongside live sessions. Follow-ups stay in the pane. Command-K opens native sessions in the main layout. Pop out remains a separate viewer.
+Completed reviews used to crowd the session switcher. Find past work from Home or Command-K and choose **Open in CLI** on a task to keep it alongside live sessions. Follow-ups stay in the pane. Command-K opens native sessions in the main layout. Pop out remains a separate viewer.
 
-The desktop service saves workspace selection and tab order, panel choice, focus and split proportions through `desktop.scope` and `desktop.sessions`. Older layouts migrate when opened on their original browser origin. After a port change a saved terminal appears disconnected. **Reopen** offers a new launch with default permissions and the saved folder. Use CLI history where supported. No terminal output or commands are saved in layout preferences.
+The desktop service saves workspace selection, named tab groups, panel order, selected views, focus and split proportions through `desktop.scope` and `desktop.sessions`. Older layouts migrate when opened on their original browser origin. After a port change a saved terminal appears disconnected. **Reopen** offers a new launch with default permissions and the saved folder. Use CLI history where supported. No terminal output or commands are saved in layout preferences.
 
 A future option for process continuity is to let the existing terminal helper own its PTY independently, with a private local socket per session, owner checks, a bounded screen snapshot, explicit shutdown and orphan cleanup. Until reconnection and lifecycle guarantees are tested, stopping the service still ends its terminals.
 

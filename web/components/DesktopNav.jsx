@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Dialog } from 'radix-ui';
-import { House, Layers, Workflow, Search, Settings, PanelLeft, Puzzle, X } from 'lucide-react';
+import { House, SquareTerminal, Workflow, Search, Settings, PanelLeft, Puzzle, X } from 'lucide-react';
 import { needsAttention, workflowKey } from '../../src/workflow-definition.mjs';
 import { Logo } from './Logo';
 import { extensionPath } from './ExtensionFrame';
@@ -9,15 +9,15 @@ import { activeStatuses, boardView } from '@/lib/board.mjs';
 import { byText, filterSort, textMatches } from '@/lib/list-view.mjs';
 import { Link, navigate, preference, savePreference, useWorkspace } from '@/lib/workspace';
 
-const pages = [['/', 'Home', House], ['/sessions', 'Sessions', Layers], ['/workflows', 'Workflows', Workflow]];
+const pages = [['/', 'Home', House], ['/sessions', 'CLI', SquareTerminal], ['/workflows', 'Workflows', Workflow]];
 const sorts = [{ value: 'default', label: 'Suggested' }, { value: 'name', label: 'Name', compare: byText(row => row.label) }];
 
 function Palette({ state, plugins, close }) {
   const controls = useListControls(sorts);
   const [index, select] = useState(0);
   const rows = [
-    ...[...pages, ['/#tasks', 'View all work'], ['/sessions?new=1', 'New session'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
-      .map(([href, label]) => ({ href, label, kind: 'Go to' })),
+    ...[...pages, ['/#tasks', 'View all work'], ['/sessions?new=1', 'New CLI tab'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
+      .map(([href, label]) => ({ href, label, kind: 'Go to', keywords: href === '/sessions' ? ['sessions', 'terminals'] : [] })),
     ...plugins.map(view => ({ href: extensionPath(view), label: view.title, kind: 'Plugin' })),
     ...(state.sessions ?? []).map(s => ({ href: '/sessions?open=' + s.id, label: s.name, kind: s.profile + ' · ' + s.activity })),
     ...Object.values(boardView(state)).flat().map(({ title, key, latest, request, state }) => ({

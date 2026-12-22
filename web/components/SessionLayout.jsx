@@ -1,20 +1,80 @@
-import { Children, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@/lib/tiles';
-import { Columns2, LayoutPanelLeft, Rows2 } from 'lucide-react';
+import { Columns2, LayoutPanelLeft, Rows2, X } from 'lucide-react';
+import { AlertDialog } from 'radix-ui';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 
-export function LayoutMenu({ panes, tabs, current, vertical, narrow, save, move, browse }) {
-  const index = tabs.indexOf(current);
+export function CloseSessions({ sessions, name, close }) {
+  const live = sessions.filter(s => s.status === 'running' && !s.chat && !s.disconnected);
+  const action = live.length ? live.length === 1 ? 'End session' : 'End ' + live.length + ' sessions' : 'Close tab';
+  const label = action + ' · ' + name + (sessions.length === 1 ? ' (' + sessions[0].profile + ')' : '');
+  const dismiss = <button className="session-dismiss" aria-label={label}
+    title={label} onClick={live.length ? undefined : close}><X size={15}/></button>;
+  if (!live.length) return dismiss;
+  return <AlertDialog.Root>
+    <AlertDialog.Trigger asChild>{dismiss}</AlertDialog.Trigger>
+    <AlertDialog.Portal>
+      <AlertDialog.Overlay className="jump-overlay"/>
+      <AlertDialog.Content className="session-launcher session-end">
+        <AlertDialog.Title>{sessions.length > 1 ? 'Close ' : 'End '}{name}?</AlertDialog.Title>
+        <AlertDialog.Description>This stops {live.map(s => s.name + ' (' + s.profile + ')').join(', ')} in every window. Unsaved work may be lost.</AlertDialog.Description>
+        <footer>
+          <AlertDialog.Cancel>Keep running</AlertDialog.Cancel>
+          <AlertDialog.Action onClick={close}>{action}</AlertDialog.Action>
+        </footer>
+      </AlertDialog.Content>
+    </AlertDialog.Portal>
+  </AlertDialog.Root>;
+}
+
+export function SessionTab({ sessions, name, active, insert, drag, select, rename, close, access }) {
+  const [editing, edit] = useState(false);
+  const tab = useRef(null);
+  const grouped = sessions.length > 1;
+  const activity = ['Waiting', 'Input likely', 'Running'].find(a => sessions.some(s => s.activity === a)) ?? sessions[0].activity;
+  const title = grouped ? name : name + ' · ' + sessions[0].profile;
+  const hint = [title, grouped ? sessions.map(s => s.name + ' (' + s.profile + ')').join(', ') : access,
+    'Double-click or press F2 to rename', drag && 'Drag to split or move'].filter(Boolean).join(' · ');
+  return <div className="session-tab" data-session-tab={sessions[0].id} data-insert={insert} data-active={active}>
+    <button ref={tab} {...drag} aria-pressed={active} title={hint} aria-keyshortcuts="F2"
+      onClick={event => { if (event.detail < 2) select(); }}
+      onDoubleClick={() => edit(true)}
+      onKeyDown={event => { if (event.key === 'F2') { event.preventDefault(); edit(true); } }}>
+      <i data-activity={activity}/><span className="session-label">{title}</span>
+      <span className="session-status">{grouped ? sessions.length + ' panels' : activity}</span>
+    </button>
+    {editing && <input className="session-rename" aria-label="Session name" defaultValue={name} maxLength={80}
+      autoFocus onFocus={event => event.target.select()}
+      onBlur={event => {
+        const next = event.target.value.trim();
+        edit(false);
+        if (next && next !== name) rename(next);
+      }}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === 'Escape') event.currentTarget.value = '';
+        tab.current.focus();
+      }}/>}
+    <CloseSessions sessions={sessions} name={name} close={close}/>
+  </div>;
+}
+
+export function LayoutMenu({ index, count, tree, narrow, change, separate, move, browse }) {
   return <DropdownMenu>
-    <DropdownMenuTrigger aria-label="Session layout" title="Session layout · Drag a tab to an edge to split"><LayoutPanelLeft size={17}/></DropdownMenuTrigger>
+    <DropdownMenuTrigger aria-label="Tab layout" title="Tab layout · Drag a tab to an edge to split"><LayoutPanelLeft size={17}/></DropdownMenuTrigger>
     <DropdownMenuContent align="end">
-      {panes.length === 1 ? <DropdownMenuItem onSelect={browse}><Columns2 size={15}/>Choose session to split…</DropdownMenuItem> : <>
-        {!narrow && <DropdownMenuItem onSelect={() => save({ vertical: !vertical })}>{vertical ? <Columns2 size={15}/> : <Rows2 size={15}/>}{vertical ? 'Side by side' : 'Stack'}</DropdownMenuItem>}
-        <DropdownMenuItem onSelect={() => save({ panes: panes.slice().reverse(), focus: 1 - panes.indexOf(current) })}>Swap panes</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => save({ panes: [current], focus: 0 })}>Single pane</DropdownMenuItem>
+      <DropdownMenuItem onSelect={browse}><Columns2 size={15}/>Choose session to split…</DropdownMenuItem>
+      {typeof tree !== 'string' && <>
+        {!narrow && <DropdownMenuItem onSelect={() => change({ ...tree, vertical: !tree.vertical })}>
+          {tree.vertical ? <Columns2 size={15}/> : <Rows2 size={15}/>}{tree.vertical ? 'Side by side' : 'Stack'}
+        </DropdownMenuItem>}
+        <DropdownMenuItem onSelect={() => change({ ...tree, a: tree.b, b: tree.a })}>Swap panes</DropdownMenuItem>
+        <DropdownMenuItem onSelect={separate}>Move focused panel to new tab</DropdownMenuItem>
       </>}
-      {index > 0 && <DropdownMenuItem onSelect={() => move(current, index - 1)}>Move tab left</DropdownMenuItem>}
-      {index < tabs.length - 1 && <DropdownMenuItem onSelect={() => move(current, index + 1)}>Move tab right</DropdownMenuItem>}
+      {index > 0 && <DropdownMenuItem onSelect={() => move(index, index - 1)}>Move tab left</DropdownMenuItem>}
+      {index < count - 1 && <DropdownMenuItem onSelect={() => move(index, index + 1)}>Move tab right</DropdownMenuItem>}
     </DropdownMenuContent>
   </DropdownMenu>;
 }
@@ -27,10 +87,10 @@ function Divider({ ratio, save, stacked }) {
     const { origin, size, initial } = start.current;
     const delta = (stacked ? event.clientY : event.clientX) - origin;
     const next = clamp(initial + delta * 100 / size);
-    event.currentTarget.parentElement.style.setProperty('--pane-ratio', next);
+    event.currentTarget.parentElement.parentElement.style.setProperty('--pane-ratio', next);
     return next;
   }
-  return <div className="session-divider" role="separator" tabIndex={0} aria-label="Pane size"
+  return <div className="session-divider tile-gutter" role="separator" tabIndex={0} aria-label="Pane size"
     aria-orientation={stacked ? 'horizontal' : 'vertical'} aria-valuemin={25} aria-valuemax={75} aria-valuenow={ratio}
     title="Drag to resize · Double-click to balance"
     onPointerDown={event => {
@@ -38,7 +98,7 @@ function Divider({ ratio, save, stacked }) {
       const el = event.currentTarget;
       el.setPointerCapture(event.pointerId);
       start.current = { initial: ratio, origin: stacked ? event.clientY : event.clientX,
-        size: stacked ? el.parentElement.clientHeight - el.clientHeight : el.parentElement.clientWidth - el.clientWidth };
+        size: stacked ? el.parentElement.parentElement.clientHeight - 1 : el.parentElement.parentElement.clientWidth - 1 };
     }}
     onPointerMove={resize}
     onPointerUp={event => {
@@ -46,7 +106,7 @@ function Divider({ ratio, save, stacked }) {
       start.current = null;
     }}
     onLostPointerCapture={event => {
-      if (start.current) event.currentTarget.parentElement.style.setProperty('--pane-ratio', ratio);
+      if (start.current) event.currentTarget.parentElement.parentElement.style.setProperty('--pane-ratio', ratio);
       start.current = null;
     }}
     onDoubleClick={() => save({ ratio: 50 })}
@@ -58,74 +118,64 @@ function Divider({ ratio, save, stacked }) {
     }}/>;
 }
 
-// Preview and commit the same two-pane layout. Dropping a third tab replaces only the targeted viewer.
-function destination(event, rect, id, panes, tabs, ratio, stacked, narrow) {
-  const x = (event.clientX - rect.left) / rect.width, y = (event.clientY - rect.top) / rect.height;
-  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-  const split = panes.length === 2, visible = panes.includes(id);
-  const target = split && (stacked ? y : x) >= ratio / 100 ? 1 : 0;
-  const vertical = narrow || Math.min(y, 1-y) < Math.min(x, 1-x);
-  const position = vertical ? y : x;
-  if ((!split || (visible && vertical !== stacked)) && Math.min(position, 1-position) < .25) {
-    const other = panes.find(p => p !== id) ?? tabs.findLast(t => t !== id);
-    if (!other) return null;
-    const first = position < .5;
-    const area = vertical ? first ? 'top' : 'bottom' : first ? 'left' : 'right';
-    return { area, label: 'Split ' + area, change: { panes: first ? [id, other] : [other, id], vertical, ratio: 50, focus: first ? 0 : 1 } };
-  }
-  if (panes[target] === id) return null;
-  const next = visible ? panes.slice().reverse() : panes.map((pane, i) => i === target ? id : pane);
-  return { area: split ? target ? 'second' : 'first' : 'whole', label: visible ? 'Swap panes' : 'Open here',
-    change: { panes: next, focus: target } };
-}
-
-export function useSessionLayout({ panes, tabs, ratio = 50, vertical, place, move }) {
+export function useSessionLayout({ drop, tabs, panes }) {
   const narrow = useMediaQuery('(max-width:760px)');
-  const stacked = vertical || narrow;
   const surface = useRef(null), start = useRef(null), moved = useRef(false);
   const [preview, show] = useState(null);
-  function at(event, id) {
-    if (!surface.current) return null;
-    const rect = surface.current.getBoundingClientRect();
-    if (event.clientY < rect.top) {
-      const target = document.elementFromPoint(event.clientX, event.clientY);
-      if (start.current?.grip && panes.length === 2 && target?.closest('.desk-tabs')) {
-        return { area: 'whole', label: 'Return to tabs', change: { panes: panes.filter(p => p !== id), focus: 0 } };
-      }
-      const tab = target?.closest('[data-session-tab]');
-      const index = tabs.indexOf(tab?.dataset.sessionTab);
-      if (index >= 0 && tabs.includes(id) && tabs[index] !== id) return { index, side: index > tabs.indexOf(id) ? 'after' : 'before' };
+  function at(event, id, kind) {
+    const target = document.elementFromPoint(event.clientX, event.clientY);
+    if (target?.closest('.desk-tabs')) {
+      const index = tabs.indexOf(target.closest('[data-session-tab]')?.dataset.sessionTab);
+      if (kind === 'grip') return { label: 'Move to new tab', separate: true, index };
+      if ((kind === 'tab' || kind === 'group') && index >= 0 && tabs[index] !== id) return { index, side: index > tabs.indexOf(id) ? 'after' : 'before' };
       return null;
     }
-    return destination(event, rect, id, panes, tabs, ratio, stacked, narrow);
+    const panel = target?.closest('[data-pane-id]');
+    if (!panel || !surface.current?.contains(panel)) return null;
+    const focus = panel.dataset.paneId;
+    if (kind !== 'add' && (focus === id || ((kind === 'tab' || kind === 'group') && panes.includes(id)))) return null;
+    const rect = panel.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width, y = (event.clientY - rect.top) / rect.height;
+    const vertical = narrow || Math.min(y, 1-y) < Math.min(x, 1-x);
+    const pos = vertical ? y : x;
+    const edge = Math.min(pos, 1-pos) < .25 ? (vertical ? pos < .5 ? 'top' : 'bottom' : pos < .5 ? 'left' : 'right')
+      : kind === 'add' || kind === 'group' || kind === 'result' ? (narrow ? 'bottom' : 'right') : null;
+    return { target: focus, edge, label: edge ? 'Split ' + edge : panes.includes(id) ? 'Swap panes' : 'Open here' };
   }
   function cancel() {
+    start.current?.lifted?.removeAttribute('data-lifted');
+    start.current?.lifted?.style.removeProperty('translate');
     start.current = null;
     show(null);
   }
-  function dragProps(id, grip = false) {
+  function dragProps(id, kind = 'tab') {
     return {
       onPointerDown(event) {
         if (!event.isPrimary) return;
         moved.current = false;
         if (event.button !== 0 || event.pointerType === 'touch') return;
         event.currentTarget.setPointerCapture(event.pointerId);
-        start.current = { grip, x: event.clientX, y: event.clientY, pointer: event.pointerId };
+        start.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId,
+          lifted: kind === 'grip' && event.currentTarget.closest('[data-pane-id]') || null };
       },
       onPointerMove(event) {
         const origin = start.current;
         if (origin?.pointer !== event.pointerId) return;
-        if (!moved.current && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) < 5) return;
+        const dx = event.clientX - origin.x, dy = event.clientY - origin.y;
+        if (!moved.current && Math.hypot(dx, dy) < 5) return;
         moved.current = true;
-        const next = at(event, id);
-        if (next?.area !== preview?.area || next?.index !== preview?.index) show(next);
+        if (origin.lifted) {
+          origin.lifted.dataset.lifted = 'true';
+          origin.lifted.style.translate = dx + 'px ' + dy + 'px';
+        }
+        const next = at(event, id, kind);
+        if (next?.target !== preview?.target || next?.edge !== preview?.edge || next?.index !== preview?.index) show(next);
       },
       onPointerUp(event) {
         if (start.current?.pointer !== event.pointerId) return;
-        const next = moved.current && at(event, id);
+        const next = moved.current && at(event, id, kind);
         cancel();
-        if (next?.change) place(id, next.change);
-        if (next?.index != null) move(id, next.index);
+        if (next) drop(id, kind, next);
       },
       onLostPointerCapture: cancel,
       onClickCapture(event) {
@@ -144,16 +194,17 @@ export function useSessionLayout({ panes, tabs, ratio = 50, vertical, place, mov
     window.addEventListener('keydown', escape, true);
     return () => window.removeEventListener('keydown', escape, true);
   }, []);
-  return { surface, preview, stacked, narrow, dragProps };
+  return { surface, preview, narrow, dragProps };
 }
 
-export function SessionPanes({ children, ratio = 50, stacked, surface, preview, save }) {
-  const views = Children.toArray(children);
-  if (views.length === 2) views.splice(1, 0, <Divider key="divider" ratio={ratio} stacked={stacked} save={save}/>);
-  return <div ref={surface} className={'session-panes' + (stacked ? ' stacked' : '')} style={{ '--pane-ratio': ratio }}>
-    {views}
-    {preview?.area && <div className="session-drops">
-      <div data-area={preview.area}><span>{preview.label}</span></div>
-    </div>}
+export function SessionPanes({ tree, narrow, change, render }) {
+  if (typeof tree === 'string') return render(tree);
+  const stacked = tree.vertical || narrow;
+  const child = key => <SessionPanes tree={tree[key]} narrow={narrow} render={render}
+    change={next => change({ ...tree, [key]: next })}/>;
+  return <div className={'session-split' + (stacked ? ' stacked' : '')} style={{ '--pane-ratio': tree.ratio }}>
+    {child('a')}
+    <div className="gutter-slot"><Divider ratio={tree.ratio} stacked={stacked} save={patch => change({ ...tree, ...patch })}/></div>
+    {child('b')}
   </div>;
 }

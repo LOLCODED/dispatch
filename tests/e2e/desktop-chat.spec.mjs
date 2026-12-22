@@ -95,7 +95,7 @@ test('Home keeps the active reply, supports dictating a draft and opens workspac
   await expect(page.getByRole('button', { name: 'Check all now' })).toBeDisabled();
 });
 
-test('New session supports keyboard launch, native history, searchable folders and opening beside', { tag: '@ui' }, async ({ page, request }) => {
+test('New tab supports keyboard launch, native history, searchable folders and opening beside', { tag: '@ui' }, async ({ page, request }) => {
   const state = await desktop(page, request), starts = [];
   state.projects = [{ id: 'aa', name: 'Store' }, { id: 'bb', name: 'Service' }];
   await page.route('/api/terminals/profiles', route => route.fulfill({ json: {
@@ -115,19 +115,20 @@ test('New session supports keyboard launch, native history, searchable folders a
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize({ width: 1120, height: 760 });
   await page.goto('/');
-  await page.getByRole('link', { name: 'Sessions', exact: true }).click();
-  const launch = page.getByRole('button', { name: 'New session' });
+  await page.getByRole('link', { name: 'CLI', exact: true }).click();
+  const launch = page.getByRole('button', { name: 'New tab' });
   await expect(launch).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('launcher-empty.png') });
   await page.keyboard.press('Meta+t');
-  const dialog = page.getByRole('dialog', { name: 'New session' });
+  const dialog = page.getByRole('dialog', { name: /New (tab|panel)/ });
   await expect(dialog.getByRole('radio', { name: 'Codex' })).toBeFocused();
   await page.screenshot({ path: test.info().outputPath('launcher.png') });
   await page.keyboard.press('ArrowDown');
   await expect(dialog.getByRole('radio', { name: 'Claude Code' })).toBeChecked();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('application', { name: 'claude terminal' })).toBeFocused();
-  await launch.click();
+  await page.getByRole('button', { name: 'New panel' }).click();
+  await expect(dialog).toHaveAccessibleName('New panel');
   await dialog.getByLabel('Terminal access').click();
   await page.getByRole('option', { name: 'Full access' }).click();
   await expect(dialog.getByText('CLI history')).toHaveCount(0);
@@ -135,15 +136,19 @@ test('New session supports keyboard launch, native history, searchable folders a
   await page.getByLabel('Find a folder').fill('serv');
   await page.getByLabel('Find a folder').press('Enter');
   await expect(dialog.getByLabel('Terminal access')).toHaveText('CLI defaults');
-  await dialog.getByLabel('Open beside current session').check();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
   await dialog.getByText('CLI history').click();
   await expect(page.getByRole('application')).toHaveCount(2);
+  await expect(page.locator('.session-tab')).toHaveCount(1);
+  await expect(page.locator('.session-tab')).toContainText('claude + codex');
   expect(starts).toEqual([
     { projectId: '', profile: 'claude', access: 'standard', history: false },
     { projectId: 'bb', profile: 'codex', access: 'standard', history: true },
   ]);
   await page.setViewportSize({ width: 390, height: 760 });
   await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.getByRole('separator', { name: 'Pane size' })).toHaveAttribute('aria-orientation', 'horizontal');
+  await page.screenshot({ path: test.info().outputPath('panels-mobile.png') });
   await launch.click();
   await expect(dialog.getByRole('radio', { name: 'Codex' })).toBeFocused();
   await page.screenshot({ path: test.info().outputPath('launcher-mobile.png') });
@@ -154,6 +159,58 @@ test('New session supports keyboard launch, native history, searchable folders a
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('application')).toHaveCount(2);
+});
+
+test('Dragging plus chooses a new panel edge and honors click focus and hidden outlines', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request), stopped = [];
+  state.preferences.values['runs.tileFocus'] = 'click';
+  state.preferences.values['runs.tileStroke'] = 'off';
+  state.preferences.unset = state.preferences.unset.filter(key => !['runs.tileFocus','runs.tileStroke'].includes(key));
+  state.sessions = [{ id: 'a', name: 'Server', profile: 'shell', status: 'running', activity: 'Running' }];
+  await page.route('/api/terminals/profiles', route => route.fulfill({ json: { shell: { state: 'ready' } } }));
+  await page.route('/api/terminals', route => {
+    const session = { id: 'b', name: 'Tests', profile: 'shell', status: 'running', activity: 'Quiet' };
+    state.sessions.push(session);
+    return route.fulfill({ json: session });
+  });
+  await page.route(/\/api\/terminals\/[ab]$/, route => {
+    const id = route.request().url().at(-1);
+    if (route.request().method() === 'GET') return route.fulfill({
+      contentType: 'text/event-stream', body: 'data: {"spans":[[0,0,"' + (id === 'a' ? 'Server ready' : 'Running tests') + '"]],"hidden":true}\n\n',
+    });
+    if (route.request().postDataJSON().close) {
+      stopped.push(id);
+      state.sessions = state.sessions.filter(s => s.id !== id);
+    }
+    return route.fulfill({ json: {} });
+  });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'CLI', exact: true }).click();
+  const area = page.locator('.session-panes');
+  const plus = page.getByRole('button', { name: 'New panel' });
+  await plus.dragTo(area, { targetPosition: { x: 22, y: 160 } });
+  const dialog = page.getByRole('dialog', { name: 'New panel' });
+  await dialog.getByRole('button', { name: 'Start session' }).click();
+  const screens = page.getByRole('application');
+  await expect(screens.first()).toContainText('Running tests');
+  await expect(screens.last()).toContainText('Server ready');
+  await expect(area).toHaveClass(/no-stroke/);
+  await screens.first().click();
+  await screens.last().hover();
+  await expect(screens.first()).toBeFocused();
+  await screens.last().click();
+  await expect(page.locator('[data-pane-id="a"]')).toHaveAttribute('data-focused', 'true');
+  await page.screenshot({ path: test.info().outputPath('panels-dark.png') });
+  await page.getByRole('button', { name: /^End 2 sessions/ }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('Tests (shell), Server (shell)');
+  await page.getByRole('button', { name: 'Keep running' }).click();
+  expect(stopped).toEqual([]);
+  await page.getByRole('button', { name: 'End session · Tests (shell)' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'End session' }).click();
+  await expect(screens).toHaveCount(1);
+  await expect(screens.first()).toContainText('Server ready');
+  expect(stopped).toEqual(['b']);
 });
 
 test('Session connections isolate sign-in from normal launches and tracked providers', { tag: '@ui' }, async ({ page, request }) => {
@@ -175,8 +232,8 @@ test('Session connections isolate sign-in from normal launches and tracked provi
     return route.fulfill({ json: { id: 'abc' } });
   });
   await page.goto('/');
-  await page.getByRole('link', { name: 'Sessions', exact: true }).click();
-  await page.getByRole('button', { name: 'New session' }).click();
+  await page.getByRole('link', { name: 'CLI', exact: true }).click();
+  await page.getByRole('button', { name: 'New tab' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('radio', { name: 'Shell' })).toBeChecked();
   await expect(dialog.getByRole('radio', { name: /Codex/ })).toHaveCount(0);
@@ -192,12 +249,101 @@ test('Session connections isolate sign-in from normal launches and tracked provi
   expect(writes).toEqual([{ profile: 'cursor' }, { refresh: true }, { profile: 'codex', access: 'standard', login: true }]);
 });
 
-test('Sessions restores split order, keeps terminal shortcuts out of the PTY and searches providers', { tag: '@ui' }, async ({ page, request }) => {
+test('Session tabs rename inline and only end a live process after confirmation', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request), writes = [];
+  state.sessions = [
+    { id: 'a', name: 'Server', profile: 'shell', status: 'running', activity: 'Quiet' },
+    { id: 'b', name: 'Review', profile: 'codex', status: 'running', activity: 'Running' },
+    { id: 'c', name: 'Tests', profile: 'shell', status: 'exited', activity: 'Completed' },
+  ];
+  await page.route('/api/settings', route => {
+    const { key, value } = route.request().postDataJSON();
+    state.preferences.values[key] = value;
+    return route.fulfill({ json: {} });
+  });
+  await page.route(/\/api\/terminals\/[abc]$/, route => {
+    if (route.request().method() === 'GET') return route.fulfill({ contentType: 'text/event-stream', body: ': attached\n\n' });
+    const id = route.request().url().split('/').at(-1), data = route.request().postDataJSON();
+    if (!data.rows) writes.push({ id, ...data });
+    if (data.name) state.sessions.find(s => s.id === id).name = data.name;
+    if (data.close) state.sessions = state.sessions.filter(s => s.id !== id);
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'CLI', exact: true }).click();
+  const tab = id => page.locator('[data-session-tab="' + id + '"] button[aria-pressed]');
+  const input = page.getByRole('textbox', { name: 'Session name' });
+  await tab('a').dblclick();
+  await expect(input).toBeFocused();
+  await page.keyboard.type('Local server');
+  await page.screenshot({ path: test.info().outputPath('tab-rename.png') });
+  await input.press('Enter');
+  await expect(tab('a')).toContainText('Local server');
+  await expect.poll(() => state.preferences.values['desktop.sessions']?.all.terminals[0].name).toBe('Local server');
+  await tab('a').press('F2');
+  await input.fill('Discard');
+  await input.press('Escape');
+  await expect(tab('a')).toBeFocused();
+  expect(writes).toEqual([{ id: 'a', name: 'Local server' }]);
+  await page.getByRole('button', { name: 'Close tab · Tests (shell)' }).click();
+  await expect(tab('c')).toHaveCount(0);
+  await expect(tab('a')).toHaveAttribute('aria-pressed', 'true');
+  const end = page.getByRole('button', { name: 'End session · Review (codex)' });
+  await end.click();
+  const prompt = page.getByRole('alertdialog');
+  await expect(prompt.getByRole('button', { name: 'Keep running' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(prompt).toHaveCount(0);
+  expect(writes.at(-1)).toEqual({ id: 'c', close: true });
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await end.click();
+  await page.screenshot({ path: test.info().outputPath('tab-end.png') });
+  await prompt.getByRole('button', { name: 'End session' }).click();
+  await expect(tab('b')).toHaveCount(0);
+  await expect(tab('a')).toHaveAttribute('aria-pressed', 'true');
+  expect(writes).toEqual([{ id: 'a', name: 'Local server' }, { id: 'c', close: true }, { id: 'b', close: true }]);
+});
+
+test('A conversation tab can be renamed and closed without editing or stopping the task', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request), writes = [];
+  const run = { id: 'aaa', title: 'Check retries', status: 'implementing', kind: 'answer', events: [], interactions: [], checks: [], artifacts: [] };
+  state.runs = [run];
+  state.preferences.values['desktop.sessions'] = { all: { tabs: ['aaa'], panes: ['aaa'], focus: 0, vertical: false } };
+  await page.route('/api/settings', route => {
+    const { key, value } = route.request().postDataJSON();
+    state.preferences.values[key] = value;
+    return route.fulfill({ json: {} });
+  });
+  await page.route('/api/runs/aaa/events', route => route.fulfill({ contentType: 'text/event-stream', body: 'data: ' + JSON.stringify(run) + '\n\n' }));
+  await page.route('/api/runs/aaa/history', route => route.fulfill({ json: [] }));
+  page.on('request', req => { if (req.method() === 'POST' && !req.url().endsWith('/api/settings')) writes.push(req.url()); });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'CLI', exact: true }).click();
+  await page.locator('.session-label').dblclick();
+  await page.getByLabel('Session name').fill('Retry review');
+  await page.getByRole('heading', { name: 'CLI' }).click();
+  await expect.poll(() => state.preferences.values['desktop.sessions'].all.names?.aaa).toBe('Retry review');
+  await page.getByRole('button', { name: 'Close tab · Retry review (Chat)' }).click();
+  await expect(page.locator('.session-tab')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /1 in background/ })).toBeVisible();
+  await expect.poll(() => state.preferences.values['desktop.sessions'].all.groups).toEqual([]);
+  expect(state.preferences.values['desktop.sessions'].all.names).toEqual({});
+  expect(writes).toEqual([]);
+});
+
+test('CLI restores split order, keeps terminal shortcuts out of the PTY and searches providers', { tag: '@ui' }, async ({ page, request }) => {
   const state = await desktop(page, request);
   state.sessions = ['claude', 'codex', 'grok'].map((profile, i) => ({
     id: String(i), name: 'Example', profile, access: 'standard', status: 'running', activity: 'Quiet',
   }));
   const inputs = [];
+  await page.route('/api/settings', route => {
+    const { key, value } = route.request().postDataJSON();
+    state.preferences.values[key] = value;
+    return route.fulfill({ json: {} });
+  });
   await page.route(/\/api\/terminals\/\d+$/, route => {
     if (route.request().method() === 'GET') return route.fulfill({ contentType: 'text/event-stream', body: ': attached\n\n' });
     const data = route.request().postDataJSON();
@@ -205,7 +351,7 @@ test('Sessions restores split order, keeps terminal shortcuts out of the PTY and
     return route.fulfill({ json: { ok: true } });
   });
   await page.goto('/');
-  const sessions = page.getByRole('link', { name: 'Sessions', exact: true });
+  const sessions = page.getByRole('link', { name: 'CLI', exact: true });
   await sessions.click();
   await expect(page.getByRole('application', { name: 'grok terminal' })).toBeVisible();
   const panes = page.getByRole('application');
@@ -239,36 +385,57 @@ test('Sessions restores split order, keeps terminal shortcuts out of the PTY and
   await expect(divider).toHaveAttribute('aria-valuenow', '60');
   await divider.dblclick();
   await expect(divider).toHaveAttribute('aria-valuenow', '50');
-  await drag(tab('grok'), .5, .96, 'Split bottom');
-  await expect(divider).toHaveAttribute('aria-orientation', 'horizontal');
-  await divider.press('ArrowDown');
-  await expect(divider).toHaveAttribute('aria-valuenow', '55');
+  const grouped = page.locator('.session-tab').filter({ hasText: '2 panels' });
+  await expect(page.locator('.session-tab')).toHaveCount(2);
+  const bounds = await panes.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect()));
+  expect(bounds[1].left - bounds[0].right).toBeCloseTo(1, 0);
+  await grouped.locator('button[aria-pressed]').dblclick();
+  await page.getByLabel('Session name').fill('Pair');
+  await page.getByLabel('Session name').press('Enter');
+  await expect(grouped).toContainText('Pair');
   await panes.first().press('Control+]');
+  await expect(panes).toHaveCount(1);
   await expect(panes.first()).toHaveAccessibleName('codex terminal');
-  await drag(tab('claude'), .5, .75, 'Open here');
-  await expect(panes.first()).toHaveAccessibleName('codex terminal');
-  await expect(panes.last()).toHaveAccessibleName('claude terminal');
-  await tab('grok').hover();
+  await panes.first().press('Control+[');
+  await expect(panes).toHaveCount(2);
+  await expect(panes.first()).toHaveAccessibleName('claude terminal');
+  await panes.last().hover();
+  await expect(panes.last()).toBeFocused();
+  await panes.first().hover();
+  await expect(panes.first()).toBeFocused();
+  await page.keyboard.press('Alt+2');
+  await expect(panes.last()).toBeFocused();
+  await page.keyboard.press('Alt+f');
+  await expect(panes).toHaveCount(1);
+  await page.keyboard.press('Alt+f');
+  await expect(panes).toHaveCount(2);
+  await page.locator('.pane-grip').first().dblclick();
+  await expect(panes).toHaveCount(1);
+  await page.locator('.pane-grip').first().dblclick();
+  await expect(panes).toHaveCount(2);
+  await tab('codex').hover();
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width * .5, box.y + box.height * .25, { steps: 6 });
+  await page.mouse.move(box.x + box.width * .25, box.y + box.height * .5, { steps: 6 });
   await expect(page.locator('.session-drops')).toHaveText('Open here');
   await page.keyboard.press('Escape');
   await page.mouse.up();
-  await expect(panes.first()).toHaveAccessibleName('codex terminal');
-  await page.getByRole('button', { name: 'Session layout' }).click();
-  await page.getByRole('menuitem', { name: 'Single pane' }).click();
-  await page.getByRole('button', { name: /All sessions/ }).click();
-  await page.getByLabel('Search sessions').fill('claude');
-  await page.getByLabel('Search sessions').press('Enter');
+  await expect(panes.first()).toHaveAccessibleName('claude terminal');
+  await drag(tab('codex'), .25, .95, 'Split bottom');
+  await expect(panes).toHaveCount(3);
+  await expect(page.locator('.session-tab')).toHaveCount(1);
+  await expect(page.locator('.session-tab')).toContainText('Pair');
+  const stacked = page.locator('.stacked>.gutter-slot>.session-divider');
+  await stacked.press('ArrowDown');
+  await expect(stacked).toHaveAttribute('aria-valuenow', '55');
+  await page.screenshot({ path: test.info().outputPath('nested-split.png') });
+  await page.locator('[data-pane-id="1"] .pane-grip').dragTo(page.locator('.desk-tabs'));
+  await expect(panes).toHaveCount(2);
+  await expect(tab('codex')).toBeVisible();
+  await tab('codex').dragTo(grouped);
+  await expect(page.locator('.desk-tabs button').first()).toContainText('codex');
+  await page.getByRole('button', { name: 'Tab layout' }).click();
+  await page.getByRole('menuitem', { name: 'Move focused panel to new tab' }).click();
   await expect(panes).toHaveCount(1);
-  await expect(panes.first()).toHaveAccessibleName('claude terminal');
-  await tab('grok').dragTo(tab('claude'));
-  await expect(page.locator('.desk-tabs button').first()).toContainText('grok');
-  await expect(panes.first()).toHaveAccessibleName('claude terminal');
-  await drag(tab('codex'), .05, .5, 'Split left');
-  await page.locator('.pane-grip').last().dblclick();
-  await expect(panes).toHaveCount(1);
-  await expect(panes.first()).toHaveAccessibleName('claude terminal');
   await page.keyboard.press('Meta+f');
   await page.getByLabel('Search sessions').fill('codex');
   const result = page.getByRole('button', { name: 'codex · Example' });
@@ -278,9 +445,8 @@ test('Sessions restores split order, keeps terminal shortcuts out of the PTY and
   await expect(page.getByLabel('Search sessions')).toHaveCount(0);
   await expect(panes).toHaveCount(2);
   await expect(panes.last()).toHaveAccessibleName('codex terminal');
-  await page.locator('.pane-grip').last().dragTo(tab('codex'));
+  await page.locator('.pane-grip').last().dragTo(page.locator('.desk-tabs'));
   await expect(panes).toHaveCount(1);
-  await expect(panes.first()).toHaveAccessibleName('claude terminal');
   await expect(tab('codex')).toBeVisible();
   expect(inputs).toEqual([]);
 });
@@ -427,8 +593,9 @@ test('A worktree terminal opens recorded files and checks without fetching hidde
   });
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
-  await page.getByRole('link', { name: 'Sessions', exact: true }).click();
+  await page.getByRole('link', { name: 'CLI', exact: true }).click();
   await expect(page.getByText('✓ Retry test passed')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open task & evidence' })).toHaveAttribute('href', '/runs/aaa');
   await page.screenshot({ path: test.info().outputPath('sessions.png') });
   expect(loads).toEqual([]);
   await page.getByRole('button', { name: 'Files', exact: true }).click();
@@ -480,7 +647,7 @@ test('a shared ticket queue needs no repository and never activates on selection
     connector: 'tracker', connectionId: 'queue-shared', paused: true, notify: 'attention', times: ['09:00','12:30','16:00'] }]);
 });
 
-test('Sessions keeps completed work out of the switcher and restores a split without browser storage', { tag: '@ui' }, async ({ page, request }) => {
+test('CLI keeps completed work out of the switcher and restores a split without browser storage', { tag: '@ui' }, async ({ page, request }) => {
   const state = await desktop(page, request);
   state.runs = [{ id: 'c', title: 'Completed review', status: 'ready', kind: 'answer' }];
   state.sessions = ['a', 'b'].map(id => ({ id, profile: 'shell', name: 'Shell ' + id, status: 'running', activity: 'Quiet' }));
@@ -499,13 +666,16 @@ test('Sessions keeps completed work out of the switcher and restores a split wit
   await expect(page.getByText(/Completed review/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Open beside · Shell a' }).click();
   await page.getByRole('separator', { name: 'Pane size' }).press('ArrowRight');
-  await expect.poll(() => state.preferences.values['desktop.sessions']?.all?.ratio).toBe(55);
+  await expect.poll(() => state.preferences.values['desktop.sessions']?.all?.groups[0]?.tree.ratio).toBe(55);
   state.sessions = [];
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByText(/Terminal disconnected/)).toHaveCount(2);
   await expect(page.getByRole('separator', { name: 'Pane size' })).toHaveAttribute('aria-valuenow', '55');
   await expect(page.getByRole('application')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close tab · Shell b (shell)' }).click();
+  await expect(page.getByText(/Terminal disconnected/)).toHaveCount(1);
+  await expect(page.getByRole('separator', { name: 'Pane size' })).toHaveCount(0);
   expect(launches).toEqual([]);
 });
 

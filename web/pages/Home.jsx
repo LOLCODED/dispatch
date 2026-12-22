@@ -11,7 +11,7 @@ import { TaskBoard } from '@/components/work/TaskBoard';
 import { AllWork, Briefing } from '@/components/work/Briefing';
 import { AttachButton, AttachmentList, savedTaskImages, useAttachments } from '@/components/work/Attachments';
 import { WorkspacePicker, useDesktopWorkspace } from '@/components/DesktopWorkspace';
-import { ArrowLeft, ArrowUp, ArrowUpRight, ChevronDown, Search, SlidersHorizontal, GitBranch, Cpu, Shield, ShieldAlert, Bookmark, Layers, WandSparkles } from 'lucide-react';
+import { ArrowLeft, ArrowUp, ArrowUpRight, ChevronDown, Search, SlidersHorizontal, GitBranch, Cpu, Shield, ShieldAlert, Bookmark, SquareTerminal, WandSparkles } from 'lucide-react';
 import { Markdown } from '@/components/Markdown';
 import { api, Link, preference, savePreference, terminal, useWorkspace } from '@/lib/workspace';
 import { boardView } from '@/lib/board.mjs';
@@ -161,7 +161,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
       {waiting ? <p role="status">Working on it…</p> : <Markdown>{(answer?.id === current.id && answer.answer) || current.question || current.excerpt || current.reason || state.labels[current.status]}</Markdown>}
       <div className="reply-links">
         <Link href={'/runs/' + topic.id}>Open conversation <ArrowUpRight size={14}/></Link>
-        <Tooltip label="Open in Sessions"><Link aria-label="Open in Sessions" href={'/sessions?open=' + topic.id}><Layers size={17}/></Link></Tooltip>
+        <Tooltip label="Open in CLI"><Link aria-label="Open in CLI" href={'/sessions?open=' + topic.id}><SquareTerminal size={17}/></Link></Tooltip>
       </div>
     </article>}
     {response && (

@@ -20,11 +20,11 @@ const canStart = result => ['ready', 'native'].includes(result?.state);
 const actions = { login: 'Sign in', connect: 'Connect', error: 'Retry check' };
 const displayName = (result, label) => result.unified ? 'Grok Build / Cursor' : label;
 
-export function SessionLauncher({ open, onChange, state, workspaceId, initialFolder, restore, opened, canSplit }) {
+export function SessionLauncher({ open, onChange, state, workspaceId, initialFolder, restore, opened, panel }) {
   const [busy, starting] = useState(false);
   const launched = useRef(false);
   return <Dialog.Root open={open} onOpenChange={next => { if (!busy) onChange(next); }}>
-    <Dialog.Trigger className="new-session" title="New session (⌘T)"><Plus size={18}/>New session</Dialog.Trigger>
+    <Dialog.Trigger className="new-session" title="New tab (⌘T)"><Plus size={18}/>New tab</Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Overlay className="jump-overlay"/>
       <Dialog.Content className="session-launcher" aria-describedby={undefined}
@@ -34,17 +34,17 @@ export function SessionLauncher({ open, onChange, state, workspaceId, initialFol
           event.target.focus();
         }}
         onCloseAutoFocus={event => { if (launched.current) event.preventDefault(); }}>
-        <header><Dialog.Title>New session</Dialog.Title>
+        <header><Dialog.Title>{panel ? 'New panel' : 'New tab'}</Dialog.Title>
           <Dialog.Close aria-label="Cancel" disabled={busy}><X size={18}/></Dialog.Close>
         </header>
-        <LaunchOptions state={state} workspaceId={workspaceId} initialFolder={initialFolder} restore={restore} canSplit={canSplit}
-          busy={busy} starting={starting} opened={(session, beside) => { launched.current = true; opened(session, beside); }}/>
+        <LaunchOptions state={state} workspaceId={workspaceId} initialFolder={initialFolder} restore={restore}
+          busy={busy} starting={starting} opened={session => { launched.current = true; opened(session); }}/>
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;
 }
 
-function LaunchOptions({ state, workspaceId, initialFolder, restore, opened, canSplit, busy, starting }) {
+function LaunchOptions({ state, workspaceId, initialFolder, restore, opened, busy, starting }) {
   const [selection, pick] = useState(restore?.profile), [access, permit] = useState('standard');
   const [catalog, show] = useState(null), [checking, check] = useState('all');
   const group = useRef(null);
@@ -52,7 +52,7 @@ function LaunchOptions({ state, workspaceId, initialFolder, restore, opened, can
   const locked = profiles.filter(([id]) => actions[catalog?.[id]?.state]);
   const missing = profiles.filter(([id]) => catalog?.[id]?.state === 'missing' && guides[id]);
   const profile = canStart(catalog?.[selection]) ? selection : available[0]?.[0];
-  const [beside, split] = useState(false), [error, fail] = useState('');
+  const [error, fail] = useState('');
   const worktrees = state.runs.filter(r => r.worktree && !r.supersededBy && !r.worktreeRemovedAt && terminal.has(r.status));
   const [folder, choose] = useState(() => initialFolder ? 'run:' + initialFolder : restore ? restore.projectId ?? '' : state.projects.length === 1 ? state.projects[0].id : '');
   const worktree = folder.startsWith('run:');
@@ -90,7 +90,7 @@ function LaunchOptions({ state, workspaceId, initialFolder, restore, opened, can
       const session = await api('/api/terminals', login
         ? { workspaceId, profile: login, access: 'standard', login: true }
         : { ...target, workspaceId, profile, access, history: resume });
-      opened(session, canSplit && beside);
+      opened(session);
       window.dispatchEvent(new Event('dispatch-refresh'));
     } catch (error) { fail(error.message); }
     finally { starting(false); }
@@ -113,7 +113,7 @@ function LaunchOptions({ state, workspaceId, initialFolder, restore, opened, can
     </div>
     <div className="session-locked">
       {locked.map(([id, label, Icon]) => <button key={id} disabled={busy || !!checking}
-        title={catalog[id].state === 'login' ? 'Sign in through the native CLI' : 'Check this CLI for Sessions only'}
+        title={catalog[id].state === 'login' ? 'Sign in through the native CLI' : 'Check this provider for CLI tabs only'}
         onClick={() => catalog[id].state === 'login' ? launch(false, id) : load({ profile: id })}>
         <Icon size={18}/>{displayName(catalog[id], label)}
         <small><LockKeyhole size={13}/>{checking === id ? 'Checking…' : actions[catalog[id].state]}</small>
@@ -142,8 +142,6 @@ function LaunchOptions({ state, workspaceId, initialFolder, restore, opened, can
           </Select>
         </div>}
       </div>
-      {canSplit && <label className="session-beside"><input type="checkbox" disabled={busy} checked={beside}
-        onChange={event => split(event.target.checked)}/>Open beside current session</label>}
       {access === 'full' && <p>This session can run commands without asking for approval.</p>}
       {unavailable && <p role="alert">This folder is unavailable here. Choose its workspace or another folder.</p>}
     </>}
