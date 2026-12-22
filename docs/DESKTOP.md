@@ -43,24 +43,40 @@ Supported conversations expose `dispatch_director` for status and assigned work.
 
 ## Sessions
 
-Choose **New session** or press Command-T in Sessions. Pick a CLI with the arrow keys and press Return to start. **Connect** checks an installed CLI for Sessions only. **Sign in** opens the provider’s own login command in your home folder with default permissions. **More providers** links to installation guides. Refresh the list after installing a CLI or signing in elsewhere.
+Choose **New session** or press Command-T from the main desktop window. Pick a CLI with the arrow keys and press Return to start. **Connect** checks an installed CLI for Sessions only. **Sign in** opens the provider’s own login command in your home folder with default permissions. **More providers** links to installation guides. Refresh the list after installing a CLI or signing in elsewhere.
 
 Dispatch checks enabled providers and those you connect in Sessions. Checks run on demand and reuse results for up to a minute. Session connections last for the service lifetime and leave tracked provider settings and workflows unchanged. Grok Build and Cursor share one entry when they point to the same executable. Separate installations stay separate. **CLI manages sign-in** means the native tool handles authentication when opened. Dispatch has not verified an account or model entitlement.
 
 Use **Folder** to search repositories and stopped tasks’ available Git worktrees, or choose your home folder. With one pane open, select **Open beside current session** to keep it visible. **CLI history** uses the provider's own resume picker for Codex and Claude Code with default access. Native input goes directly to the CLI outside tracked checks, delivery controls and queue limits. Tracked conversations and background work appear alongside terminals. Tracked conversations and terminals attached to a run can switch between Chat, Terminal, Diff, Preview, Files and Checks as evidence becomes available. Files shows the changed paths in the patch. A standalone CLI has no tracked diff or verification record.
 
-Open **All sessions** or press Command-F to search the current workspace. Use Ctrl+] or Ctrl+[ to switch tabs.
+Use the Sessions search icon or press Command-F to search the current workspace. Use Ctrl+] or Ctrl+[ to switch tabs.
 
-Drag tabs along the strip to reorder them. Drag another tab or a search result to a left or right edge to split, or to the top or bottom to stack. Check the highlighted area before dropping or press Escape to cancel. Drag a pane title onto the other pane to swap them. Drop a third tab on either pane to replace just that view. Drag the divider to resize and double-click it to balance the panes. Double-click a pane title to expand it. **Session layout** provides menu controls, and a focused divider accepts arrow keys and Return. Narrow windows stack panes automatically.
+Drag tabs along the strip to reorder them. Drag another tab or a search result to a left or right edge to split, or to the top or bottom to stack. Check the highlighted area before dropping or press Escape to cancel. Drag a pane title onto the other pane to swap them. Drag a title back to the tab strip to remove its pane while keeping the tab open. Drop a third tab on either pane to replace just that view. Drag the divider to resize and double-click it to balance the panes. Double-click a pane title to expand it. **Session layout** provides menu controls, and a focused divider accepts arrow keys and Return. Narrow windows stack panes automatically.
 
 Use **Pop out** to open a session in another window. Only visible panes subscribe to output. Closing a viewer leaves terminal processes alive. Use **Session options** to rename a terminal or choose **End session** to terminate the process. Layouts persist, but running PTYs require the original service. A service restart does not automatically relaunch CLI commands.
 
 Running and Quiet describe recent output. Input likely is inferred from visible prompts. Only process exit determines Completed or Exited. Tracked tasks use their recorded lifecycle.
 
+### Session continuity
+
+Completed reviews used to crowd the session switcher. Find past work from Home or Command-K and choose **Open in Sessions** on a task to keep it alongside live sessions. Follow-ups stay in the pane. Command-K opens native sessions in the main layout. Pop out remains a separate viewer.
+
+The desktop service saves workspace selection and tab order, panel choice, focus and split proportions through `desktop.scope` and `desktop.sessions`. Older layouts migrate when opened on their original browser origin. After a port change a saved terminal appears disconnected. **Reopen** offers a new launch with default permissions and the saved folder. Use CLI history where supported. No terminal output or commands are saved in layout preferences.
+
+A future option for process continuity is to let the existing terminal helper own its PTY independently, with a private local socket per session, owner checks, a bounded screen snapshot, explicit shutdown and orphan cleanup. Until reconnection and lifecycle guarantees are tested, stopping the service still ends its terminals.
+
 ## Workflows
 
-New workflows start off. They can operate globally or in a named workspace. **Observe** reads live data and records candidates. **Active** can start agents. **Check now** runs only the selected workflow in its saved mode. It leaves pending notifications queued. **Check all now** is available from All workspaces and runs enabled policies across workspaces, including active policies. Pausing stops new scans and leaves existing tasks alone. Earlier repository policies retain their original scope until turned off. Keep one active writer per queue. A private schedule draft supplies timing only and never activates a workflow.
+The previous source switches made it hard to tell how to create a workflow. Choose **+ New workflow**, pick a starter from an empty list, or start a fresh Home request with “Create a workflow to…” or `/workflow`. Both routes open the same editor. Home suggests a type and timing locally. Review the structured behavior before saving. Only read-only investigations send custom instructions to a provider.
 
+**Preview** summarizes the definition without running anything. **Save paused** creates or edits a workflow. **Resume** requires a separate confirmation. The same rule applies to `director.workflows` changes through settings. Save the definition first, then set `paused` to false on the unchanged saved definition. Global pause takes precedence.
+
+Use **Manual only** to keep an enabled workflow out of schedules and webhook processing. Select a row to see recent check history. The Workflows badge can show new checks, only those needing attention, or neither. It does not send external notifications. A scan can start work. Open the linked task for its actual result.
+
+Workflows start paused. They can operate globally or in a named workspace. **Observe** reads live data and records candidates. **Active** can start agents. **Check now** runs only the selected workflow in its saved mode. It leaves pending notifications queued. **Check all now** is available from All workspaces and runs enabled policies across workspaces, including active policies. Pausing stops new scans and leaves existing tasks alone. Earlier repository policies retain their original scope until turned off. Keep one active writer per queue. A private schedule draft supplies timing only and never activates a workflow.
+
+- **Engineering briefing** summarizes existing records without a provider. It needs no repository.
+- **Read-only investigation** can check failed builds, incoming pull requests or operations using the provider’s existing access. Observe records the proposed investigation without making a model call. Active requests evidence against the supplied success criteria. These criteria guide the investigation. They are not automated verification. Missing access can leave work incomplete.
 - **Ticket queue** defaults to weekdays at 09:00, 12:30 and 16:00. Choose a permitted read connection if several are available. A queue reads tickets independently of code routing. Equivalent permitted board configurations appear once. The same ticket can concern zero, one or several repositories. An explicit change naming saved code can go straight to isolated work. Other tickets start with investigation. Scheduled scans submit at most one item per scan.
 - For the [Azure Boards connector](https://github.com/LOLCODED/dispatch-ado), enable board and work-item reads. For a shared read connection, expand the connector in **Settings → Integrations** and save the organization, project and optional team. Existing permitted configurations remain available. Changing a connection does not activate a workflow. Its automatic queue uses assigned unstarted work in the current team sprint and excludes linked PRs. Alternatively configure a saved query with the appropriate owner, state and eligibility in Work sources. Tracker writes require separate configuration.
 - **Service alerts** checks Microsoft Graph through Azure CLI at 08:30 weekdays using an exact configured sender. It uses the newest URGENT or RECOVERED subject per matching suffix to decide whether to request a read-only investigation.
@@ -86,11 +102,3 @@ Live microphone recognition, webhook delivery through a relay, provider authenti
 ## Verification scope
 
 An assigned infrastructure ticket previously inherited the repository used to read its queue. Desktop tests cover repository-free intake, concurrent board submissions, access revocation and one owner requesting two isolated worktrees. These tests use provider and connector doubles. Live provider timing, token costs and cross-directory session resumption have not been measured for this flow.
-
-### Session continuity
-
-Completed reviews used to crowd the session switcher. Find past work from Home or Command-K and choose **Open in Sessions** on a task to keep it alongside live sessions. Follow-ups stay in the pane. Command-K opens native sessions in the main layout. Pop out remains a separate viewer.
-
-The desktop service saves workspace selection and tab order, panel choice, focus and split proportions through `desktop.scope` and `desktop.sessions`. Older layouts migrate when opened on their original browser origin. After a port change a saved terminal appears disconnected. **Reopen** offers a new launch with default permissions and the saved folder. Use CLI history where supported. No terminal output or commands are saved in layout preferences.
-
-A future option for process continuity is to let the existing terminal helper own its PTY independently, with a private local socket per session, owner checks, a bounded screen snapshot, explicit shutdown and orphan cleanup. Until reconnection and lifecycle guarantees are tested, stopping the service still ends its terminals.

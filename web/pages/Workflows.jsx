@@ -1,27 +1,19 @@
-import { useState } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { AlertDialog } from 'radix-ui';
+import { useEffect, useState } from 'react';
+import { Bell, CirclePlay, Ellipsis, GitPullRequest, History, Inbox, Newspaper, Pause, Pencil, Play, Plus, Search, Trash2, Workflow } from 'lucide-react';
 import { ListControls, Pager, useListControls, usePage } from '@/components/ListControls';
 import { filterSort, textMatches } from '@/lib/list-view.mjs';
-import { Select } from '@/components/Select';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Tooltip } from '@/components/IconButton';
+import { connections, WorkflowEditor, saveWorkflows } from '@/components/WorkflowEditor';
+import { needsAttention, timing, workflowAction, workflowKey, workflowSources } from '../../src/workflow-definition.mjs';
 import { api, Link, useWorkspace } from '@/lib/workspace';
 import { WorkspacePicker, useDesktopWorkspace } from '@/components/DesktopWorkspace';
 
-export const sources = { tickets: 'Ticket queue', reviews: 'Pull request reviews', alerts: 'Service alerts' };
-const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
-
-export function Workflows() {
-  const workspace = useDesktopWorkspace(), { scope, groups } = workspace;
-  return <main className="desk">
-    <div className="desk-body">
-      <div className="desk-title">
-        <h1>Workflows</h1>
-        {groups.length > 0 && <div className="desk-tools"><WorkspacePicker workspace={workspace}/></div>}
-      </div>
-      <WorkflowList key={scope?.id ?? 'all'} workspace={workspace}/>
-      <RecentChecks groups={groups} scope={scope}/>
-    </div>
-  </main>;
-}
+const sources = Object.fromEntries(Object.entries(workflowSources).map(([key, value]) => [key, value.label]));
+const icons = { tickets: Inbox, reviews: GitPullRequest, alerts: Bell, briefing: Newspaper, check: Search };
+const title = w => w.prompt || sources[w.source];
+const date = at => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 const sorts = [{ value: 'recent', label: 'Latest first' }, { value: 'oldest', label: 'Oldest first', compare: (a, b) => a.at - b.at }];
 function RecentChecks({ groups, scope }) {
@@ -44,105 +36,178 @@ function RecentChecks({ groups, scope }) {
   </details>;
 }
 
-function WorkflowList({ workspace }) {
-  const { state, scope } = workspace, { workflows = [], webhooks = {} } = state;
-  const { state: all } = useWorkspace();
-  const owner = scope?.id ?? 'all';
-  const [busy, setBusy] = useState(false), [error, fail] = useState('');
-  const [draft, setDraft] = useState({}), [pending, confirm] = useState(null);
+const order = [{ value: 'default', label: 'Saved order' }, { value: 'name', label: 'Name', compare: (a, b) => title(a).localeCompare(title(b)) }];
+
+function HistoryList({ owner, last }) {
+  const [rows, set] = useState(null), [error, fail] = useState('');
+  const controls = useListControls(sorts);
+  useEffect(() => {
+    const controller = new AbortController();
+    api('/api/director/history?owner=' + encodeURIComponent(owner), undefined, controller.signal)
+      .then(set).catch(e => { if (!controller.signal.aborted) fail(e.message); });
+    return () => controller.abort();
+  }, [owner, last]);
+  const results = filterSort(rows ?? [], { query: controls.query, compare: controls.compare, matches: (item, q) => textMatches([item.message], q) });
+  const page = usePage(results, 6, controls.query + controls.sort);
+  if (error) return <p role="alert">{error}</p>;
+  if (!rows?.length) return <p>{rows ? 'No checks recorded yet.' : 'Loading history…'}</p>;
+  return <div className="workflow-history">
+    <div className="desk-tools"><ListControls controls={controls} sorts={sorts} searchLabel="Search workflow history"/><Pager paged={page}/></div>
+    {page.items.map(r => <div className="desk-row" key={r.id}>
+      <small>{date(r.at)}</small>{r.run ? <Link href={'/runs/' + r.run}>{r.message}</Link> : r.message}
+    </div>)}
+    {!results.length && <p>No matching checks.</p>}
+  </div>;
+}
+
+export function Workflows() {
+  const workspace = useDesktopWorkspace(), { scope, groups } = workspace;
+  const { state } = useWorkspace();
+  const { workflows = [], webhooks = {}, workflowChecks = {} } = state;
+  const [editor, edit] = useState(null), [busy, wait] = useState(false), [error, fail] = useState('');
+  const [pending, confirm] = useState(null), [expanded, expand] = useState('');
+  const controls = useListControls(order);
+  const list = workflows.filter(w => !scope || w.workspaceId === scope.id || (!w.workspaceId && scope.projectIds.includes(w.projectId)));
+  const scopeName = w => w.workspaceId === 'all' ? 'Global' : groups.find(g => g.id === w.workspaceId)?.name ??
+    state.projects.find(p => p.id === w.projectId)?.name ?? 'Unavailable workspace';
+  const matches = filterSort(list, { query: controls.query, compare: controls.compare,
+    matches: (w, q) => textMatches([title(w), scopeName(w), timing(w), w.mode, w.paused && 'paused'], q) });
+  const page = usePage(matches, 10, controls.query + controls.sort + scope?.id);
   async function run(fn) {
-    setBusy(true);
+    wait(true);
     fail('');
     confirm(null);
-    try { await fn(); refresh(); }
+    try { await fn(); window.dispatchEvent(new Event('dispatch-refresh')); }
     catch (e) { fail(e.message); }
-    finally { setBusy(false); }
+    finally { wait(false); }
   }
-  function save(previous, policy) {
-    const value = workflows.filter(w => w !== previous);
-    if (policy) value.push(policy);
-    run(() => api('/api/settings', { key: 'director.workflows', value }));
+  function change(row, next) {
+    run(() => saveWorkflows(workflows, workflows.flatMap(w => w !== row ? [w] : next ? [next] : [])));
   }
-  const find = source => workflows.find(w => w.source === source && w.workspaceId === owner);
-  const older = workflows.filter(w => !w.workspaceId && (!scope || scope.projectIds.includes(w.projectId)));
-  return <>
-    <div className="desk-tools">
-      <small>{state.paused ? 'All workflows paused' : 'Observe reports eligible work. Active can start agents. Publication stays manual.'}</small>
-      <Link href="/setup/integrations">Connections <ArrowUpRight size={14}/></Link>
-      {!scope && <button disabled={busy || !workflows.length || state.paused} onClick={() => run(() => api('/api/director/scan', {}))}>Check all now</button>}
+  function scan(w) {
+    run(() => api('/api/director/scan', w));
+  }
+  function ask(row, action) {
+    confirm({ row, action });
+    fail('');
+  }
+  return <main className="desk workflows"><div className="desk-body">
+    <header className="desk-title">
+      <h1>Workflows</h1>
+      <button className="desk-primary" onClick={() => edit({})}><Plus size={18}/>New workflow</button>
+    </header>
+    <div className="desk-tools workflow-filter">
+      {groups.length > 0 && <WorkspacePicker workspace={workspace}/>}
+      {list.length > 1 && <ListControls controls={controls} sorts={order} searchLabel="Search workflows" placeholder="Find a workflow…"/>}
+      <span className="compose-space"/>
+      {!scope && <button disabled={busy || !workflows.some(w => !w.paused) || state.paused}
+        onClick={() => workflows.some(w => !w.paused && w.mode === 'active') ? ask(null, 'Check all now') : scan({})}>
+        <CirclePlay size={16}/>Check all now
+      </button>}
     </div>
-    {Object.entries(sources).map(([source, label]) => {
-      const current = find(source);
-      const available = source === 'tickets'
-        ? (state.ticketSources ?? []).flatMap(c => c.connections
-          .filter(item => !scope || item.projects.some(id => scope.projectIds.includes(id)))
-          .map(item => ({ ...item, connector: c.id, connectionId: item.key })))
-        : (state.sources ?? []).filter(c => source === 'alerts' && !c.tickets)
-          .flatMap(c => state.projects.filter(p => c.projects.includes(p.id)).map(p => ({
-            key: c.id + '/' + p.id, label: c.name + ' · ' + p.name, connector: c.id, connectionId: p.id,
-          })));
-      const connection = current ? available.find(c => c.connector === current.connector &&
-        (c.connectionId === current.connectionId || c.projects?.includes(current.connectionId)))
-        : available.find(c => c.key === draft[source]?.connection) ?? (available.length === 1 ? available[0] : undefined);
-      const trigger = current?.trigger ?? draft[source]?.trigger ?? 'schedule';
-      const times = source === 'reviews' ? undefined : current?.times ?? state.staged?.[source];
-      const caption = source === 'reviews' ? 'Tracked pull requests across the workspace' : connection?.label || (current ? 'Connection unavailable' : available.length ? 'Choose a connection' : 'Enable a read connection');
-      const cadence = source === 'reviews' ? (trigger === 'hybrid' ? 'Every 30 minutes' : 'Every 5 minutes') : 'Weekdays at ' + (times?.join(', ') || (source === 'tickets' ? '09:00, 12:30, 16:00' : '08:30'));
-      function change(mode) {
-        if (!mode) return save(current, null);
-        const policy = { source, workspaceId: owner, mode, trigger,
-          ...(connection && { connector: connection.connector, connectionId: current?.connectionId ?? connection.connectionId }),
-          ...(times?.length && { times }),
-          ...(source === 'reviews' && state.staged?.catchup && { catchup: state.staged.catchup }),
-        };
-        if (mode === 'active') confirm(policy);
-        else save(current, policy);
-      }
-      const update = patch => { confirm(null); setDraft({ ...draft, [source]: { ...draft[source], ...patch } }); };
-      return <section className="workflow-row" key={source}>
-        <div><strong>{label}</strong><p>{caption} · {trigger === 'webhook' ? 'On notification' : cadence}</p></div>
-        <div className="desk-tools">
-          {current && <button disabled={busy || state.paused} aria-label={'Check ' + label + ' now'}
-            onClick={() => run(() => api('/api/director/scan', current))}>Check now</button>}
-          {available.length > 1 && <Select aria-label={label + ' connection'} value={connection?.key ?? ''}
-            disabled={busy || Boolean(current)} onChange={e => update({ connection: e.target.value })}>
-            {!connection && <option value="">Choose a connection</option>}
-            {available.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
-          </Select>}
-          {source !== 'alerts' && <Select aria-label={label + ' trigger'} value={trigger} disabled={busy || Boolean(current)}
-            onChange={e => update({ trigger: e.target.value })}>
-            <option value="schedule">Schedule</option>
-            <option value="hybrid" disabled={!webhooks[source]}>Webhook + schedule</option>
-            <option value="webhook" disabled={!webhooks[source]}>Webhook only</option>
-          </Select>}
-          <Select aria-label={label} value={current?.mode || ''} disabled={busy || (!current && (source === 'reviews' ? !state.projects.length : !connection))}
-            onChange={e => change(e.target.value)}>
-            <option value="">Off</option><option value="observe">Observe</option><option value="active" disabled={source === 'tickets' && !connection?.read}>Active</option>
-          </Select>
-        </div>
-      </section>;
-    })}
-    {pending && <section className="desk-question">
-      <p>Activate {sources[pending.source]} for {scope?.name ?? (pending.source === 'tickets' ? 'your ticket queue' : 'all connected repositories')}? Eligible work can start agents.</p>
-      <div className="desk-tools">
-        <button disabled={busy} onClick={() => save(find(pending.source), pending)}>Activate</button>
-        <button onClick={() => confirm(null)}>Cancel</button>
-      </div>
-    </section>}
+    {state.paused && <p role="status">All workflows are paused. Resume workflows from Home when ready.</p>}
     {error && <p role="alert">{error}</p>}
+    {pending && <ConfirmWorkflow pending={pending} cancel={() => confirm(null)} proceed={() => {
+      const { row, action } = pending;
+      const current = row && workflows.find(w => workflowKey(w) === workflowKey(row));
+      if (row && JSON.stringify(current) !== JSON.stringify(row)) {
+        confirm(null);
+        return fail('Workflow changed. Review it before continuing.');
+      }
+      if (action === 'Delete') change(current, null);
+      else if (action === 'Resume') change(current, { ...current, paused: false });
+      else scan(current ?? {});
+    }}/>}
+    {!list.length && <section className="workflow-start">
+      <h2>Start with a routine</h2>
+      <p>Choose an example or describe a workflow on Home.</p>
+      {Object.entries(workflowSources).map(([source, spec]) => {
+        const Icon = icons[source];
+        const options = connections(state, source, scope);
+        return <button key={source} onClick={() => edit({ source })}>
+          <Icon size={19}/><span>{spec.label}<small>{options.length === 1 && options[0].label + ' · '}{source === 'check' ? spec.active : spec.observe}</small></span>
+          <Plus size={17}/>
+        </button>;
+      })}
+    </section>}
+    {list.length > 0 && !matches.length && <p>No matching workflows.</p>}
+    <div>{page.items.map(w => {
+      const key = workflowKey(w), Icon = icons[w.source] ?? Workflow;
+      const result = workflowChecks[key];
+      const task = result?.run && state.runs.find(r => r.id === result.run);
+      const attention = result?.attention || needsAttention(task);
+      const paused = w.paused || state.paused;
+      const connection = connections(state, w.source, groups.find(g => g.id === w.workspaceId))
+        .find(c => c.connector === w.connector && (c.connectionId === w.connectionId || c.projects?.includes(w.connectionId)));
+      const status = paused ? 'Paused' : w.mode === 'active' ? 'Active' : 'Observing';
+      return <section className="workflow-entry" key={key}>
+        <div className="workflow-row">
+          <Icon size={19}/>
+          <button className="workflow-description" aria-expanded={expanded === key} onClick={() => expand(expanded === key ? '' : key)}>
+            <strong>{title(w)}</strong>
+            <small>{scopeName(w)} · {timing(w)}{connection && ' · ' + connection.label}</small>
+          </button>
+          <div className="workflow-state">
+            <span data-status={status}>{status}{paused && w.mode === 'active' && ' · Active mode'}</span>
+            <small>{result ? 'Last check ' + date(result.at) : 'No recorded checks'}</small>
+          </div>
+          <div className="desk-tools">
+            {!paused && <Tooltip label="Check now"><button aria-label={'Check ' + sources[w.source] + ' now'} disabled={busy}
+              onClick={() => w.mode === 'active' ? ask(w, 'Check now') : scan(w)}><CirclePlay size={18}/></button></Tooltip>}
+            <Tooltip label={w.paused ? 'Resume workflow' : 'Pause workflow'}>
+              <button aria-label={(w.paused ? 'Resume ' : 'Pause ') + title(w)} disabled={busy || (state.paused && w.paused)}
+                onClick={() => w.paused ? ask(w, 'Resume') : change(w, { ...w, paused: true })}>
+                {w.paused ? <Play size={17}/> : <Pause size={17}/>}
+              </button>
+            </Tooltip>
+            <DropdownMenu>
+              <DropdownMenuTrigger aria-label={'Options for ' + title(w)} title="Workflow options" disabled={busy}><Ellipsis size={18}/></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {w.workspaceId && <DropdownMenuItem onSelect={() => edit({ previous: w })}><Pencil size={15}/>Edit workflow</DropdownMenuItem>}
+                <DropdownMenuItem onSelect={() => expand(expanded === key ? '' : key)}><History size={15}/>Execution history</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => ask(w, 'Delete')}><Trash2 size={15}/>Delete workflow</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+        {result && <p className="workflow-result" data-attention={!!attention}>
+          {attention ? 'Needs attention · ' : ''}{task ? <Link href={'/runs/' + task.id}>{result.message} · {state.labels[task.status] ?? task.status}</Link> : result.message}
+        </p>}
+        {expanded === key && <div className="workflow-detail">
+          <p>{workflowAction(w)} {w.success}</p>
+          <HistoryList owner={key} last={result?.id}/>
+        </div>}
+      </section>;
+    })}</div>
+    <Pager paged={page}/>
+    <RecentChecks groups={groups} scope={scope}/>
     <details className="workflow-help">
-      <summary>Webhook setup and timing</summary>
-      <p>Signed notifications request a fresh check after a two-second burst window. A schedule can catch missed notifications. Turn a workflow off to change its trigger or connection.</p>
+      <summary>Connections and signed webhooks</summary>
+      <p><Link href="/setup/integrations">Manage connections</Link> · Signed notifications request a fresh check after a two-second burst window. No subscription is installed.</p>
       <p>PR receiver · {webhooks.reviews ? 'Configured' : 'Off'} · /hooks/reviews</p>
-      <p>Ticket receiver · {webhooks.tickets ? 'Configured' : 'Off'} · /hooks/tickets · Workspace ID {owner}</p>
-      <p>Use a trusted forwarder and a separate local secret for each source. See the desktop guide. No public listener is installed.</p>
+      <p>Ticket receiver · {webhooks.tickets ? 'Configured' : 'Off'} · /hooks/tickets · Workspace ID {scope?.id ?? 'all'}</p>
     </details>
-    {older.length > 0 && <details className="workflow-help">
-      <summary>Earlier repository workflows · {older.length}</summary>
-      {older.map(w => <div className="desk-row" key={w.projectId + w.source}>
-        {sources[w.source]} · {all.projects.find(p => p.id === w.projectId)?.name} · {w.mode}
-        <button disabled={busy} onClick={() => save(w, null)}>Turn off</button>
-      </div>)}
-    </details>}
-  </>;
+    {editor && <WorkflowEditor workspace={workspace} initial={editor} close={() => edit(null)} saved={policy => {
+      edit(null);
+      controls.setQuery('');
+      if (scope && policy.workspaceId !== scope.id) workspace.choose(policy.workspaceId === 'all' ? '' : policy.workspaceId);
+    }}/>}
+  </div></main>;
+}
+
+function ConfirmWorkflow({ pending: { row, action }, proceed, cancel }) {
+  return <AlertDialog.Root open onOpenChange={open => { if (!open) cancel(); }}>
+    <AlertDialog.Portal>
+      <AlertDialog.Overlay className="jump-overlay"/>
+      <AlertDialog.Content className="desk workflow-editor">
+        <AlertDialog.Title>{action}{row ? ' · ' + title(row) : ''}?</AlertDialog.Title>
+        <AlertDialog.Description>{action === 'Delete' ? 'Remove this definition. Existing work will continue.' :
+          row ? timing(row) + ' · ' + workflowAction(row) : 'This includes active workflows across all workspaces. Agents may start.'}</AlertDialog.Description>
+        <footer className="desk-title">
+          <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+          <AlertDialog.Action className="desk-primary" onClick={proceed}>{action}</AlertDialog.Action>
+        </footer>
+      </AlertDialog.Content>
+    </AlertDialog.Portal>
+  </AlertDialog.Root>;
 }

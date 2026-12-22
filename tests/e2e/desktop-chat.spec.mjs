@@ -309,19 +309,28 @@ test('A named workspace can observe review notifications without choosing a repo
   const picker = name => page.getByRole('combobox', { name, exact: true });
   const option = name => page.getByRole('option', { name, exact: true });
   await expect(picker('Workspace')).toContainText('Product');
-  await picker('Pull request reviews trigger').click();
+  const reviews = page.getByRole('button', { name: /^Pull request reviews/ });
+  await reviews.click();
+  await picker('Trigger').click();
   await option('Webhook + schedule').click();
-  await picker('Pull request reviews').click();
+  await picker('Permission').click();
   await option('Active').click();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(writes).toEqual([]);
-  await picker('Pull request reviews').click();
-  await option('Observe').click();
+  await reviews.click();
+  await picker('Trigger').click();
+  await option('Webhook + schedule').click();
+  await page.getByRole('button', { name: 'Save paused' }).click();
   await expect.poll(() => writes.length).toBe(1);
   const [workspace] = state.preferences.values['desktop.workspaces'];
   expect(workspace.projectIds).toEqual(['aa', 'bb']);
-  expect(writes[0]).toEqual([{ source: 'reviews', workspaceId: workspace.id, mode: 'observe', trigger: 'hybrid' }]);
+  expect(writes[0]).toEqual([{ source: 'reviews', workspaceId: workspace.id, mode: 'observe', trigger: 'hybrid', notify: 'attention', paused: true }]);
   await expect(page.getByText(/Every 30 minutes/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check Pull request reviews now' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Resume Pull request reviews' }).click();
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes[1][0]).toEqual({ ...writes[0][0], paused: false });
   const scans = [];
   await page.route('/api/director/scan', route => {
     scans.push(route.request().postDataJSON());
@@ -329,7 +338,7 @@ test('A named workspace can observe review notifications without choosing a repo
   });
   await expect(page.getByRole('button', { name: 'Check all now' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Check Pull request reviews now' }).click();
-  await expect.poll(() => scans).toEqual(writes[0]);
+  await expect.poll(() => scans).toEqual(writes[1]);
 });
 
 test('Home adapts to current evidence and search exposes quiet work', { tag: '@ui' }, async ({ page, request }) => {
@@ -454,18 +463,21 @@ test('a shared ticket queue needs no repository and never activates on selection
   await page.getByRole('link', { name: 'Workflows' }).click();
   await expect(page.getByText(/Board · Product/)).toBeVisible();
   await expect(page.getByLabel('Ticket queue connection')).toHaveCount(0);
-  const queue = page.getByRole('combobox', { name: 'Ticket queue', exact: true });
+  const queue = page.getByRole('button', { name: /^Ticket queue/ });
   await expect(queue).toBeEnabled();
   await page.screenshot({ path: testInfo.outputPath('ticket-queue.png') });
   await queue.click();
+  await page.getByLabel('Permission', { exact: true }).click();
   await page.getByRole('option', { name: 'Active' }).click();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(writes).toEqual([]);
   await queue.click();
-  await page.getByRole('option', { name: 'Observe' }).click();
+  await page.getByRole('combobox', { name: 'Trigger' }).click();
+  await page.getByRole('option', { name: 'Schedule', exact: true }).click();
+  await page.getByRole('button', { name: 'Save paused' }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0]).toEqual([{ workspaceId: 'all', source: 'tickets', mode: 'observe', trigger: 'schedule',
-    connector: 'tracker', connectionId: 'queue-shared' }]);
+    connector: 'tracker', connectionId: 'queue-shared', paused: true, notify: 'attention', times: ['09:00','12:30','16:00'] }]);
 });
 
 test('Sessions keeps completed work out of the switcher and restores a split without browser storage', { tag: '@ui' }, async ({ page, request }) => {
@@ -495,4 +507,93 @@ test('Sessions keeps completed work out of the switcher and restores a split wit
   await expect(page.getByRole('separator', { name: 'Pane size' })).toHaveAttribute('aria-valuenow', '55');
   await expect(page.getByRole('application')).toHaveCount(0);
   expect(launches).toEqual([]);
+});
+
+test('Home and New workflow share a paused editor, preview, history and explicit lifecycle actions', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request), calls = [];
+  state.projects = [];
+  state.workflowChecks = {};
+  await page.route('/api/settings', route => {
+    const { key, value } = route.request().postDataJSON();
+    if (key === 'director.workflows') {
+      state.workflows = value;
+      calls.push(value);
+    }
+    return route.fulfill({ json: {} });
+  });
+  await page.route('/api/director/messages', route => { calls.push('provider'); return route.abort(); });
+  await page.route('/api/director/scan', route => { calls.push('scan'); return route.abort(); });
+  await page.route(/\/api\/director\/history\?/, route => route.fulfill({ json: [{ id: 1, at: Date.now(), message: 'Earlier check' }] }));
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 1120, height: 780 });
+  await page.goto('/');
+  const button = name => page.getByRole('button', { name, exact: true });
+  const input = page.getByLabel('Request', { exact: true });
+  const text = 'Create a workflow to prepare a morning briefing at 08:15';
+  await input.fill(text);
+  await input.press('Enter');
+  await expect(page.getByLabel('Local times')).toHaveValue('08:15');
+  await button('Preview').click();
+  await expect(page.getByLabel('Workflow preview')).toContainText('08:15');
+  await page.screenshot({ path: test.info().outputPath('workflow-preview.png') });
+  await button('Cancel').click();
+  await expect(input).toHaveValue(text);
+  expect(calls).toEqual([]);
+  await input.press('Enter');
+  await button('Save paused').click();
+  await page.getByRole('link', { name: 'View workflows' }).click();
+  await expect(button('Resume Engineering briefing')).toBeVisible();
+  expect(calls).toEqual([[{ source: 'briefing', mode: 'observe', trigger: 'schedule', workspaceId: 'all',
+    notify: 'attention', times: ['08:15'], paused: true }]]);
+  await button('New workflow').click();
+  await page.getByLabel('What should happen').fill('Investigate failed builds');
+  await page.getByRole('combobox', { name: 'Permission' }).click();
+  await page.getByRole('option', { name: 'Active' }).click();
+  await page.setViewportSize({ width: 390, height: 750 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.getByRole('option', { name: 'Active' })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('workflow-mobile.png') });
+  await button('Save paused').click();
+  const resume = button('Resume Investigate failed builds');
+  await expect(resume).toBeVisible();
+  expect(calls[1][1]).toMatchObject({ source: 'check', trigger: 'manual', mode: 'active', paused: true });
+  await resume.click();
+  await button('Cancel').click();
+  expect(calls.length).toBe(2);
+  await resume.click();
+  await button('Resume').click();
+  await button('Pause Investigate failed builds').click();
+  await expect(resume).toBeVisible();
+  await button('Options for Investigate failed builds').click();
+  await page.getByRole('menuitem', { name: 'Edit workflow' }).click();
+  await page.getByLabel('What should happen').fill('Check build failures');
+  await button('Save paused').click();
+  await expect(button('Resume Check build failures')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('workflow-list-mobile.png') });
+  await page.setViewportSize({ width: 1160, height: 780 });
+  await button('Options for Check build failures').click();
+  await page.getByRole('menuitem', { name: 'Execution history' }).click();
+  await expect(page.getByText('Earlier check')).toBeVisible();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('workflow-list.png') });
+  await button('Options for Check build failures').click();
+  await page.getByRole('menuitem', { name: 'Delete workflow' }).click();
+  await button('Delete').click();
+  await expect(button('Resume Check build failures')).toHaveCount(0);
+  expect(calls.at(-1)).toEqual(calls[0]);
+  expect(calls.flat().every(w => typeof w === 'object')).toBe(true);
+});
+
+test('Composer discloses choices on demand and keeps elevated access visible', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request);
+  state.projects = [{ id: 'a', name: 'Example' }];
+  await page.setViewportSize({ width: 390, height: 750 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Options' }).click();
+  await page.screenshot({ path: test.info().outputPath('options-mobile.png') });
+  await page.getByRole('combobox', { name: 'Worker access' }).click();
+  await page.getByRole('option', { name: 'Full access' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('combobox', { name: 'Worker access' })).toHaveCount(0);
+  await expect(page.locator('.access-warning')).toHaveText('Full access');
 });

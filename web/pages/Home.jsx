@@ -1,4 +1,6 @@
 import { Dictate } from '@/components/Dictate';
+import { WorkflowEditor } from '@/components/WorkflowEditor';
+import { workflowRequest } from '../../src/workflow-definition.mjs';
 import { Popover } from 'radix-ui';
 import { Tooltip } from '@/components/IconButton';
 import { SearchSelect } from '@/components/SearchSelect';
@@ -17,6 +19,7 @@ import { desktopBrief } from '../../src/briefing.mjs';
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 function Composer({ state, workspace, taskRef, children, quiet }) {
   const workspaceId = workspace.scope?.id;
+  const [workflow, composeWorkflow] = useState(null);
   const [connectionId, setConnection] = useState();
   const draftKey = workspaceId ? 'desk.draft.' + workspaceId : 'desk.draft';
   const [input, write] = useState(() => preference(draftKey));
@@ -114,6 +117,10 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   }
   function submit(e) {
     e.preventDefault();
+    if (!question && !reply && mode === 'auto' && !busy && !dictating) {
+      const text = workflowRequest(input);
+      if (text !== null) return composeWorkflow({ text });
+    }
     if (!question)
       send({
         input,
@@ -139,6 +146,12 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   const choose = patch => send({ ...question.request, ...patch });
   const result = response || topic;
   return <>
+    {workflow && <WorkflowEditor workspace={workspace} initial={workflow} close={() => composeWorkflow(null)}
+      saved={policy => {
+        composeWorkflow(null);
+        edit('');
+        show({ message: 'Workflow saved. It will stay paused until you resume it.', workflow: policy.workspaceId });
+      }}/>}
     {!result && children}
     {topic && <article className="desk-reply" aria-live="polite">
       <div className="desk-title"><strong>Dispatch</strong>
@@ -154,6 +167,9 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
     {response && (
         <section className="desk-question" aria-live="polite">
           <div className="desk-title"><p>{response.message}</p><button type="button" onClick={() => show(null)}>Dismiss</button></div>
+          {response.workflow && <Link href="/workflows" onClick={() => {
+            if (workspace.scope && response.workflow !== workspace.scope.id) workspace.choose(response.workflow === 'all' ? '' : response.workflow);
+          }}>View workflows <ArrowUpRight size={14}/></Link>}
           {response.rows?.map((r, index) =>
             r.id ? (
               <Link className="desk-row" key={r.id + ':' + index} href={'/runs/' + r.id}>

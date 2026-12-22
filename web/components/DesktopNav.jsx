@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { House, Layers, Workflow, Search, Settings, PanelLeft, Puzzle, X } from 'lucide-react';
+import { needsAttention, workflowKey } from '../../src/workflow-definition.mjs';
 import { Logo } from './Logo';
 import { extensionPath } from './ExtensionFrame';
 import { ListControls, Pager, useListControls, usePage } from './ListControls';
-import { boardView } from '@/lib/board.mjs';
+import { activeStatuses, boardView } from '@/lib/board.mjs';
 import { byText, filterSort, textMatches } from '@/lib/list-view.mjs';
 import { Link, navigate, preference, savePreference, useWorkspace } from '@/lib/workspace';
 
@@ -59,9 +60,33 @@ export function DesktopNav({ path }) {
   const [collapsed, collapse] = useState(() => preference('desk.collapsed') === 'yes');
   const [search, show] = useState(false);
   const plugins = state.extensions?.filter(view => view.kind === 'workspace') ?? [];
-  const sessions = state.sessions?.filter(s => s.status === 'running').length ?? 0;
+  const [seen, mark] = useState(() => Number(preference('desk.workflows.seen', '0')));
+  const results = Object.values(state.workflowChecks ?? {});
+  const runs = results.length ? new Map(state.runs.map(r => [r.id, r])) : null;
+  const updated = r => Math.max(r.at, Date.parse(runs.get(r.run)?.finishedAt) || 0);
+  const latest = Math.max(0, ...results.map(updated));
+  useEffect(() => {
+    if (path === '/workflows' && latest > seen) {
+      mark(latest);
+      savePreference('desk.workflows.seen', String(latest));
+    }
+  }, [path, latest, seen]);
+  const alerts = (state.workflows ?? []).filter(w => {
+    const result = state.workflowChecks?.[workflowKey(w)];
+    return result && updated(result) > seen && w.notify !== 'never' &&
+      (w.notify === 'always' || result.attention || needsAttention(runs.get(result.run)));
+  }).length;
+  const terminals = state.sessions?.filter(s => s.status === 'running') ?? [];
+  const linked = new Set(terminals.map(t => t.runId));
+  const sessions = terminals.length + state.runs.filter(r => activeStatuses.has(r.status) && !linked.has(r.id) && !r.supersededBy).length;
   useEffect(() => {
     const key = event => {
+      if (event.metaKey && event.key.toLowerCase() === 't' && location.pathname !== '/sessions' &&
+          !document.querySelector('[role="dialog"],[role="alertdialog"]')) {
+        event.preventDefault();
+        navigate('/sessions?new=1');
+        return;
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         show(true);
@@ -74,6 +99,7 @@ export function DesktopNav({ path }) {
   const item = ([href, label, Icon]) => <Link key={href} href={href} title={label} aria-label={label}
     aria-current={(href === '/setup' ? /^\/(setup|brain|admin)/.test(current) : href === current) ? 'page' : undefined}>
     <Icon size={18}/><span>{label}</span>{href === '/sessions' && sessions > 0 && <small>{sessions}</small>}
+    {href === '/workflows' && alerts > 0 && <small title="New workflow results">{alerts}</small>}
   </Link>;
   return <aside className="rail" data-collapsed={collapsed}>
     <div className="brand">
