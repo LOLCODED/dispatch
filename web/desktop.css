@@ -115,8 +115,13 @@
 .desk-compose .command-name { color:var(--success); }
 .composer-ask[data-tips] textarea::placeholder { color:transparent; }
 .composer-tips { position:absolute; inset:2px 5px auto; overflow:hidden; color:var(--muted-foreground); font-size:var(--text-composer); line-height:1.5; white-space:nowrap; pointer-events:none; }
-.composer-tips span { display:block; overflow:hidden; text-overflow:ellipsis; }
-.composer-tips b { color:var(--success); font-weight:550; }
+.composer-tips>span { display:flex; align-items:center; gap:9px; min-width:0; }
+.composer-tips small { flex:none; padding:0 7px; border:1px solid var(--border); border-radius:var(--radius-round); font-size:var(--text-small); line-height:20px; }
+.composer-tip { min-width:0; overflow:hidden; text-overflow:ellipsis; color:transparent; background:linear-gradient(100deg,var(--tip) 42%,var(--foreground) 50%,var(--tip) 58%) 100% 0/260% 100%; -webkit-background-clip:text; background-clip:text; -webkit-mask:linear-gradient(90deg,black 46%,transparent 54%) 0 0/210% 100%; mask:linear-gradient(90deg,black 46%,transparent 54%) 0 0/210% 100%; animation:tip-reveal .9s cubic-bezier(.22,1,.36,1) both,tip-shimmer 3.4s ease-in-out .7s infinite; }
+.composer-tips { --tip:color-mix(in srgb,var(--muted-foreground) 72%,transparent); }
+.composer-tips b { font-weight:550; }
+@keyframes tip-reveal { from { -webkit-mask-position:100% 0; mask-position:100% 0; } to { -webkit-mask-position:0 0; mask-position:0 0; } }
+@keyframes tip-shimmer { from { background-position:100% 0; } to { background-position:0 0; } }
 .desk-actions { margin-top:8px; gap:5px; }
 .desk .desk-actions .desk-primary { justify-content:center; width:35px; height:35px; border-radius:11px; }
 .desk .desk-actions button:not(.desk-primary) { color:var(--muted-foreground); }

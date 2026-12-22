@@ -21,8 +21,9 @@ export function ComposerTips() {
   }, []);
   return <div className="composer-tips" aria-hidden="true">
     <AnimatePresence mode="wait" initial={false}>
-      <motion.span key={index} initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} exit={{ opacity: 0, y: -10, filter: 'blur(4px)' }} transition={{ duration: 0.32, ease }}>
-        {command && <b>{command} </b>}{text}
+      <motion.span key={index} exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }} transition={{ duration: 0.28, ease }}>
+        {index > 0 && <small>Try</small>}
+        <span className="composer-tip">{command && <b>{command} </b>}{text}</span>
       </motion.span>
     </AnimatePresence>
   </div>;

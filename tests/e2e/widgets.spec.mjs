@@ -148,7 +148,7 @@ test('The message box suggests things to try, and /widget asks for one directly'
   await page.goto('/');
   const tips = page.locator('.composer-tips'), field = page.getByLabel('Request', { exact: true });
   await expect(tips).toHaveText('What should I handle?');
-  await expect(tips).toHaveText('/widget my token use this week');
+  await expect(tips).toHaveText('Try/widget my token use this week');
   await page.screenshot({ path: testInfo.outputPath('tips.png') });
   await field.fill('/widget');
   await expect(tips).toHaveCount(0);
