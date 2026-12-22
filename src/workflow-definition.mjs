@@ -9,12 +9,16 @@ export const workflowSources = {
 export const weekdayTimes = { tickets: ['09:00', '12:30', '16:00'], alerts: ['08:30'], briefing: ['08:30'], check: ['09:00'] };
 export const workflowKey = w => [w.workspaceId ?? w.projectId, w.source, w.id ?? ''].join(':');
 export const workflowAction = w => workflowSources[w.source][w.mode] ?? workflowSources[w.source].observe;
+export function needsAttention(task) {
+  return Boolean(task?.pendingRequest || ['failed', 'blocked', 'interrupted', 'budget_exceeded'].includes(task?.status) ||
+    ['findings', 'incomplete'].includes(task?.reviewOutcome));
+}
 export function timing(w) {
   if (w.trigger === 'manual') return 'Manual only';
   if (w.trigger === 'webhook') return 'Signed webhook';
   const hybrid = w.trigger === 'hybrid';
   const schedule = w.source === 'reviews' ? (hybrid ? 'Every 30 minutes' : 'Every 5 minutes')
-    : 'Weekdays at ' + (w.times ?? weekdayTimes[w.source]).join(', ');
+    : (w.daily ? 'Daily at ' : 'Weekdays at ') + (w.times ?? weekdayTimes[w.source]).join(', ');
   return (hybrid ? 'Webhook + ' : '') + schedule;
 }
 
@@ -22,6 +26,7 @@ const request = /^(?:please\s+)?(?:(?:create|make|add|set up|build) (?:a |an |a 
 export function workflowRequest(text) {
   const line = text.trim();
   if (request.test(line)) return line.replace(request, '');
+  if (/^(?:monitor|watch)\b.*\b(?:tickets?|assignments?|infrastructure|operations|alerts?|builds?|prs?|pull requests?)\b/i.test(line)) return line;
   if (/^(?:every (?:weekday|morning|day)|each morning|on weekdays)\b/i.test(line) ||
       /^(?:monitor|review|check|prepare|investigate|watch)\b.*\b(?:every (?:weekday|morning|day)|on weekdays|each morning|incoming (?:prs|pull requests)|whenever|on a schedule)\b/i.test(line)) return line;
   return null;
@@ -30,11 +35,14 @@ export function workflowRequest(text) {
 export function suggestWorkflow(text) {
   const source = /\bbrief(?:ing)?\b/i.test(text) ? 'briefing'
     : /\b(?:tickets?|assignments?|work items?)\b/i.test(text) ? 'tickets'
-    : /\b(?:prs?|pull requests?)\b/i.test(text) && !/\b(?:incoming|new|review incoming)\b/i.test(text) ? 'reviews'
+    : /\b(?:prs?|pull requests?)\b/i.test(text) && !/\b(?:incoming|new)\b/i.test(text) ? 'reviews'
     : 'check';
-  const time = text.match(/\b(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)\s*(am|pm)?\b/i);
+  const time = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\s*(am|pm)?\b/i) ??
+    text.match(/\b(1[0-2]|0?[1-9])()\s*(am|pm)\b/i);
   const hour = time && (time[3] ? Number(time[1]) % 12 + (/pm/i.test(time[3]) ? 12 : 0) : Number(time[1]));
-  const scheduled = time || /\b(?:morning|daily|weekday|weekdays|every day)\b/i.test(text);
+  const daily = source !== 'reviews' && /\b(?:daily|every day|every morning|each morning)\b/i.test(text);
+  const scheduled = time || daily || /\b(?:morning|weekdays?|monitor|watch)\b/i.test(text);
   return { source, trigger: scheduled ? 'schedule' : 'manual', mode: 'observe',
-    ...(time && source !== 'reviews' && { times: [String(hour).padStart(2, '0') + ':' + time[2]] }) };
+    ...(daily && { daily: true }),
+    ...(time && source !== 'reviews' && { times: [String(hour).padStart(2, '0') + ':' + (time[2] || '00')] }) };
 }

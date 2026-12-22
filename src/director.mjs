@@ -9,14 +9,14 @@ import { workspaceOf } from './workspaces.mjs';
 import { weekdayTimes, workflowKey, workflowSources } from './workflow-definition.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
-export function slot(source, date, times, trigger) {
+export function slot(source, date, times, trigger, daily = false) {
   const day = [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join('-');
   const time = pad(date.getHours()) + ':' + pad(date.getMinutes());
   if (source === 'reviews') {
     const minutes = trigger === 'hybrid' ? 30 : 5;
     return day + ' ' + pad(date.getHours()) + ':' + pad(minutes * Math.floor(date.getMinutes() / minutes));
   }
-  if ([0, 6].includes(date.getDay())) return null;
+  if (!daily && [0, 6].includes(date.getDay())) return null;
   const latest = (times ?? weekdayTimes[source]).findLast((start) => time >= start);
   return latest ? day + ' ' + latest : null;
 }
@@ -48,6 +48,27 @@ function queueReader(live, policy, members) {
 const queuePolicy = entry => entry?.source === 'tickets' && entry.workspaceId &&
   typeof entry.connectionId === 'string' && entry.connectionId.startsWith('queue-');
 
+// The settings API, CLI and approved tool changes all follow the same two steps.
+// Only a separate, explicit resume of an unchanged definition may start it.
+export function savedPolicies(live, values, previous) {
+  if (!Array.isArray(values) || values.length > 100) throw new InputError('Supply up to 100 workflows.');
+  const prior = new Map(previous.map(w => [workflowKey(w), w]));
+  const seen = new Set();
+  return values.map(entry => {
+    const key = workflowKey(entry ?? {});
+    if (seen.has(key)) throw new InputError('Choose one workflow per workspace and source.');
+    seen.add(key);
+    const current = prior.get(key);
+    // An unavailable connection must never prevent pausing or deleting a workflow.
+    if (current && isDeepStrictEqual(current, entry)) return current;
+    if (current && isDeepStrictEqual({ ...current, paused: true }, entry)) return entry;
+    const [policy] = policies(live, [entry]);
+    const { paused, ...definition } = current ?? {};
+    if (paused && entry.paused === false && isDeepStrictEqual(policy, definition)) return policy;
+    return { ...policy, paused: true };
+  });
+}
+
 export function policies(live, values) {
   if (!Array.isArray(values) || values.length > 100) throw new InputError('Supply up to 100 workflows.');
   const keys = new Set();
@@ -55,6 +76,8 @@ export function policies(live, values) {
     const { projectId, workspaceId, source, mode, connector, connectionId, trigger } = entry ?? {};
     const custom = source === 'check', local = source === 'briefing' || custom;
     const key = workflowKey(entry ?? {});
+    if (entry?.daily !== undefined && (typeof entry.daily !== 'boolean' || source === 'reviews'))
+      throw new InputError('Choose daily or weekday timing for a timed workflow.');
     if (entry?.paused !== undefined && typeof entry.paused !== 'boolean') throw new InputError('Invalid pause state.');
     if (entry?.notify !== undefined && !['attention', 'always', 'never'].includes(entry.notify))
       throw new InputError('Choose a notification preference.');
@@ -104,6 +127,7 @@ export function policies(live, values) {
       ...(catchup && { catchup: { daily: [...catchup.daily], weekdays: [...catchup.weekdays] } }),
       ...(times && { times: [...new Set(times)].sort() }),
       ...(!local && source !== 'reviews' && { connector }),
+      ...(entry.daily && { daily: true }),
       ...(entry.paused && { paused: true }),
       ...(entry.notify && { notify: entry.notify }),
       ...(custom && { id: entry.id, prompt: entry.prompt.trim(), success: entry.success.trim() }),
@@ -210,7 +234,7 @@ export class Director {
         const members = workflowProjects(this.live, policy);
         if (trigger === 'manual' && !manual) continue;
 
-        const window = !eventsOnly && trigger !== 'webhook' && slot(source, now, policy.times, trigger);
+        const window = !eventsOnly && trigger !== 'webhook' && slot(source, now, policy.times, trigger, policy.daily);
         const scheduled = manual || (window && this.claim([owner, policy.id ?? source, mode, window].join(':')));
         const notified = trigger !== 'schedule' && (source === 'reviews'
           ? pending.some(event => !event.run.startsWith('tickets:'))

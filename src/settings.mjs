@@ -1,5 +1,5 @@
 import { queueSetting, ticketSources } from './ticket-sources.mjs';
-import { policies } from './director.mjs';
+import { savedPolicies } from './director.mjs';
 import { InputError } from './engine.mjs';
 import { accessModes } from './access.mjs';
 import { branchModes } from './branch.mjs';
@@ -48,7 +48,12 @@ export class SettingsRegistry {
       ...(engine.desktop ? [
         ...ticketSources(live).flatMap(({ connector }) => queueSetting(live, connector)),
         {key:'director.paused', ...boolean, stateKey:'directorPaused', description:'Suspend automatic pickup without forgetting workflows.', get:()=>Boolean(this.state.directorPaused), set: paused=>{ this.state.directorPaused=paused; engine.store.save(); }},
-        {key:'director.workflows', ...json, stateKey:'workflows', description:'Scheduled work sources and observation policies.', get:()=>this.state.workflows ?? [], set: values=>{ this.state.workflows=policies(live,values); engine.store.save(); }}] : []),
+        {key:'director.workflows', ...json, stateKey:'workflows', description:'New and edited workflows save paused. Set paused to false separately to resume an unchanged definition.',
+          get: () => this.state.workflows ?? [],
+          set: values => {
+            this.state.workflows = savedPolicies(live, values, this.state.workflows ?? []);
+            engine.store.save();
+          }}] : []),
       { key: 'queue.concurrency', type: 'integer', description: 'How many tasks run at once.', get: () => engine.concurrency, set: value => engine.setConcurrency(value), stateKey: 'concurrency' },
       ...providerCatalog.map(({ id }) => ({ key: `providers.${id}.enabled`, ...boolean, description: `Use the ${id} agent CLI.`, get: () => live.providers.settings[id] === true, set: enabled => live.setProvider({ id, enabled }), stateKey: 'providerSettings' })),
       { key: 'models.hidden', ...json, description: 'Models turned off in pickers and Auto, as [{ provider, model }].', get: () => live.hiddenModels, set: value => this.setHiddenModels(value), stateKey: 'hiddenModels' },
