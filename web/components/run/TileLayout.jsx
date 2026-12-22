@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useScrollShadow } from '@/lib/scroll-shadow';
-import { AnimatePresence, animate, motion, useMotionValue, useReducedMotionConfig, useTransform } from 'motion/react';
+import { AnimatePresence, animate, motion, useIsPresent, useMotionValue, useReducedMotionConfig, useTransform } from 'motion/react';
 import { ArrowUpRight, Maximize2, Minimize2, PanelLeft, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { ease, prefersReducedMotion, settle } from '@/lib/motion';
@@ -101,7 +101,7 @@ function TileBar({ tile, hide, detach, title, icon: Icon, primary, full, fullKey
 
 function Tile({ tile, index, hidden, count, tiles, layout, drag, focusMode, fullKey }) {
   const { title, icon, render, bare, className = '' } = tiles[tile], full = layout.full === tile;
-  const body = useRef(null);
+  const body = useRef(null), present = useIsPresent();
   useScrollShadow(body);
   const area = index === 0 ? { gridColumn: 1, gridRow: `1 / span ${Math.max(1, count - 1)}` } : { gridColumn: 3, gridRow: index };
   const focus = () => { if (layout.focused !== tile) layout.setFocused(tile); };
@@ -109,7 +109,7 @@ function Tile({ tile, index, hidden, count, tiles, layout, drag, focusMode, full
   return <motion.section {...tileMotion} data-tile={tile} style={hidden ? { display: 'none' } : area} className={`tile tile-${tile} ${index === 0 ? 'is-primary' : ''} ${layout.focused === tile && count > 1 ? 'is-focused' : ''} ${state} ${className}`} aria-label={title}
     onPointerEnter={focusMode === 'hover' ? focus : undefined} onPointerDown={focus} onFocus={focus}>
     {(count > 1 || full) && !bare && <TileBar tile={tile} hide={tiles[tile].hide} detach={tiles[tile].detach} title={title} icon={icon} primary={index === 0} full={full} fullKey={fullKey} layout={layout} drag={drag}/>}
-    <div ref={body} className="tile-body">{render()}</div>
+    <div ref={body} className="tile-body">{(present || tile !== 'terminal') && render()}</div>
   </motion.section>;
 }
 

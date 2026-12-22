@@ -63,21 +63,20 @@ export function Screen({ session }) {
     }
     if (el.current.closest('[data-focused=true]') && !document.activeElement?.matches('input, textarea, [contenteditable]'))
       el.current.focus({ preventScroll: true });
-    const resize = new ResizeObserver(
-      ([
-        {
-          contentRect: { width, height },
-        },
-      ]) => {
-        if (session.status === 'running' && width > 0)
-          send({
-            rows: Math.floor(height / 19),
-            cols: Math.floor(width / el.current.querySelector('i').getBoundingClientRect().width),
-          });
-      },
-    );
+    // Animated tile transitions can pass through a one-column screen.
+    // Resizing a PTY to that width permanently truncates existing rows.
+    let timer;
+    const resize = new ResizeObserver(([{ contentRect: { width, height } }]) => {
+      clearTimeout(timer);
+      if (session.status !== 'running' || width <= 0 || height <= 0) return;
+      const cell = el.current.querySelector('i').getBoundingClientRect().width;
+      const cols = Math.floor(width / cell), rows = Math.floor(height / 19);
+      if (!cell || cols < 12 || rows < 2) return;
+      timer = setTimeout(() => send({ rows, cols }), 80);
+    });
     resize.observe(el.current);
     return () => {
+      clearTimeout(timer);
       resize.disconnect();
       source?.close();
       stream?.listeners.delete(session.id);

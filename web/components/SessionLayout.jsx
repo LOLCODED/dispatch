@@ -236,7 +236,7 @@ export function SessionPane({ session, shell, children, restart, focused, focus,
     <header className="desk-tools session-toolbar">
       {(shell || expand) && <span className="pane-grip tile-title" {...(expand && drag)}
         title={[title, shell, session.activity, expand && 'Drag to move or double-click to expand'].filter(Boolean).join(' · ')}
-        onDoubleClick={expand}>{expand && <GripVertical size={14}/>}<i data-activity={session.activity}/><span>{title}</span></span>}
+        onDoubleClick={expand}>{expand && <GripVertical size={14}/>}<i data-activity={session.activity}/><span>{shell ? session.name : title}</span></span>}
       {!shell && !session.disconnected && (!expand || run) && Object.entries(panelNames).map(([key, label]) => {
         const Icon = panelIcons[key];
         return available[key] && <Tooltip key={key} label={label}>
