@@ -141,7 +141,8 @@ test('Missing folders and a partial launch keep the surviving shell and the draf
   directories[1].fail = true;
   await terminal.click();
   await page.getByText('Open 2 shells').click();
-  await expect(page.getByRole('alert')).toContainText('Service · Directory removed');
+  // The finite SSE fixture can also show a reconnect alert in the other pane.
+  await expect(page.getByRole('alert').filter({ hasText: 'Service · Directory removed' })).toBeVisible();
   await expect(screens).toHaveCount(1);
   await expect(draft).toHaveValue('Keep this draft');
   expect(launches).toHaveLength(2);
