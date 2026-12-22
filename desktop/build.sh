@@ -10,5 +10,5 @@ swift -module-cache-path "$PWD/.dispatch-build/modules" desktop/icon.swift docs/
 cp desktop/Info.plist "$app/"
 # Development bundle runs this checkout's service with the build-time Node.
 ln -sfn "$(node -p 'process.execPath')" "$app/Resources/node"
-swiftc -module-name DispatchDesktop -module-cache-path "$PWD/.dispatch-build/modules" -O desktop/main.swift desktop/Dictation.swift -o "$app/MacOS/Dispatch"
+swiftc -module-name DispatchDesktop -module-cache-path "$PWD/.dispatch-build/modules" -O desktop/main.swift desktop/Profiles.swift desktop/Dictation.swift -o "$app/MacOS/Dispatch"
 touch dist/Dispatch.app

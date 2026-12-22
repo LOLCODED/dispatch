@@ -8,13 +8,19 @@ With dependencies installed and Swift and Cargo available, run `npm run desktop:
 
 **Command-W** closes one window. Terminals, tasks and workflows continue in the background, even after the last window closes.
 
-**Command-Q** quits Dispatch and stops the local service. If a terminal is live or work is in progress, Dispatch asks before quitting. Escape keeps everything running. Confirming ends live terminals and interrupts active tasks. Saved panels return disconnected on the next launch. Workflow schedules can run again when the service starts, subject to their saved pause settings.
+**Command-Q** quits Dispatch and stops the local services for all open profiles, including those with closed windows. Remote servers continue running. If a terminal is live or work is in progress, Dispatch asks before quitting. Escape keeps everything running. Confirming ends live terminals and interrupts active tasks. Saved panels return disconnected on the next launch. Workflow schedules can run again when the service starts, subject to their saved pause settings.
 
 The service keeps the interface it loaded at startup. After rebuilding, quit with Command-Q and reopen Dispatch to load the new build. If Dispatch cannot verify shutdown, **Quit App Only** may leave the previous service running.
 
 The service uses a private random loopback port and HTTP authentication. Keep the contents of `~/Library/Application Support/LOLCODED/Dispatch`, including the connection file, database, logs and credentials, out of source control. To inspect settings from this checkout use `DISPATCH_NATIVE=1 node bin/dispatch.mjs settings list`.
 
 Enable the providers you use in Settings. You can start conversations, save work and read a configured ticket queue before connecting any repositories. For code changes, connect trusted repositories and confirm their bases and checks. Full access is the default for tracked changes on a new desktop install. It permits commands to reach your files, credentials and network. AFK controls answers on desktop. A workspace groups work and guides routing. Provider permissions control actual file access.
+
+## Profiles
+
+Click the profile name in the sidebar or use **Profiles** in the menu bar. **This Mac** keeps your existing local data. Choose **Rename Profile…** to give it a name such as Work. **New Local Profile…** starts a separate store with its own repositories, tasks, preferences, CLI panels and workflows. Profiles can stay open side by side. Dispatch reopens the last selected profile on launch.
+
+Local profiles share the same macOS account, files and command-line credentials. For separate provider sign-ins, choose **Connect to Server…** and [pair a private host](HOSTING.md), or use separate operating system accounts. Additional profiles use separate persistent website storage on macOS 14 and later. On earlier systems that storage lasts until quit, so a server profile needs a fresh pairing on relaunch.
 
 ## Home
 
