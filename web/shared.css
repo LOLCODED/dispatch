@@ -1,0 +1,26 @@
+.chat-device { flex:none; width:13px; height:13px; color:var(--muted-foreground); }
+.group-offer .shared-earlier { font-weight:600; color:var(--success); }
+.shared-page { overflow:auto; padding:40px 24px 24px; }
+.shared-page>div { max-width:760px; margin:auto; display:flex; flex-direction:column; gap:26px; }
+.shared-page h1 { margin:0 0 6px; font-size:26px; line-height:1.2; letter-spacing:-.03em; font-weight:640; overflow-wrap:anywhere; }
+.shared-page>div>header p { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0; font-size:13.5px; color:var(--muted-foreground); }
+.shared-page>div>header svg,.shared-facts svg { flex:none; width:15px; height:15px; }
+.shared-page a { color:var(--success); font-weight:560; }
+.shared-turn { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.shared-turn header { display:flex; align-items:baseline; gap:10px; font-size:13.5px; }
+.shared-turn header small { color:var(--muted-foreground); font-size:12.5px; }
+.shared-request { margin:0 0 10px; padding:12px 16px; border-radius:12px; background:var(--secondary); white-space:pre-wrap; overflow-wrap:anywhere; }
+.shared-facts { display:flex; flex-wrap:wrap; gap:6px 18px; margin:4px 0 0; padding:0; list-style:none; font-size:13px; color:var(--muted-foreground); }
+.shared-facts li { display:flex; align-items:center; gap:6px; min-width:0; overflow-wrap:anywhere; }
+.shared-facts li[data-warning] { color:var(--foreground); }
+.shared-missing { margin:0; font-size:13.5px; color:var(--muted-foreground); }
+.shared-composer { position:sticky; bottom:0; padding:14px 16px; border:1px solid var(--border); border-radius:16px; background:var(--card); }
+.shared-composer textarea { display:block; width:100%; resize:none; background:transparent; color:var(--foreground); font-size:15px; outline:0; }
+.shared-composer:focus-within { border-color:var(--success); }
+.shared-composer footer { display:flex; align-items:center; gap:16px; }
+.shared-composer footer small { flex:1; font-size:12.5px; color:var(--muted-foreground); }
+.shared-composer button { display:grid; place-items:center; width:44px; height:44px; border-radius:12px; background:var(--primary); color:var(--primary-foreground); }
+.shared-composer button:disabled { opacity:.5; }
+.sharing-form { display:flex; flex-direction:column; gap:14px; max-width:520px; }
+.sharing-form label { display:grid; gap:6px; font-size:13.5px; font-weight:560; }
+.sharing-form button { align-self:flex-start; }

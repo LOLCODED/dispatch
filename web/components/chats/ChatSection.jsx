@@ -30,7 +30,7 @@ function useCollapsed(id) {
 }
 
 function dragProps(section, projects) {
-  if (!projects.some(item => item.id === section.id)) return {};
+  if (!projects.some(item => item.id === section.id) || section.elsewhere) return {};
   const type = 'application/x-dispatch-project';
   return {
     draggable: true,

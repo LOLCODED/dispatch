@@ -32,7 +32,7 @@ Verification status: Codex Auto runs (worktree, checks, local commit, repair, fo
 - Game development and 3D workflows.
 - A full CLI front end. `bin/dispatch.mjs` saves and lists tasks, saves and lists repositories, manages connectors and reads and changes settings through the running server's HTTP API. Keep `src/` free of HTTP and React so more can be added later without a rewrite.
 - Splitting repositories or packages, a plugin runtime, vector databases, or SQLite unless durable claims demand it. The one exception: connectors (tickets, delivery, run events) loaded from folders, the built-in ones under `src/connectors/<name>/` and any the user adds explicitly (docs/INTEGRATIONS.md).
-- Hosted or multi-user operation.
+- Public hosting or multi-user operation. One owner's private server is in scope: a remote profile, and syncing one owner's chats between their devices (`src/sync/`).
 - Further UI polish passes before the golden path works end to end on real tickets.
 
 ## Product pillars — apply to every change

@@ -9,7 +9,7 @@ export function useChats() {
   const groups = usePreference('desktop.workspaces'), order = usePreference('desktop.projectOrder'), dismissed = usePreference('desktop.dismissedOffers');
   return useMemo(() => {
     const context = {
-      groups, order, dismissed, homeProjectId: state.homeProjectId, seenFrom: state.board?.seenFrom,
+      groups, order, dismissed, homeProjectId: state.homeProjectId, seenFrom: state.board?.seenFrom, threads: state.shared?.threads,
       projects: state.projects.filter(project => project.id !== state.homeProjectId),
     };
     return { context, ...chatSections(boardEntries({ runs: state.runs, board: state.board }), context) };
@@ -32,6 +32,13 @@ export const updateProject = (id, change) => saveGroups(preferenceNow('desktop.w
 export function deleteProject(id) {
   if (preferenceNow('desktop.scope') === id) setPreference('desktop.scope', '');
   return saveGroups(preferenceNow('desktop.workspaces').filter(group => group.id !== id));
+}
+
+// Another device knows a project by its name or ticket, not by this device's id for it.
+export function sharedChange({ home, ...change }) {
+  if (home === undefined) return change;
+  const group = preferenceNow('desktop.workspaces').find(item => item.id === home);
+  return { ...change, project: group ? { name: group.name, ticket: group.ticket, title: group.title } : null };
 }
 
 export const dismissOffer = key => setPreference('desktop.dismissedOffers', [...preferenceNow('desktop.dismissedOffers').filter(item => item !== key), key].slice(-500));

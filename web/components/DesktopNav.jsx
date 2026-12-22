@@ -32,9 +32,9 @@ const excerptParts = text => text.split(/\x01([^\x02]*)\x02/).map((part, index) 
 function messageRows(matches, rows, listed) {
   const chats = new Map(matches.flatMap(match => {
     const row = rows.find(item => item.entry.chain.some(run => run.id === match.id));
-    return row && !listed.has('/chat/' + row.runId) ? [[row.key, { row, match }]] : [];
+    return row && !listed.has(row.href) ? [[row.key, { row, match }]] : [];
   }).reverse());
-  return [...chats.values()].reverse().map(({ row, match }) => ({ href: '/chat/' + row.runId, label: row.title, kind: row.settled ? 'Settled' : row.repositories.join('  '), excerpt: match.excerpt }));
+  return [...chats.values()].reverse().map(({ row, match }) => ({ href: row.href, label: row.title, kind: row.settled ? 'Settled' : row.repositories.join('  '), excerpt: match.excerpt }));
 }
 const sorts = [{ value: 'default', label: 'Suggested' }, { value: 'name', label: 'Name', compare: byText(row => row.label) }];
 
@@ -51,9 +51,10 @@ function Palette({ state, plugins, close }) {
       keywords: [request, latest?.excerpt, latest?.delivery?.pr?.url, latest?.provider],
     })),
   ];
+  const { rows: chats } = useChats(), matches = useMessageMatches(controls.query);
+  rows.push(...chats.filter(chat => chat.shared).map(chat => ({ href: chat.href, label: chat.title, kind: `On ${chat.device}` })));
   const found = filterSort(rows, { query: controls.query, compare: controls.compare,
     matches: (row, q) => textMatches([row.label, row.kind, ...(row.keywords ?? [])], q) });
-  const { rows: chats } = useChats(), matches = useMessageMatches(controls.query);
   const results = [...found, ...messageRows(matches, chats, new Set(found.map(row => row.href)))];
   const page = usePage(results, 8, controls.query + controls.sort);
   useEffect(() => select(0), [controls.query, controls.sort, page.page]);

@@ -20,12 +20,14 @@ import { PreferencesProvider } from '@/lib/preferences';
 import { useAttention } from '@/lib/use-attention';
 import { Home } from '@/pages/Home';
 import { Project } from '@/pages/Project';
+import { SharedChat } from '@/pages/SharedChat';
 import { ChatList } from '@/components/chats/ChatList';
 import { Workflows } from '@/pages/Workflows';
 import { Sessions, DetachedPanel } from '@/pages/Sessions';
 import './styles.css';
 import './desktop.css';
 import './chats.css';
+import './shared.css';
 
 function route(path, finishSetup, desktop) {
   const run = path.match(/^\/(?:runs|chat)\/([a-f0-9-]+)$/), project = path.match(/^\/admin\/projects\/([a-f0-9-]+)$/);
@@ -33,6 +35,8 @@ function route(path, finishSetup, desktop) {
   if (extension) return <Extension key={path} connector={extension[1]} id={extension[2]}/>;
   const group = desktop && path.match(/^\/projects\/([a-f0-9-]+)$/);
   if (group) return <Project key={group[1]} id={group[1]}/>;
+  const shared = desktop && path.match(/^\/shared\/([a-f0-9-]+)$/);
+  if (shared) return <SharedChat key={shared[1]} id={shared[1]}/>;
   if (desktop && path === '/chats') return <main className="chats-page"><ChatList path={path} roomy/></main>;
   if (path === '/director' || (desktop && path === '/')) return <Home/>;
   if (path === '/sessions') return <Sessions/>;

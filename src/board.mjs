@@ -83,7 +83,7 @@ export class Board {
     if (input.done !== undefined) this.setDone(target, item, input.done);
     this.updateChat(target, item, input);
     this.state.items[target.key] = item;
-    this.save(); return { key: target.key, item };
+    this.save(); return { key: target.key, item, changed: ['title', 'pinned', 'home', 'settled'].filter(field => input[field] !== undefined) };
   }
 
   updateChat(target, item, { pinned, title, home, settled, seen }) {

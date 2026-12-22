@@ -52,7 +52,7 @@ const names = (ids, projects) => ids.map(id => projects.find(project => project.
 function chatRow(entry, context) {
   const repositories = names(chatRepositories(entry, context.homeProjectId), context.projects);
   return {
-    key: entry.key, runId: entry.latest.id, title: entry.item.title ?? entry.title, repositories, home: chatHome(entry, context), pinned: Boolean(entry.item.pinned),
+    key: entry.key, runId: entry.latest.id, href: `/chat/${entry.latest.id}`, title: entry.item.title ?? entry.title, repositories, home: chatHome(entry, context), pinned: Boolean(entry.item.pinned),
     needs: needsYou(entry), working: isWorking(entry), fresh: isFresh(entry, context.seenFrom), settled: isSettled(entry), entry,
   };
 }
@@ -63,13 +63,53 @@ function repositorySections(rows, { projects, groups }) {
     .map(project => ({ id: repositoryGroupId(project.id), name: project.name, projectIds: [project.id], repositories: [], automatic: true, grouped: grouped.has(project.id) }));
 }
 
+const latestIn = chain => [...chain].reverse().flatMap(run => [run.id, run.sharedFrom]).filter(Boolean);
+
+export function sharedHome(project, groups) {
+  if (!project) return looseId;
+  const same = groups.find(group => project.ticket ? group.ticket === project.ticket : group.name.toLowerCase() === project.name.toLowerCase());
+  return same?.id ?? `shared:${project.name}`;
+}
+
+function remoteRow(thread, { groups }) {
+  const { id, title, repositories, pinned, settled, latest } = thread;
+  return {
+    key: `shared-${id}`, shared: id, href: `/shared/${id}`, runId: latest.id, title, repositories, home: sharedHome(thread.project, groups), pinned, settled, device: latest.deviceName,
+    needs: false, working: false, fresh: false, entry: { chain: thread.turnIds.map(turn => ({ id: turn })), item: {}, latest: { id: latest.id, finishedAt: latest.finishedAt } },
+  };
+}
+
+const withChoices = (row, thread, { groups }) => ({
+  ...row, pinned: thread.pinned, settled: thread.decided ? thread.settled : row.settled, ...(thread.named && { title: thread.title }), ...(thread.filed && { home: sharedHome(thread.project, groups) }),
+});
+
+// One row per chat: this device's own while its reply is the latest, otherwise the turn that ran elsewhere.
+function mergeShared(rows, threads, context) {
+  if (!threads?.length) return rows;
+  const byTurn = new Map(threads.flatMap(thread => thread.turnIds.map(id => [id, thread]))), shown = new Map(), separate = [];
+  for (const row of rows) {
+    const thread = latestIn(row.entry.chain).map(id => byTurn.get(id)).find(Boolean), rival = thread && shown.get(thread.id);
+    if (!thread) separate.push(row);
+    else if (!rival || row.working || !rival.working && activityAt(row.entry) > activityAt(rival.entry)) shown.set(thread.id, row);
+  }
+  return [...separate, ...threads.map(thread => {
+    const row = shown.get(thread.id);
+    return row && (row.working || row.entry.chain.some(run => run.id === thread.latest.id)) ? withChoices(row, thread, context) : remoteRow(thread, context);
+  })];
+}
+
+function sharedSections(rows) {
+  const names = [...new Set(rows.filter(row => row.home.startsWith('shared:')).map(row => row.home.slice(7)))];
+  return names.map(name => ({ id: `shared:${name}`, name, repositories: [], automatic: true, elsewhere: true }));
+}
+
 // The sidebar: pinned chats, projects in the order you put them, then chats that belong to none.
 export function chatSections(entries, context) {
-  const rows = entries.filter(entry => entry.latest && !isLanding(entry)).map(entry => chatRow(entry, context))
+  const rows = mergeShared(entries.filter(entry => entry.latest && !isLanding(entry)).map(entry => chatRow(entry, context)), context.threads, context)
     .sort((a, b) => activityAt(b.entry) - activityAt(a.entry));
   const listed = rows.filter(row => !row.settled), pinned = listed.filter(row => row.pinned), rest = listed.filter(row => !row.pinned);
   const saved = context.groups.map(group => ({ ...group, repositories: names(group.projectIds, context.projects), automatic: false }));
-  const sections = inOrder([...saved, ...repositorySections(rest, context)], context.order ?? []);
+  const sections = inOrder([...saved, ...repositorySections(rest, context), ...sharedSections(rest)], context.order ?? []);
   return {
     rows, pinned, needs: listed.filter(row => row.needs).length,
     projects: sections.map(section => ({ ...section, chats: rest.filter(row => row.home === section.id) })),

@@ -51,14 +51,23 @@ export class HostAccess {
     this.remove = db.prepare('DELETE FROM devices WHERE origin=? AND id=?');
     db.prepare('DELETE FROM devices WHERE expires<=?').run(Date.now());
   }
+  // A code works once, for a browser or a syncing device. Returns the accepted device name.
+  redeem(code, value) {
+    const name = typeof value === 'string' ? value.trim() : '', pending = this.pending;
+    if (!name || name.length > 60 || /\p{C}/u.test(name) || !pending || pending.expires <= Date.now() ||
+      pending.attempts-- <= 0 || typeof code !== 'string' || pending.code !== code.trim()) return null;
+    this.pending = null;
+    return name;
+  }
   control({ action, id }) {
     if (action === 'pair') {
       const code = randomBytes(12).toString('base64url');
       this.pending = { code, expires: Date.now() + 600000, attempts: 10 };
       return { origin: this.origin.origin, code, expires: this.pending.expires };
     }
-    if (action === 'devices') return this.list.all(this.origin.origin, Date.now());
+    if (action === 'devices') return [...this.list.all(this.origin.origin, Date.now()), ...(this.sync?.devices() ?? [])];
     if (action === 'revoke' && typeof id === 'string') {
+      if (this.sync?.revoke(id)) return { revoked: true };
       if (!this.remove.run(this.origin.origin, id).changes) throw new InputError('Unknown device.', 404);
       for (const [res, device] of this.streams) if (device === id) res.end();
       return { revoked: true };
@@ -72,10 +81,8 @@ export class HostAccess {
       text += chunk;
       if (text.length > 2048) throw new InputError('Pairing request too large.', 413);
     }
-    const form = new URLSearchParams(text), name = form.get('name')?.trim(), pending = this.pending;
-    if (!name || name.length > 60 || /\p{C}/u.test(name) || !pending || pending.expires <= Date.now() ||
-      pending.attempts-- <= 0 || pending.code !== form.get('code')?.trim()) return pairPage(res, true);
-    this.pending = null;
+    const form = new URLSearchParams(text), name = this.redeem(form.get('code') ?? '', form.get('name') ?? '');
+    if (!name) return pairPage(res, true);
     const token = randomBytes(32).toString('base64url');
     this.save.run(randomBytes(8).toString('hex'), this.origin.origin, name, digest(token), Date.now() + lifetime * 1000);
     this.redirect(res, token);

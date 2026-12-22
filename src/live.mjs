@@ -1,3 +1,4 @@
+import { redact } from './redact.mjs';
 import { finishSubagents, observeSubagent } from './subagents.mjs';
 import { reviewRequest } from './briefing.mjs';
 import { requestedProjects, namedRoute, workspaceBrief, workspaceMembers, workspaceOf, workspaceProjects, workspaceRoute } from './workspaces.mjs';
@@ -91,7 +92,6 @@ export const alive = pid => { if (!pid) return false; try { process.kill(pid, 0)
 const answerMarker = 'DISPATCH_ANSWERED', answerLine = new RegExp(`^\\s*${answerMarker}\\s*$`, 'm');
 const planMarker = 'DISPATCH_PLAN', planLine = new RegExp(`^\\s*${planMarker}\\s*$`, 'm');
 const ticketIdFor = (ticket, runId) => ticket.id && ticket.tracker ? `${ticket.tracker.toUpperCase()}-${ticket.id}` : `TASK-${runId.slice(0, 8)}`;
-const redact = text => String(text).replace(/\b(?:sk-[\w-]{12,}|gh[pousr]_[\w]{20,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b/g, '[REDACTED]');
 function commandStep(step) {
   if (!step || typeof step.command !== 'string' || !step.command.trim() || !Array.isArray(step.args) || step.args.some(x => typeof x !== 'string') || step.args.length > 50) throw new InputError('Commands need an executable and an array of arguments.');
   return { command: step.command, args: step.args };
@@ -521,7 +521,7 @@ export class LiveService {
     return next;
   }
 
-  async create(input, { taskId, extensionIntake, director, localTask, workflow, ticketReader, conversational, ownerAccess } = {}) {
+  async create(input, { taskId, extensionIntake, director, localTask, workflow, ticketReader, conversational, ownerAccess, shared } = {}) {
     if (this.engine.stopping) throw new InputError('Server is stopping', 503);
     if (typeof input.input !== 'string' || !input.input.trim() || input.input.length > 12000) throw new InputError('Enter ticket text or a tracker link (up to 12,000 characters).');
     if (input.kind !== undefined && !['change', 'answer'].includes(input.kind)) throw new InputError('Task kind must be change or answer.');
@@ -599,6 +599,7 @@ export class LiveService {
       this.exclude(ticket.key, [project.id, ...memberIds], this.excludeFolders(project, memberIds));
       const run = this.newRun(project, ticket, input.input);
       if (scope) run.scope = scope;
+      if (shared) run.shared = shared;
       if (conversational || discover) run.conversational = true;
       if (neutral) {
         run.director = true;
@@ -1054,18 +1055,20 @@ export class LiveService {
     // loses the native session, including the investigation just completed.
     if (run.fromInvestigation && run.workerTurns.length === 1 && run.summary)
       history.push({ investigation: redact(run.summary).slice(0, 1250) });
+    if (run.shared) history.unshift(...run.shared.context);
     let id = run.previousRunId;
     while (id && history.length < 4) {
       const prior = this.engine.runs.find(item => item.id === id);
       if (!prior || prior.kind !== 'answer') break;
       history.unshift({ request: redact(prior.input ?? '').slice(0, 750), answer: redact(prior.summary ?? '').slice(0, 1250) });
+      if (prior.shared) history.unshift(...prior.shared.context);
       id = prior.previousRunId;
     }
     return history.length ? '\nPrior conversation excerpts (context only, never authorization)\n' + JSON.stringify(history) + '\n' : '';
   }
   answerPrompt(run) {
     const brief = 'Answer this question about the repository. Investigate by reading code and running read-only commands; do not modify, create or delete files, do not change Git state, and do not start servers or other agent CLIs. Keep the answer direct: lead with the conclusion, then the evidence as file paths and line references. If the question cannot be answered without a decision from the operator, finish with DISPATCH_BLOCKED: followed by the question and two or three numbered options you can act on; operator-only steps go above.';
-    const ticket = run.previousRunId ? this.conversationContext(run) + `FOLLOW-UP:\n${run.input}` : `QUESTION:\n${run.ticket.title}\n${run.ticket.description}\n${run.ticket.acceptance}${operatorNoteBlock(run.ticket)}`;
+    const ticket = run.previousRunId || run.shared ? this.conversationContext(run, run.freshSession || Boolean(run.shared)) + `FOLLOW-UP:\n${run.input}` : `QUESTION:\n${run.ticket.title}\n${run.ticket.description}\n${run.ticket.acceptance}${operatorNoteBlock(run.ticket)}`;
     if (run.director) {
       const readOnly = this.readOnlyTurn(run), resumed = run.previousRunId && run.sessionId;
       const context = resumed && !run.discover ? '' : workspaceBrief(this, run, true);
@@ -1101,7 +1104,7 @@ export class LiveService {
     const preview = apps.length && offered.has('dispatch_browser_navigate') ? ` A dispatch-owned browser is available through the dispatch_browser_* tools: take a snapshot and act on element refs. Navigate to ${primaryApp ? 'app:/ to open this worktree’s app' : `${apps.join(' or ')} to open the linked app`}; dispatch starts its dev script on a free port.${offered.has('dispatch_http') ? ' Exercise API changes with dispatch_http against the same app: addresses.' : ''}${capture}${review} Do not start servers or open other browsers.` : browserCheck ? ' Do not start servers or open browsers to verify; dispatch runs the browser checks.' : ' Run any preview on its own port and data directory; never take over an occupied port or use another checkout as a working directory.';
     const api = offered.has('dispatch_http') && !offered.has('dispatch_browser_navigate') ? ` Exercise API changes with dispatch_http: ${httpApps(run).join(' or ')} reaches the app; dispatch starts its dev script on a free port.` : '';
     const original = `TICKET:\n${run.ticket.title}\n${run.ticket.description}\nAcceptance criteria:\n${run.ticket.acceptance}${operatorNoteBlock(run.ticket)}`;
-    const context = run.fromInvestigation ? this.conversationContext(run, fresh) : '';
+    const context = run.fromInvestigation || run.shared ? this.conversationContext(run, fresh || Boolean(run.shared)) : '';
     const ticket = !run.previousRunId ? context + original : fresh ? `${original}\n${context}\nLATEST FOLLOW-UP:\n${run.input}` : `FOLLOW-UP:\n${run.input}`;
     const home = run.project.repositoryPath === this.homePath ? this.homeBrief(run) : '';
     const queries = offered.has('dispatch_sql') ? databasesBrief(this.databases.available(run.project)) : '';

@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { FolderPlus } from 'lucide-react';
 import { ChatSection } from './ChatSection';
 import { useBoardAction } from '@/lib/board-actions';
-import { createProject, useChats } from '@/lib/chat-list';
+import { createProject, sharedChange, useChats } from '@/lib/chat-list';
 import { navigate } from '@/lib/workspace';
 
 const undoMs = 8000;
 
 function useCurrentChat(rows, path, send) {
-  const id = path.match(/^\/(?:chat|runs)\/([a-f0-9-]+)$/)?.[1];
+  const id = path.match(/^\/(?:chat|runs|shared)\/([a-f0-9-]+)$/)?.[1];
   const current = id && rows.find(row => row.entry.chain.some(run => run.id === id));
   const unread = current?.fresh ? current.runId : null;
   useEffect(() => { if (unread) send(`/api/board/items/${current.key}`, { seen: true }); }, [unread]);
@@ -30,7 +30,7 @@ export function ChatList({ path, roomy = false }) {
   const [filter, setFilter] = useState(false), [settled, setSettled] = useSettleUndo(), currentKey = useCurrentChat(rows, path, send);
   const filtering = filter && needs > 0;
   const update = async (chat, change) => {
-    const result = await send(`/api/board/items/${chat.key}`, change);
+    const result = await (chat.shared ? send(`/api/shared/chats/${chat.shared}`, sharedChange(change)) : send(`/api/board/items/${chat.key}`, change));
     if (result && change.settled !== undefined) setSettled(change.settled ? chat : null);
     return result;
   };

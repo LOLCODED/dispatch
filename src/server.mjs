@@ -22,6 +22,9 @@ import { Board } from './board.mjs';
 import { Storage } from './storage.mjs';
 import { snapshotAppAssets, root } from './app-assets.mjs';
 import { HostAccess } from './host-access.mjs';
+import { SyncHost } from './sync/host.mjs';
+import { sharedRoute } from './sync/routes.mjs';
+import { SyncService } from './sync/service.mjs';
 import { LiveService } from './live.mjs';
 import { listFolders } from './folders.mjs';
 import { pickFolder } from './folder-picker.mjs';
@@ -78,7 +81,7 @@ function handoffView(run, live) {
 }
 function runSummary(run, live) {
   return {
-    ...(live.engine.desktop && { workspaceId: run.scope?.id, ...ticketOf(live, run), preview: Boolean(run.stepSummary?.browser), hasChecks: Boolean(run.checks?.length || run.artifacts?.length || run.reviews?.length || run.delivery?.pr), worktree: Boolean(run.baseSha && !run.shadow && run.kind !== 'answer'), provider: run.provider, execution: run.execution, nextExecution: run.nextExecution, excerpt: reviewExcerpt(run), reviewOutcome: reviewOutcome(run), linkedBlockers: linkedBlockers(run) }),
+    ...(live.engine.desktop && { sharedFrom: run.shared?.previous, workspaceId: run.scope?.id, ...ticketOf(live, run), preview: Boolean(run.stepSummary?.browser), hasChecks: Boolean(run.checks?.length || run.artifacts?.length || run.reviews?.length || run.delivery?.pr), worktree: Boolean(run.baseSha && !run.shadow && run.kind !== 'answer'), provider: run.provider, execution: run.execution, nextExecution: run.nextExecution, excerpt: reviewExcerpt(run), reviewOutcome: reviewOutcome(run), linkedBlockers: linkedBlockers(run) }),
     id: run.id, mode: run.mode, kind: run.kind ?? 'change', title: run.title, summary: workerSummary(run), request: cap(run.input, requestLength), status: run.status, projectId: run.projectId, project: { name: run.project?.name },
     ticketId: run.ticketId, taskId: run.taskId, createdAt: run.createdAt, startedAt: run.startedAt, finishedAt: run.finishedAt, previousRunId: run.previousRunId, supersededBy: run.supersededBy,
     resumable: Boolean(run.sessionId), question: cap(run.question, 2000), plan: run.plan === true, remaining: run.remaining && { items: run.remaining.items.slice(0, 12), resolution: run.remaining.resolution ?? null }, networkAsk: run.networkAsk ?? null, pendingRequest: pendingRequest(run),
@@ -144,6 +147,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const staged = desktop && !desktop.origin ? stagedSchedules(engine.dataDir) : null;
   const terminals = desktop && new Terminals(engine, desktop.resources);
   const host = desktop?.origin && new HostAccess(desktop.origin, engine.store.db);
+  const sync = desktop && new SyncService({ engine, live, host: Boolean(host), summaries: () => engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)), ...desktop.sync });
+  if (host) host.sync = new SyncHost(engine.store.db, sync.records, host);
   let wakeTimer, stopped = false;
   function wakeOnEvent() {
     if (stopped || director.busy || engine.stopping || engine.store.state.directorPaused) return;
@@ -211,6 +216,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           if (accepted.queued) wakeOnEvent();
           return json(res, 202, accepted);
         }
+        if (host && path.startsWith('/api/sync/')) return json(res, 200, await host.sync.handle(req, url, jsonBody));
         if (host) {
           if (!await host.authorize(req, res, path)) return;
           if (path === '/api/desktop/quit') throw new InputError('Quit the service on its host.', 403);
@@ -219,6 +225,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         } else if (req.headers.authorization !== 'Basic '+Buffer.from('desktop:'+desktop.token).toString('base64')) {
           res.writeHead(401,{'WWW-Authenticate':'Basic realm="Dispatch"'}); res.end(); return;
         }
+        if (path === '/api/shared' || path.startsWith('/api/shared/')) { const result = await sharedRoute({ sync, live }, req, path, jsonBody); if (result) return json(res, ...result); }
         const reply = path.match(/^\/api\/director\/messages\/([a-f0-9-]+)$/);
         if (req.method === 'GET' && reply) {
           const run = engine.get(reply[1]);
@@ -256,7 +263,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           return json(res,201,{id:run.id,kind:run.kind});
         }
         if (path === '/api/landings') throw new InputError('Use a pull request for desktop delivery.',403);
-        if (req.method==='GET' && path==='/api/director/search') return json(res,200,director.search(url.searchParams.get('q') ?? ''));
+        if (req.method==='GET' && path==='/api/director/search') { const query = url.searchParams.get('q') ?? ''; return json(res,200,[...director.search(query), ...sync.search(query)]); }
         if (req.method === 'GET' && path === '/api/director/history') return json(res, 200, director.history(url.searchParams.get('owner')));
         if (req.method==='POST' && path==='/api/director/scan') {
           await director.checkNow(await jsonBody(req)); return json(res,200,director.recent());
@@ -285,13 +292,13 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.method === 'POST' && path === '/api/queue/hold') return json(res, 200, engine.holdQueue((await jsonBody(req)).seconds));
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
       if (req.method === 'GET' && path === '/api/workspace') { live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
-      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
+      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, shared: sync.overview(), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
         ...(host && { hosted: true }), ticketSources:ticketCatalog(live), chatActions:hasChatActions(live), modelDefault: live.modelDefault,
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
           projects:live.projects.filter(p=>live.connectors.active(p,connector.id) && live.connectors.allows(p,connector.id,'workflow.scan')).map(p=>p.id)
         }))}), extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets }) => ({ id, name, delivers, tickets })), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: setupNeeded(engine.store.state), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
-      if (path.startsWith('/api/board/')) { const result = await boardRoute(board, req, path); if (result) return json(res, ...result); }
+      if (path.startsWith('/api/board/')) { const result = await boardRoute(board, req, path); if (result) { sync?.boardChanged(result[1]); return json(res, ...result); } }
       const respondPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/respond$/);
       if (respondPath && req.method === 'POST') {
         if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
@@ -494,7 +501,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         return json(res, 200, engine.cancel(cancel[1]));
       }
       if (await evidenceRoute({ live, engine, viewRun, traceViewer }, req, res, url, path)) return;
-      const clientRoute = (desktop && ['/director','/sessions','/activity','/workflows'].includes(path)) || /^\/(?:setup(?:\/keyboard|\/integrations)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
+      const clientRoute = (desktop && /^\/(?:director|sessions|activity|workflows|chats|(?:projects|shared)\/[a-f0-9-]+)$/.test(path)) || /^\/(?:setup(?:\/keyboard|\/integrations)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
       const clientAsset = /^\/assets\/[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(path);
       if (req.method === 'GET' && (clientRoute || clientAsset)) {
         const name = clientRoute ? 'index.html' : path, content = appAssets.get(name);
@@ -511,10 +518,10 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   if (desktop) {
     const tick = () => director.tick().catch(error => console.error('Workflow tick:',error.message)).finally(wakeOnEvent);
     let timer;
-    server.once('listening', () => { timer=setInterval(tick,30000); tick(); });
+    server.once('listening', () => { timer=setInterval(tick,30000); tick(); sync.start(); });
     const stop = () => { stopped = true; clearInterval(timer); clearTimeout(wakeTimer); };
     server.once('close', stop);
-    server.stopDesktop = () => { stop(); terminals.close(); };
+    server.stopDesktop = () => { stop(); sync.stop(); terminals.close(); };
   }
   return server;
 }

@@ -33,6 +33,24 @@ Keep the host and proxy running. Dispatch creates no startup jobs, proxy rules, 
 
 The device receives a secure, HTTP-only cookie valid for 30 days. Each browser or app profile pairs separately. The server stores only a digest of the device token. Browser storage can retain drafts and preferences, so use only your own devices. If the server is unavailable, you can still switch profiles from the Mac menu.
 
+## Continue chats on your other devices
+
+A server profile above is a remote screen: everything runs on the server. A **shared** profile is the other way round. Each device keeps its own agents, terminals, files and logins, and the server keeps a copy of the conversation, so any device can continue it with its own account.
+
+Profiles are local until you share them, and a local profile sends nothing. To share one, run `npm run host -- pair` on the server, then open **Settings → Sharing** in the profile and enter the address, a device name and the code. Chats from other devices then appear in the sidebar with a device icon.
+
+- **What is copied:** every chat in the profile, including earlier ones. That is requests, final answers, project names, repository names and remote addresses, changed file names, branches, commits, pull request links, models and device names. Common token formats are removed first, but that is a safety net: treat chats as readable by anyone who can read the server's disk.
+- **What stays:** terminals, tool output, file contents, attachments, settings and credentials.
+- **Continue here** starts a new session with the first request, recent turns and the state of the work. Native provider sessions are not copied. Changes that were not pushed stay on the device that made them, and the chat says so.
+- Finished turns sync within seconds, and work done offline follows later. A turn in progress appears once it finishes.
+- If two devices reply to the same message, the later reply becomes a separate, linked chat. Names, pins and projects go to the latest change. Keep the clocks right: the server refuses a device that is more than five minutes ahead.
+- Repositories match by their `origin` address, so paths can differ. A chat about a repository you lack here still works and offers to add it.
+- **Stop sharing** removes other devices' chats from this one, and can delete what this device sent from the server. Copies on your other devices stay. `npm run host -- revoke <device-id>` stops a lost device.
+
+Use a separate server instance, with its own address and `--data-dir`, for each profile that must stay apart, such as work and personal. Before you share a work profile, check that your employer allows its content on your server.
+
+Sync is tested with simulated providers and local servers.
+
 ## Disconnect and recover
 
 - Choose **Profiles → Sign Out This Device** or the sign-out icon in the browser to revoke that device. **Forget Server…** removes the Mac connection. Sign out first or revoke it on the host.

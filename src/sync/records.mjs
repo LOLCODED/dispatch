@@ -1,0 +1,52 @@
+const kinds = new Set(['turn', 'chat']), maxBody = 120_000;
+const idShape = /^[a-f0-9-]{1,64}$/;
+
+export function validRecord(record) {
+  const { kind, id, at, body } = record ?? {};
+  return kinds.has(kind) && idShape.test(id ?? '') && Number.isSafeInteger(at) && at > 0 && body && typeof body === 'object' && !Array.isArray(body) &&
+    (kind !== 'turn' || idShape.test(body.chat ?? '')) && JSON.stringify(body).length <= maxBody;
+}
+
+// A turn belongs to the device that ran it. A chat's title, project and pin go to the latest change, wherever it was made.
+export function accepts(existing, incoming) {
+  if (!existing) return true;
+  if (incoming.kind === 'turn' && existing.device !== incoming.device) return false;
+  return incoming.at > existing.at || (incoming.at === existing.at && incoming.device > existing.device);
+}
+
+const read = row => row && { ...row, body: JSON.parse(row.body), unsent: Boolean(row.unsent) };
+
+export class RecordStore {
+  revision = 0;
+  constructor(db) {
+    db.exec(`CREATE TABLE IF NOT EXISTS sync_records (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, id TEXT NOT NULL, device TEXT NOT NULL, deviceName TEXT NOT NULL,
+      at INTEGER NOT NULL, body TEXT NOT NULL, unsent INTEGER NOT NULL, UNIQUE (kind, id))`);
+    this.db = db;
+    this.one = db.prepare('SELECT * FROM sync_records WHERE kind=? AND id=?');
+    this.every = db.prepare('SELECT * FROM sync_records ORDER BY seq');
+    this.after = db.prepare('SELECT * FROM sync_records WHERE seq>? ORDER BY seq LIMIT ?');
+    this.waiting = db.prepare('SELECT * FROM sync_records WHERE unsent=1 ORDER BY seq LIMIT ?');
+    this.count = db.prepare('SELECT COUNT(*) AS total FROM sync_records WHERE unsent=1');
+    this.write = db.prepare('REPLACE INTO sync_records (kind, id, device, deviceName, at, body, unsent) VALUES (?,?,?,?,?,?,?)');
+    this.sent = db.prepare('UPDATE sync_records SET unsent=0 WHERE seq=?');
+  }
+  get(kind, id) { return read(this.one.get(kind, id)); }
+  all() { return this.every.all().map(read); }
+  since(seq, limit) { return this.after.all(seq, limit).map(read); }
+  unsent(limit) { return this.waiting.all(limit).map(read); }
+  get pending() { return this.count.get().total; }
+  // Replacing a record gives it a new sequence number, which is how other devices learn of the change.
+  put(record, { unsent = false } = {}) {
+    if (!accepts(this.get(record.kind, record.id), record)) return false;
+    this.write.run(record.kind, record.id, record.device, record.deviceName, record.at, JSON.stringify(record.body), unsent ? 1 : 0);
+    this.revision++;
+    return true;
+  }
+  markSent(records) { for (const { seq } of records) this.sent.run(seq); }
+  eraseDevice(device) {
+    const { changes } = this.db.prepare('DELETE FROM sync_records WHERE device=?').run(device);
+    this.revision++;
+    return Number(changes);
+  }
+  clear() { this.db.exec('DELETE FROM sync_records'); this.revision++; }
+}

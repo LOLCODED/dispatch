@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Ellipsis, FolderInput, FolderPlus, Pencil, Pin, PinOff, Undo2 } from 'lucide-react';
+import { Check, Ellipsis, FolderInput, FolderPlus, MonitorSmartphone, Pencil, Pin, PinOff, Undo2 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { createProject } from '@/lib/chat-list';
 import { Link, navigate } from '@/lib/workspace';
@@ -32,7 +32,7 @@ function MoveMenu({ chat, projects, update }) {
   return <DropdownMenuSub>
     <DropdownMenuSubTrigger><FolderInput aria-hidden="true"/>Move to</DropdownMenuSubTrigger>
     <DropdownMenuSubContent className="chat-menu">
-      {projects.map(({ id, name }) => place(id, name))}{place(looseId, 'Chats')}
+      {projects.filter(project => !project.elsewhere && !(chat.shared && project.automatic)).map(({ id, name }) => place(id, name))}{place(looseId, 'Chats')}
       <DropdownMenuSeparator/>
       <DropdownMenuItem onSelect={create}><FolderPlus aria-hidden="true"/>New project</DropdownMenuItem>
     </DropdownMenuSubContent>
@@ -60,8 +60,9 @@ export function ChatRow({ chat, projects, current, chips, update }) {
   const [renaming, rename] = useState(false);
   if (renaming) return <li className="chat-row"><NameField initial={chat.title} label="Chat name" onSave={title => update(chat, { title })} onClose={() => rename(false)}/></li>;
   return <li className="chat-row">
-    <Link href={`/chat/${chat.runId}`} aria-current={current ? 'page' : undefined} title={chat.title}>
+    <Link href={chat.href} aria-current={current ? 'page' : undefined} title={chat.device ? `${chat.title} · last on ${chat.device}` : chat.title}>
       <ChatMarker chat={chat}/><span className="chat-title">{chat.title}</span>
+      {chat.device && <MonitorSmartphone className="chat-device" role="img" aria-label={`Last on ${chat.device}`}/>}
       {chips && chat.repositories.length > 0 && <small>{chat.repositories.slice(0, 3).join('  ')}{chat.repositories.length > 3 ? ` +${chat.repositories.length - 3}` : ''}</small>}
     </Link>
     <ChatActions chat={chat} projects={projects} update={update} onRename={() => rename(true)}/>
