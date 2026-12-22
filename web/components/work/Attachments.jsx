@@ -78,7 +78,7 @@ export function AttachmentList({ attachments, busy }) {
     <PastedImages images={pasted.images} onRemove={pasted.remove}/>
     {documents.files.length > 0 && <ul className="composer-texts composer-documents" aria-label="Attached documents">{documents.files.map(file => <li key={file.id}>
       <span className="break-all">{file.name} · {(file.size / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} KB</span>
-      <IconButton label={`Remove ${file.name}`} icon={X} disabled={busy} onClick={() => documents.remove(file.id)}/>
+      <IconButton type="button" label={`Remove ${file.name}`} icon={X} disabled={busy} onClick={() => documents.remove(file.id)}/>
     </li>)}</ul>}
     {documents.reading && <p role="status" className="muted">Reading documents…</p>}
   </>;
@@ -88,6 +88,6 @@ export function AttachButton({ attachments, disabled }) {
   const input = useRef(null), { documents } = attachments, off = disabled || documents.reading;
   return <>
     <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-label="Choose documents" accept={contextFileAccept} multiple disabled={off} onChange={event => { documents.add([...event.target.files]); event.target.value = ''; }}/>
-    <IconButton label="Attach documents · up to 4 files, 5 MB each" icon={Paperclip} disabled={off} onClick={() => input.current?.click()}/>
+    <IconButton type="button" label="Attach documents · up to 4 files, 5 MB each" icon={Paperclip} disabled={off} onClick={() => input.current?.click()}/>
   </>;
 }

@@ -299,6 +299,25 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         guard let url = action.request.url, allowed(url, in: view), let profile = profile(view) else {return nil}
         return makeWebView(configuration, profile)
     }
+    func webView(_ view: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        guard frame.isMainFrame, let page = view.url, allowed(page, in: view),
+              let window = view.window, window.attachedSheet == nil else {
+            completionHandler(nil)
+            return
+        }
+        let picker = NSOpenPanel()
+        picker.prompt = "Attach"
+        picker.canChooseDirectories = false
+        picker.canChooseFiles = true
+        picker.allowsMultipleSelection = parameters.allowsMultipleSelection
+        picker.beginSheetModal(for: window) { result in
+            guard result == .OK, view.window === window, view.url == page, self.allowed(page, in: view) else {
+                completionHandler(nil)
+                return
+            }
+            completionHandler(picker.urls)
+        }
+    }
     func webView(_ view:WKWebView,runJavaScriptConfirmPanelWithMessage message:String,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping(Bool)->Void){
         let alert=NSAlert()
         alert.messageText=message

@@ -11,6 +11,39 @@ async function desktop(page, request) {
   return state;
 }
 
+test('Home opens the document picker and preserves the draft across removal and reselection', { tag: '@ui' }, async ({ page, request }) => {
+  await desktop(page, request);
+  const sends = [];
+  await page.route('/api/director/messages', route => {
+    sends.push(route.request().method());
+    return route.abort();
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  const draft = page.getByRole('textbox', { name: 'Request' });
+  await draft.fill('Compare these documents');
+  const attach = async files => {
+    const opened = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: /^Attach documents/ }).click();
+    const picker = await opened;
+    expect(picker.isMultiple()).toBe(true);
+    await picker.setFiles(files);
+  };
+  const notes = { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Notes') };
+  await attach([notes, { name: 'plan.md', mimeType: 'text/markdown', buffer: Buffer.from('# Plan') }]);
+  const documents = page.getByRole('list', { name: 'Attached documents' });
+  const remove = documents.getByRole('button', { name: 'Remove notes.txt' });
+  await expect(documents.getByRole('listitem')).toHaveCount(2);
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  await expect(documents).toContainText('plan.md');
+  await attach([notes]);
+  await expect(remove).toBeVisible();
+  await expect(documents.getByRole('listitem')).toHaveCount(2);
+  await expect(draft).toHaveValue('Compare these documents');
+  expect(sends).toEqual([]);
+});
+
 test('Home continues a read-only conversation until New topic', { tag: '@ui' }, async ({ page, request }) => {
   const state = await desktop(page, request), paths = [];
   await page.route(/\/api\/(director\/messages|runs\/[^/]+\/followup)$/, route => {
