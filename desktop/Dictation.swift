@@ -112,7 +112,7 @@ final class Dictation: NSObject, WKScriptMessageHandlerWithReply {
         }
         let language = recognizer.locale.identifier
         guard recognizer.supportsOnDeviceRecognition else {
-            finish("On-device speech is unavailable for \(language). Choose a supported language in System Settings → Keyboard → Dictation and finish its download.")
+            finish("On-device speech is unavailable for \(language). In System Settings → Keyboard → Dictation, check that Dictation is on and the language is downloaded, then retry.")
             return
         }
         guard recognizer.isAvailable else { finish(DictationIssue.unavailable); return }
