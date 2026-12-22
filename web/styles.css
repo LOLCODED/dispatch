@@ -1366,7 +1366,7 @@ legend { font-size:12px; font-weight:600; margin-bottom:8px; }
 .extension-toolbar, .extension-heading, .extension-title, .extension-list { display:flex; align-items:center; min-width:0; }
 .extension-toolbar { flex:none; flex-wrap:wrap; justify-content:space-between; gap:8px 16px; padding:9px clamp(12px, 2vw, 28px); border-bottom:1px solid var(--border); background:var(--card); }
 .extension-heading { gap:12px; flex-wrap:wrap; }
-.extension-heading select { width:auto; max-width:min(260px, 100%); padding-block:4px; }
+.extension-heading .select-trigger { width:auto; max-width:min(260px, 100%); padding-block:4px; }
 .extension-title { gap:8px; }
 .extension-title svg { color:var(--muted-foreground); }
 .extension-heading h1 { margin:0; font-size:14px; font-weight:650; }

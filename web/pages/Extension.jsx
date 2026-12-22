@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PanelsTopLeft } from 'lucide-react';
 import { ExtensionFrame } from '@/components/ExtensionFrame';
+import { Select } from '@/components/Select';
 import { Link, useWorkspace } from '@/lib/workspace';
 
 export function Extension({ connector, id }) {
@@ -18,7 +19,7 @@ export function Extension({ connector, id }) {
   return <main className="extension-page">
     <ExtensionFrame key={project.id} view={view} scope={{ projectId: project.id }} heading={<div className="extension-heading">
       <div className="extension-title"><PanelsTopLeft size={16} aria-hidden="true"/><h1>{view.title}</h1></div>
-      {view.projects.length > 1 && <select aria-label="Board configuration" className="select-trigger" value={project.id} onChange={select}>{view.projects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}
+      {view.projects.length > 1 && <Select aria-label="Board configuration" value={project.id} onChange={select}>{view.projects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>}
     </div>}/>
   </main>;
 }
