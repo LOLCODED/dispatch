@@ -123,7 +123,7 @@ export async function assigned(live, projectId, signal, { scope, pickup = false,
     .filter(p => (!projectId || p.id === projectId) && (!scope || scope.projectIds.includes(p.id)));
   let options = ticketSources(live).flatMap(({ connector }) =>
     ticketConnections(live, connector, projects, !scope && !projectId));
-  const saved = live.engine?.store.state.workflows?.find(w => w.source === 'tickets' && w.workspaceId === (scope?.id ?? 'all'));
+  const saved = live.engine?.store.state.workflows?.find(w => !w.paused && w.source === 'tickets' && w.workspaceId === (scope?.id ?? 'all'));
   if (connectionId) options = options.filter(o => o.key === connectionId);
   else if (!projectId && saved) {
     const preferred = options.find(o => o.connector.id === saved.connector &&

@@ -47,9 +47,9 @@ async function body(req, limit = 16384) {
   for await (const chunk of req) { text += chunk; if (text.length > limit) throw new InputError('Request is too large', 413); }
   try { const value = JSON.parse(text); if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error(); return value; } catch { throw new InputError('Expected a JSON object'); }
 }
-async function jsonBody(req) {
+async function jsonBody(req, limit) {
   if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
-  return body(req);
+  return body(req, limit);
 }
 const cap = (text, length) => typeof text === 'string' ? text.slice(0, length) : undefined;
 const requestLength = 1000;
@@ -181,7 +181,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
             accepted = director.events.ticket(event, policy);
           } else {
             const targets = verifyEvent(Buffer.concat(chunks), req.headers['x-hub-signature-256'], desktop.secret);
-            const watched = live.pullRequests.watched({ linked: true }).filter(run => director.workflows.some(w => w.trigger !== 'schedule' && director.watches(w, run)));
+            const watched = live.pullRequests.watched({ linked: true }).filter(run => director.workflows.some(w => w.trigger !== 'schedule' && w.trigger !== 'manual' && director.watches(w, run)));
             accepted = director.events.receive(req.headers['x-github-delivery'], targets, watched);
           }
           if (accepted.queued) wakeOnEvent();
@@ -218,6 +218,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         }
         if (path === '/api/landings') throw new InputError('Use a pull request for desktop delivery.',403);
         if (req.method==='GET' && path==='/api/director/search') return json(res,200,director.search(url.searchParams.get('q') ?? ''));
+        if (req.method === 'GET' && path === '/api/director/history') return json(res, 200, director.history(url.searchParams.get('owner')));
         if (req.method==='POST' && path==='/api/director/scan') {
           await director.checkNow(await jsonBody(req)); return json(res,200,director.recent());
         }
@@ -241,7 +242,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.method === 'POST' && path === '/api/queue/hold') return json(res, 200, engine.holdQueue((await jsonBody(req)).seconds));
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
       if (req.method === 'GET' && path === '/api/workspace') { live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
-      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
+      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
         ticketSources:ticketCatalog(live),
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
@@ -310,7 +311,12 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (path.startsWith('/api/connectors/plugins')) { const result = await connectorPluginRoute(live, req, path); if (result) return json(res, ...result); }
       if (req.method === 'POST' && path === '/api/setup/complete') { await jsonBody(req); return json(res, 200, completeSetup(engine.store)); }
       if (req.method === 'GET' && path === '/api/settings') { const repository = url.searchParams.get('repository'); return json(res, 200, live.settingsRegistry.describe(repository ? { repository } : {})); }
-      if (req.method === 'POST' && path === '/api/settings') { const input = await jsonBody(req); return json(res, 200, await live.settingsRegistry.set(input.key, input.value, input.repository ? { repository: input.repository } : {})); }
+      if (req.method === 'POST' && path === '/api/settings') {
+        const input = await jsonBody(req, 600000);
+        if (input.key === 'director.workflows' && input.previous && JSON.stringify(input.previous) !== JSON.stringify(engine.store.state.workflows ?? []))
+          throw new InputError('Workflows changed. Refresh before saving.', 409);
+        return json(res, 200, await live.settingsRegistry.set(input.key, input.value, input.repository ? { repository: input.repository } : {}));
+      }
       if (req.method === 'POST' && path === '/api/access') {
         if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
         return json(res, 200, live.setAccess(await body(req)));

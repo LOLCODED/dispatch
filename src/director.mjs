@@ -1,10 +1,13 @@
+import { isDeepStrictEqual } from 'node:util';
 import { ticketConnections } from './ticket-sources.mjs';
 import { clockTime } from './schedule-import.mjs';
 import { ReviewEvents, ticketBinding } from './review-events.mjs';
 import { InputError } from './engine.mjs';
 import { pullRequestState, activeStatuses } from './board-state.mjs';
+import { briefing } from './director-control.mjs';
+import { workspaceOf } from './workspaces.mjs';
+import { weekdayTimes, workflowKey, workflowSources } from './workflow-definition.mjs';
 
-const schedules = { tickets: ['09:00', '12:30', '16:00'], alerts: ['08:30'], reviews: [] };
 const pad = (n) => String(n).padStart(2, '0');
 export function slot(source, date, times, trigger) {
   const day = [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join('-');
@@ -14,7 +17,7 @@ export function slot(source, date, times, trigger) {
     return day + ' ' + pad(date.getHours()) + ':' + pad(minutes * Math.floor(date.getMinutes() / minutes));
   }
   if ([0, 6].includes(date.getDay())) return null;
-  const latest = (times ?? schedules[source]).findLast((start) => time >= start);
+  const latest = (times ?? weekdayTimes[source]).findLast((start) => time >= start);
   return latest ? day + ' ' + latest : null;
 }
 export function catchupSlot(catchup, date) {
@@ -50,20 +53,31 @@ export function policies(live, values) {
   const keys = new Set();
   return values.map((entry) => {
     const { projectId, workspaceId, source, mode, connector, connectionId, trigger } = entry ?? {};
-    const key = (workspaceId || projectId) + ':' + source;
+    const custom = source === 'check', local = source === 'briefing' || custom;
+    const key = workflowKey(entry ?? {});
+    if (entry?.paused !== undefined && typeof entry.paused !== 'boolean') throw new InputError('Invalid pause state.');
+    if (entry?.notify !== undefined && !['attention', 'always', 'never'].includes(entry.notify))
+      throw new InputError('Choose a notification preference.');
+    if (custom) {
+      if (typeof entry.id !== 'string' || !/^[a-f0-9-]{1,64}$/.test(entry.id) ||
+          typeof entry.prompt !== 'string' || !entry.prompt.trim() || entry.prompt.length > 2000 ||
+          typeof entry.success !== 'string' || !entry.success.trim() || entry.success.length > 500)
+        throw new InputError('Supply an investigation and its success criteria.');
+    } else if (entry?.id !== undefined) throw new InputError('Unexpected workflow ID.');
+    if (local && (!workspaceId || (source === 'briefing' && mode !== 'observe'))) throw new InputError('Choose a workspace and supported mode.');
     const members = workflowProjects(live, entry ?? {});
-    if (trigger !== undefined && (!['schedule', 'hybrid', 'webhook'].includes(trigger) || (source === 'alerts' && trigger !== 'schedule')))
+    if (trigger !== undefined && (!['manual', 'schedule', 'hybrid', 'webhook'].includes(trigger) || ((local || source === 'alerts') && !['manual', 'schedule'].includes(trigger))))
       throw new InputError('Choose a supported workflow trigger.');
     if (
       keys.has(key) ||
-      (queuePolicy(entry) ? !queueReader(live, entry, members) :
+      (local ? workspaceId !== 'all' && !members.length : queuePolicy(entry) ? !queueReader(live, entry, members) :
         !members.length || (workspaceId && source !== 'reviews' && !members.some(p => p.id === connectionId))) ||
-      !Object.hasOwn(schedules, source) ||
+      !Object.hasOwn(workflowSources, source) ||
       !['observe', 'active'].includes(mode)
     )
       throw new InputError('Choose one workflow per workspace and source, with an available connection.');
     if (
-      source !== 'reviews' &&
+      !local && source !== 'reviews' &&
       (!live.registry.hook(connector, 'workflow.scan') || live.registry.hook(connector, 'workflow.scan').access === 'write')
     )
       throw new InputError('Choose an installed queue connector.');
@@ -83,13 +97,16 @@ export function policies(live, values) {
       throw new InputError('Invalid review catch-up schedule.');
     keys.add(key);
     return {
-      ...(workspaceId ? { workspaceId, ...(source !== 'reviews' && { connectionId }) } : { projectId }),
+      ...(workspaceId ? { workspaceId, ...(!local && source !== 'reviews' && { connectionId }) } : { projectId }),
       ...(trigger && { trigger }),
       source,
       mode,
       ...(catchup && { catchup: { daily: [...catchup.daily], weekdays: [...catchup.weekdays] } }),
       ...(times && { times: [...new Set(times)].sort() }),
-      ...(source !== 'reviews' && { connector }),
+      ...(!local && source !== 'reviews' && { connector }),
+      ...(entry.paused && { paused: true }),
+      ...(entry.notify && { notify: entry.notify }),
+      ...(custom && { id: entry.id, prompt: entry.prompt.trim(), success: entry.success.trim() }),
     };
   });
 }
@@ -102,6 +119,8 @@ export class Director {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS claims (key TEXT PRIMARY KEY, at INTEGER, run TEXT);
       CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, at INTEGER, project TEXT, source TEXT, message TEXT, run TEXT);
+      CREATE TABLE IF NOT EXISTS workflow_checks (id INTEGER PRIMARY KEY, owner TEXT, at INTEGER, message TEXT, run TEXT, attention INTEGER);
+      CREATE INDEX IF NOT EXISTS workflow_checks_owner ON workflow_checks(owner, id);
       CREATE VIRTUAL TABLE IF NOT EXISTS history USING fts5(id UNINDEXED, title, body);
     `);
     this.events = new ReviewEvents(this.db);
@@ -109,9 +128,21 @@ export class Director {
     this.index = new Map();
   }
   get workflows() {
-    return this.engine.store.state.directorPaused ? [] : (this.engine.store.state.workflows ?? []);
+    return this.engine.store.state.directorPaused ? [] : (this.engine.store.state.workflows ?? []).filter(w => !w.paused);
   }
-  log(policy, message, run = null) {
+  latest() {
+    const saved = this.engine.store.state.workflows;
+    if (this.snapshot && saved === this.saved) return this.snapshot;
+    this.saved = saved;
+    const read = this.db.prepare('SELECT * FROM workflow_checks WHERE owner=? ORDER BY id DESC LIMIT 1');
+    this.snapshot = Object.fromEntries((saved ?? []).map(w => [workflowKey(w), read.get(workflowKey(w))]));
+    return this.snapshot;
+  }
+  history(owner) {
+    return this.db.prepare('SELECT * FROM workflow_checks WHERE owner=? ORDER BY id DESC LIMIT 100').all(owner);
+  }
+  log(policy, message, run = null, attention = false) {
+    if (this.result && !this.result.attention) this.result = { message, run, attention };
     this.db
       .prepare('INSERT INTO activity(at,project,source,message,run) VALUES(?,?,?,?,?)')
       .run(Date.now(), policy.workspaceId ?? policy.projectId, policy.source, message, run);
@@ -162,8 +193,7 @@ export class Director {
     if (this.busy || this.engine.stopping) throw new InputError('A check is already running or the service is stopping.', 409);
     if (!target || typeof target !== 'object' || Array.isArray(target)) throw new InputError('Choose an enabled workflow.');
     if (Object.keys(target).length === 0) return this.tick(new Date(), true);
-    const selected = this.workflows.find(policy => policy.workspaceId && policy.workspaceId === target?.workspaceId &&
-      policy.source === target.source && policy.mode === target.mode && policy.connectionId === target.connectionId && policy.connector === target.connector);
+    const selected = this.workflows.find(policy => isDeepStrictEqual(policy, target));
     if (!selected) throw new InputError('Workflow changed. Refresh before checking it.', 409);
     await this.tick(new Date(), true, false, selected);
   }
@@ -178,15 +208,26 @@ export class Director {
         const { workspaceId, projectId, source, mode, trigger } = policy;
         const owner = workspaceId ?? projectId;
         const members = workflowProjects(this.live, policy);
-        if (!members.length && !queuePolicy(policy)) continue;
+        if (trigger === 'manual' && !manual) continue;
+
         const window = !eventsOnly && trigger !== 'webhook' && slot(source, now, policy.times, trigger);
-        const scheduled = manual || (window && this.claim([owner, source, mode, window].join(':')));
+        const scheduled = manual || (window && this.claim([owner, policy.id ?? source, mode, window].join(':')));
         const notified = trigger !== 'schedule' && (source === 'reviews'
           ? pending.some(event => !event.run.startsWith('tickets:'))
           : source === 'tickets' && pending.some(event => event.run === 'tickets:' + workspaceId && event.sha === ticketBinding(policy)));
         if (!scheduled && !notified) continue;
+        this.result = { message: 'No new activity', attention: false };
         try {
-          if (source === 'reviews') {
+          if (!members.length && !queuePolicy(policy) && !(workspaceId === 'all' && ['briefing','check'].includes(source)))
+            throw new Error('Reconnect a repository in this workspace.');
+          if (source === 'briefing') {
+            const scope = workspaceOf(this.live, workspaceId === 'all' ? undefined : workspaceId);
+            const summary = briefing(this.engine, undefined, scope);
+            const decision = summary.rows.find(row => row.state === 'Needs you');
+            this.log(policy, summary.message, decision?.id, Boolean(decision));
+          } else if (source === 'check') {
+            await this.investigate(policy);
+          } else if (source === 'reviews') {
             await this.review(policy, scheduled ? null : pending);
             if (scheduled && policy.catchup) {
               const due = catchupSlot(policy.catchup, now);
@@ -194,7 +235,7 @@ export class Director {
                 if (!this.workflows.includes(policy) || this.engine.stopping) break;
                 if (!manual && !(due && this.claim([project.id, 'inbox', due].join(':')))) continue;
                 try { await this.inbox(policy, project); }
-                catch (error) { this.log(policy, project.name + ' · ' + String(error.message).slice(0, 300)); }
+                catch (error) { this.log(policy, project.name + ' · ' + String(error.message).slice(0, 300), null, true); }
               }
             }
           } else {
@@ -203,13 +244,34 @@ export class Director {
             await this.scan(policy, project, now);
           }
         } catch (error) {
-          this.log(policy, 'Needs attention · ' + String(error.message).slice(0, 300));
+          this.log(policy, 'Needs attention · ' + String(error.message).slice(0, 300), null, true);
+        } finally {
+          const { message, run, attention } = this.result;
+          this.result = null;
+          this.snapshot = null;
+          this.db.prepare('INSERT INTO workflow_checks(owner,at,message,run,attention) VALUES(?,?,?,?,?)')
+            .run(workflowKey(policy), Date.now(), message, run ?? null, Number(attention));
         }
       }
       for (const event of pending) this.events.complete(event);
     } finally {
       this.busy = false;
     }
+  }
+  async investigate(policy) {
+    if (policy.mode === 'observe') return this.log(policy, 'Would investigate · ' + policy.prompt.slice(0, 165));
+    const owner = workflowKey(policy);
+    const existing = this.engine.runs.find(r => r.workflowKey === owner && activeStatuses.has(r.status));
+    if (existing) return this.log(policy, 'Already in progress', existing.id);
+    const run = await this.live.create({
+      projectId: 'auto', workspaceId: policy.workspaceId === 'all' ? undefined : policy.workspaceId,
+      kind: 'answer', execution: 'auto', localOnly: true,
+      input: ['Investigate read-only. Report findings with evidence and identify missing access.', policy.prompt,
+        'Success criteria', policy.success].join('\n'),
+    }, { director: true, workflow: policy });
+    run.workflowKey = owner;
+    this.engine.store.save();
+    this.log(policy, 'Investigation started', run.id);
   }
   async inbox(policy, project) {
     const service = this.live.connectors;
@@ -258,7 +320,7 @@ export class Director {
       if (this.engine.runs.some(run => run.input === item.input || run.ticket?.sourceUrl === item.input) ||
           this.engine.store.state.tasks?.some(task => task.input?.includes(item.input))) continue;
       if (mode === 'observe') {
-        this.log(policy, 'Would pick up · ' + item.input.slice(0, 165));
+        this.log(policy, 'Would pick up · ' + item.input.slice(0, 165), null, true);
         return;
       }
       if (!this.workflows.includes(policy) || this.engine.stopping) return;
@@ -321,11 +383,11 @@ export class Director {
         const key = JSON.stringify([policy.mode, pr.url, headSha, state, state === 'changes' ? pr.changesRequestedAt : null]);
         if (!this.workflows.includes(policy) || this.engine.stopping || !this.claim(key)) continue;
         if (run.watchKey) {
-          this.log(policy, 'Linked PR needs attention · ' + state + ' · ' + pr.url, run.id);
+          this.log(policy, 'Linked PR needs attention · ' + state + ' · ' + pr.url, run.id, true);
           continue;
         }
         if (policy.mode === 'observe') {
-          this.log(policy, 'Would address ' + state + ' · ' + pr.url, run.id);
+          this.log(policy, 'Would address ' + state + ' · ' + pr.url, run.id, true);
           continue;
         }
         let count = 0,
@@ -335,7 +397,7 @@ export class Director {
           prior = this.engine.runs.find((r) => r.id === prior.previousRunId);
         }
         if (count >= 2) {
-          this.log(policy, 'Needs attention · automatic repair limit', run.id);
+          this.log(policy, 'Needs attention · automatic repair limit', run.id, true);
           continue;
         }
         const next = await this.live.pullRequests.repair(run.id, state === 'changes' ? 'review' : 'ci');
@@ -343,7 +405,7 @@ export class Director {
         this.engine.store.save();
         this.log(policy, 'Addressing ' + state + ' · ' + pr.url, next.id);
       } catch (error) {
-        this.log(policy, 'Needs attention · ' + String(error.message).slice(0, 300), run.id);
+        this.log(policy, 'Needs attention · ' + String(error.message).slice(0, 300), run.id, true);
       }
     }
   }

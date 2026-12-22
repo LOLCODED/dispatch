@@ -456,3 +456,68 @@ test('revoking a shared connection during a scan prevents pickup', async t => {
   assert.equal(adapter.calls.length, 0);
   assert.equal(engine.runs.length, 0);
 });
+
+test('paused and manual workflows ignore scheduled ticks, and a briefing never needs a repository or provider', async t => {
+  const { live, engine, adapter } = await fixture(t);
+  live.projects.splice(0);
+  const director = new Director(engine);
+  const now = new Date(2026, 11, 21, 9, 15);
+  const draft = { workspaceId: 'all', source: 'briefing', mode: 'observe', trigger: 'schedule', paused: true };
+  const save = policy => live.settingsRegistry.set('director.workflows', [policy]);
+  await save(draft);
+  await director.tick(now);
+  await director.checkNow();
+  await assert.rejects(director.checkNow(draft), /changed/);
+  assert.deepEqual(director.recent(), []);
+  await save({ ...draft, trigger: 'manual', paused: false });
+  await director.tick(now);
+  assert.deepEqual(director.recent(), []);
+  await director.checkNow(director.workflows[0]);
+  assert.match(director.recent()[0].message, /Needs you/);
+  await save({ ...draft, paused: false });
+  await director.tick(now);
+  await director.tick(now);
+  assert.equal(director.history('all:briefing:').length, 2);
+  assert.equal(director.latest()['all:briefing:'].attention, 0);
+  assert.equal(adapter.calls.length, 0);
+  assert.throws(() => policies(live, [{ ...draft, trigger: 'webhook' }]), /trigger/);
+  assert.throws(() => policies(live, [{ ...draft, paused: 'false' }]), /pause/);
+});
+
+test('custom checks require explicit active mode, run read-only and keep distinct schedules and history', async t => {
+  const { live, engine, adapter } = await fixture(t, () => ({ sessionId: 'check', outcome: 'completed', summary: 'Reviewed.' }));
+  live.projects.splice(0);
+  const director = new Director(engine);
+  const draft = { source: 'check', workspaceId: 'all', id: 'abc', prompt: 'Investigate failed builds',
+    success: 'Identify the first failure', mode: 'observe', trigger: 'manual', notify: 'attention' };
+  assert.throws(() => policies(live, [{ ...draft, success: '' }]), /success/);
+  assert.throws(() => policies(live, [draft, draft]), /one workflow/);
+  const save = mode => live.settingsRegistry.set('director.workflows', [{ ...draft, mode }, { ...draft, id: 'def' }]);
+  await save('observe');
+  await director.checkNow(draft);
+  assert.equal(adapter.calls.length, 0);
+  await save('active');
+  await assert.rejects(director.checkNow(draft), /changed/);
+  await director.checkNow(director.workflows[0]);
+  const [run] = engine.runs;
+  assert.ok(run, director.recent()[0].message);
+  await settle(engine, run);
+  assert.equal(run.kind, 'answer');
+  assert.equal(run.localOnly, true);
+  assert.equal(run.projectId, null);
+  assert.equal(adapter.calls[0].readOnly, true);
+  assert.match(run.input, /Identify the first failure/);
+  assert.equal(director.latest()['all:check:abc'].run, run.id);
+  assert.deepEqual(director.history('all:check:def'), []);
+});
+
+test('creating a workflow from Home only infers an editable definition for explicit requests', async () => {
+  const { workflowRequest, suggestWorkflow } = await import('../src/workflow-definition.mjs');
+  assert.equal(workflowRequest('Please review the workflow code'), null);
+  assert.equal(workflowRequest('Check my tickets'), null);
+  assert.equal(workflowRequest('Pause all workflows'), null);
+  const prompt = workflowRequest('Create a workflow to prepare a briefing on weekdays at 8:15 am');
+  assert.deepEqual(suggestWorkflow(prompt), { source: 'briefing', trigger: 'schedule', mode: 'observe', times: ['08:15'] });
+  assert.equal(suggestWorkflow(workflowRequest('Review incoming pull requests')).source, 'check');
+  assert.equal(suggestWorkflow('Monitor assigned tickets').source, 'tickets');
+});
