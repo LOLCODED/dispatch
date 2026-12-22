@@ -101,6 +101,10 @@ test('desktop requires service authentication and refuses foreign origins and br
   }
   assert.equal((await request('/api/workspace')).status, 401);
   assert.equal((await request('/api/terminals/profiles')).status, 401);
+  const move = { token: 'unknown', operation: 'move' };
+  assert.equal((await request('/api/director/ticket-moves', undefined, undefined, move)).status, 401);
+  assert.equal((await request('/api/director/ticket-moves', auth, 'https://example.org', move)).status, 403);
+  assert.equal((await request('/api/director/ticket-moves', auth, undefined, move)).status, 409);
   assert.equal((await request('/api/terminals/profiles', auth, undefined, { profile: 'constructor' })).status, 400);
   assert.equal((await request('/api/workspace', auth, 'https://example.org')).status, 403);
   const reply = await request('/api/workspace', auth);

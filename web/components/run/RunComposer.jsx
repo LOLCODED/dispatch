@@ -59,13 +59,15 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
   const conversation = state.desktop && run.kind === 'answer' && mode === 'followup';
   const [preview, setPreview] = useState(null), [lookup, setLookup] = useState('');
   const canPreview = state.desktop && run.director && conversation && !question;
+  const readBoard = (input, connectionId) => api('/api/director/messages', {
+    kind: 'previewMove', input, connectionId, workspaceId: run.scope?.id,
+    projectId: run.repositorySelection?.mode === 'manual' ? run.projectId : 'auto',
+  });
   const checkBoard = (input, connectionId) => perform(async () => {
     setQuestion(null);
+    setPreview(null);
     setLookup(input);
-    const result = await api('/api/director/messages', {
-      kind: 'previewMove', input, connectionId, workspaceId: run.scope?.id,
-      projectId: run.repositorySelection?.mode === 'manual' ? run.projectId : 'auto',
-    });
+    const result = await readBoard(input, connectionId);
     if (input === draft) setDraft('');
     setPreview(result);
   });
@@ -88,7 +90,8 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
   const keys = event => { submitOnShortcut(event, keybinds.send); acceptSuggestion(event, suggestion, draft, setDraft); };
   const change = event => { setDraft(event.target.value); setSavedTask(''); };
   return <>
-    {preview && <TicketPreview result={preview} dismiss={() => setPreview(null)}/>}
+    {preview && <TicketPreview result={preview} dismiss={() => setPreview(null)}
+      onRecheck={connectionId => readBoard(lookup, connectionId)}/>}
     <form onSubmit={submit} onPaste={attachments.pasted.paste} className={`composer run-composer ${drop.over ? 'is-drop-target' : ''}`} {...drop.handlers}>
     <label className="sr-only" htmlFor={field}>{question ? 'Your answer' : 'Continue this ticket'}</label>
     <CommandTextarea ref={composerRef} id={field} value={draft} accent={!question} onChange={change} onKeyDown={keys} placeholder={conversation ? 'Reply to Dispatch…' : suggestion ?? placeholders[mode]} aria-describedby={suggestion ? hint : undefined} maxLength={12000} rows={2} disabled={locked}/>
@@ -97,7 +100,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
     {choice?.kind === 'connection' && <div className="composer-actions">{choice.candidates.map(item =>
       <button type="button" key={item.id} disabled={busy} onClick={() => checkBoard(lookup, item.id)}>{item.name}</button>)}</div>}
     <div className="composer-bar">
-      <div className="composer-pickers">{conversation ? <small className="muted">Read only</small> : run.kind !== 'landing' && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError}/>}</div>
+      <div className="composer-pickers">{conversation ? <small className="muted">{preview ? 'Read-only agent' : 'Read only'}</small> : run.kind !== 'landing' && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError}/>}</div>
       <div className="composer-actions">
         {canPreview && !preview && !draft && !choice && isTicketMove(run.input) &&
           <button type="button" className="check-board" disabled={busy} onClick={() => checkBoard(run.input)}>{busy ? 'Checking…' : 'Check board'}</button>}

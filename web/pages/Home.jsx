@@ -95,7 +95,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         }
         if (result.message) {
           edit('');
-          show(result);
+          show(result.board ? { ...result, lookup: { input: request.input, projectId: request.projectId, workspaceId } } : result);
           refresh();
           return;
         }
@@ -165,7 +165,8 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         <Link href={'/chat/' + topic.id}>Open chat <ArrowUpRight size={14}/></Link>
       </div>
     </article>}
-    {response?.board ? <TicketPreview result={response} dismiss={() => show(null)}/> : response && (
+    {response?.board ? <TicketPreview result={response} dismiss={() => show(null)}
+      onRecheck={connectionId => api('/api/director/messages', { ...response.lookup, kind: 'previewMove', connectionId })}/> : response && (
         <section className="desk-question" aria-live="polite">
           <div className="desk-title"><p>{response.message}</p><button type="button" onClick={() => show(null)}>Dismiss</button></div>
           {response.workflow && <Link href="/workflows" onClick={() => {

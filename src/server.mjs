@@ -6,6 +6,7 @@ import { verifyEvent, verifyTicketEvent } from './review-events.mjs';
 import { workspaceOf } from './workspaces.mjs';
 import { reviewOutcome, linkedBlockers } from './briefing.mjs';
 import { isTicketMove } from './ticket-move.mjs';
+import { ticketMove } from './ticket-move-service.mjs';
 import { assigned, blockers, reviewExcerpt, briefing, desktopTaskKind, intent } from './director-control.mjs';
 import { stagedSchedules } from './schedule-import.mjs';
 import { Director } from './director.mjs';
@@ -223,6 +224,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           if (run.kind !== 'answer') throw new InputError('Choose a conversation.', 404);
           return json(res, 200, { id: run.id, answer: run.question || run.summary?.slice(0, 4000) });
         }
+        if (req.method === 'POST' && path === '/api/director/ticket-moves')
+          return json(res, 200, await ticketMove(live, await jsonBody(req, 2048)));
         if (req.method==='POST' && path==='/api/director/messages') {
           if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
           const input = await body(req, runBodyLimit);
