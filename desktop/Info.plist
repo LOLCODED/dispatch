@@ -3,6 +3,7 @@
 <key>CFBundleExecutable</key><string>Dispatch</string>
 <key>CFBundleIdentifier</key><string>com.lolcoded.dispatch.v2</string>
 <key>CFBundleName</key><string>Dispatch</string>
+<key>CFBundleIconFile</key><string>Dispatch.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>2</string>
 <key>NSMicrophoneUsageDescription</key><string>Use the microphone when you dictate a Dispatch message.</string>
