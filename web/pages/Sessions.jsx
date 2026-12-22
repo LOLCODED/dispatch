@@ -21,6 +21,7 @@ import { blockedQuestion } from './Run';
 import { WorkspacePicker, useDesktopWorkspace } from '@/components/DesktopWorkspace';
 import { ListControls, Pager, useListControls, usePage } from '@/components/ListControls';
 import { filterSort, textMatches } from '@/lib/list-view.mjs';
+import { appShortcut, appShortcutLabel } from '@/lib/shell.mjs';
 
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 function WorkPanel({ id, panel, onReference }) {
@@ -248,12 +249,12 @@ function SessionDesk({ workspace, embedded, detached }) {
     if (detached) return;
     function shortcut(event) {
       if (launch || document.querySelector('[role="dialog"],[role="alertdialog"]') || event.target.closest?.('.session-rename')) return;
-      if (event.metaKey && event.key.toLowerCase() === 't') {
+      if (appShortcut(event, 't')) {
         event.preventDefault();
         toggle(false);
         configure(true);
       }
-      if (event.metaKey && event.key.toLowerCase() === 'f') {
+      if (appShortcut(event, 'f')) {
         event.preventDefault();
         showSessions();
       }
@@ -286,7 +287,7 @@ function SessionDesk({ workspace, embedded, detached }) {
       <div className="desk-title">
         {!embedded && <div className="desk-tools"><h2>CLI</h2>{workspace.groups.length > 0 && <WorkspacePicker workspace={workspace}/>}</div>}
         <div className="desk-tools session-actions">
-          <button aria-label="All sessions" aria-expanded={browse} title="Search sessions (⌘F)" onClick={() => { controls.setQuery(''); if (browse) toggle(false); else showSessions(); }}>
+          <button aria-label="All sessions" aria-expanded={browse} title={`Search sessions (${appShortcutLabel('F')})`} onClick={() => { controls.setQuery(''); if (browse) toggle(false); else showSessions(); }}>
             <Search size={18}/>{items.length > 0 && <span>{items.length}</span>}
           </button>
           {active && launcher}
@@ -296,7 +297,7 @@ function SessionDesk({ workspace, embedded, detached }) {
         if (event.key === 'Enter' && event.target.type === 'search' && page.items.length) open(page.items[0].id);
         if (event.key === 'Escape') { controls.setQuery(''); toggle(false); }
       }}>
-        <ListControls controls={controls} sorts={sorts} searchLabel="Search sessions" placeholder="Search sessions · ⌘F"/>
+        <ListControls controls={controls} sorts={sorts} searchLabel="Search sessions" placeholder={`Search sessions · ${appShortcutLabel('F')}`}/>
       </div>}
       {browse && <div className="session-results">
         {!matches.length && <p>No matching sessions.</p>}

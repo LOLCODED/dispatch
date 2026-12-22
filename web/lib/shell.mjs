@@ -1,0 +1,28 @@
+// The desktop app around the page: Electron on Linux, WebKit on macOS, or none in a browser.
+const electron = () => globalThis.window?.dispatchShell;
+const webkit = () => globalThis.window?.webkit?.messageHandlers;
+
+export const profileName = () => electron()?.profileName() ?? globalThis.window?.dispatchProfile;
+
+export function onProfileName(listener) {
+  if (electron()) return electron().onProfileName(listener);
+  window.addEventListener('dispatch-profile', listener);
+  return () => window.removeEventListener('dispatch-profile', listener);
+}
+
+export const canSwitchProfiles = () => Boolean(electron() || webkit()?.profiles);
+export const showProfiles = () => electron() ? electron().showProfiles() : webkit()?.profiles.postMessage('show');
+export const lacksDictation = () => Boolean(electron());
+export const reportAttention = status => electron()?.attention(status);
+export const sendToPanelHost = data => window.dispatchPanel ? window.dispatchPanel.send(data) : webkit().panel.postMessage(data);
+
+export const isMac = (platform = globalThis.navigator?.platform ?? '') => /Mac|iPhone|iPad/.test(platform);
+
+// Terminals need plain Ctrl+letter, so app shortcuts off the Mac add Shift.
+export function appShortcut(event, letter, mac = isMac()) {
+  if (event.key.toLowerCase() !== letter || event.altKey) return false;
+  return event.metaKey || (!mac && event.ctrlKey && event.shiftKey);
+}
+
+export const appShortcutLabel = (letter, mac = isMac()) => mac ? `⌘${letter}` : `Ctrl+Shift+${letter}`;
+export const searchShortcutLabel = (mac = isMac()) => mac ? '⌘ K' : 'Ctrl K';

@@ -82,7 +82,14 @@ export function Screen({ session }) {
       stream?.listeners.delete(session.id);
     };
   }, [path, session.status, stream]);
+  function appKey(e) {
+    const selected = e.key.toLowerCase() === 'c' && getSelection().toString();
+    if (!selected) return;
+    e.preventDefault();
+    navigator.clipboard.writeText(selected).catch(() => setProblem('Could not copy the selection.'));
+  }
   function key(e) {
+    if (e.ctrlKey && e.shiftKey && !e.altKey) return appKey(e);
     if ((e.shiftKey && e.key === 'Tab') || (e.ctrlKey && [']', '[', 'k', 'K'].includes(e.key)) || e.metaKey || e.isComposing || session.status !== 'running') return;
     let input = Object.hasOwn(keys, e.key) ? keys[e.key] : null;
     if (Object.hasOwn(arrows, e.key)) input = '\x1b' + (frame?.application ? 'O' : '[') + arrows[e.key];

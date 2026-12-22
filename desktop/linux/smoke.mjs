@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { _electron } from '@playwright/test';
+import { alive, runningEndpoint } from './service.mjs';
+
+const data = mkdtempSync(join(tmpdir(), 'dispatch-smoke-')), shots = process.argv[2];
+const app = await _electron.launch({ args: [import.meta.dirname], env: { ...process.env, DISPATCH_DESKTOP_DATA: data } });
+const electronProcess = app.process(), services = new Set(), limitMs = 45000;
+app.context().setDefaultTimeout(8000);
+
+async function until(read, what) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const value = await Promise.resolve().then(read).catch(() => null);
+    if (value) return value;
+    await delay(50);
+  }
+  throw new Error(`Timed out waiting for ${what}.`);
+}
+const pages = async () => (await Promise.all(app.context().pages().map(async page => ({ page, panel: page.url().startsWith('file:'), visible: await page.evaluate(() => !document.hidden).catch(() => false) }))));
+const workspace = name => until(async () => { for (const { page, panel } of await pages()) if (!panel && await page.getByRole('button', { name: `Switch profile · ${name}`, exact: true }).count()) return page; }, `the ${name} profile`);
+const panel = () => until(async () => (await pages()).find(item => item.panel)?.page, 'the profile panel');
+const panelClosed = () => until(async () => !(await pages()).some(item => item.panel), 'the panel to close');
+const dismiss = button => button.click().catch(error => { if (!/closed/i.test(error.message)) throw error; });
+const shot = async (page, name) => { if (shots) await until(() => page.screenshot({ path: join(shots, `${name}.png`) }), `the ${name} screenshot`); };
+const windows = () => app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().map(window => ({ title: window.getTitle(), visible: window.isVisible() })));
+const press = (keyCode, modifiers = ['control', 'shift']) => app.evaluate(({ BaseWindow }, input) => BaseWindow.getAllWindows()[0].contentView.children.at(-1).webContents.sendInputEvent({ type: 'keyDown', ...input }), { keyCode, modifiers });
+const answerQuit = response => app.evaluate(({ dialog }, choice) => { globalThis.asked = []; dialog.showMessageBox = async options => { globalThis.asked.push(options.detail); return { response: choice }; }; }, response);
+const service = directory => { const endpoint = runningEndpoint(directory); if (endpoint) services.add(endpoint.pid); return endpoint; };
+
+async function switchProfiles(first) {
+  await first.getByRole('button', { name: /Switch profile/ }).click();
+  let dialog = await panel();
+  await shot(dialog, 'panel');
+  await dialog.getByRole('button', { name: 'New local profile' }).click();
+  await dialog.getByLabel('Profile name').fill('This PC');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  assert.match(await dialog.getByRole('alert').textContent(), /unique profile name/);
+  await dialog.getByLabel('Profile name').fill('Work');
+  await dismiss(dialog.getByRole('button', { name: 'Create' }));
+  await panelClosed();
+  const work = await workspace('Work'), catalog = JSON.parse(readFileSync(join(data, 'profiles.json'), 'utf8'));
+  assert.ok(service(join(data, 'Profiles', catalog.profiles[1].id)), 'the new profile has its own service');
+  await work.getByRole('button', { name: /Switch profile/ }).click();
+  dialog = await panel();
+  await dialog.getByRole('button', { name: 'Rename profile' }).click();
+  await dialog.getByLabel('Profile name').fill('Client');
+  await dismiss(dialog.getByRole('button', { name: 'Save' }));
+  await panelClosed();
+  await workspace('Client');
+  assert.equal((await windows())[0].title, 'dispatch · Client');
+}
+
+async function offlineServer() {
+  await (await workspace('Client')).getByRole('button', { name: /Switch profile/ }).click();
+  let dialog = await panel();
+  await dialog.getByRole('button', { name: 'Connect to server' }).click();
+  await dialog.getByLabel('Profile name').fill('Away');
+  await dialog.getByLabel('Server URL').fill('https://127.0.0.1:49151');
+  await dismiss(dialog.getByRole('button', { name: 'Connect' }));
+  dialog = await until(async () => { const page = await panel(); return await page.getByRole('heading', { name: 'Server unavailable' }).count() && page; }, 'the offline panel');
+  await shot(dialog, 'offline');
+  await dismiss(dialog.getByRole('button', { name: 'Close' }));
+  await until(async () => (await windows())[0].title === 'dispatch · This PC', 'the first profile');
+}
+
+async function terminal(page) {
+  await page.goto(new URL('/sessions?new=1', page.url()).href);
+  await page.getByRole('dialog').getByRole('radio', { name: /Shell/ }).click();
+  await page.keyboard.press('Enter');
+  const screen = page.getByRole('application', { name: 'shell terminal' });
+  await screen.click();
+  await page.keyboard.type('echo $((6*7))dispatch');
+  await page.keyboard.press('Enter');
+  await until(async () => (await screen.textContent()).includes('42dispatch'), 'the terminal output');
+  await shot(page, 'terminal');
+}
+
+async function links(page) {
+  await app.evaluate(({ shell }) => { globalThis.opened = []; shell.openExternal = async address => { globalThis.opened.push(address); }; });
+  const click = href => page.evaluate(address => { const link = Object.assign(document.createElement('a'), { href: address, target: '_blank' }); document.body.append(link); link.click(); link.remove(); }, href);
+  await click('https://example.test/docs');
+  await click('file:///etc/hostname');
+  await until(async () => (await app.evaluate(() => globalThis.opened)).length === 1, 'the external link');
+  assert.deepEqual(await app.evaluate(() => globalThis.opened), ['https://example.test/docs']);
+  await click('/sessions');
+  await until(async () => (await windows()).length === 2, 'the detached window');
+  await until(() => app.evaluate(({ BaseWindow }) => {
+    const detached = BaseWindow.getAllWindows().find(window => window.contentView.children[0].webContents.getURL().endsWith('/sessions'));
+    detached?.close();
+    return Boolean(detached);
+  }), 'the detached page');
+  await until(async () => (await windows()).length === 1, 'the detached window to close');
+}
+
+// A session without a notification service blocks the real call, so it is recorded instead.
+async function attention(page) {
+  await app.evaluate(({ app: electron, Notification }) => {
+    globalThis.badges = []; globalThis.notices = [];
+    electron.setBadgeCount = count => globalThis.badges.push(count);
+    Notification.prototype.show = function show() { globalThis.notices.push(this.body); };
+  });
+  await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].hide());
+  await page.evaluate(() => window.dispatchShell.attention({ decisions: 3, alert: 'Fix sign in' }));
+  await until(async () => (await app.evaluate(() => globalThis.badges)).includes(3), 'the needs-you count');
+  assert.deepEqual(await app.evaluate(() => globalThis.notices), ['Fix sign in']);
+  await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].show());
+}
+
+async function closeToTray() {
+  await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].close());
+  await until(async () => (await windows()).every(window => !window.visible), 'the window to hide');
+  assert.ok(alive(service(data).pid), 'work continues with the window closed');
+  await app.evaluate(({ app: electron }) => { electron.emit('second-instance'); });
+  await until(async () => (await windows())[0].visible, 'the window to return');
+}
+
+async function quit() {
+  await answerQuit(0);
+  await press('Q');
+  assert.match(await until(() => app.evaluate(() => globalThis.asked[0]), 'the quit question'), /end 1 live terminal/);
+  assert.ok(alive(service(data).pid), 'keep running leaves the service up');
+  await answerQuit(1);
+  const closed = app.waitForEvent('close');
+  await press('Q').catch(() => {});
+  await closed;
+  assert.deepEqual([...services].filter(alive), [], 'quitting stops every local service');
+}
+
+async function start() {
+  const first = await workspace('This PC');
+  assert.ok(service(data), 'the local service is running');
+  await shot(first, 'home');
+  assert.equal(await first.evaluate(() => typeof window.require), 'undefined');
+  assert.equal(await first.locator('.rail kbd').first().textContent(), 'Ctrl K');
+  return first;
+}
+
+async function smoke() {
+  const first = await start();
+  for (const step of [switchProfiles, offlineServer, links, attention, terminal, closeToTray, quit]) {
+    const began = Date.now();
+    await step(first);
+    console.log(`${step.name}: ${Date.now() - began} ms`);
+  }
+}
+
+const deadline = delay(limitMs, null, { ref: false }).then(() => { throw new Error(`The smoke did not finish in ${limitMs / 1000} s.`); });
+try {
+  await Promise.race([smoke(), deadline]);
+  console.log('Linux app smoke passed.');
+} catch (error) {
+  console.error(error);
+  process.exitCode = 1;
+} finally {
+  electronProcess.kill('SIGKILL');
+  for (const pid of services) if (alive(pid)) process.kill(pid);
+  await delay(500);
+  rmSync(data, { recursive: true, force: true });
+}
+process.exit();

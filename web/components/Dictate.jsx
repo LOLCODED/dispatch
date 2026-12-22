@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Square, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
+import { lacksDictation } from '@/lib/shell.mjs';
 
 const missingBridge = 'Dictation needs the Mac app. Open a local Dispatch profile on this Mac and try again.';
 const failure = error => error?.message || (typeof error === 'string' && error) || 'Dictation lost its connection. Reopen this window and try again.';
@@ -73,6 +74,7 @@ export function Dictate({ disabled, onText, onError, onBusy }) {
       if (current.current?.id === id) reset();
     }
   }
+  if (lacksDictation()) return null;
   return <>
     <IconButton type="button" label={active ? 'Stop dictation' : bridge ? 'Dictate on this Mac' : 'Dictation unavailable'}
       icon={active ? Square : bridge ? Mic : MicOff} disabled={disabled && !active} aria-pressed={active} onClick={toggle}/>

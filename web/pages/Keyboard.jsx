@@ -5,6 +5,7 @@ import { SettingsTabs } from '@/components/SettingsTabs';
 import { IconButton } from '@/components/IconButton';
 import { comboOf, conflictOf, keybindActions, keybindDefaults, modifiersFrom } from '@/lib/keybinds.mjs';
 import { shortcutLabel, usePreferences } from '@/lib/preferences';
+import { isMac } from '@/lib/shell.mjs';
 
 const fixed = [
   ['Escape', 'Leave full screen, close the drawer or a preview'],
@@ -65,7 +66,7 @@ export function Keyboard() {
   const shortcuts = <section className="panel"><h2>Shortcuts</h2>
     <ul className="shortcut-list">{keybindActions.map(action => <ShortcutRow key={action.id} action={action} combo={keybinds[action.id]} recording={recording?.id === action.id} onRecord={() => { setError(''); setRecording(action); }} onCancel={() => setRecording(null)} onReset={() => setKeybind(action.id, keybindDefaults[action.id])}/>)}</ul>
     {error && <p className="error" role="alert">{error}</p>}
-    <p className="muted">Shortcuts without Ctrl, Alt or ⌘ are ignored while typing. Some browsers keep Alt+letter shortcuts for their own menus.</p>
+    <p className="muted">Shortcuts without {isMac() ? 'Ctrl, Alt or ⌘' : 'Ctrl or Alt'} are ignored while typing. Some browsers keep Alt+letter shortcuts for their own menus.</p>
   </section>;
   return <SettingsLayout title="Keyboard" description="Shortcuts supplement the visible controls; every action also has a button." actions={<IconButton label="Reset all shortcuts" icon={RotateCcw} variant="outline" onClick={() => { setError(''); resetKeybinds(); }}/>}>
     <SettingsTabs label="Keyboard sections" tabs={[

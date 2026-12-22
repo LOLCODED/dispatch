@@ -1,0 +1,179 @@
+import { app, dialog, ipcMain, Menu, Notification } from 'electron';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { panelAction } from './panel-actions.mjs';
+import { dataRoot, profileDirectory, readCatalog, saveCatalog, selectedProfile } from './profiles.mjs';
+import { connectService, quitServices, quitWarning, runningEndpoint } from './service.mjs';
+import { DesktopTray } from './tray.mjs';
+import { profileSession, WorkspaceWindow } from './workspace-window.mjs';
+
+const root = resolve(import.meta.dirname, '../..'), resources = join(root, 'dist/linux'), data = dataRoot();
+
+class Desktop {
+  resources = resources;
+  windows = new Set();
+  endpoints = new Map();
+  waiting = new Map();
+  starting = new Map();
+  quitting = false;
+
+  start() {
+    this.catalog = readCatalog(data);
+    this.node = readFileSync(join(resources, 'node-path'), 'utf8').trim();
+    this.tray = new DesktopTray(this);
+    return this.open(selectedProfile(this.catalog));
+  }
+
+  save(catalog) {
+    saveCatalog(data, catalog);
+    this.catalog = catalog;
+    this.refreshTray();
+  }
+
+  refreshTray() { this.tray.update([...this.waiting.values()].reduce((total, count) => total + count, 0)); }
+
+  service(profile) {
+    if (!this.starting.has(profile.id)) {
+      const connection = connectService({ directory: profileDirectory(data, profile), resources, node: this.node, root })
+        .finally(() => this.starting.delete(profile.id));
+      this.starting.set(profile.id, connection);
+    }
+    return this.starting.get(profile.id);
+  }
+
+  async origin(profile) {
+    if (profile.origin) return profile.origin;
+    const endpoint = await this.service(profile);
+    this.endpoints.set(profile.id, endpoint);
+    return `http://127.0.0.1:${endpoint.port}`;
+  }
+
+  async open(profile, window, address) {
+    const origin = await this.origin(profile);
+    if (this.quitting) return;
+    const target = window && this.windows.has(window) ? window : this.addWindow();
+    target.show(profile, origin, address);
+    this.remember(profile);
+  }
+
+  openFromMenu(profile) { this.open(profile, this.recent()).catch(error => this.fail(error)); }
+
+  addWindow() {
+    const window = new WorkspaceWindow(this);
+    this.windows.add(window);
+    return window;
+  }
+
+  recent() { return this.last && this.windows.has(this.last) ? this.last : [...this.windows].at(-1); }
+
+  reveal() {
+    const window = this.recent();
+    this.open(window?.profile ?? selectedProfile(this.catalog), window).catch(error => this.fail(error));
+  }
+
+  remember(profile) { if (this.catalog.current !== profile.id) this.save({ ...this.catalog, current: profile.id }); }
+
+  focused(window) {
+    this.last = window;
+    if (window.profile) this.remember(window.profile);
+  }
+
+  keepOpen(window) { return !this.quitting && this.windows.size === 1 && this.windows.has(window); }
+
+  closed(window) { this.windows.delete(window); }
+
+  detach(page, url) {
+    this.open(this.catalog.profiles.find(({ id }) => id === page.profileId), null, url).catch(error => this.fail(error));
+  }
+
+  unreachable(window, description) {
+    if (window.profile.origin) window.openPanel('offline', `Check the address and your network, then retry. (${description})`);
+    else if (!runningEndpoint(profileDirectory(data, window.profile))) this.open(window.profile, window).catch(error => this.fail(error));
+  }
+
+  renamed(profile) { for (const window of this.windows) window.rename(profile); }
+
+  async erase(profile) {
+    for (const window of this.windows) window.profile?.id === profile.id ? window.window.destroy() : window.forget(profile.id);
+    this.waiting.delete(profile.id);
+    this.refreshTray();
+    await profileSession(profile).clearStorageData();
+  }
+
+  shortcut(action) {
+    if (action === 'window') this.open(selectedProfile(this.catalog)).catch(error => this.fail(error));
+    if (action === 'quit') this.quit().catch(error => this.fail(error));
+  }
+
+  fail(error) { dialog.showErrorBox('dispatch could not continue', error.message); }
+
+  attention(contents, { decisions, alert }) {
+    const window = [...this.windows].find(item => item.owns(contents)), page = window?.owns(contents);
+    if (!page || !Number.isSafeInteger(decisions) || decisions < 0) return;
+    this.waiting.set(page.profileId, decisions);
+    this.refreshTray();
+    if (typeof alert !== 'string' || !alert || (window.window.isFocused() && window.page === page)) return;
+    const profile = this.catalog.profiles.find(({ id }) => id === page.profileId);
+    const notice = new Notification({ title: 'dispatch needs you', body: alert.slice(0, 200), icon: join(resources, 'icon.png') });
+    notice.on('click', () => this.open(profile, this.windows.has(window) ? window : undefined).catch(error => this.fail(error)));
+    notice.show();
+  }
+
+  confirmQuit(activity) {
+    const options = { type: 'warning', message: 'Quit dispatch?', detail: quitWarning(activity), buttons: ['Keep running', 'Quit dispatch'], defaultId: 0, cancelId: 0 };
+    return dialog.showMessageBox(options).then(({ response }) => response === 1);
+  }
+
+  async quit() {
+    if (this.quitting) return;
+    this.quitting = true;
+    await Promise.allSettled(this.starting.values());
+    const outcome = await quitServices([...this.endpoints.values()], activity => this.confirmQuit(activity)).catch(() => 'unconfirmed');
+    if (outcome === 'unconfirmed') {
+      const { response } = await dialog.showMessageBox({ type: 'warning', message: 'dispatch couldn’t confirm shutdown', buttons: ['Cancel', 'Quit app only'], defaultId: 0, cancelId: 0,
+        detail: 'A local service may still be running. You can try quitting again or close just the app.' });
+      if (response === 1) return app.exit(0);
+    }
+    if (outcome === 'stopped') return app.exit(0);
+    this.quitting = false;
+  }
+
+  // Only the window's own local service gets the token, and only once per challenge.
+  credentials(contents, details, { isProxy, host, port }) {
+    const page = [...this.windows].map(window => window.owns(contents)).find(Boolean), endpoint = this.endpoints.get(page?.profileId);
+    return !isProxy && details.firstAuthAttempt !== false && host === '127.0.0.1' && port === endpoint?.port ? endpoint.token : null;
+  }
+}
+
+function listen(desktop) {
+  const windowOf = contents => [...desktop.windows].find(window => window.owns(contents)), panelOf = contents => [...desktop.windows].find(window => window.panel?.webContents === contents);
+  const fromPage = event => event.senderFrame === event.sender.mainFrame && windowOf(event.sender);
+  ipcMain.on('show-profiles', event => { if (fromPage(event)) windowOf(event.sender).openPanel(); });
+  ipcMain.on('attention', (event, status) => { if (fromPage(event)) desktop.attention(event.sender, status ?? {}); });
+  ipcMain.on('panel-state', event => { event.returnValue = panelOf(event.sender)?.panelState ?? null; });
+  ipcMain.handle('panel', (event, request) => {
+    const window = panelOf(event.sender);
+    return window ? panelAction(desktop, window, request) : 'Open Profiles to continue.';
+  });
+  app.on('login', (event, contents, details, auth, reply) => {
+    const token = desktop.credentials(contents, details, auth);
+    if (token) { event.preventDefault(); reply('desktop', token); }
+  });
+  app.on('second-instance', () => desktop.reveal());
+  app.on('activate', () => desktop.reveal());
+  app.on('window-all-closed', () => {});
+  app.on('before-quit', () => { desktop.quitting = true; });
+}
+
+// Hidden pages keep refreshing every few seconds, so alerts arrive while the window is closed to the tray.
+app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling');
+mkdirSync(data, { recursive: true, mode: 0o700 });
+app.setPath('userData', join(data, 'Browser'));
+app.enableSandbox();
+if (!app.requestSingleInstanceLock()) app.exit(0);
+else {
+  Menu.setApplicationMenu(null);
+  const desktop = new Desktop();
+  listen(desktop);
+  app.whenReady().then(() => desktop.start()).catch(error => { desktop.fail(error); app.exit(1); });
+}

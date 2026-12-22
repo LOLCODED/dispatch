@@ -1,3 +1,4 @@
+import { isMac } from './shell.mjs';
 import { createContext, useContext, useEffect, useMemo } from 'react';
 import { MotionConfig } from 'motion/react';
 import { preference } from '@/lib/workspace';
@@ -35,5 +36,4 @@ export function PreferencesProvider({ children }) {
 
 export const usePreferences = () => useContext(PreferencesContext);
 
-const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-export const shortcutLabel = combo => formatCombo(combo, mac);
+export const shortcutLabel = combo => formatCombo(combo, isMac());

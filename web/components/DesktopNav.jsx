@@ -10,6 +10,7 @@ import { newChat, useChats } from '@/lib/chat-list';
 import { boardView } from '@/lib/board.mjs';
 import { byText, filterSort, textMatches } from '@/lib/list-view.mjs';
 import { api, Link, navigate, preference, savePreference, useWorkspace } from '@/lib/workspace';
+import { appShortcut, canSwitchProfiles, onProfileName, profileName, searchShortcutLabel, showProfiles } from '@/lib/shell.mjs';
 
 const pages = [['/sessions', 'CLI', SquareTerminal], ['/workflows', 'Workflows', Workflow]];
 const searchDelayMs = 180;
@@ -106,7 +107,7 @@ export function DesktopNav({ path }) {
   const sessions = state.sessions?.filter(s => s.status === 'running').length ?? 0;
   useEffect(() => {
     const key = event => {
-      if (event.metaKey && event.key.toLowerCase() === 't' && location.pathname !== '/sessions' &&
+      if (appShortcut(event, 't') && location.pathname !== '/sessions' &&
           !document.querySelector('[role="dialog"],[role="alertdialog"]')) {
         event.preventDefault();
         navigate('/sessions?new=1');
@@ -138,7 +139,7 @@ export function DesktopNav({ path }) {
       <Link href="/" title="New chat" aria-label="New chat" aria-current={current === '/' && !path.startsWith('/chat/') ? 'page' : undefined}
         onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); newChat(); }}><Plus size={18}/><span>New chat</span></Link>
       <Dialog.Root open={search} onOpenChange={show}>
-        <Dialog.Trigger aria-label="Search" title="Search (⌘K)"><Search size={18}/><span>Search</span><kbd>⌘ K</kbd></Dialog.Trigger>
+        <Dialog.Trigger aria-label="Search" title={`Search (${searchShortcutLabel()})`}><Search size={18}/><span>Search</span><kbd>{searchShortcutLabel()}</kbd></Dialog.Trigger>
         {search && <Palette state={state} plugins={plugins} close={() => show(false)}/>}
       </Dialog.Root>
       {pages.map(item)}
@@ -155,18 +156,13 @@ export function DesktopNav({ path }) {
 }
 
 function ProfileControl({ hosted }) {
-  const [name, setName] = useState(() => window.dispatchProfile);
-  const profiles = window.webkit?.messageHandlers?.profiles;
-  useEffect(() => {
-    const changed = () => setName(window.dispatchProfile);
-    window.addEventListener('dispatch-profile', changed);
-    return () => window.removeEventListener('dispatch-profile', changed);
-  }, []);
-  if (profiles && name) {
+  const [name, setName] = useState(profileName);
+  useEffect(() => onProfileName(() => setName(profileName())), []);
+  if (canSwitchProfiles() && name) {
     const Icon = hosted ? Server : Laptop;
     return <button className="profile-switch" aria-haspopup="dialog" aria-label={'Switch profile · ' + name}
       title={name + (hosted ? ' · ' + location.host : ' · Local') + ' · Switch profile'}
-      onClick={() => profiles.postMessage('show')}>
+      onClick={showProfiles}>
       <Icon size={18}/><span>{name}</span><ChevronsUpDown size={14}/>
     </button>;
   }

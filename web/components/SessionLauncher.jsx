@@ -3,6 +3,7 @@ import { Dialog } from 'radix-ui';
 import { ArrowUpRight, Asterisk, Check, ChevronDown, CodeXml, CornerDownLeft, Folder, History, LockKeyhole, RefreshCw, MousePointer2, Orbit, Pi, Plus, Shield, SquareTerminal, Terminal, X } from 'lucide-react';
 import { SearchSelect } from '@/components/SearchSelect';
 import { Select } from '@/components/Select';
+import { appShortcutLabel } from '@/lib/shell.mjs';
 import { api, terminal } from '@/lib/workspace';
 
 export const modes = { standard: 'CLI defaults', full: 'Full access', workspace: 'Workspace', 'read-only': 'Read only' };
@@ -24,7 +25,7 @@ export function SessionLauncher({ open, onChange, state, workspaceId, initialFol
   const [busy, starting] = useState(false);
   const launched = useRef(false);
   return <Dialog.Root open={open} onOpenChange={next => { if (!busy) onChange(next); }}>
-    <Dialog.Trigger className="new-session" title="New tab (⌘T)"><Plus size={18}/>New tab</Dialog.Trigger>
+    <Dialog.Trigger className="new-session" title={`New tab (${appShortcutLabel('T')})`}><Plus size={18}/>New tab</Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Overlay className="jump-overlay"/>
       <Dialog.Content className="session-launcher" aria-describedby={undefined}

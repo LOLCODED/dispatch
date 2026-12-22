@@ -1,6 +1,6 @@
 # Dispatch desktop preview
 
-The packaged desktop app requires macOS. It uses the system WebView, a Node 24 service and a Rust PTY helper. On Linux, use the browser interface or [run a private host](HOSTING.md) for the v2 workspace. Keep the built app in this checkout. It uses the checkout's service, assets and the Node executable available at build time. The browser release retains its own data and defaults.
+The desktop app runs on macOS and Linux. Both use a Node 24 service, a Rust PTY helper and the same interface. macOS shows it in the system WebView, Linux in Electron. Elsewhere, use the browser interface or [run a private host](HOSTING.md). Keep the built app in this checkout. It uses the checkout’s service and the Node installation from build time.
 
 ## Start locally
 
@@ -16,9 +16,20 @@ The service uses a private random loopback port and HTTP authentication. Keep th
 
 Enable the providers you use in Settings. You can start conversations, save work and read a configured ticket queue before connecting any repositories. For code changes, connect trusted repositories and confirm their bases and checks. Full access is the default for tracked changes on a new desktop install. It permits commands to reach your files, credentials and network. AFK controls answers on desktop. A workspace groups work and guides routing. Provider permissions control actual file access.
 
+## Linux
+
+Install dependencies, then run `npm run desktop`. It needs Cargo and downloads Electron, about 250 MB, on the first build. `npm run desktop:launcher` adds dispatch to your app launcher with the paths of this checkout. Run it again if you move the checkout.
+
+- Closing the last window keeps dispatch in the tray, with its terminals and agents running. Click the tray icon or start dispatch again to bring it back. The icon shows when a chat needs you, and a notification names it.
+- **Ctrl+Shift+Q** or **Quit dispatch** in the tray menu stops the local services, and asks first if work is running. **Ctrl+Shift+N** opens a window and **Ctrl+Shift+W** closes one. **Ctrl+Shift+T** starts a terminal tab.
+- In a terminal, plain Ctrl shortcuts go to the shell. Use **Ctrl+Shift+C** and **Ctrl+Shift+V** to copy and paste.
+- Data is in `~/.local/share/dispatch-desktop`, separate from an installed release. If the service does not start, read `service.log` there.
+- Dictation is macOS only. Without a system tray, start dispatch again to reopen a closed window.
+- Electron keeps its sandbox on. Distributions that block unprivileged user namespaces, such as recent Ubuntu, need an AppArmor profile that allows them for the Electron binary.
+
 ## Profiles
 
-Click the profile name in the sidebar or use **Profiles** in the menu bar. **This Mac** keeps your existing local data. Choose **Rename Profile…** to give it a name such as Work. **New Local Profile…** starts a separate store with its own repositories, tasks, preferences, CLI panels and workflows. Switching profiles keeps the current window and restores the previous view when you switch back. Press Command-N and select another profile in the new window to work side by side. Dispatch reopens the last selected profile on launch.
+Click the profile name in the sidebar, or use **Profiles** in the macOS menu bar or the Linux tray menu. **This Mac**, or **This PC** on Linux, keeps your existing local data. Choose **Rename Profile…** to give it a name such as Work. **New Local Profile…** starts a separate store with its own repositories, tasks, preferences, CLI panels and workflows. Switching profiles keeps the current window and restores the previous view when you switch back. Press Command-N and select another profile in the new window to work side by side. Dispatch reopens the last selected profile on launch.
 
 Local profiles share the same macOS account, files and command-line credentials. For separate provider sign-ins, choose **Connect to Server…** and [pair a private host](HOSTING.md), or use separate operating system accounts. Additional profiles use separate persistent website storage on macOS 14 and later. On earlier systems that storage lasts until quit, so a server profile needs a fresh pairing on relaunch.
 
@@ -163,7 +174,7 @@ Both endpoints verify `X-Hub-Signature-256` as `sha256=` followed by the lowerca
 
 ## Verification and limits
 
-Run `npm run desktop:build`, `npm run desktop:test`, `npm run check`, `npm run test:unit` and `npm run e2e`. Coverage includes real temporary Git worktrees, revision checks, SQLite recovery, PTY detach and reattach, signed notification handling, and browser fixtures. Provider turns, external connections and the speech bridge use controlled doubles in these tests.
+Run `npm run desktop:build`, `npm run desktop:test`, on Linux `npm run desktop:smoke`, `npm run check`, `npm run test:unit` and `npm run e2e`. Coverage includes real temporary Git worktrees, revision checks, SQLite recovery, PTY detach and reattach, signed notification handling, and browser fixtures. Provider turns, external connections and the speech bridge use controlled doubles in these tests.
 
 Live microphone recognition, webhook delivery through a relay, provider authentication, throughput at high concurrency and end-to-end time and token savings still need live measurements. The native shell is a local development build.
 

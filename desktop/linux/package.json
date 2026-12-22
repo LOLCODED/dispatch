@@ -1,0 +1,8 @@
+{
+  "name": "dispatch-desktop",
+  "productName": "dispatch",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "desktopName": "dispatch-desktop.desktop"
+}

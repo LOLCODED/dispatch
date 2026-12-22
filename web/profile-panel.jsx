@@ -6,13 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListControls, Pager, useListControls, usePage } from '@/components/ListControls';
 import { byText, filterSort, textMatches } from '@/lib/list-view.mjs';
+import { sendToPanelHost as send } from '@/lib/shell.mjs';
 import './styles.css';
 import './profile-panel.css';
 
 // This entry runs only in the bundled, network-disabled profile panel.
-const { profiles, current, screen, dark, problem } = window.panelState;
+const { profiles, current, screen, dark, problem, device = 'Mac' } = window.panelState;
 const active = profiles.find(item => item.id === current);
-const send = data => window.webkit.messageHandlers.panel.postMessage(data);
 const sorts = [{ value: 'default', label: 'Saved order' }, { value: 'name', label: 'Name', compare: byText(p => p.name) }];
 const titles = { list: 'Profiles', local: 'New local profile', server: 'Connect to server', rename: 'Rename profile',
   forget: 'Forget server?', offline: 'Server unavailable' };
@@ -98,7 +98,7 @@ function Panel() {
         <Button data-default onClick={() => submit({ action: 'retry' })}>Retry</Button></footer>
     </>}
     {mode === 'forget' && <>
-      <p>Remove {active.name} from this Mac? Work on the server continues. Sign out or revoke this device on the server to end access.</p>
+      <p>Remove {active.name} from this {device}? Work on the server continues. Sign out or revoke this device on the server to end access.</p>
       <footer><Button data-default variant="ghost" onClick={back}>Cancel</Button>
         <Button variant="destructive" disabled={busy} onClick={() => submit({ action: 'forget' })}>Forget server</Button></footer>
     </>}
@@ -109,8 +109,8 @@ function Panel() {
     }}>
       <label>Profile name<Input name="name" defaultValue={mode === 'rename' ? active.name : ''} required maxLength={50} autoComplete="off"/></label>
       {mode === 'server' && <label>Server URL<Input name="address" placeholder="https://your-private-host" type="url" required autoComplete="off" spellCheck={false}/></label>}
-      {mode === 'local' && <p>Separate work, repositories and settings. Local profiles share this Mac’s CLI accounts.</p>}
-      {mode === 'server' && <p>Use your private HTTPS address. You’ll pair this Mac with a code from the host.</p>}
+      {mode === 'local' && <p>Separate work, repositories and settings. Local profiles share this {device}’s CLI accounts.</p>}
+      {mode === 'server' && <p>Use your private HTTPS address. You’ll pair this {device} with a code from the host.</p>}
       <footer><Button type="button" variant="ghost" onClick={back}>Cancel</Button>
         <Button disabled={busy}>{mode === 'rename' ? 'Save' : mode === 'server' ? 'Connect' : 'Create'}</Button></footer>
     </form>}

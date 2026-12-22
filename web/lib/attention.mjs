@@ -9,10 +9,12 @@ export const clampVolume = value => Number.isFinite(Number(value)) && String(val
 
 const runKey = entry => `${entry.state}:${entry.key}:${entry.latest.id}`;
 
+const askKey = entry => 'decision:' + entry.key + ':' + entry.latest.id;
+
 export function attentionOf({ runs = [], board = {}, desktop }) {
   if (desktop) {
     const { decisions } = desktopBrief(boardView({ runs, board }));
-    return { count: decisions.length, decisions: decisions.length, asks: new Set(decisions.map(entry => 'decision:' + entry.key + ':' + entry.latest.id)) };
+    return { count: decisions.length, decisions: decisions.length, asks: new Set(decisions.map(askKey)), titles: new Map(decisions.map(entry => [askKey(entry), entry.title ?? entry.latest.title])) };
   }
   const { decision, review } = boardView({ runs, board });
   const asks = decision.filter(entry => entry.state === 'decision').map(runKey);
@@ -39,6 +41,12 @@ export function newAskKind(before, now) {
   const fresh = [...now].filter(ask => !before.has(ask));
   if (fresh.some(ask => ask.startsWith('decision:'))) return 'decision';
   return fresh.length > 0 ? 'review' : null;
+}
+
+export function newAskTitle(before, now, titles = new Map()) {
+  const fresh = before === null ? [] : [...now].filter(ask => !before.has(ask) && titles.has(ask));
+  if (fresh.length < 2) return titles.get(fresh[0]) ?? '';
+  return `${titles.get(fresh[0])} and ${fresh.length - 1} more`;
 }
 
 export const hasNewAsk = (before, now) => newAskKind(before, now) !== null;
