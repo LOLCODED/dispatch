@@ -39,6 +39,41 @@ test('desktop migrates once and keeps workspace settings after restart', (t) => 
   second.store.db.close();
 });
 
+test('quitting asks about active work and ignores parked tasks and completed terminals', async t => {
+  const engine = setup(t);
+  const quit = t.mock.fn();
+  const server = createServer(engine, { desktop: { resources: '.', token: 'test', quit } });
+  t.after(() => server.stopDesktop());
+  t.mock.method(Terminals.prototype, 'list', () => [{ status: 'exited' }]);
+  const request = () => new Promise(resolve => {
+    const req = Object.assign(Readable.from(['{"confirmed":false}']), {
+      url: '/api/desktop/quit', method: 'POST',
+      headers: { host: '127.0.0.1:4321', authorization: 'Bearer test', 'content-type': 'application/json' },
+    });
+    server.emit('request', req, {
+      socket: { localPort: 4321 }, setHeader() {}, writeHead(status) { this.status = status; },
+      end(text) { resolve({ status: this.status, body: JSON.parse(text) }); },
+    });
+  });
+  engine.runs.push({ status: 'blocked' });
+  engine.active.set('a', { controller: new AbortController(), promise: Promise.resolve() });
+  assert.deepEqual(await request(), { status: 409, body: { running: 0, working: true } });
+  assert.equal(quit.mock.callCount(), 0);
+  engine.active.clear();
+  assert.equal((await request()).status, 200);
+  assert.equal(quit.mock.callCount(), 1);
+});
+
+test('a terminal resolving its provider during quit cannot outlive the service', async t => {
+  const engine = setup(t);
+  const terminals = new Terminals(engine, '.');
+  t.mock.method(terminals.profiles, 'resolve', async () => ['shell']);
+  const start = terminals.start({ profile: 'shell' });
+  await engine.shutdown();
+  await assert.rejects(start, /Service is stopping/);
+  assert.deepEqual(terminals.list(), []);
+});
+
 test('desktop requires service authentication and refuses foreign origins and branch landing', async (t) => {
   const engine = setup(t);
   const server = createServer(engine, { desktop: { resources: '.', token: 'test' } });

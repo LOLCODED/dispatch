@@ -165,6 +165,19 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.headers.origin && ![`http://${authority}`, `http://localhost:${serverPort(res)}`].includes(req.headers.origin)) throw new InputError('Untrusted origin', 403);
       const url = new URL(req.url, `http://${authority}`), path = url.pathname;
       if (desktop) {
+        if (req.method === 'POST' && path === '/api/desktop/quit' && desktop.quit) {
+          // Only the native app presents the token explicitly. A WebView's
+          // cached Basic credentials must never be enough to quit the service.
+          if (req.headers.origin || req.headers.authorization !== 'Bearer ' + desktop.token) throw new InputError('Native app required.', 403);
+          const { confirmed } = await jsonBody(req);
+          if (typeof confirmed !== 'boolean') throw new InputError('Specify whether quitting was confirmed.');
+          const running = terminals.list().filter(t => t.status === 'running').length;
+          const working = Boolean(engine.active.size || live.pending.size || live.openingPullRequests.size || director.busy);
+          if (!confirmed && (running || working)) return json(res, 409, { running, working });
+          res.setHeader('Connection', 'close');
+          await desktop.quit();
+          return json(res, 200, { quit: true });
+        }
         const tickets = path === '/hooks/tickets';
         if (req.method === 'POST' && (tickets ? desktop.ticketSecret : path === '/hooks/reviews' && desktop.secret)) {
           const chunks=[]; let bytes=0;
@@ -512,10 +525,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   for (const failure of await engine.live.loadConnectors()) console.error(`dispatch: connector ${failure.path} did not load: ${failure.error}`);
   server.on('error', error => { unlock(); console.error(error); process.exitCode = 1; });
   server.listen(port, '127.0.0.1', () => { if (desktop) writeFileSync(join(dataDir,'desktop.json'),JSON.stringify({pid:process.pid,port:server.address().port,token:desktop.token}),{mode:0o600}); console.log(`dispatch: http://127.0.0.1:${server.address().port}`); engine.pump(); });
-  let stopping = false;
-  const stop = async () => {
-    if (stopping) return; stopping = true;
-    stopChecking(); server.stopDesktop?.(); if (desktop) unlinkSync(join(dataDir,'desktop.json')); server.close(); await engine.shutdown(); unlock();
-  };
+  let stopping;
+  const stop = () => stopping ??= shutdown();
+  async function shutdown() {
+    stopChecking();
+    server.stopDesktop?.();
+    server.close();
+    await engine.shutdown();
+    if (desktop) {
+      unlinkSync(join(dataDir, 'desktop.json'));
+      // WebKit can hold a socket open while the app waits for us to exit.
+      // Let the quit response flush, then close any remaining viewers.
+      setTimeout(() => server.closeAllConnections(), 500).unref();
+    }
+    unlock();
+  }
+  if (desktop) desktop.quit = stop;
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }

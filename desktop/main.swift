@@ -14,6 +14,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     lazy var dictation = Dictation(port: endpoint.port)
     var windows = [NSWindow]()
     var attempts = 0
+    var quitting = false
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         for (name, actions) in [("Dispatch",[("Quit Dispatch","terminate:","q")]),("File",[("New Window","newWindow:","n"),("Close","performClose:","w")]),("Edit",[("Undo","undo:","z"),("Cut","cut:","x"),("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")])] {
@@ -31,7 +32,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         if let data = try? Data(contentsOf: directory.appendingPathComponent("desktop.json")),
            let info = try? JSONDecoder().decode(Endpoint.self, from: data), info.pid > 0, kill(info.pid,0) == 0 {
             endpoint = info
-            newWindow(nil)
+            if quitting { finishQuit() } else { newWindow(nil) }
             return
         }
         if attempts == 0 {
@@ -65,11 +66,81 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         DispatchQueue.main.asyncAfter(deadline: .now()+0.1) { self.connect() }
     }
     func fail(_ message: String) {
+        if quitting { NSApp.reply(toApplicationShouldTerminate: true); return }
         let alert = NSAlert()
         alert.messageText = "Dispatch could not start"
         alert.informativeText = message
         alert.runModal()
         NSApp.terminate(nil)
+    }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if quitting { return .terminateLater }
+        guard endpoint != nil || (1...100).contains(attempts) else { return .terminateNow }
+        quitting = true
+        // If launch is still in progress, connect() completes the quit.
+        if endpoint != nil { finishQuit() }
+        return .terminateLater
+    }
+    func finishQuit() {
+        Task { @MainActor in
+            let stopped = await quitService(endpoint)
+            quitting = false
+            NSApp.reply(toApplicationShouldTerminate: stopped)
+        }
+    }
+    struct Activity: Decodable {
+        let running: Int
+        let working: Bool
+    }
+    func confirmQuit(_ activity: Activity) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Quit Dispatch?"
+        var effects = [String]()
+        if activity.running > 0 {
+            effects.append(activity.running == 1 ? "end 1 live terminal" : "end \(activity.running) live terminals")
+        }
+        if activity.working { effects.append("interrupt work in progress") }
+        alert.informativeText = "Quitting will " + effects.joined(separator: " and ") + ". Unsaved work may be lost. Use ⌘W to close a window and keep work running."
+        alert.addButton(withTitle: "Keep Running").keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: "Quit Dispatch").hasDestructiveAction = true
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+    func quitService(_ service: Endpoint) async -> Bool {
+        // The service can predate this app process. Authenticate to the
+        // original endpoint instead of sending a signal to a saved PID.
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:\(service.port)/api/desktop/quit")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer " + service.token, forHTTPHeaderField: "Authorization")
+        for confirmed in [false, true] {
+            if kill(service.pid, 0) != 0 && errno == ESRCH { return true }
+            do {
+                request.httpBody = try JSONEncoder().encode(["confirmed": confirmed])
+                let (data, response) = try await URLSession.shared.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode
+                if status == 409 && !confirmed {
+                    guard confirmQuit(try JSONDecoder().decode(Activity.self, from: data)) else { return false }
+                    continue
+                }
+                if status == 200 {
+                    // Wait for the last PTY and the service to exit before a relaunch.
+                    for _ in 0..<100 {
+                        if kill(service.pid, 0) != 0 && errno == ESRCH { return true }
+                        try await Task.sleep(nanoseconds: 50_000_000)
+                    }
+                }
+            } catch {
+                if kill(service.pid, 0) != 0 && errno == ESRCH { return true }
+            }
+            break
+        }
+        let alert = NSAlert()
+        alert.messageText = "Dispatch couldn't confirm shutdown"
+        alert.informativeText = "The local service may still be running. You can try quitting again or close just the app."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Quit App Only")
+        return alert.runModal() == .alertSecondButtonReturn
     }
     @objc func newWindow(_ sender: Any?) {
         guard endpoint != nil else { return }

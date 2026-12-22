@@ -2,7 +2,7 @@
 
 ## Desktop v2
 
-The [desktop build](DESKTOP.md) keeps the engine, provider adapters, linked repository checks, connector permissions and task board. The macOS shell connects to a private local service with SQLite persistence. It owns windows and on-device dictation. The service owns native PTYs, so closing a viewer leaves the process alive.
+The [desktop build](DESKTOP.md) keeps the engine, provider adapters, linked repository checks, connector permissions and task board. The macOS shell connects to a private local service with SQLite persistence. It owns windows and on-device dictation. The service owns native PTYs, so closing a viewer leaves the process alive. Quitting the app sends an authenticated request to the connected service and waits for it to exit. Live work requires confirmation. The service uses the same shutdown path as a termination signal.
 
 - A workspace in `src/workspaces.mjs` is a named set of saved repository IDs. Routing narrows the candidates before matching names and fingerprints. Runs snapshot the scope for follow-ups. Repository settings and credential grants stay separate. A ticket reader can differ from the repository selected for changes.
 - The desktop briefing projects the existing conversation board into a short list. `src/briefing.mjs` is shared by Home, notifications and the status command. It groups linked PR failures with their owner and keeps unclassified answers distinct from explicit review verdicts. It never schedules work or authorizes delivery.

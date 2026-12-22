@@ -6,7 +6,13 @@ The local macOS build on v2 uses the system WebView, a Node 24 service and a Rus
 
 With dependencies installed and Swift and Cargo available, run `npm run desktop:build` to build without opening a window. `npm run desktop` also launches the app. Open `dist/Dispatch.app` again to reconnect. Command-N opens another window.
 
-The service continues after the window closes. A rebuild won't replace a running service or its asset snapshot. It uses a private random loopback port and HTTP authentication. Keep the contents of `~/Library/Application Support/LOLCODED/Dispatch`, including the connection file, database, logs and credentials, out of source control. To inspect settings from this checkout use `DISPATCH_NATIVE=1 node bin/dispatch.mjs settings list`.
+**Command-W** closes one window. Terminals, tasks and workflows continue in the background, even after the last window closes.
+
+**Command-Q** quits Dispatch and stops the local service. If a terminal is live or work is in progress, Dispatch asks before quitting. Escape keeps everything running. Confirming ends live terminals and interrupts active tasks. Saved panels return disconnected on the next launch. Workflow schedules can run again when the service starts, subject to their saved pause settings.
+
+The service keeps the interface it loaded at startup. After rebuilding, quit with Command-Q and reopen Dispatch to load the new build. If Dispatch cannot verify shutdown, **Quit App Only** may leave the previous service running.
+
+The service uses a private random loopback port and HTTP authentication. Keep the contents of `~/Library/Application Support/LOLCODED/Dispatch`, including the connection file, database, logs and credentials, out of source control. To inspect settings from this checkout use `DISPATCH_NATIVE=1 node bin/dispatch.mjs settings list`.
 
 Enable the providers you use in Settings. You can start conversations, save work and read a configured ticket queue before connecting any repositories. For code changes, connect trusted repositories and confirm their bases and checks. Full access is the default for tracked changes on a new desktop install. It permits commands to reach your files, credentials and network. AFK controls answers on desktop. A workspace groups work and guides routing. Provider permissions control actual file access.
 

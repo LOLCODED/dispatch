@@ -45,6 +45,7 @@ export class Terminals {
   async start({ projectId, runId, profile, access, history, workspaceId, login = false }) {
     if (login && (login !== true || access !== 'standard' || history || projectId || runId)) throw new InputError('Sign in from home with CLI defaults.');
     const [command, ...args] = await this.profiles.resolve(profile, { login, access, history: history === true });
+    if (this.engine.stopping) throw new InputError('Service is stopping.', 503);
     if (this.sessions.size >= 40) throw new InputError('Close an existing session first.');
     const scope = workspaceOf(this.engine.live, workspaceId);
     const run = runId && this.engine.get(runId);
