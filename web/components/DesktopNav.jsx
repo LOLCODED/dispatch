@@ -134,7 +134,7 @@ function ProfileControl({ hosted }) {
   }, []);
   if (profiles && name) {
     const Icon = hosted ? Server : Laptop;
-    return <button className="profile-switch" aria-haspopup="menu" aria-label={'Switch profile · ' + name}
+    return <button className="profile-switch" aria-haspopup="dialog" aria-label={'Switch profile · ' + name}
       title={name + (hosted ? ' · ' + location.host : ' · Local') + ' · Switch profile'}
       onClick={() => profiles.postMessage('show')}>
       <Icon size={18}/><span>{name}</span><ChevronsUpDown size={14}/>

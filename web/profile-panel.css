@@ -1,0 +1,25 @@
+body { background:var(--card); }
+#root { height:auto; overflow:visible; }
+.profile-panel { padding:16px; font-size:14px; }
+.profile-panel header,.profile-panel footer,.profile-item,.profile-item>button:first-child,.profile-actions button { display:flex; align-items:center; gap:10px; }
+.profile-panel header { margin:0 0 12px 6px; }
+.profile-panel h1 { flex:1; font-weight:650; font-size:17px; letter-spacing:-.02em; }
+.profile-panel header button,.profile-item svg,.profile-actions svg,.profile-panel p,.profile-item small { color:var(--muted-foreground); }
+.profiles-list,.profile-actions { display:grid; gap:3px; }
+.profile-item { padding-right:6px; gap:2px; }
+.profile-item>button:first-child,.profile-actions button { text-align:left; padding:10px; min-width:0; width:100%; }
+.profile-item,.profile-actions button,.profile-item>button { border-radius:9px; }
+.profile-item[data-current=true],.profile-item:hover,.profile-actions button:hover,.profile-actions button:focus-visible { background:var(--secondary); }
+.profile-item>button:first-child:focus-visible { outline:none; background:color-mix(in srgb,var(--foreground) 8%,transparent); }
+.profile-item[data-current=true] svg:first-child,.profile-item svg:last-child { color:var(--success); }
+.profile-item span { min-width:0; flex:1; }
+.profile-item strong,.profile-item small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.profile-item strong { font-weight:550; }
+.profile-item small { font-size:12px; }
+.profile-actions { margin-top:10px; padding-top:8px; border-top:1px solid var(--border); }
+.profile-panel p { font-size:13px; line-height:1.55; margin:10px 6px; overflow-wrap:anywhere; }
+.profile-panel p[role=alert] { color:var(--danger); }
+.profile-panel label:not(.list-search) { display:grid; gap:6px; font-size:13px; margin:14px 6px; font-weight:550; }
+.profile-panel input { font-size:15px; font-weight:400; }
+.profile-panel footer { justify-content:flex-end; margin-top:20px; }
+.profile-panel .list-controls { margin:0 5px 10px; }

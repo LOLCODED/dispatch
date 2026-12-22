@@ -1,6 +1,6 @@
 # Dispatch desktop preview
 
-The local macOS build on v2 uses the system WebView, a Node 24 service and a Rust PTY helper. Keep the built app in this checkout. It uses the checkout's service, assets and the Node executable available at build time. The browser release retains its own data and defaults.
+The packaged desktop app requires macOS. It uses the system WebView, a Node 24 service and a Rust PTY helper. On Linux, use the browser interface or [run a private host](HOSTING.md) for the v2 workspace. Keep the built app in this checkout. It uses the checkout's service, assets and the Node executable available at build time. The browser release retains its own data and defaults.
 
 ## Start locally
 
@@ -18,7 +18,7 @@ Enable the providers you use in Settings. You can start conversations, save work
 
 ## Profiles
 
-Click the profile name in the sidebar or use **Profiles** in the menu bar. **This Mac** keeps your existing local data. Choose **Rename Profile…** to give it a name such as Work. **New Local Profile…** starts a separate store with its own repositories, tasks, preferences, CLI panels and workflows. Profiles can stay open side by side. Dispatch reopens the last selected profile on launch.
+Click the profile name in the sidebar or use **Profiles** in the menu bar. **This Mac** keeps your existing local data. Choose **Rename Profile…** to give it a name such as Work. **New Local Profile…** starts a separate store with its own repositories, tasks, preferences, CLI panels and workflows. Switching profiles keeps the current window and restores the previous view when you switch back. Press Command-N and select another profile in the new window to work side by side. Dispatch reopens the last selected profile on launch.
 
 Local profiles share the same macOS account, files and command-line credentials. For separate provider sign-ins, choose **Connect to Server…** and [pair a private host](HOSTING.md), or use separate operating system accounts. Additional profiles use separate persistent website storage on macOS 14 and later. On earlier systems that storage lasts until quit, so a server profile needs a fresh pairing on relaunch.
 

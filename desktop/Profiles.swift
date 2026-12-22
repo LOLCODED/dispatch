@@ -39,7 +39,36 @@ struct ProfileCatalog: Codable {
     }
 }
 
-extension Desktop: WKScriptMessageHandler, NSMenuDelegate {
+// The profile list lives in a bundled page isolated from connected servers.
+final class ProfilePanel: NSView {
+    let web: WKWebView
+    var height: CGFloat = 240 { didSet { needsLayout = true } }
+    var dismiss: (() -> Void)?
+
+    init(frame: NSRect, configuration: WKWebViewConfiguration) {
+        web = WKWebView(frame: .zero, configuration: configuration)
+        super.init(frame: frame)
+        autoresizingMask = [.width, .height]
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.38).cgColor
+        web.wantsLayer = true
+        web.alphaValue = 0
+        web.layer?.cornerRadius = 16
+        web.layer?.masksToBounds = true
+        addSubview(web)
+        needsLayout = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layout() {
+        super.layout()
+        let w = max(1, min(398, bounds.width - 28)), h = max(1, min(height, bounds.height - 28))
+        web.frame = NSRect(x: (bounds.width - w)/2, y: (bounds.height - h)/2, width: w, height: h).integral
+    }
+    override func mouseDown(with event: NSEvent) { dismiss?() }
+    override func cancelOperation(_ sender: Any?) { dismiss?() }
+}
+
+extension Desktop: WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSMenuDelegate {
     func installProfiles(_ menu: NSMenu) {
         let profiles = NSMenu(title: "Profiles")
         profiles.delegate = self
@@ -73,14 +102,133 @@ extension Desktop: WKScriptMessageHandler, NSMenuDelegate {
         }
     }
 
-    // The page can request the native menu. It cannot enumerate profiles,
-    // supply a server address or start a service.
+    // A workspace may only ask to show the switcher. All privileged messages
+    // come from the separate, bundled panel, even when a remote server is open.
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.body as? String == "show", let view = message.webView,
-              view.window?.isKeyWindow == true, let url = view.url, allowed(url, in: view) else { return }
-        let popup = NSMenu()
-        menuNeedsUpdate(popup)
-        popup.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+              let window = view.window, window.isKeyWindow, let url = view.url, allowed(url, in: view) else { return }
+        showPanel(in: window)
+    }
+    func closePanel(_ window: NSWindow) {
+        guard let panel = panels.removeValue(forKey: window) else { return }
+        panel.removeFromSuperview()
+        if let owner = window.workspaceView {
+            window.contentView?.setAccessibilityChildren([owner])
+            window.makeFirstResponder(owner)
+        }
+    }
+    func dismissPanel(_ window: NSWindow) {
+        closePanel(window)
+        if let owner = window.workspaceView, profile(owner)?.origin != nil, owner.url?.host == nil {
+            activate(catalog.profiles[0], in: window)
+        }
+    }
+    func showPanel(in window: NSWindow, screen: String = "list", problem: String = "") {
+        guard let owner = window.workspaceView, let profile = profile(owner) else { return }
+        closePanel(window)
+        let folder = resources.appendingPathComponent("Panel")
+        guard let css = try? String(contentsOf: folder.appendingPathComponent("panel.css"), encoding: .utf8),
+              let script = try? String(contentsOf: folder.appendingPathComponent("panel.js"), encoding: .utf8) else {
+            fail("Rebuild Dispatch to restore the profile interface.")
+            return
+        }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "panel")
+        let panel = ProfilePanel(frame: owner.bounds, configuration: config)
+        panels[window] = panel
+        panel.dismiss = { [weak self, weak window] in if let window { self?.dismissPanel(window) } }
+        window.contentView?.addSubview(panel)
+        window.contentView?.setAccessibilityChildren([panel.web])
+        window.makeFirstResponder(panel.web)
+        dictation(owner)?.lostFocus(owner)
+        owner.evaluateJavaScript("document.documentElement.dataset.theme") { [weak self, weak window] value, _ in
+            guard let self, let window, self.panels[window] === panel else { return }
+            let dark = (value as? String).map { $0 == "dark" } ?? (window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+            struct State: Encodable {
+                let profiles: [Profile]
+                let current: UUID
+                let screen, problem: String
+                let dark: Bool
+            }
+            let state = State(profiles: self.catalog.profiles, current: profile.id, screen: screen, problem: problem, dark: dark)
+            let json = String(decoding: try! JSONEncoder().encode(state), as: UTF8.self)
+            panel.web.configuration.userContentController.addUserScript(WKUserScript(source: "window.panelState = " + json, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            panel.web.navigationDelegate = self
+            panel.web.configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+            panel.web.loadHTMLString("""
+                <!doctype html><html lang="en"><meta charset="utf-8">
+                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+                <title>Dispatch profiles</title><style>\(css)</style><body><div id="root"></div></body></html>
+                """, baseURL: nil)
+        }
+    }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler reply: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame, let view = message.webView, let window = view.window,
+              let panel = panels[window], panel.web === view,
+              let data = message.body as? [String:Any], let action = data["action"] as? String,
+              let owner = window.workspaceView, let current = profile(owner) else {
+            reply(nil, "Open Profiles to continue."); return
+        }
+        if action == "resize", let size = data["height"] as? Int {
+            panel.height = CGFloat(max(size, 100))
+            view.alphaValue = 1
+            reply(true, nil); return
+        }
+        guard window.isKeyWindow, !quitting else { reply(nil, "Focus this window and try again."); return }
+        func finish() { reply(true, nil); closePanel(window) }
+        switch action {
+        case "close": reply(true, nil); dismissPanel(window)
+        case "select":
+            guard let selected = catalog.profiles.first(where: { $0.id.uuidString == data["id"] as? String }) else {
+                reply(nil, "Reopen Profiles and try again."); return
+            }
+            finish()
+            activate(selected, in: window)
+        case "retry":
+            finish()
+            if let address = current.origin { owner.load(URLRequest(url: address)) }
+        case "signout":
+            finish()
+            signOut()
+        case "forget":
+            guard current.origin != nil else { reply(nil, "Choose a server."); return }
+            finish()
+            removeServer(current, in: window)
+        case "local", "server", "rename":
+            let label = (data["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let rename = action == "rename"
+            guard (1...50).contains(label.count), !catalog.profiles.contains(where: {
+                (!rename || $0.id != current.id) && $0.name.caseInsensitiveCompare(label) == .orderedSame
+            }) else { reply(nil, "Choose a unique profile name up to 50 characters."); return }
+            let origin = action == "server" ? Profile.server(data["address"] as? String ?? "") : nil
+            if action == "server" && origin == nil {
+                reply(nil, "Enter an HTTPS address without a path, credentials or query."); return
+            }
+            var next = catalog
+            if rename, let index = next.profiles.firstIndex(where: { $0.id == current.id }) {
+                next.profiles[index].name = label
+            } else {
+                next.profiles.append(Profile(id: UUID(), name: label, origin: origin))
+            }
+            do { try next.save(in: directory); catalog = next }
+            catch { reply(nil, error.localizedDescription); return }
+            finish()
+            if rename {
+                for (window, id) in windows {
+                    if id == current.id { window.title = "Dispatch · " + label }
+                    let page = id == current.id ? window.workspaceView : hiddenViews[window]?[current.id]
+                    if let page {
+                        let scripts = page.configuration.userContentController
+                        scripts.removeAllUserScripts()
+                        scripts.addUserScript(WKUserScript(source: profileScript(label), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+                        page.evaluateJavaScript(profileScript(label))
+                    }
+                }
+            } else if let added = next.profiles.last { activate(added, in: window) }
+        default: reply(nil, "Unknown profile action.")
+        }
     }
     func profileScript(_ name: String) -> String {
         let quoted = String(decoding: try! JSONEncoder().encode(name), as: UTF8.self)
@@ -91,101 +239,51 @@ extension Desktop: WKScriptMessageHandler, NSMenuDelegate {
         catch { NSAlert(error: error).runModal(); return false }
     }
     @objc func focusProfile(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow, let id = windows[window], catalog.current != id else { return }
+        guard let window = notification.object as? NSWindow, let id = windows[window] else { return }
+        rememberProfile(id)
+    }
+    func rememberProfile(_ id: UUID) {
+        guard catalog.current != id else { return }
         var next = catalog
         next.current = id
         _ = saveProfiles(next)
     }
     @objc func selectProfile(_ item: NSMenuItem) {
         guard let profile = catalog.profiles.first(where: { $0.id == item.representedObject as? UUID }) else { return }
-        activate(profile)
+        activate(profile, in: NSApp.keyWindow)
     }
-    func activate(_ profile: Profile) {
-        if let window = NSApp.orderedWindows.first(where: { windows[$0] == profile.id }) {
-            window.makeKeyAndOrderFront(nil)
-        } else { connect(profile) }
-    }
-    @objc func addLocal() { editProfile(remote: false) }
-    @objc func addServer() { editProfile(remote: true) }
-    @objc func renameProfile() { editProfile(remote: false, editing: catalog.selected) }
-
-    func editProfile(remote: Bool, editing: Profile? = nil) {
-        let alert = NSAlert()
-        alert.messageText = editing != nil ? "Rename profile" : remote ? "Connect to a server" : "New local profile"
-        let hint = editing != nil ? "Choose a name for this profile." : remote
-            ? "Enter your private HTTPS address. Pair this Mac with a code from the host."
-            : "Separate history, repositories and settings. Local profiles share this Mac’s command-line accounts."
-        let name = NSTextField(string: editing?.name ?? "")
-        name.placeholderString = "Profile name"
-        name.setAccessibilityLabel("Profile name")
-        let address = NSTextField(string: "")
-        address.placeholderString = "https://your-private-host"
-        address.setAccessibilityLabel("Server URL")
-        let stack = NSStackView(views: remote ? [name, address] : [name])
-        stack.orientation = .vertical
-        stack.frame = NSRect(x: 0, y: 0, width: 330, height: remote ? 58 : 26)
-        for field in remote ? [name,address] : [name] {
-            field.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-        alert.accessoryView = stack
-        alert.window.initialFirstResponder = name
-        alert.informativeText = hint
-        alert.addButton(withTitle: editing != nil ? "Save" : remote ? "Connect" : "Create")
-        alert.addButton(withTitle: "Cancel")
-        while alert.runModal() == .alertFirstButtonReturn {
-            let label = name.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard (1...50).contains(label.count), !catalog.profiles.contains(where: { $0.id != editing?.id && $0.name.caseInsensitiveCompare(label) == .orderedSame }) else {
-                alert.informativeText = "Choose a unique name up to 50 characters."
-                continue
-            }
-            let origin = remote ? Profile.server(address.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)) : editing?.origin
-            if remote && origin == nil {
-                alert.informativeText = "Enter only the HTTPS server address, without a path, credentials or query."
-                continue
-            }
-            var next = catalog
-            if let editing, let index = next.profiles.firstIndex(where: { $0.id == editing.id }) {
-                next.profiles[index].name = label
-                guard saveProfiles(next) else { return }
-                for (window, id) in windows where id == editing.id {
-                    window.title = "Dispatch · " + label
-                    if let view = window.contentView as? WKWebView {
-                        let scripts = view.configuration.userContentController
-                        scripts.removeAllUserScripts()
-                        scripts.addUserScript(WKUserScript(source: profileScript(label), injectionTime: .atDocumentStart, forMainFrameOnly: true))
-                        view.evaluateJavaScript(profileScript(label))
-                    }
-                }
-            } else {
-                let profile = Profile(id: UUID(), name: label, origin: origin)
-                next.profiles.append(profile)
-                if saveProfiles(next) { activate(profile) }
-            }
+    func activate(_ profile: Profile, in window: NSWindow?) {
+        guard let window, windows[window] != nil else { connect(profile); return }
+        closePanel(window)
+        if windows[window] == profile.id {
+            if let view = window.workspaceView, view.url?.host == nil, let url = profile.origin { view.load(URLRequest(url: url)) }
             return
         }
+        connect(profile, replacing: window)
     }
+    func editProfile(_ screen: String) {
+        if let window = NSApp.keyWindow { showPanel(in: window, screen: screen) }
+        else { connect(catalog.selected) }
+    }
+    @objc func addLocal() { editProfile("local") }
+    @objc func addServer() { editProfile("server") }
+    @objc func renameProfile() { editProfile("rename") }
+    @objc func forgetServer() { editProfile("forget") }
     @objc func signOut() {
-        guard let origin = catalog.selected.origin, let view = NSApp.keyWindow?.contentView as? WKWebView,
+        guard let origin = catalog.selected.origin, let view = NSApp.keyWindow?.workspaceView,
               let url = view.url, allowed(url, in: view), url.host == origin.host else { return }
         view.evaluateJavaScript("(() => { const form = document.createElement('form'); form.method = 'post'; form.action = '/disconnect'; document.body.append(form); form.submit(); })()")
     }
-    @objc func forgetServer() {
-        let profile = catalog.selected
-        guard profile.origin != nil else { return }
-        let alert = NSAlert()
-        alert.messageText = "Forget \(profile.name)?"
-        alert.informativeText = "This removes the connection from this Mac. The server and its work keep running. Revoke the device on the server to end its access."
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Forget Server").hasDestructiveAction = true
-        guard alert.runModal() == .alertSecondButtonReturn else { return }
+    func removeServer(_ profile: Profile, in window: NSWindow) {
         var next = catalog
         next.profiles.removeAll { $0.id == profile.id }
         next.current = Profile.primary.id
         guard saveProfiles(next) else { return }
-        for window in windows.filter({ $0.value == profile.id }).keys { window.close() }
+        for other in windows.filter({ $0.value == profile.id && $0.key != window }).keys { other.close() }
+        for key in windows.keys { hiddenViews[key]?.removeValue(forKey: profile.id) }
         if let store = dataStores.removeValue(forKey: profile.id) {
             store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
         }
-        activate(catalog.selected)
+        activate(catalog.selected, in: window)
     }
 }

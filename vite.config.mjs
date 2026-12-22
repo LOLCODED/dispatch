@@ -13,6 +13,12 @@ export default defineConfig(({ mode, command }) => ({
     },
   }],
   resolve: { alias: { '@': fileURLToPath(new URL('./web', import.meta.url)) } },
-  build: { outDir: '../dist/client', emptyOutDir: true },
+  // A locally bundled entry keeps profile management out of remote pages.
+  ...(mode === 'profile-panel' && { define: { 'process.env.NODE_ENV': '"production"' } }),
+  build: mode === 'profile-panel' ? {
+    outDir: '../.dispatch-build/panel', emptyOutDir: true,
+    lib: { entry: fileURLToPath(new URL('./web/profile-panel.jsx', import.meta.url)),
+      formats: ['iife'], name: 'DispatchPanel', fileName: () => 'panel.js', cssFileName: 'panel' },
+  } : { outDir: '../dist/client', emptyOutDir: true },
   server: { host: '127.0.0.1', proxy: { ...Object.fromEntries(['/api'].map(path => [path, { target: 'http://127.0.0.1:4317', changeOrigin: true, configure: proxy => proxy.on('proxyReq', request => request.removeHeader('origin')) }])) } },
 }));

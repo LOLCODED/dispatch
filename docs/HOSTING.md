@@ -10,7 +10,7 @@ Use a dedicated hostname with no other services on it. Never publish the service
 
 ## Run on the server
 
-From a trusted checkout of the v2 branch, install Node.js 24 or later, Git, a Rust toolchain with Cargo, and the command-line providers you use. Run these commands as the account that will own the work.
+On Linux or macOS, install Node.js 24 or later, Git, a Rust toolchain with Cargo, and the command-line providers you use. Open a trusted checkout of the v2 branch. Run these commands as the account that will own the work.
 
 ```sh
 npm ci
@@ -39,4 +39,4 @@ The device receives a secure, HTTP-only cookie valid for 30 days. Each browser o
 - For a lost device, run `npm run host -- devices`, then `npm run host -- revoke <device-id>` using its ID. Revocation closes the device’s live streams and blocks future requests. Work already started on the host continues.
 - To update, finish active work and stop the foreground host with Control-C. Rebuild and start it again with the same data directory and HTTPS origin. Paired devices and saved layouts persist. Live terminal processes end when their host service stops.
 
-On-device dictation and native folder dialogs are local Mac features. Browse server paths from repository settings. A loopback preview URL refers to the viewing device, so use captured evidence when a preview is available only on the server.
+On-device dictation requires the local Mac app. Use the in-app folder browser in repository settings to select one or several server paths. A loopback preview URL refers to the viewing device, so use captured evidence when a preview is available only on the server.

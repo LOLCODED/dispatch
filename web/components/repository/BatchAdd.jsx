@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FolderOpen } from 'lucide-react';
+import { FolderBrowser } from '@/components/FolderBrowser';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/Checkbox';
 import { useAction } from '@/lib/use-action';
@@ -19,14 +19,14 @@ function Candidate({ item, onToggle }) {
 }
 
 // Several folders picked at once are added with the settings the setup form would suggest; each can be tuned afterwards.
-export function BatchAdd({ projects, onAdded }) {
-  const [items, setItems] = useState([]), { busy, error, perform } = useAction();
+export function BatchAdd({ projects, onAdded, hosted }) {
+  const [items, setItems] = useState([]), [browsing, browse] = useState(true), { busy, error, perform } = useAction();
   const saved = path => projects.some(project => project.repositoryPath === path);
-  const pick = () => perform(async () => {
-    const { paths = [] } = await api('/api/folders/pick', { multiple: true });
+  const pick = paths => perform(async () => {
     setItems(await Promise.all(paths.map(path => api('/api/projects/inspect', { repositoryPath: path }).then(
       info => ({ path, info, saved: saved(info.repositoryPath), selected: !saved(info.repositoryPath) }),
       failure => ({ path, error: failure.message, selected: false })))));
+    browse(false);
   });
   const chosen = items.filter(item => item.selected && item.info && !item.saved);
   const add = () => perform(async () => {
@@ -34,10 +34,11 @@ export function BatchAdd({ projects, onAdded }) {
     window.dispatchEvent(new Event('dispatch-refresh')); setItems([]); onAdded?.(chosen.length);
   });
   return <section className="panel batch-add" aria-label="Add several repositories">
-    <Button type="button" variant="outline" disabled={busy} onClick={pick}><FolderOpen aria-hidden="true"/>Choose folders…</Button>
-    {items.length > 0 && <>
+    {browsing ? <FolderBrowser multiple hosted={hosted} initialSelection={items.map(item => item.path)} disabled={busy} onChoose={pick}/>
+      : <Button type="button" variant="outline" disabled={busy} onClick={() => browse(true)}>Change folders</Button>}
+    {!browsing && items.length > 0 && <>
       <ul className="row-list">{items.map((item, index) => <Candidate key={item.path} item={item} onToggle={selected => setItems(items.map((other, position) => position === index ? { ...other, selected } : other))}/>)}</ul>
-      {chosen.length > 0 && <p className="save-warning">dispatch will run each repository's setup commands on your machine before its tasks.</p>}
+      {chosen.length > 0 && <p className="save-warning">dispatch will run each repository's setup commands {hosted ? 'on the server' : 'on your machine'} before its tasks.</p>}
       <Button type="button" disabled={busy || !chosen.length} onClick={add}>Add {chosen.length} {chosen.length === 1 ? 'repository' : 'repositories'}</Button>
     </>}
     {error && <p className="error" role="alert">{error}</p>}

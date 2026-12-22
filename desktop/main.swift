@@ -1,6 +1,10 @@
 import AppKit
 import WebKit
 
+extension NSWindow {
+    var workspaceView: WKWebView? { contentView?.subviews.first as? WKWebView }
+}
+
 struct Endpoint: Decodable {
     let port: Int
     let token: String
@@ -14,6 +18,8 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     var endpoints = [UUID:Endpoint]()
     var dictations = [UUID:Dictation]()
     var windows = [NSWindow:UUID]()
+    var panels = [NSWindow:ProfilePanel]()
+    var hiddenViews = [NSWindow:[UUID:WKWebView]]()
     var dataStores = [UUID:WKWebsiteDataStore]()
     var starting = Set<UUID>()
     var quitting = false
@@ -33,8 +39,8 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         NSApp.mainMenu = menu
         connect(catalog.selected)
     }
-    func connect(_ profile: Profile, attempts: Int = 0) {
-        if profile.origin != nil { openWindow(profile); return }
+    func connect(_ profile: Profile, attempts: Int = 0, replacing window: NSWindow? = nil) {
+        if profile.origin != nil { openWindow(profile, replacing: window); return }
         let directory = profile.directory(in: self.directory)
         if attempts == 0 && !starting.insert(profile.id).inserted { return }
         if let data = try? Data(contentsOf: directory.appendingPathComponent("desktop.json")),
@@ -42,7 +48,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
             starting.remove(profile.id)
             endpoints[profile.id] = info
             if quitting { if starting.isEmpty { finishQuit() } }
-            else { openWindow(profile) }
+            else { openWindow(profile, replacing: window) }
             return
         }
         if attempts == 0 {
@@ -72,7 +78,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
             do { try service.run() } catch { fail(error.localizedDescription, profile); return }
         }
         if attempts >= 100 { fail("Could not reach the local service. Check the desktop service log.", profile); return }
-        DispatchQueue.main.asyncAfter(deadline: .now()+0.1) { self.connect(profile, attempts: attempts + 1) }
+        DispatchQueue.main.asyncAfter(deadline: .now()+0.1) { self.connect(profile, attempts: attempts + 1, replacing: window) }
     }
     func fail(_ message: String, _ profile: Profile? = nil) {
         if let profile { starting.remove(profile.id) }
@@ -162,7 +168,15 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         return check ? try JSONDecoder().decode(Activity.self, from: data) : Activity(running: 0, working: false)
     }
     @objc func newWindow(_ sender: Any?) { connect(catalog.selected) }
-    func openWindow(_ profile: Profile) {
+    func openWindow(_ profile: Profile, replacing window: NSWindow?) {
+        if let window {
+            guard windows[window] != nil else { return }
+            if let web = hiddenViews[window]?.removeValue(forKey: profile.id) {
+                display(web, in: window, profile: profile)
+                if !web.isLoading, web.url?.host == nil, let url = origin(profile) { web.load(URLRequest(url: url)) }
+                return
+            }
+        }
         guard let url = origin(profile) else { return }
         let config = WKWebViewConfiguration()
         if profile.id != Profile.primary.id {
@@ -179,19 +193,35 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         }
         config.userContentController.add(self, name: "profiles")
         config.userContentController.addUserScript(WKUserScript(source: profileScript(profile.name), injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        let web = makeWebView(config, profile)
+        let web = makeWebView(config, profile, replacing: window)
         web.load(URLRequest(url: url))
     }
-    func makeWebView(_ configuration: WKWebViewConfiguration, _ profile: Profile) -> WKWebView {
-        let window = NSWindow(contentRect:NSRect(x:0,y:0,width:1200,height:800),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
+    func display(_ view: WKWebView, in window: NSWindow, profile: Profile) {
+        closePanel(window)
+        if let old = window.workspaceView, let id = windows[window] {
+            dictation(old)?.cancel(old)
+            old.removeFromSuperview()
+            if catalog.profiles.contains(where: { $0.id == id }) { hiddenViews[window, default: [:]][id] = old }
+        }
+        window.title = "Dispatch · " + profile.name
+        windows[window] = profile.id
+        guard let container = window.contentView else { return }
+        view.frame = container.bounds
+        view.autoresizingMask = [.width, .height]
+        container.addSubview(view)
+        container.setAccessibilityChildren([view])
+        window.makeFirstResponder(view)
+        if window.isKeyWindow { rememberProfile(profile.id) }
+    }
+    func makeWebView(_ configuration: WKWebViewConfiguration, _ profile: Profile, replacing existing: NSWindow? = nil) -> WKWebView {
+        let window = existing ?? NSWindow(contentRect:NSRect(x:0,y:0,width:1200,height:800),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
         let view = WKWebView(frame:window.contentLayoutRect,configuration:configuration)
         view.navigationDelegate = self
         view.uiDelegate = self
-        window.title = "Dispatch · " + profile.name
-        window.contentView = view
+        display(view, in: window, profile: profile)
+        if existing != nil { return view }
         window.isReleasedWhenClosed = false
         window.center()
-        windows[window] = profile.id
         NotificationCenter.default.addObserver(self, selector:#selector(focusProfile(_:)),name:NSWindow.didBecomeKeyNotification,object:window)
         NotificationCenter.default.addObserver(self, selector:#selector(closed(_:)),name:NSWindow.willCloseNotification,object:window)
         NotificationCenter.default.addObserver(self, selector:#selector(lostFocus(_:)),name:NSWindow.didResignKeyNotification,object:window)
@@ -200,11 +230,15 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         return view
     }
     @objc func lostFocus(_ notification: Notification) {
-        if let window = notification.object as? NSWindow, let view = window.contentView as? WKWebView { dictation(view)?.lostFocus(view) }
+        if let window = notification.object as? NSWindow, let view = window.workspaceView { dictation(view)?.lostFocus(view) }
     }
     @objc func closed(_ notification: Notification) {
-        if let window = notification.object as? NSWindow, let view = window.contentView as? WKWebView { dictation(view)?.cancel(view) }
-        if let window = notification.object as? NSWindow { windows.removeValue(forKey: window) }
+        if let window = notification.object as? NSWindow, let view = window.workspaceView { dictation(view)?.cancel(view) }
+        if let window = notification.object as? NSWindow {
+            closePanel(window)
+            hiddenViews.removeValue(forKey: window)
+            windows.removeValue(forKey: window)
+        }
     }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { dictation(webView)?.cancel(webView) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { dictation(webView)?.cancel(webView) }
@@ -213,7 +247,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         return true
     }
     func profile(_ view: WKWebView) -> Profile? {
-        guard let window = view.window, let id = windows[window] else { return nil }
+        guard let window = view.window, window.workspaceView === view, let id = windows[window] else { return nil }
         return catalog.profiles.first { $0.id == id }
     }
     func dictation(_ view: WKWebView) -> Dictation? {
@@ -230,19 +264,19 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         return url.scheme == address.scheme && url.host == address.host && (url.port ?? 443) == (address.port ?? 443) &&
             url.user == nil && url.password == nil
     }
+    func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+        // WebKit can replace a blocked address with a successful blank navigation.
+        guard view.url?.absoluteString == "about:blank", profile(view)?.origin != nil,
+              let window = view.window, panels[window] == nil else { return }
+        showPanel(in: window, screen: "offline", problem: "Check the server address and port.")
+    }
     func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        guard (error as NSError).code != NSURLErrorCancelled, let current = profile(view), current.origin != nil,
-              let window = view.window else { return }
-        let alert = NSAlert()
-        alert.messageText = "Cannot connect to " + current.name
-        alert.informativeText = error.localizedDescription + " Check your private network or choose another profile."
-        alert.addButton(withTitle: "Retry")
-        alert.addButton(withTitle: "This Mac")
-        alert.addButton(withTitle: "Cancel")
-        alert.beginSheetModal(for: window) { response in
-            if response == .alertFirstButtonReturn { view.load(URLRequest(url: current.origin!)) }
-            if response == .alertSecondButtonReturn { window.close(); self.activate(self.catalog.profiles[0]) }
-        }
+        guard let current = profile(view), current.origin != nil, let window = view.window,
+              (error as NSError).code != NSURLErrorCancelled || view.url?.host == nil else { return }
+        showPanel(in: window, screen: "offline", problem: error.localizedDescription)
+    }
+    func webView(_ view: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        webView(view, didFailProvisionalNavigation: navigation, withError: error)
     }
     func webView(_ view:WKWebView, didReceive challenge:URLAuthenticationChallenge, completionHandler:@escaping(URLSession.AuthChallengeDisposition,URLCredential?)->Void) {
         let space = challenge.protectionSpace
@@ -252,6 +286,10 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     }
     func webView(_ view:WKWebView, decidePolicyFor action:WKNavigationAction, decisionHandler:@escaping(WKNavigationActionPolicy)->Void) {
         guard let url = action.request.url else {decisionHandler(.cancel);return}
+        if let window = view.window, panels[window]?.web === view {
+            decisionHandler(url.absoluteString == "about:blank" ? .allow : .cancel)
+            return
+        }
         if action.targetFrame?.isMainFrame != false && !allowed(url, in: view) {
             if ["https","http"].contains(url.scheme),action.navigationType == .linkActivated { NSWorkspace.shared.open(url) }
             decisionHandler(.cancel)
