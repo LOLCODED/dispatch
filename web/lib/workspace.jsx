@@ -3,6 +3,7 @@ import { receivePreferences } from '@/lib/server-preferences';
 export const terminal = new Set(['planned', 'ready', 'failed', 'cancelled', 'interrupted', 'blocked', 'budget_exceeded']);
 export async function api(path, data, signal) {
   const response = await fetch(path, { signal, ...(data === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }) });
+  if (response.status === 401 && response.headers.get('X-Dispatch-Pair') === 'required') location.replace('/');
   const value = await response.json(); if (!response.ok) throw Object.assign(new Error(value.error ?? 'Request failed'), { question: value.question }); return value;
 }
 export function preference(key, fallback = '') { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } }

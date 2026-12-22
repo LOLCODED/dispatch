@@ -30,6 +30,8 @@
     "readme:media": "npm run build && node scripts/readme-demo/record.mjs",
     "dev:ui": "vite",
     "desktop:build": "npm run build && bash desktop/build.sh",
+    "host:build": "npm run build && cargo build --locked --release --manifest-path desktop/terminal/Cargo.toml --target-dir .dispatch-build/target",
+    "host": "node bin/host.mjs",
     "desktop": "npm run desktop:build && open dist/Dispatch.app",
     "desktop:test": "node --test tests/desktop.test.mjs tests/desktop-workspaces.test.mjs && node desktop/terminal-smoke.mjs && vite build --ssr ../desktop/view-smoke.jsx --outDir ../.dispatch-build/views && node .dispatch-build/views/view-smoke.js"
   },

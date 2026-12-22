@@ -1,6 +1,6 @@
 import { Check, CheckCheck, Code, Copy, FolderOpen, FolderX, GitCommitHorizontal, Wrench } from 'lucide-react';
 import { IconButton, Tooltip } from '@/components/IconButton';
-import { api, Link, navigate } from '@/lib/workspace';
+import { api, Link, navigate, useWorkspace } from '@/lib/workspace';
 import { useAction } from '@/lib/use-action';
 import { useCopied } from '@/lib/use-copied';
 import { TrackerOffers } from '@/components/run/TrackerOffer';
@@ -68,11 +68,12 @@ function WorktreeAction({ run, onUpdate }) {
 
 
 function BranchActions({ run }) {
+  const { state } = useWorkspace();
   const { busy, error, perform } = useAction(), [copied, copy] = useCopied(), { editor } = usePreferences();
   const folder = inPlace(run) && run.kind !== 'answer' && Boolean(run.baseSha);
   if (!folder && (run.kind === 'answer' || !run.branch || !run.baseSha || (run.worktreeRemovedAt && !run.branchKept))) return null;
   const open = target => perform(() => api(`/api/runs/${run.id}/open`, { target, editor: target === 'editor' ? editor || null : undefined }));
-  const worktree = !run.worktreeRemovedAt, deliveryError = run.delivery?.error?.message, name = folder ? run.workspace : run.branch, what = folder ? 'folder path' : 'branch name';
+  const worktree = !state.hosted && !run.worktreeRemovedAt, deliveryError = run.delivery?.error?.message, name = folder ? run.workspace : run.branch, what = folder ? 'folder path' : 'branch name';
   return <div className="verdict-actions verdict-branch-actions" role="group" aria-label={folder ? 'Folder' : 'Branch'}>
     <Tooltip label={copied ? 'Copied' : `Copy ${what}`}><button type="button" className="verdict-branch break-all" aria-label={`Copy ${what}: ${name}`} onClick={() => copy(name)}><code>{name}</code></button></Tooltip>
     {worktree && <IconButton label="Open in editor" icon={Code} disabled={busy} onClick={() => open('editor')}/>}

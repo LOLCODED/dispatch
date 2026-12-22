@@ -18,6 +18,7 @@ import { Tasks } from './tasks.mjs';
 import { Board } from './board.mjs';
 import { Storage } from './storage.mjs';
 import { snapshotAppAssets, root } from './app-assets.mjs';
+import { HostAccess } from './host-access.mjs';
 import { LiveService } from './live.mjs';
 import { listFolders } from './folders.mjs';
 import { pickFolder } from './folder-picker.mjs';
@@ -139,6 +140,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const director = desktop && new Director(engine);
   const staged = desktop && stagedSchedules();
   const terminals = desktop && new Terminals(engine, desktop.resources);
+  const host = desktop?.origin && new HostAccess(desktop.origin, engine.store.db);
   let wakeTimer, stopped = false;
   function wakeOnEvent() {
     if (stopped || director.busy || engine.stopping || engine.store.state.directorPaused) return;
@@ -161,18 +163,24 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
     try {
       // Loopback only. Reject foreign host/origin requests, including DNS rebinding.
       const authority = `127.0.0.1:${serverPort(res)}`;
-      if (![authority, `localhost:${serverPort(res)}`].includes(req.headers.host)) throw new InputError('Untrusted host', 403);
-      if (req.headers.origin && ![`http://${authority}`, `http://localhost:${serverPort(res)}`].includes(req.headers.origin)) throw new InputError('Untrusted origin', 403);
+      if (![authority, `localhost:${serverPort(res)}`, ...(host ? [host.origin.host] : [])].includes(req.headers.host)) throw new InputError('Untrusted host', 403);
+      if (req.headers.origin && !(host ? [host.origin.origin] : [`http://${authority}`, `http://localhost:${serverPort(res)}`]).includes(req.headers.origin)) throw new InputError('Untrusted origin', 403);
       const url = new URL(req.url, `http://${authority}`), path = url.pathname;
       if (desktop) {
-        if (req.method === 'POST' && path === '/api/desktop/quit' && desktop.quit) {
+        if (host && path === '/api/host/devices') {
+          if (req.method !== 'POST' || req.headers.host !== authority || req.headers.origin ||
+              req.headers.authorization !== 'Bearer ' + desktop.token) throw new InputError('Host operator required.', 403);
+          return json(res, 200, host.control(await jsonBody(req)));
+        }
+        if (!host && req.method === 'POST' && path === '/api/desktop/quit' && desktop.quit) {
           // Only the native app presents the token explicitly. A WebView's
           // cached Basic credentials must never be enough to quit the service.
           if (req.headers.origin || req.headers.authorization !== 'Bearer ' + desktop.token) throw new InputError('Native app required.', 403);
-          const { confirmed } = await jsonBody(req);
-          if (typeof confirmed !== 'boolean') throw new InputError('Specify whether quitting was confirmed.');
+          const { confirmed, check } = await jsonBody(req);
+          if (check !== true && typeof confirmed !== 'boolean') throw new InputError('Specify whether quitting was confirmed.');
           const running = terminals.list().filter(t => t.status === 'running').length;
           const working = Boolean(engine.active.size || live.pending.size || live.openingPullRequests.size || director.busy);
+          if (check === true) return json(res, 200, { running, working });
           if (!confirmed && (running || working)) return json(res, 409, { running, working });
           res.setHeader('Connection', 'close');
           await desktop.quit();
@@ -200,7 +208,12 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           if (accepted.queued) wakeOnEvent();
           return json(res, 202, accepted);
         }
-        if (req.headers.authorization !== 'Basic '+Buffer.from('desktop:'+desktop.token).toString('base64')) {
+        if (host) {
+          if (!await host.authorize(req, res, path)) return;
+          if (path === '/api/desktop/quit') throw new InputError('Quit the service on its host.', 403);
+          if (path === '/api/folders/pick' || /^\/api\/runs\/[a-f0-9-]+\/open$/.test(path))
+            throw new InputError('Use the folder browser to select a path on the server.', 403);
+        } else if (req.headers.authorization !== 'Basic '+Buffer.from('desktop:'+desktop.token).toString('base64')) {
           res.writeHead(401,{'WWW-Authenticate':'Basic realm="Dispatch"'}); res.end(); return;
         }
         const reply = path.match(/^\/api\/director\/messages\/([a-f0-9-]+)$/);
@@ -256,7 +269,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
       if (req.method === 'GET' && path === '/api/workspace') { live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
       if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
-        ticketSources:ticketCatalog(live),
+        ...(host && { hosted: true }), ticketSources:ticketCatalog(live),
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
           projects:live.projects.filter(p=>live.connectors.active(p,connector.id) && live.connectors.allows(p,connector.id,'workflow.scan')).map(p=>p.id)
@@ -284,7 +297,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       const taskImage = path.match(/^\/api\/tasks\/([a-f0-9-]+)\/images\/([1-9])$/);
       if (req.method === 'GET' && taskImage) {
         const { mimeType, bytes } = tasks.image(taskImage[1], Number(taskImage[2]));
-        res.writeHead(200, { 'Content-Type': mimeType, 'Content-Length': bytes.length, 'Cache-Control': 'private, max-age=3600' });
+        res.writeHead(200, { 'Content-Type': mimeType, 'Content-Length': bytes.length, 'Cache-Control': host ? 'no-store' : 'private, max-age=3600' });
         res.end(bytes); return;
       }
       const taskStart = path.match(/^\/api\/tasks\/([a-f0-9-]+)\/start$/);
@@ -503,9 +516,9 @@ export function acquireLock(directory) {
   const fd = openSync(path, 'wx', 0o600); writeFileSync(fd, String(process.pid)); closeSync(fd);
   return () => { if (existsSync(path) && readFileSync(path, 'utf8') === String(process.pid)) unlinkSync(path); };
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const dataDir = resolve(process.env.DISPATCH_DATA_DIR ?? join(root, '.dispatch'));
-  const desktop = process.env.DISPATCH_DESKTOP && {resources:process.env.DISPATCH_DESKTOP,token:randomBytes(32).toString('hex')};
+export async function startServer({ dataDir = resolve(process.env.DISPATCH_DATA_DIR ?? join(root, '.dispatch')),
+  resources = process.env.DISPATCH_DESKTOP, port = Number(process.env.PORT ?? 4317), origin } = {}) {
+  const desktop = resources && { resources, token: randomBytes(32).toString('hex'), origin };
   if (desktop) {
     process.umask(0o077);
     const path=join(dataDir,'reviews.secret');
@@ -513,7 +526,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const ticketPath = join(dataDir, 'tickets.secret');
     if (existsSync(ticketPath)) desktop.ticketSecret = readFileSync(ticketPath, 'utf8').trim();
   }
-  const concurrency = Number(process.env.DISPATCH_CONCURRENCY ?? (desktop ? 3 : 1)), port = Number(process.env.PORT ?? 4317);
+  const concurrency = Number(process.env.DISPATCH_CONCURRENCY ?? (desktop ? 3 : 1));
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > maxConcurrency) throw new Error(`DISPATCH_CONCURRENCY must be 1–${maxConcurrency}`);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid PORT');
   const unlock = acquireLock(dataDir);
@@ -524,7 +537,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const stopChecking = updates.schedule();
   for (const failure of await engine.live.loadConnectors()) console.error(`dispatch: connector ${failure.path} did not load: ${failure.error}`);
   server.on('error', error => { unlock(); console.error(error); process.exitCode = 1; });
-  server.listen(port, '127.0.0.1', () => { if (desktop) writeFileSync(join(dataDir,'desktop.json'),JSON.stringify({pid:process.pid,port:server.address().port,token:desktop.token}),{mode:0o600}); console.log(`dispatch: http://127.0.0.1:${server.address().port}`); engine.pump(); });
+  server.listen(port, '127.0.0.1', () => { if (desktop) writeFileSync(join(dataDir,'desktop.json'),JSON.stringify({pid:process.pid,port:server.address().port,token:desktop.token,origin}),{mode:0o600}); console.log(`dispatch: http://127.0.0.1:${server.address().port}`); engine.pump(); });
   let stopping;
   const stop = () => stopping ??= shutdown();
   async function shutdown() {
@@ -543,3 +556,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   if (desktop) desktop.quit = stop;
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await startServer();

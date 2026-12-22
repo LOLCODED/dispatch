@@ -7,7 +7,7 @@ import { runProcess } from './process.mjs';
 
 const commands = {
   codex: ['codex'], claude: ['claude'], grok: ['grok'], cursor: ['cursor-agent', 'agent'],
-  opencode: ['opencode'], pi: ['pi'], shell: [process.env.SHELL || '/bin/zsh'],
+  opencode: ['opencode'], pi: ['pi'], shell: [process.env.SHELL || (process.platform === 'darwin' ? '/bin/zsh' : '/bin/sh')],
 };
 const loginArgs = { codex: ['login'], claude: ['auth', 'login'], cursor: ['login'] };
 

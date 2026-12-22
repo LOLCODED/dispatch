@@ -72,9 +72,12 @@
 .rail small,.rail kbd { margin-left:auto; font-size:11px; }
 .rail small::before,.background-work::before { content:""; display:inline-block; width:6px; height:6px; background:var(--success); border-radius:50%; margin-right:7px; vertical-align:2px; }
 .rail-space,.compose-space { flex:1; }
-.rail footer { margin:20px 12px 0; color:var(--muted-foreground); font:10px var(--mono); letter-spacing:.27em; }
+.rail .profile-switch svg { flex-shrink:0; }
+.rail .profile-switch svg:last-child { margin-left:auto; }
+.rail nav .profile-signout { padding:0; }
+.rail .profile-signout button { display:flex; align-items:center; gap:11px; padding:11px 12px; border-radius:9px; width:100%; }
 .rail[data-collapsed=true] { width:68px; }
-.rail[data-collapsed=true] :is(span:not(.connection-lost),footer,kbd,small) { display:none; }
+.rail[data-collapsed=true] :is(span:not(.connection-lost),.profile-switch svg:last-child,kbd,small) { display:none; }
 .rail[data-collapsed=true] .brand { flex-direction:column; margin-bottom:12px; }
 .rail .connection-lost { position:fixed; bottom:10px; left:10px; background:var(--card); padding:8px; z-index:12; }
 .jump-overlay { position:fixed; inset:0; background:#0006; z-index:90; }
@@ -124,7 +127,7 @@
 .task-excerpt { display:block; text-overflow:ellipsis; overflow:hidden; margin-top:4px; font-size:13px; }
 @media(max-width:850px) {
   .rail,.rail[data-collapsed=true] { width:60px; padding:15px 9px; }
-  .rail :is(span:not(.connection-lost),footer,kbd,small,.brand button) { display:none; }
+  .rail :is(span:not(.connection-lost),.profile-switch svg:last-child,kbd,small,.brand button) { display:none; }
   .home-scope { padding:12px; }
   .home-center { gap:20px; }
   .desk-row { flex-wrap:wrap; }

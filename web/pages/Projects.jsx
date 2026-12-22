@@ -44,8 +44,8 @@ function ProjectRow({ project, index }) {
 export function Projects() {
   const { state } = useWorkspace(), [adding, setAdding] = useState(false), [notice, setNotice] = useState('');
   const projects = state.projects.filter(project => project.id !== state.homeProjectId);
-  const actions = <><IconButton label="Add several repositories" icon={FolderPlus} variant="outline" aria-pressed={adding} onClick={() => setAdding(!adding)}/><IconButton label="Add repository" icon={Plus} variant="outline" href="/admin/projects/new"/></>;
-  return <SettingsLayout title="Repositories" description="Local checkouts dispatch can work on, and the checks each result must pass." actions={actions}>
+  const actions = <>{!state.hosted && <IconButton label="Add several repositories" icon={FolderPlus} variant="outline" aria-pressed={adding} onClick={() => setAdding(!adding)}/>}<IconButton label="Add repository" icon={Plus} variant="outline" href="/admin/projects/new"/></>;
+  return <SettingsLayout title="Repositories" description={state.hosted ? 'Checkouts on this server and the checks each result must pass.' : 'Local checkouts dispatch can work on, and the checks each result must pass.'} actions={actions}>
     {adding && <BatchAdd projects={state.projects} onAdded={count => { setAdding(false); setNotice(`Added ${count} ${count === 1 ? 'repository' : 'repositories'}. Open one to adjust its checks.`); }}/>}
     {notice && <p className="muted" role="status">{notice}</p>}
     <section className="panel">{projects.length ? <ol className="project-list">{projects.map((project, index) => <ProjectRow key={project.id} project={project} index={index}/>)}</ol> : <p className="empty">Connect a local Git repository or a plain folder to start working on tickets.</p>}</section>
@@ -76,10 +76,11 @@ async function chooseFolder(onPath, fallback) {
 }
 
 function Basics({ state }) {
+  const { state: { hosted } } = useWorkspace();
   const [browse, setBrowse] = useState(false), { form, update, info, busy, inspect, changePath, error } = state;
   return <section className="basics">
-    <div className="field"><Label htmlFor="repo-path">Local repository path</Label>
-      <div className="inline-field"><Input id="repo-path" value={form.path} onChange={event => changePath(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !busy) { event.preventDefault(); inspect(); } }} placeholder="~/code/project" required/><IconButton type="button" label="Inspect" icon={Search} variant="outline" onClick={() => inspect()} disabled={busy}/><IconButton type="button" label="Browse folders" icon={FolderOpen} variant="outline" onClick={() => setBrowse(!browse)}/><IconButton type="button" label="Choose folder in the system dialog" icon={FolderSearch} variant="outline" disabled={busy} onClick={() => chooseFolder(path => { changePath(path); inspect(path); }, () => setBrowse(true))}/></div>
+    <div className="field"><Label htmlFor="repo-path">{hosted ? 'Repository path on server' : 'Local repository path'}</Label>
+      <div className="inline-field"><Input id="repo-path" value={form.path} onChange={event => changePath(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !busy) { event.preventDefault(); inspect(); } }} placeholder="~/code/project" required/><IconButton type="button" label="Inspect" icon={Search} variant="outline" onClick={() => inspect()} disabled={busy}/><IconButton type="button" label="Browse folders" icon={FolderOpen} variant="outline" onClick={() => setBrowse(!browse)}/>{!hosted && <IconButton type="button" label="Choose folder in the system dialog" icon={FolderSearch} variant="outline" disabled={busy} onClick={() => chooseFolder(path => { changePath(path); inspect(path); }, () => setBrowse(true))}/>}</div>
       {browse && <FolderBrowser initialPath={form.path || '~'} onChoose={path => { setBrowse(false); inspect(path); }}/>}
       {/does not exist/.test(error) && form.path.trim() && <NewRepositoryRow path={form.path.trim()}/>}
     </div>
@@ -122,7 +123,7 @@ export function ProjectForm({ id }) {
   const { state, loaded } = useWorkspace(), project = state.projects.find(item => item.id === id), form = useProjectForm(id, project), [editing, setEditing] = useState(false);
   if (id && loaded && !project) return <SettingsLayout title="Repository not found"><Link href="/admin/projects">← Repositories</Link></SettingsLayout>;
   const heading = id ? { title: form.form.name || project?.name || 'Repository', description: <span className="repo-meta"><code className="break-all">{form.form.path}</code><RepositoryChip project={{ git: form.form.git, baseBranch: form.form.base }}/></span>, actions: <IconButton label="Edit name, branch and location" icon={Pencil} aria-pressed={editing} onClick={() => setEditing(!editing)}/> }
-    : { title: 'Connect a repository', description: 'Pick a local folder. dispatch looks inside and suggests the rest.' };
+    : { title: 'Connect a repository', description: state.hosted ? 'Browse folders on the server or enter a path.' : 'Pick a local folder. dispatch looks inside and suggests the rest.' };
   return <SettingsLayout {...heading}>
     <form onSubmit={event => { event.preventDefault(); if (form.info) form.save(); }} className="project-form">
       {(!id || editing) && <Basics state={form}/>}

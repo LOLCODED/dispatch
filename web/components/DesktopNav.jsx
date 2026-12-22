@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Dialog } from 'radix-ui';
-import { House, SquareTerminal, Workflow, Search, Settings, PanelLeft, Puzzle, X } from 'lucide-react';
+import { House, SquareTerminal, Workflow, Search, Settings, PanelLeft, Puzzle, X, Laptop, Server, ChevronsUpDown, LogOut } from 'lucide-react';
 import { needsAttention, workflowKey } from '../../src/workflow-definition.mjs';
 import { Logo } from './Logo';
 import { extensionPath } from './ExtensionFrame';
@@ -118,8 +118,30 @@ export function DesktopNav({ path }) {
       <div className="rail-space"/>
       {plugins.map(view => item([extensionPath(view), view.title, Puzzle]))}
       {item(['/setup', 'Settings', Settings])}
+      <ProfileControl hosted={state.hosted}/>
     </nav>
-    <footer>LOLCODED</footer>
     {!connected && <span className="connection-lost" role="status">Server disconnected · retrying</span>}
   </aside>;
+}
+
+function ProfileControl({ hosted }) {
+  const [name, setName] = useState(() => window.dispatchProfile);
+  const profiles = window.webkit?.messageHandlers?.profiles;
+  useEffect(() => {
+    const changed = () => setName(window.dispatchProfile);
+    window.addEventListener('dispatch-profile', changed);
+    return () => window.removeEventListener('dispatch-profile', changed);
+  }, []);
+  if (profiles && name) {
+    const Icon = hosted ? Server : Laptop;
+    return <button className="profile-switch" aria-haspopup="menu" aria-label={'Switch profile · ' + name}
+      title={name + (hosted ? ' · ' + location.host : ' · Local') + ' · Switch profile'}
+      onClick={() => profiles.postMessage('show')}>
+      <Icon size={18}/><span>{name}</span><ChevronsUpDown size={14}/>
+    </button>;
+  }
+  if (!hosted) return null;
+  return <form className="profile-signout" method="post" action="/disconnect">
+    <button type="submit" title={'Sign out of ' + location.host} aria-label="Sign out this device"><LogOut size={18}/><span>Sign out</span></button>
+  </form>;
 }
