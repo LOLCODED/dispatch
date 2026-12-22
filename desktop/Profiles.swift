@@ -141,7 +141,7 @@ extension Desktop: WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSMe
         window.contentView?.addSubview(panel)
         window.contentView?.setAccessibilityChildren([panel.web])
         window.makeFirstResponder(panel.web)
-        dictation(owner)?.lostFocus(owner)
+        dictation(owner)?.cancel(owner)
         owner.evaluateJavaScript("document.documentElement.dataset.theme") { [weak self, weak window] value, _ in
             guard let self, let window, self.panels[window] === panel else { return }
             let dark = (value as? String).map { $0 == "dark" } ?? (window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)

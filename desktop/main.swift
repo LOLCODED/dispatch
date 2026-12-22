@@ -52,10 +52,15 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
             return
         }
         if attempts == 0 {
+            guard let node = Bundle.main.infoDictionary?["DispatchNodePath"] as? String,
+                  FileManager.default.isExecutableFile(atPath: node) else {
+                fail("Rebuild Dispatch with an available Node executable.", profile)
+                return
+            }
             let service = Process()
             service.executableURL = URL(fileURLWithPath: "/bin/zsh")
             service.currentDirectoryURL = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-            service.arguments = ["-lc", "exec \"$1/node\" src/server.mjs", "dispatch", resources.path]
+            service.arguments = ["-lc", "exec \"$1\" src/server.mjs", "dispatch", node]
             var env = ProcessInfo.processInfo.environment
             env["DISPATCH_DATA_DIR"] = directory.path
             env["DISPATCH_DESKTOP"] = resources.path
@@ -187,7 +192,8 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
             config.websiteDataStore = dataStores[profile.id]!
         }
         if let endpoint = endpoints[profile.id] {
-            let dictation = dictations[profile.id] ?? Dictation(port: endpoint.port)
+            let existing = dictations[profile.id].flatMap { $0.port == endpoint.port ? $0 : nil }
+            let dictation = existing ?? Dictation(port: endpoint.port)
             dictations[profile.id] = dictation
             config.userContentController.addScriptMessageHandler(dictation, contentWorld: .page, name: "dictation")
         }
