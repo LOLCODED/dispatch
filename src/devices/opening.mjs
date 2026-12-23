@@ -7,6 +7,9 @@ import { writePrivate } from './this-device.mjs';
 
 const untouched = ({ sync, engine }) => !sync.active && !engine.runs.length && !engine.store.state.setupCompletedAt && !engine.store.state.projects?.length;
 
+// Only a new install asks how to begin: not a second profile, and not a device that is already connected to another.
+export const firstStart = ({ sync, engine, servers }) => !sync.active && !servers.list().length && appProfiles(engine.dataDir).length === 1;
+
 // The first profile of a new install is still empty, so it becomes the one being opened instead of staying behind unused.
 function becomeIt({ sync, engine, device }, origin, { id, name }) {
   const catalog = readCatalog(device.root), current = appProfiles(engine.dataDir).find(profile => profile.current), others = { ...catalog, profiles: catalog.profiles.filter(profile => profile.id !== current.id) }, called = freeName(others, name);

@@ -72,7 +72,7 @@ export class HostAccess {
   // and ends with it, so one computer is never listed twice.
   screenFor({ id, name }) {
     const { code } = this.codes.issue('full', id);
-    return { link: `${this.origin.origin}/pair#${new URLSearchParams({ code, name })}` };
+    return { link: `${this.origin.origin}/pair#${new URLSearchParams({ code, name, open: 1 })}` };
   }
   closeScreens(owner) { for (const { id } of this.ownedBy.all(owner)) this.removeBrowser(id); }
 

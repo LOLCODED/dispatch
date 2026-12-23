@@ -16,9 +16,10 @@ function Choice({ icon: Icon, title, children, onClick }) {
 }
 
 // The first thing a new install shows. Both answers end in the same app, and either can be changed later.
-export function Start() {
+export function Start({ onFinish }) {
   const { self } = useDevices(), [step, go] = useState('choose'), { busy, error, perform } = useAction();
-  const finish = () => perform(async () => { await api('/api/setup/complete', {}); refresh(); navigate('/', { replace: true }); });
+  const leave = () => { onFinish(); refresh(); navigate('/', { replace: true }); };
+  const finish = () => perform(async () => { await api('/api/setup/complete', {}); leave(); });
   return <main className="start-page"><motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, ease }}>
     {step === 'agents' ? <><h1>Agents on this computer</h1><p className="lead">Install one or sign in to one you have. You can also skip this and use another device’s agents.</p>
       <AgentSetup place={self.name}/><footer><Button variant="ghost" onClick={() => go('choose')}>Back</Button><Button disabled={busy} onClick={finish}>Start using dispatch</Button></footer></>
@@ -26,6 +27,6 @@ export function Start() {
         <Choice icon={Laptop} title="No, start here" onClick={() => go('agents')}>Makes a new profile on this computer.</Choice>
         <Choice icon={Link2} title="Yes, connect to it" onClick={() => go('connect')}>Opens your profiles from it, and can run chats on it.</Choice></>}
     <Problem>{error}</Problem>
-    {step === 'connect' && <ConnectDevice onClose={() => go('choose')}/>}
+    {step === 'connect' && <ConnectDevice onClose={() => go('choose')} onOpened={leave}/>}
   </motion.div></main>;
 }

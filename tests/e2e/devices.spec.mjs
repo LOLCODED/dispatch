@@ -141,6 +141,10 @@ test('A new install asks one question', { tag: '@ui' }, async ({ page, request }
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /No, start here/ }).click();
   await expect(page.getByRole('heading', { name: 'Agents on this computer' })).toBeVisible();
+  await page.route('**/api/setup/complete', route => route.fulfill({ json: {} }));
+  await page.getByRole('button', { name: 'Start using dispatch' }).click();
+  await expect(page.getByLabel('Request', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test('An agent is installed, turned on and signed in from one window', { tag: '@ui' }, async ({ page, request }, info) => {

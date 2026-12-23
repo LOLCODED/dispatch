@@ -164,6 +164,7 @@ test('opening a profile fills an unused first profile, and adds a copy beside on
   await pc.join([appProfiles(server.dir)[0].id]);
   const { id } = (await pc.devices()).servers[0].profiles[0], copy = (await pc.call('/api/devices/open', { origin, id })).body;
   assert.equal(copy.name, 'Personal 2');
+  assert.equal((await pc.call('/api/workspace')).body.setupNeeded, false);
   assert.equal(readJson(join(pc.engine.dataDir, 'Profiles', copy.id, 'sync.json')).profile, id);
   assert.ok(!('token' in readJson(join(pc.engine.dataDir, 'Profiles', copy.id, 'sync.json'))));
   assert.deepEqual((await pc.call('/api/devices/open', { origin, id })).body, copy);

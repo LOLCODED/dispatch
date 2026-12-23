@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { _electron } from '@playwright/test';
-import { alive, runningEndpoint } from './service.mjs';
+import { processAlive as alive } from '../../src/process-identity.mjs';
+import { runningEndpoint } from './service.mjs';
 
 const data = mkdtempSync(join(tmpdir(), 'dispatch-smoke-')), shots = process.argv[2];
 const app = await _electron.launch({ args: [import.meta.dirname], env: { ...process.env, DISPATCH_DESKTOP_DATA: data } });
@@ -35,7 +36,7 @@ async function switchProfiles(first) {
   let dialog = await panel();
   await shot(dialog, 'panel');
   await dialog.getByRole('button', { name: 'New profile' }).click();
-  await dialog.getByLabel('Profile name').fill('This PC');
+  await dialog.getByLabel('Profile name').fill('Personal');
   await dialog.getByRole('button', { name: 'Create' }).click();
   assert.match(await dialog.getByRole('alert').textContent(), /unique profile name/);
   await dialog.getByLabel('Profile name').fill('Work');
@@ -77,7 +78,7 @@ async function deleteProfile() {
   await dismiss(failed.getByRole('button', { name: 'Close' }).last());
   await panelClosed();
   await app.evaluate(({ shell }, target) => { const { renameSync } = process.getBuiltinModule('node:fs'); shell.trashItem = async path => { globalThis.trashed.push(path); renameSync(path, target); }; }, join(data, 'Browser', 'trashed'));
-  await (await workspace('This PC')).getByRole('button', { name: /Switch profile/ }).click();
+  await (await workspace('Personal')).getByRole('button', { name: /Switch profile/ }).click();
   await askDelete(await panel(), 'Delete profile');
   const done = await result('Profile deleted');
   assert.match(await done.getByRole('status').textContent(), /Client was moved to the trash/);
@@ -86,7 +87,7 @@ async function deleteProfile() {
   await panelClosed();
   assert.deepEqual(await app.evaluate(() => globalThis.trashed), [directory]);
   assert.equal(existsSync(directory), false);
-  await until(async () => (await windows())[0].title === 'dispatch · This PC', 'the first profile');
+  await until(async () => (await windows())[0].title === 'dispatch · Personal', 'the first profile');
 }
 
 async function terminal(page) {
@@ -152,8 +153,13 @@ async function quit() {
   assert.deepEqual([...services].filter(alive), [], 'quitting stops every local service');
 }
 
+// A new install asks one question before anything else.
 async function start() {
-  const first = await workspace('This PC');
+  const asked = await until(async () => { for (const { page, panel: isPanel } of await pages()) if (!isPanel && await page.getByRole('button', { name: /No, start here/ }).count()) return page; }, 'the first question');
+  await shot(asked, 'welcome');
+  await asked.getByRole('button', { name: /No, start here/ }).click();
+  await asked.getByRole('button', { name: 'Start using dispatch' }).click();
+  const first = await workspace('Personal');
   assert.ok(service(data), 'the local service is running');
   await shot(first, 'home');
   assert.equal(await first.evaluate(() => typeof window.require), 'undefined');

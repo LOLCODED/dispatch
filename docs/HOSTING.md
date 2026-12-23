@@ -104,4 +104,6 @@ Connections made before profiles could be kept on any device do not carry over. 
 
 ## What has been verified
 
-Tested with simulated agents and real processes: moving a profile to a server and back, opening it on another computer, several profiles on one server, and opening a computer to others. The macOS app has been compiled but not run.
+Three copies of dispatch on one Linux computer, with separate data and a private HTTPS proxy, were run with Claude Code (Haiku): connecting by number and by code, a chat on the server, moving a profile there, opening it on a second computer, a reply from that computer, a server restart, moving the profile back and disconnecting. The Linux app was driven through first start, opening a profile from a server, a server's own screen and disconnecting.
+
+Tested only with simulated agents: other providers, questions and approvals on another device, cloning, workflows, and opening a computer to others. The macOS app's part has not been run yet.

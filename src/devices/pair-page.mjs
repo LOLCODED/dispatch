@@ -31,9 +31,10 @@ const waiting = ({ number, name }) => `<h1>Approve ${escape(name)}</h1>
   <p role="status">Waiting. This page opens by itself.</p>
   <form method="post" action="/pair/cancel"><button class="quiet">Cancel</button></form>`;
 
-// The part of a link after # never reaches a server log, so a one-time link carries its code there.
+// The part of a link after # never reaches a server log, so a one-time link carries its code there. A link one of the
+// owner's computers got for itself is already approved, so it needs no click.
 const fillFromLink = `const link=new URLSearchParams(location.hash.slice(1)),code=link.get('code');if(code){history.replaceState(null,'',location.pathname);const form=document.querySelector('details form');
-  document.querySelector('details').open=true;form.elements.code.value=code;if(link.get('name'))form.elements.name.value=link.get('name');form.elements.name.focus()}`;
+  document.querySelector('details').open=true;form.elements.code.value=code;if(link.get('name'))form.elements.name.value=link.get('name');if(link.get('open'))form.requestSubmit();else form.elements.name.focus()}`;
 
 export function pairPage(res, { number, problem, name, code = false, cookies = [] } = {}) {
   const nonce = randomBytes(16).toString('base64'), logo = readFileSync(new URL('../../docs/assets/dispatch-logo.svg', import.meta.url), 'utf8');

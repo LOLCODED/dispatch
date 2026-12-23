@@ -27,7 +27,7 @@ import { hostSetup } from './devices/host-setup.mjs';
 import { Door, DoorLink } from './devices/door.mjs';
 import { LocalServices, quitServices } from './devices/local-services.mjs';
 import { contentsOf, removalReport } from './devices/removal.mjs';
-import { firstServerProfile } from './devices/opening.mjs';
+import { firstServerProfile, firstStart } from './devices/opening.mjs';
 import { aboutPath } from './devices/app-profiles.mjs';
 import { ThisDevice, writePrivate } from './devices/this-device.mjs';
 import { processStarted, sameProcess } from './process-identity.mjs';
@@ -195,6 +195,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       const front = Boolean(door?.receives(req)), authority = `127.0.0.1:${serverPort(res)}`;
       if (![authority, `localhost:${serverPort(res)}`, ...(front ? [req.headers.host] : [])].includes(req.headers.host)) throw new InputError('Untrusted host', 403);
       if (req.headers.origin && !(front ? [door.access.origin.origin] : [`http://${authority}`, `http://localhost:${serverPort(res)}`]).includes(req.headers.origin)) throw new InputError('Untrusted origin', 403);
+      if (door?.stopped) throw new InputError(`${thisDevice.name} is stopping.`, 503);
       const url = new URL(req.url, `http://${authority}`), path = url.pathname;
       if (desktop) {
         const inside = path.match(/^\/api\/(host|keeper|door)\/([a-z]+)$/);
@@ -329,7 +330,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
           projects:live.projects.filter(p=>live.connectors.active(p,connector.id) && live.connectors.allows(p,connector.id,'workflow.scan')).map(p=>p.id)
-        }))}), extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets }) => ({ id, name, delivers, tickets })), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: setupNeeded(engine.store.state), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
+        }))}), extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets }) => ({ id, name, delivers, tickets })), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: setupNeeded(engine.store.state) && (!devices || firstStart(devices)), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
       if (path.startsWith('/api/board/')) { const result = await boardRoute(board, req, path); if (result) { sync?.boardChanged(result[1]); return json(res, ...result); } }
       const respondPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/respond$/);
       if (respondPath && req.method === 'POST') {

@@ -46,7 +46,7 @@ function route(path, finishSetup, desktop) {
   if (path === '/sessions') return <Sessions/>;
   if (path === '/workflows' || path === '/activity') return <Workflows/>;
   if (path === '/') return <Work/>;
-  if (desktop && path === '/welcome') return <Start/>;
+  if (desktop && path === '/welcome') return <Start onFinish={finishSetup.quietly}/>;
   if (path === '/welcome') return <Welcome onFinish={finishSetup}/>;
   if (path === '/setup') return <Setup/>;
   if (path === '/setup/keyboard') return <Keyboard/>;
@@ -69,7 +69,8 @@ function route(path, finishSetup, desktop) {
 function useFirstRun(path) {
   const { state, loaded } = useWorkspace(), [finished, setFinished] = useState(false), [revealing, setRevealing] = useState(false);
   useEffect(() => { if (loaded && state.setupNeeded && !state.hosted && !finished && path === '/') navigate('/welcome', { replace: true }); }, [loaded, state.setupNeeded, finished, path]);
-  return { revealing, finish: () => { setFinished(true); setRevealing(true); }, revealed: () => setRevealing(false) };
+  const quietly = () => setFinished(true);
+  return { revealing, finish: Object.assign(() => { quietly(); setRevealing(true); }, { quietly }), revealed: () => setRevealing(false) };
 }
 
 const movedSettingsTabs = { providers: 'providers', connectors: 'connectors', models: 'models', 'local-models': 'models' };

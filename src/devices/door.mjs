@@ -21,6 +21,7 @@ const refused = 'This device has not been allowed to do that.';
 export class Door {
   access = null;
   problem = null;
+  stopped = false;
   constructor({ device, profiles, keeper, send = fetch, headless = false }) {
     Object.assign(this, { device, profiles, keeper, send, headless });
     mkdirSync(device.root, { recursive: true, mode: 0o700 });
@@ -213,7 +214,7 @@ export class Door {
     this.open(this.device.address);
     if (!this.headless) await this.listen(this.device.port).then(() => { this.problem = null; }, error => { this.problem = `Other devices cannot connect: port ${this.device.port} is in use (${error.code}).`; });
   }
-  stop() { this.unlisten?.(); this.db.close(); }
+  stop() { this.stopped = true; this.unlisten?.(); this.db.close(); }
 
   // Turned on only once this very computer answers at that address, so a mistake shows here and not on the other device.
   async share({ on, address }) {

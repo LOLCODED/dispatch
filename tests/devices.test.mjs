@@ -132,6 +132,15 @@ test('a missing repository is offered for cloning, never cloned on its own', slo
   await over(laptop, id, 'failed');
 });
 
+test('a request that arrives while a device stops is told to come back, not that something broke', slow, async t => {
+  const server = await serverProcess(t), pc = await computer(t, server, 'PC');
+  pc.http.devices.door.stop();
+  const answer = await pc.call('/api/devices');
+  assert.equal(answer.status, 503);
+  assert.match(answer.body.error, /is stopping/);
+  pc.http.devices.door.db.open();
+});
+
 test('a token opens only what it was given', slow, async t => {
   const server = await serverProcess(t), send = sendTo(server);
   const { code } = await server.control({ action: 'pair', access: ['run'] });

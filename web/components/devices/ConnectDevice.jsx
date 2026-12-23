@@ -50,12 +50,12 @@ function Offer({ device, onOpen }) {
 
 const ended = { declined: 'The request was declined.', expired: 'The request expired.' };
 
-export function ConnectDevice({ onClose }) {
+export function ConnectDevice({ onClose, onOpened }) {
   const { joining } = useDevices(), { busy, error, perform } = useAction(), seen = useRef(false), state = joining?.state, [typing, type] = useState(false);
   const act = action => perform(async () => { await api('/api/devices/joining', { action }); refresh(); });
   const connect = target => perform(async () => { await api('/api/devices/join', target); refresh(); });
   const finish = () => { onClose(); if (joining) act('done'); };
-  const open = profile => perform(async () => { await openProfile(joining.device.origin, profile.id); finish(); });
+  const open = profile => perform(async () => { await openProfile(joining.device.origin, profile.id); finish(); onOpened?.(); });
   useEffect(() => { if (joining) seen.current = true; else if (seen.current) onClose(); }, [joining]);
   const footer = state === 'waiting' ? <Button variant="ghost" onClick={() => act('cancel')}>Cancel request</Button> : state === 'connected' ? <Button onClick={finish}>Done</Button>
     : <><Button variant="ghost" onClick={onClose}>Cancel</Button>{typing && <Button type="submit" form="connect-address" disabled={busy}>Connect</Button>}</>;
