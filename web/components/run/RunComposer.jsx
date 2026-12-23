@@ -42,7 +42,7 @@ const placeholders = {
   interrupt: 'Redirect the agent — sending stops this turn and continues with your note…',
   starting: 'Draft your next instruction — you can interrupt once the agent session starts…',
   unavailable: 'Draft your next instruction — reference diff lines or drop screenshots here…',
-  handoff: 'Chat reopens when the landing or pull request finishes.',
+  handoff: 'Chat reopens when the push, landing or pull request finishes.',
 };
 
 function SubmitButton({ mode, command, question, disabled }) {

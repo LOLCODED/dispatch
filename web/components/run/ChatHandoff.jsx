@@ -21,7 +21,7 @@ export function HandoffOutcome({ run }) {
   const pr = run.delivery?.pr;
   if (!run.landed && !pr?.url) return null;
   return <p className="handoff-outcome" role="status">
-    {run.landed && <><GitMerge aria-hidden="true"/>Landed on {run.landed.target} at <Link href={`/runs/${run.landed.runId}`}>{run.landed.commit.slice(0, 12)}</Link></>}
+    {run.landed && <><GitMerge aria-hidden="true"/>{run.landed.pushed ? 'Pushed to' : 'Landed on'} {run.landed.target ?? 'the linked repositories'} at <Link href={`/runs/${run.landed.runId}`}>{(run.landed.commit ?? run.landed.linked[0].commit).slice(0, 12)}</Link>{run.landed.note && <span>{run.landed.note}</span>}</>}
     {pr?.url && <><GitPullRequest aria-hidden="true"/>Draft pull request <a href={pr.url} target="_blank" rel="noopener">#{pr.number ?? '?'}</a></>}
   </p>;
 }

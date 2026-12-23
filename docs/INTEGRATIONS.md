@@ -70,6 +70,7 @@ export default function createConnector(dispatch) {
     name: 'Acme',
     description: 'Shown in Settings and repository settings.',      // optional
     icon: 'M12 2 2 22h20z',     // optional: SVG path data for a 24 × 24 view box, filled with the accent colour
+    suggests: { delivery: 'push' }, // optional: 'push' or 'pull-request', what a finished chat offers first in the desktop app for repositories that use this connector, until their owner chooses
     status: async () => ({ available: true, authenticated: true, detail: 'Logged in.', version: '1.2' }), // optional
     setup: {                    // optional, needs status(): lets a person install and sign in from Settings › Devices
       tool: 'Acme CLI', guide: 'https://acme.example/cli', folder: '~/.local/bin',
@@ -157,7 +158,7 @@ Delivery hooks receive `change`, the facts of one tested change: `id`, `title`, 
 
 | Hook | Returns |
 |---|---|
-| `delivery.push(change, ctx)` | `{ remote? }` after pushing `change.branch`. dispatch has already refused the base branch and an untested head |
+| `delivery.push(change, ctx)` | `{ remote? }` after pushing `change.branch`. dispatch has already refused an untested head. `change.branch` is the task's own branch, or the base branch when the owner clicked **Push to** it in the desktop app; then `workspace` holds the tested commit on top of the remote's newest one. Push `HEAD` there and never force: dispatch reads the remote again afterwards and brings in what moved |
 | `delivery.findPullRequest(change, ctx)` | The branch's existing pull request, or `null` |
 | `delivery.openPullRequest(change, ctx)` | The new pull request |
 | `delivery.describe(change, ctx)` | Nothing; rewrites the open pull request's description (used to link related pull requests) |

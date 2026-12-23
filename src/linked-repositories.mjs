@@ -245,7 +245,7 @@ export class LinkedRepositories {
   async branchKept(member) {
     const root = member.project.repositoryPath;
     let head; try { head = await git(root, ['rev-parse', '--verify', `refs/heads/${member.branch}^{commit}`]); } catch { return false; }
-    if (member.delivery?.pushedAt && member.delivery.headSha === head) return false;
+    if (member.pushedBase === head || member.delivery?.pushedAt && member.delivery.headSha === head) return false;
     try { await git(root, ['merge-base', '--is-ancestor', head, member.baseBranch]); return false; } catch { return true; }
   }
 

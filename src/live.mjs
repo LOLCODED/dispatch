@@ -82,6 +82,8 @@ import { RepositoryRouter } from './repository-router.mjs';
 import { ensureShadow, folderRefusal, inPlaceFolders, isPlain, notRepository, shadowDir, shadowOf, workspaceGit } from './plain-folder.mjs';
 import { homedir } from 'node:os';
 import { Landings } from './landing.mjs';
+import { continuePushed } from './landing-push.mjs';
+import { readyChoices } from './when-ready.mjs';
 import { PullRequests, reviewPages } from './pull-requests.mjs';
 import { commitMessage, commitSubject, withoutCommitLine } from './conventional-commit.mjs';
 import { BaseChecks } from './base-checks.mjs';
@@ -333,13 +335,14 @@ export class LiveService {
     if (input.dispatchCoAuthor !== undefined && typeof input.dispatchCoAuthor !== 'boolean') throw new InputError('dispatch as co-author must be a boolean.');
     if (input.allowSensitiveFiles !== undefined && typeof input.allowSensitiveFiles !== 'boolean') throw new InputError('Allow sensitive files must be a boolean.');
     if (input.repositoryPolicy !== undefined && typeof input.repositoryPolicy !== 'boolean') throw new InputError('Repository policy must be a boolean.');
+    if (input.whenReady !== undefined && !readyChoices.includes(input.whenReady)) throw new InputError(`When work is ready must be one of ${readyChoices.join(', ')}.`);
     const access = input.access ?? old?.access ?? 'inherit';
     if (!['inherit', 'full', 'worktrees'].includes(access)) throw new InputError('Project access must be inherit, worktrees or full.');
     const instructions = operatorInstructions(input.instructions ?? old?.instructions), protectedPaths = protectedPathSettings(input.protectedPaths ?? old?.protectedPaths), localFiles = plain ? [] : localFileSettings(input.localFiles ?? old?.localFiles), network = networkSettings(input.network ?? old?.network), databases = databasesSettings(input.databases ?? input.database ?? old?.databases ?? old?.database), services = plain ? [] : serviceSettings(input.services ?? old?.services);
     if (input.trackRemote !== undefined && typeof input.trackRemote !== 'boolean') throw new InputError('Track remote must be a boolean.');
     const browser = browserSettings(input.browser ?? old?.browser), linked = linkedSettings(input.linked ?? old?.linked, this.projects, id), linkedEnv = linkedEnvSettings(input.linkedEnv ?? old?.linkedEnv, linked);
     let risk; try { risk = riskSettings(input.risk ?? old?.risk, validation); } catch (error) { throw new InputError(error.message); }
-    const project = { risk, browser, localFiles, network, databases, services, review: input.review ?? old?.review ?? false, verify: input.verify ?? old?.verify ?? true, memory: input.memory ?? old?.memory ?? true, dispatchCoAuthor: !plain && (input.dispatchCoAuthor ?? old?.dispatchCoAuthor ?? true), allowSensitiveFiles: input.allowSensitiveFiles ?? old?.allowSensitiveFiles ?? false, repositoryPolicy: input.repositoryPolicy ?? old?.repositoryPolicy ?? false, access, connectors: integrations, id: id ?? randomUUID(), name: String(input.name || info.name).slice(0, 100), repositoryPath: info.repositoryPath, baseBranch: plain ? null : input.baseBranch, targetBranches: plain ? [] : targetBranchSettings(input.targetBranches, old?.targetBranches, info.branches, input.baseBranch), validation, setup, checkScopes, instructions, protectedPaths, linked, linkedEnv, trackRemote: !plain && (input.trackRemote ?? old?.trackRemote ?? true), provider: 'codex', maxRepairs: 1, ...(plain ? { git: false } : {}) };
+    const project = { risk, browser, localFiles, network, databases, services, review: input.review ?? old?.review ?? false, verify: input.verify ?? old?.verify ?? true, memory: input.memory ?? old?.memory ?? true, dispatchCoAuthor: !plain && (input.dispatchCoAuthor ?? old?.dispatchCoAuthor ?? true), whenReady: input.whenReady ?? old?.whenReady ?? 'suggested', allowSensitiveFiles: input.allowSensitiveFiles ?? old?.allowSensitiveFiles ?? false, repositoryPolicy: input.repositoryPolicy ?? old?.repositoryPolicy ?? false, access, connectors: integrations, id: id ?? randomUUID(), name: String(input.name || info.name).slice(0, 100), repositoryPath: info.repositoryPath, baseBranch: plain ? null : input.baseBranch, targetBranches: plain ? [] : targetBranchSettings(input.targetBranches, old?.targetBranches, info.branches, input.baseBranch), validation, setup, checkScopes, instructions, protectedPaths, linked, linkedEnv, trackRemote: !plain && (input.trackRemote ?? old?.trackRemote ?? true), provider: 'codex', maxRepairs: 1, ...(plain ? { git: false } : {}) };
     if (old) { delete old.textOnly; delete old.git; delete old.database; Object.assign(old, project); } else this.projects.push(project);
     const saved = old ?? project;
     if (input.instructions !== undefined || !old) this.brain.replaceRules(saved, instructions);
@@ -847,6 +850,7 @@ export class LiveService {
     this.exclude(previous.ticket.key, [...repositoriesOf(previous), ...joining.map(item => item.id)], [...workspacesOf(previous), ...inPlaceFolders(previous.project, joining)]);
     const run = this.newRun(project ?? previous.project, previous.ticket, input.input.trim(), remote?.id);
     Object.assign(run, { kind: previous.kind ?? 'change', provider: previous.execution?.provider ?? 'codex', execution: structuredClone(previous.execution ?? { provider: 'codex', model: null, effort: null, mode: 'auto', reason: 'Continuing the original CLI defaults.' }), repositorySelection: structuredClone(previous.repositorySelection ?? { mode: 'manual', reason: 'Continuing in the original repository.' }), previousRunId: previous.id, workspace: previous.workspace, shadow: previous.shadow ?? null, branch: previous.branch, baseSha: previous.baseSha, baseSource: previous.baseSource, baseFetchedAt: previous.baseFetchedAt, sessionId: previous.sessionId, commitSubject: previous.commitSubject ?? null, protectedDigest: previous.protectedDigest, setupComplete: previous.setupComplete, scriptsAtBase: previous.scriptsAtBase, baselineScripts: previous.baselineScripts, scriptsAccepted: previous.scriptsAccepted, baseChecks: structuredClone(previous.baseChecks ?? {}), linked: [...this.linked.continued(previous), ...this.linked.snapshot(previous.project, run.id, joining.map(item => item.id))] });
+    if (previous.landed?.pushed) continuePushed(this, run, previous);
     if (run.kind === 'answer') Object.assign(run, chatAccess(previous.ownerAccess, input.input));
     if (this.engine.desktop && previous.kind === 'answer' && previous.conversational) {
       run.conversational = true;
@@ -1867,7 +1871,7 @@ export class LiveService {
   async branchKept(run, root) {
     if (!run.branch) return false;
     let head; try { head = await git(root, ['rev-parse', '--verify', `refs/heads/${run.branch}^{commit}`]); } catch { return false; }
-    const delivered = this.chain(run).some(item => item.delivery?.pushedAt && item.delivery.headSha === head);
+    const delivered = this.chain(run).some(item => item.pushedBase === head || item.delivery?.pushedAt && item.delivery.headSha === head);
     if (delivered) return false;
     try { await git(root, ['merge-base', '--is-ancestor', head, run.baseBranch]); return false; } catch { return true; }
   }
@@ -1889,7 +1893,7 @@ export class LiveService {
     // The temporary index includes untracked candidate files without changing the worktree index.
     const tree = await this.tree(run), stale = Boolean(run.revision && tree !== run.revision || run.supersededBy);
     // A plain folder keeps changing after a conversation ends (later tasks, hand edits), so a stopped run shows the patch it was checked with.
-    if (run.shadow && stale && terminal.has(run.status)) { const saved = this.savedPatch(run); if (saved) return { ...saved, stale: true }; }
+    if ((run.shadow || run.pushedBase) && stale && terminal.has(run.status)) { const saved = this.savedPatch(run); if (saved) return { ...saved, stale: true }; }
     const own = await workspaceGit(run)(['diff', '--no-ext-diff', '--no-textconv', '--stat', '--patch', run.baseSha, tree, '--'], { maxOutput: 200000 });
     return { diff: [own, await this.linked.diff(run)].filter(Boolean).join('\n'), revision: tree, stale };
   }

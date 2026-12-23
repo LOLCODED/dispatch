@@ -93,7 +93,7 @@ The sidebar lists every chat under a **project**: a name plus any number of repo
 - dispatch reads the ticket from the item a chat was started from, a link or ID a connector recognizes, or a written reference such as `AB#9999` in the request.
 - **New project** makes one by hand. A name with a ticket reference, such as `AB#1234`, files chats that mention it.
 - A chat is filed under the project you moved it to, else its ticket's project, else the project it was started in, else the only project holding every repository it changed. Anything else stays under **Chats**. A manual move is final.
-- **Settle** hides a finished chat without deleting it, with **Undo**. A new message brings it back, and a merged pull request settles it. Search still finds settled chats.
+- **Settle** hides a finished chat without deleting it, with **Undo**. A new message brings it back, and a merged pull request settles it. A push to the base branch does not, so you can go on. Search still finds settled chats.
 - **Needs you** filters the list in place. Drag a project heading, or use **Move up** and **Move down**, to reorder.
 - Search (Ctrl or Command+K) also looks inside requests and agent messages and shows the matching words.
 
@@ -109,7 +109,11 @@ The provider chooses how to investigate with its available knowledge and tools. 
 
 After implementation starts, the worker can request another repository with `dispatch_repository`. Crossing the project's scope requires a decision. A task supports up to eight repositories. Git changes have independent worktrees and checks. Plain folders still use in-place snapshots.
 
-Desktop changes stop at local review. Use the explicit pull request action after checking the evidence. Each changed Git repository has its own PR and the service links related PRs. Enable the necessary connector actions first. A push can succeed before PR creation fails, so check the remote branch before retrying. Desktop workflows do not publish or merge. A full-access CLI can independently use your credentials.
+Desktop changes stop at local review. A finished chat then offers what its repository is set to under **When work is ready** (repository settings, **Extras**): **Open draft pull request**, or **Push to `<base branch>`** for repositories you work on alone. The arrow beside the button holds the other one, and using it once does not change the setting. Until you choose, a connector the repository uses can suggest one; otherwise it is a pull request.
+
+**Push to `<base branch>`** never happens without the click and never forces. dispatch takes the newest commits from the remote, puts the change on top as one commit, runs the repository's checks on the result and pushes it, through the repository's connector when it is on and may push, otherwise with Git and this device's own credentials. If the branch moves meanwhile, dispatch brings that in, checks again and tries once more. A conflict goes back to the chat's agent. If the remote refuses, for example because the branch is protected, the chat says why and the pull request is still there. Your own checkout moves along only when it can do so without touching your work: uncommitted edits to the same files, or commits you have not pushed, leave it where it is, and the chat says so. Your unpushed commits are not included. The chat stays open, and a reply starts from what was pushed. Linked repositories the change touched are pushed too, one after the other, so a later one can still be refused after an earlier one went through. Tested with real temporary Git remotes and agent doubles, not yet with a hosted code host. Git LFS files are not uploaded, because dispatch runs Git without its hooks.
+
+For a pull request, check the evidence first. Each changed Git repository has its own PR and the service links related PRs. Enable the necessary connector actions first. A push can succeed before PR creation fails, so check the remote branch before retrying. Desktop workflows do not publish or merge. A full-access CLI can independently use your credentials.
 
 ### Ask dispatch
 

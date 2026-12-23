@@ -1,3 +1,5 @@
+import { readyDeliveries } from '../when-ready.mjs';
+
 export const contractVersion = 1;
 
 export const runEvents = ['run.ready', 'run.blocked', 'run.failed', 'run.cancelled'];
@@ -36,6 +38,11 @@ function validateTool(connector, name, tool, seen) {
   if (!isRecord(tool.inputSchema) || tool.inputSchema.type !== 'object') fail(connector, `tool ${name} inputSchema must be a JSON schema of type object.`);
   if (seen.has(name)) fail(connector, `tool ${name} belongs to two actions.`);
   seen.add(name);
+}
+
+function validateSuggestions(connector, suggests) {
+  if (suggests === undefined) return;
+  if (!isRecord(suggests) || Object.keys(suggests).some(key => key !== 'delivery') || !readyDeliveries.includes(suggests.delivery)) fail(connector, `suggests supports delivery: ${readyDeliveries.join(' or ')}.`);
 }
 
 const setupTexts = ['tool', 'guide', 'folder', 'signIn'];
@@ -100,6 +107,7 @@ export function validateConnector(connector) {
   if (hooks.has('database.snapshot') !== hooks.has('database.changes')) fail(connector, 'database.snapshot and database.changes come together.');
   if (hooks.has('delivery.openPullRequest') && !hooks.has('delivery.push')) fail(connector, 'delivery.openPullRequest needs delivery.push.');
   validateSetup(connector, connector.setup);
+  validateSuggestions(connector, connector.suggests);
   validateViews(connector, hooks);
   return connector;
 }
@@ -109,7 +117,7 @@ export const delivers = connector => hooksOf(connector).includes('delivery.push'
 
 export function describeConnector(connector, { builtIn = false } = {}) {
   return {
-    id: connector.id, name: connector.name, description: connector.description ?? null, icon: connector.icon ?? null, builtIn, setup: Boolean(connector.setup), delivers: delivers(connector), tickets: hooksOf(connector).includes('ticket.read'), databases: ['database.url', 'database.connect'].some(hook => hooksOf(connector).includes(hook)), databaseOptions: Object.entries(connector.databaseOptions ?? {}).map(([key, spec]) => ({ key, label: spec.label, description: spec.description ?? null, type: spec.type, default: spec.default ?? (spec.type === 'boolean' ? false : ''), pattern: spec.pattern ?? null })), queries: hooksOf(connector).includes('database.query'), provisions: hooksOf(connector).includes('database.provision'), changes: hooksOf(connector).includes('database.changes'),
+    id: connector.id, name: connector.name, description: connector.description ?? null, icon: connector.icon ?? null, builtIn, setup: Boolean(connector.setup), suggests: { ...connector.suggests }, delivers: delivers(connector), tickets: hooksOf(connector).includes('ticket.read'), databases: ['database.url', 'database.connect'].some(hook => hooksOf(connector).includes(hook)), databaseOptions: Object.entries(connector.databaseOptions ?? {}).map(([key, spec]) => ({ key, label: spec.label, description: spec.description ?? null, type: spec.type, default: spec.default ?? (spec.type === 'boolean' ? false : ''), pattern: spec.pattern ?? null })), queries: hooksOf(connector).includes('database.query'), provisions: hooksOf(connector).includes('database.provision'), changes: hooksOf(connector).includes('database.changes'),
     actions: Object.entries(connector.actions).map(([id, action]) => ({ id, label: action.label, description: action.description ?? null, access: action.access, hooks: Object.keys(action.hooks ?? {}), tools: Object.keys(action.tools ?? {}).map(name => exposedToolName(connector, name)) })),
     settings: Object.entries(connector.settings ?? {}).map(([key, spec]) => ({ key, label: spec.label, description: spec.description ?? null, type: spec.type, default: spec.secret ? '' : spec.default ?? (spec.type === 'boolean' ? false : ''), pattern: spec.pattern ?? null, secret: spec.secret === true })),
   };

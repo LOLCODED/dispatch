@@ -28,7 +28,11 @@ export class RepositoryRemotes {
 export const shareable = run => run.mode === 'live' && run.kind !== 'landing' && terminal.has(run.status) && Boolean(run.finishedAt);
 
 // Changes when anything a turn record holds may have changed, so unchanged runs cost nothing.
-export const signature = run => JSON.stringify([run.status, run.finishedAt, run.headSha, run.delivery?.pushedAt, run.delivery?.pr?.state, run.delivery?.pr?.url]);
+export const signature = run => JSON.stringify([run.status, run.finishedAt, run.headSha, run.delivery?.pushedAt, run.delivery?.pr?.state, run.delivery?.pr?.url, run.landed?.pushed && run.landed.commit]);
+
+// Where another device finds the change: the base branch once it was pushed there, otherwise the task's own branch.
+const savedAt = run => run.landed?.pushed && run.landed.commit ? { branch: run.landed.target, commit: run.landed.commit, pushed: true }
+  : { branch: run.headSha ? run.branch ?? null : null, commit: run.headSha ?? null, pushed: Boolean(run.delivery?.pushedAt) };
 
 async function changedFiles(run, readGit) {
   if (!run.baseSha || !run.headSha) return [];
@@ -48,7 +52,7 @@ export async function turnBody(run, { runs, projects, project, remotes, readGit 
     chat: root.shared?.chatId ?? root.id, previous: run.previousRunId ?? run.shared?.previous ?? null,
     title: text(run.title, limits.title), request: text(run.input, limits.request), answer: text(run.question || run.summary, limits.answer), status: run.status,
     project, repositories: await repositoriesOf(run, projects, remotes), files: await changedFiles(run, readGit),
-    branch: run.headSha ? run.branch ?? null : null, commit: run.headSha ?? null, pushed: Boolean(run.delivery?.pushedAt), pr: pr?.url ? { number: pr.number, url: pr.url, state: pr.state } : null,
+    ...savedAt(run), pr: pr?.url ? { number: pr.number, url: pr.url, state: pr.state } : null,
     provider: run.provider ?? null, model: run.execution?.model ?? null, createdAt: run.createdAt, finishedAt: run.finishedAt,
   };
 }

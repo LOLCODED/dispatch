@@ -387,6 +387,7 @@ a.board-title:hover { text-decoration:underline; text-underline-offset:4px; text
 .run-review-verification button:hover { color:var(--foreground); }
 .run-review-passed { color:var(--success); }
 .run-review-footer, .run-review-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.run-review > .notice { margin-top:12px; }
 .run-review-footer { margin-top:10px; gap:6px 14px; }
 .tier-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .tier-row .model-picker { display:flex; flex-wrap:wrap; align-items:center; gap:6px; flex:1; min-width:0; }

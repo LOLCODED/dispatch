@@ -14,7 +14,7 @@ const stateNotes = {
   ci: pr => `CI failed on pull request #${pr.number ?? '?'}.`,
 };
 
-export const publishable = (run, autoDelivers = false) => run.mode === 'live' && run.kind !== 'answer' && run.kind !== 'landing' && run.status === 'ready' && (deliverable(run) || (run.linked ?? []).some(committedMember)) && !run.answered && !run.supersededBy && !run.worktreeRemovedAt && !run.delivery?.pr && !run.linked?.some(member => member.delivery?.pr) && !autoDelivers;
+export const publishable = (run, autoDelivers = false) => run.mode === 'live' && run.kind !== 'answer' && run.kind !== 'landing' && run.status === 'ready' && (deliverable(run) || (run.linked ?? []).some(committedMember)) && !run.answered && !run.landed && !run.supersededBy && !run.worktreeRemovedAt && !run.delivery?.pr && !run.linked?.some(member => member.delivery?.pr) && !autoDelivers;
 
 function appPage(url) {
   try { const parsed = new URL(url); return loopback.has(parsed.hostname) ? `${parsed.pathname}${parsed.search}` : null; } catch { return null; }

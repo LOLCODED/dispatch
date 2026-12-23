@@ -135,7 +135,8 @@ test('desktop requires service authentication and refuses foreign origins and br
   assert.equal(engine.store.state.directorPaused, undefined);
   assert.deepEqual(state.workflows, []);
   assert.equal(state.sources[0].id, 'queues');
-  assert.equal((await request('/api/landings', auth)).status, 403);
+  assert.equal((await request('/api/landings', auth, undefined, { runIds: ['a1'] })).status, 403);
+  assert.equal((await request('/api/landings', auth, undefined, { runIds: ['a1'], push: true })).status, 404);
   engine.live.setAfk(true);
   assert.equal(engine.live.runAccess({ access: 'worktrees' }), 'worktrees');
 });

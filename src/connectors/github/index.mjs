@@ -161,7 +161,7 @@ export function createGithub({ runProcess, localEnvironment, git, describeChange
       draft: { label: 'Open as draft', type: 'boolean', default: true },
     },
     actions: {
-      push: { label: 'Push task branches', description: 'Push the tested branch to the remote. Never force-pushes or pushes the base branch.', access: 'write', hooks: { 'delivery.push': push } },
+      push: { label: 'Push task branches', description: 'Push the tested branch to the remote. Never force-pushes. The base branch is pushed only when you click Push to it in the desktop app.', access: 'write', hooks: { 'delivery.push': push } },
       openPullRequest: { label: 'Open pull requests', description: 'Open a pull request for the pushed branch and keep its description up to date. Never merges.', access: 'write', hooks: { 'delivery.openPullRequest': openPullRequest, 'delivery.describe': describe } },
       readPullRequests: { label: 'Read pull requests', description: 'Find the branch’s pull request, its state and review comments.', access: 'read', hooks: { 'delivery.findPullRequest': findPullRequest, 'delivery.reviews': reviews, 'workflow.inbox': inbox } },
       readChecks: { label: 'Read CI checks', description: 'Read check runs and failing logs for the pushed commit.', access: 'read', hooks: { 'delivery.checks': checks, 'delivery.checkLogs': checkLogs } },

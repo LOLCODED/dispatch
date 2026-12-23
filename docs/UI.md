@@ -28,6 +28,7 @@ Use `Notice` from `components/ui/notice.jsx`. People learn what each look asks o
 | Need | Use |
 |---|---|
 | The one next step on a screen | `Button` (default, filled) |
+| The one next step, with rarer ways to do the same thing in a menu | `SplitButton` from `components/ui/split-button.jsx` |
 | Another real choice beside it | `Button variant="outline"` |
 | Accepting a suggestion | `NoticeAction kind="suggestion"`, never filled |
 | Cancel, dismiss or a quiet action | `Button variant="ghost"` |

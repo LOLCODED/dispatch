@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useConnectorCatalog } from '@/components/Connections';
 import { effectiveAction, overridden, setAction, setSetting, setUsed, settingValue } from '@/lib/connectors.mjs';
+import { useWorkspace } from '@/lib/workspace';
+import { readyDelivery } from '../../../src/when-ready.mjs';
 import { useState } from 'react';
 import { Ban, Cable, ChevronUp, Database, Eye, PenLine, Plus, Settings2, Trash2 } from 'lucide-react';
 import { Select } from '@/components/Select';
@@ -171,9 +173,23 @@ function ConnectorRows({ form, connector, update }) {
   </>;
 }
 
+function WhenReady({ form, update, connectors }) {
+  const { delivery, suggestedBy } = readyDelivery(form, connectors);
+  return <section className="tab-section"><h3>When work is ready</h3>
+    <p className="muted">What a finished chat offers first. The other way stays one click away, and nothing is pushed until you click.</p>
+    <Select aria-label="When work is ready" value={delivery} onChange={event => update({ whenReady: event.target.value })}>
+      <option value="pull-request">Pull request</option>
+      <option value="push">{`Push to ${form.base || 'the base branch'}`}</option>
+    </Select>
+    {suggestedBy && <p className="muted">Suggested by {suggestedBy} until you choose here.</p>}
+  </section>;
+}
+
 export function ExtrasTab({ form, update }) {
+  const { state } = useWorkspace();
   const connectors = useConnectorCatalog().filter(connector => form.git || !connector.delivers);
   return <>
+    {state.desktop && form.git && <WhenReady form={form} update={update} connectors={connectors}/>}
     <section className="tab-section"><ul className="row-list">
       <li><SwitchRow label="Second opinion" description="After checks pass, a separate read-only agent reviews the change." checked={form.review} onChange={review => update({ review })}/></li>
       <li><SwitchRow label="Verify changed behavior" description="Ask the task’s agent to demonstrate the change and exercise a nearby regression case. Walkthrough shows evidence from the configured checks." checked={form.verify} onChange={verify => update({ verify })}/></li>
