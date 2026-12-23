@@ -66,7 +66,7 @@ Use the exact HTTPS address of your proxy, without a subpath. It forwards to `ht
 1. **Agents.** It shows what is installed and signed in. If you choose one to install, it prints the agent's own installer command and runs it only after you agree, as your user. You sign in yourself, with the command it prints.
 2. **Name and accounts**, such as "Shed" and "personal". You see both wherever you choose where a chat runs.
 3. **May your computers run chats here?** The answer is no until you change it, and it sets the most access any of them gets.
-4. **Your first device.** It prints a one-time link, the same link as a QR code, and a code. Whoever can use this terminal owns the server, so this proves it is yours.
+4. **Your first device.** It prints a one-time code for the app, and a link and QR code for a browser. Either gives full access. Whoever can use this terminal owns the server, so this proves it is yours.
 
 After the first device you no longer need the terminal: everything is on the server's own screen under **Settings → Devices**. `npm run host -- devices` and `npm run host -- revoke <id>` list and remove devices from a terminal. Data is in `~/.dispatch-host`. To use another directory, add `--data-dir` to every command.
 

@@ -51,7 +51,7 @@ async function chooseSettings(control, ask) {
 }
 
 export function printLink({ link, code, origin }) {
-  console.log(`\nOpen this link on your first device, or scan it. It works once, for 10 minutes, and gives full access.\n\n${link}\n\n${qrText(link)}\n\nOr open ${origin} and enter this code: ${code}\nAfter that, approve other devices from this one. You will not need this terminal again.`);
+  console.log(`\nIn the dispatch app, choose Settings, Devices, Connect a device, and enter ${origin} with this one-time code: ${code}\n\nOr open this link in a browser, or scan it.\n\n${link}\n\n${qrText(link)}\n\nEither works once, for 10 minutes, and gives full access. After that, approve other devices from this one. You will not need this terminal again.`);
 }
 
 export async function setup(control) {

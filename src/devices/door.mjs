@@ -67,10 +67,11 @@ export class Door {
     for (const profile of this.kept().filter(item => item.id === primaryId || this.profiles.running([item.id]).length)) Promise.resolve(this.service(profile.id).perform({ id, access: [] }, 'forget', {})).catch(error => console.error('Stopping chats of a removed device:', error.message));
   }
 
+  // A code from this device's own terminal names no access: whoever reads it there already owns the device.
   pair({ code, name }) {
     const found = this.access.codes.redeem(code, name, access => access !== 'full');
     if (!found) throw new InputError('That code is invalid or expired. Get a new one on the other device.', 403);
-    const token = this.access.newToken(), access = found.access === 'any' ? [...this.kept().map(({ id }) => id), 'run'] : found.access;
+    const token = this.access.newToken(), access = found.access === 'any' ? [...this.kept().map(({ id }) => id), 'run', 'manage'] : found.access;
     return { id: this.grants.add({ name: found.name, tokenDigest: digest(token), access }).id, token };
   }
   ask({ name, tokenDigest }) {

@@ -124,6 +124,13 @@ test('a browser sees one profile of a server at a time, and a removed one loses 
   if (live.statusCode === 200) { const over = once(live, 'close'); await server.control({ action: 'revoke', id: listed.find(item => item.name === 'Phone').id }); await over; }
 });
 
+test('a code from the server’s own terminal lets the first computer approve the next one', slow, async t => {
+  const server = await realServer(t), pc = await computer(t, server, 'PC'), { code } = await server.control({ action: 'pair' });
+  assert.equal((await pc.call('/api/devices/join', { origin, name: 'PC', code })).status, 200);
+  const [known] = (await pc.devices()).servers;
+  assert.deepEqual([known.access.toSorted(), known.profiles.map(profile => profile.name)], [['manage', 'run'], ['Personal']]);
+});
+
 test('a server starts every profile, stops them with itself, and starts again on the same data', slow, async t => {
   const server = await realServer(t), [{ id }] = appProfiles(server.dir), file = join(server.dir, 'Profiles', id, 'desktop.json');
   const { pid } = await until(() => existsSync(file) && readJson(file), 'its profile runs');
