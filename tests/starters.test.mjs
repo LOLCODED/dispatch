@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { validateConnector } from '../src/connectors/contract.mjs';
 import { connectionSwitches } from '../src/connectors/setup.mjs';
 import { git } from '../src/local-tools.mjs';
-import { liveFixture } from './live-double.mjs';
+import { readyDelivery } from '../src/when-ready.mjs';
+import { liveFixture, settle } from './live-double.mjs';
 import { hostDouble, starterDouble } from './starter-double.mjs';
 
 async function fixture(t, { kit = {}, host = {}, remoteReady = true } = {}) {
@@ -31,7 +32,7 @@ test('a starter becomes a repository with a first commit and only the suggested 
 test('an existing folder, a bad name, a missing place or a failed start leaves everything as it was', async t => {
   const { live, folder, create, repo } = await fixture(t), before = live.projects.length;
   mkdirSync(join(folder, 'paper-boat')); writeFileSync(join(folder, 'paper-boat', 'mine.txt'), 'mine');
-  await assert.rejects(create(), /already something/); assert.ok(existsSync(join(folder, 'paper-boat', 'mine.txt')));
+  await assert.rejects(create(), /already a folder named paper-boat\./); assert.ok(existsSync(join(folder, 'paper-boat', 'mine.txt')));
   for (const name of ['', '   ', '../out', 'a\\b', '!!', 'x'.repeat(61)]) await assert.rejects(create({ name }), /name of up to 60/);
   await assert.rejects(create({ name: 'Kite', folder: join(folder, 'no', 'where') }), /There is no folder/); assert.ok(!existsSync(join(folder, 'no')));
   await assert.rejects(create({ name: 'Kite', folder: repo }), /inside a Git repository/);
@@ -62,6 +63,17 @@ test('the private repository is made and pushed only when asked, with the settin
   assert.deepEqual(code.calls[0].request, { workspace: project.path, name: 'paper-boat', remote: null });
   assert.equal(await git(remote, ['rev-parse', 'main']), await git(project.path, ['rev-parse', 'HEAD']));
   assert.deepEqual(live.projects.find(item => item.id === project.id).connectors.codehost, { enabled: true, actions: { push: true }, settings: { address: 'https://code.example', repository: '' } });
+});
+
+test('a chat in something new is offered a push to its base branch, on top of the first one', async t => {
+  const { live, engine, create, useHost, remote } = await fixture(t); useHost();
+  const { project } = await create({ host: true }), first = await git(remote, ['rev-parse', 'main']), saved = live.projects.find(item => item.id === project.id);
+  assert.deepEqual(readyDelivery(saved, live.connectorList), { delivery: 'push', suggestedBy: 'Starter Kit' });
+  const run = await live.create({ projectId: project.id, input: 'Change the value' }); await settle(engine, run); assert.equal(run.status, 'ready', JSON.stringify(run.events.at(-1)));
+  assert.equal(live.landings.pushing.branches.switchedOff(saved), null); assert.equal(await git(remote, ['rev-parse', 'main']), first);
+  const landing = await live.landings.create({ runIds: [run.id], push: true }); await settle(engine, landing); assert.equal(landing.status, 'ready', JSON.stringify(landing.events.at(-1)));
+  assert.equal(await git(remote, ['rev-parse', 'main^']), first); assert.equal(await git(remote, ['show', 'main:value.txt']), 'changed');
+  assert.equal(await git(project.path, ['rev-parse', 'main']), await git(remote, ['rev-parse', 'main']));
 });
 
 test('a remote that fails leaves the new repository usable and says why', async t => {

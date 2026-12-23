@@ -45,7 +45,7 @@ test('New sketch turns on its switch, makes the repository and waits with the id
     await expect(modal.getByLabel('In folder')).toHaveValue(folder.replace(homedir(), '~'));
     await modal.getByLabel('Name', { exact: true }).fill('Paper Boat');
     await modal.getByRole('button', { name: 'Create' }).click();
-    await expect(modal.getByRole('alert')).toContainText('already something');
+    await expect(modal.getByRole('alert')).toContainText('There is already a folder named paper-boat.');
   } finally {
     await request.post('/api/connectors', { data: { id: 'kit', enabled: false } });
     await request.post(`/api/projects/${like.id}/connectors`, { data: { codehost: { enabled: false }, kit: { enabled: false } } });

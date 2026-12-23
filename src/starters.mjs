@@ -64,15 +64,15 @@ export class Starters {
   async parentFolder(value, connector) {
     const path = localPath(value ?? this.folderOf(connector));
     if (!existsSync(path) && isFolder(dirname(path))) mkdirSync(path);
-    if (!isFolder(path)) throw new InputError(`There is no folder at ${path}. Choose one that exists.`);
-    if (await insideRepository(path)) throw new InputError(`${path} is inside a Git repository. Choose a folder outside it.`);
+    if (!isFolder(path)) throw new InputError(`There is no folder at ${shortPath(path)}. Choose one that exists.`);
+    if (await insideRepository(path)) throw new InputError(`${shortPath(path)} is inside a Git repository. Choose a folder outside it.`);
     return realpathSync(path);
   }
   async make(connector, { name, idea, parent }) {
     let made;
     try { made = await this.service.invoke(null, connector.id, 'project.create', [{ name, idea, folder: parent }]); }
     catch (error) { throw new InputError(withoutCredentials(error.message), error.status ?? 409); }
-    if (typeof made?.path !== 'string' || !isFolder(made.path) || !within(parent, realpathSync(made.path))) throw new InputError(`${connector.name} did not say where it made the folder. Look in ${parent}.`, 409);
+    if (typeof made?.path !== 'string' || !isFolder(made.path) || !within(parent, realpathSync(made.path))) throw new InputError(`${connector.name} did not say where it made the folder. Look in ${shortPath(parent)}.`, 409);
     return { path: realpathSync(made.path), prompt: typeof made.prompt === 'string' ? made.prompt.slice(0, 8000) : idea };
   }
   // Chats work in worktrees, which need a first commit.
@@ -88,7 +88,7 @@ export class Starters {
       const actions = Object.fromEntries(connector.starter.actions.map(id => [id, true]));
       const connectors = { ...this.live.brain.connectorDefaults(), [connector.id]: { enabled: true, actions } };
       return await this.live.saveProject({ repositoryPath: path, name, baseBranch: await git(path, ['branch', '--show-current']), confirmed: true, validation: [], connectors });
-    } catch (error) { throw new InputError(`It was made in ${path}, but could not be added here: ${error.message.slice(0, 500)} You can add that folder under Repositories.`, 409); }
+    } catch (error) { throw new InputError(`It was made in ${shortPath(path)}, but could not be added here: ${error.message.slice(0, 500)} You can add that folder under Repositories.`, 409); }
   }
 
   async create(input) {
