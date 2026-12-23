@@ -126,11 +126,12 @@ async function attention(page) {
     electron.setBadgeCount = count => globalThis.badges.push(count);
     Notification.prototype.show = function show() { globalThis.notices.push(this.body); };
   });
-  await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].hide());
+  // Some desktops still report focus for a moment after a window is hidden.
+  await app.evaluate(({ BaseWindow }) => { const [window] = BaseWindow.getAllWindows(); window.isFocused = () => true; window.hide(); });
   await page.evaluate(() => window.dispatchShell.attention({ decisions: 3, alert: 'Fix sign in' }));
   await until(async () => (await app.evaluate(() => globalThis.badges)).includes(3), 'the needs-you count');
   assert.deepEqual(await app.evaluate(() => globalThis.notices), ['Fix sign in']);
-  await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].show());
+  await app.evaluate(({ BaseWindow }) => { const [window] = BaseWindow.getAllWindows(); delete window.isFocused; window.show(); });
 }
 
 async function closeToTray() {

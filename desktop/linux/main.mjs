@@ -174,7 +174,7 @@ class Desktop {
     if (!page || !Number.isSafeInteger(decisions) || decisions < 0) return;
     this.waiting.set(page.profileId, decisions);
     this.refreshTray();
-    if (typeof alert !== 'string' || !alert || (window.window.isFocused() && window.page === page)) return;
+    if (typeof alert !== 'string' || !alert || (window.window.isVisible() && window.window.isFocused() && window.page === page)) return;
     const profile = this.catalog.profiles.find(({ id }) => id === page.profileId);
     const notice = new Notification({ title: 'dispatch needs you', body: alert.slice(0, 200), icon: join(resources, 'icon.png') });
     notice.on('click', () => this.open(profile, this.windows.has(window) ? window : undefined).catch(error => this.fail(error)));
