@@ -11,7 +11,7 @@ import { httpApps, usesBrowser } from './linked-repositories.mjs';
 import { ToolOutput, boundedView } from './views.mjs';
 import { perTask } from './task-databases.mjs';
 
-const limits = { args: 16_000, result: 24_000, view: 14_000 };
+const limits = { args: 16_000, widget: 40_000, result: 24_000, view: 14_000 };
 // A step record is one line of at most 32k; a view that would not fit is left to the text result.
 const taskDatabaseOf = (live, run) => { const name = live.taskDatabases?.saved(run)?.task.name; return name ? { taskDatabase: name } : {}; };
 const fitting = view => view && JSON.stringify(view).length <= limits.view ? view : null;
@@ -46,7 +46,7 @@ export class DispatchToolCalls {
     const tool = tools.find(item => item.name === name);
     if (!tool) return { content: textContent({ error: 'Unknown dispatch tool.' }), isError: true };
     // A permission request carries the whole file the agent wants to write.
-    if (tool.kind !== 'permission' && JSON.stringify(args ?? {}).length > limits.args) return { content: textContent({ error: 'Tool arguments are too large.' }), isError: true };
+    if (tool.kind !== 'permission' && JSON.stringify(args ?? {}).length > (tool.kind === 'widgets' ? limits.widget : limits.args)) return { content: textContent({ error: 'Tool arguments are too large.' }), isError: true };
     const callId = randomUUID(), started = Date.now();
     this.live.steps?.append(run, { kind: 'tool.call', callId, name, server: 'dispatch', input: args ?? {} });
     try {

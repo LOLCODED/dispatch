@@ -17,7 +17,7 @@ dispatch.watch('tracker_sprint', rows => { list.replaceChildren(...rows.map(row 
 ask.onclick = () => dispatch.chat('Plan the next ticket');
 fetch('https://example.com').catch(() => { document.body.dataset.network = 'blocked'; });
 </script>`;
-const sprint = (extra = {}) => ({ id: sprintId, title: 'My sprint', reads: [{ source: 'tracker_sprint', label: 'Tracker: sprint', own: false }], runs: [], updatedAt: '2026-01-02T00:00:00Z', allowed: true, ...extra });
+const sprint = (extra = {}) => ({ id: sprintId, title: 'My sprint', reads: [{ source: 'tracker_sprint', label: 'Tracker: sprint', own: false, timed: true }], runs: [], updatedAt: '2026-01-02T00:00:00Z', allowed: true, ...extra });
 const sprintRows = [{ title: 'AB#9999 Late invoices', state: 'Active', tone: 'active' }, { title: 'AB#10004 Refund emails', state: 'New' }];
 
 async function home(page, request, { widgets = [], layout, runs = chats(), extra = {} } = {}) {

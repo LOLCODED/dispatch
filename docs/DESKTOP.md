@@ -63,7 +63,8 @@ Use Command-K to find tasks, terminal sessions, plugins and settings across work
 - Ask in a chat to change Home: "move the terminal widget to the top" or "add the workflows widget". Built-in widgets are Needs you, In progress, Ready for review, Terminal and Workflows.
 - Ask for one of your own with `/widget my sprint tickets`, or in your own words: "make a widget with my sprint tickets". It previews beside the chat with a list of what it can read. It reaches Home only when you choose **Add to Home**.
 - A widget you make reads only the sources on that list, through read-only connector tools. It has no internet access, files or logins. If a later change reads something new, Home asks before showing it. A new look applies at once.
-- Connector data refreshes every five minutes while the window is visible.
+- From dispatch itself, a widget can read: chats, plan limits with reset times and tokens by provider, token use by day (split by provider, model and project), how chats ran, pull requests, repositories and their Git state, projects, saved tasks, workflows and their activity, devices, open terminals (never their contents) and repository notes. The chat that builds it looks at the real values first.
+- Data from chats updates as they change. Connector data, plan limits, Git state and the like refresh every five minutes while the window is visible. Plan limits and totals are for the device showing the widget.
 - A request that names a saved repository, such as "add a widget to storefront", is treated as work in that repository. `/widget` always means Home.
 
 ### Dictate a draft

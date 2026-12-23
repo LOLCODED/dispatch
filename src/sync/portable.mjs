@@ -17,11 +17,11 @@ export class Portable {
   }
 
   async widget({ title, html, reads, createdAt, updatedAt }) {
-    const portable = async ({ source, label, args, projectId, repository }) => ({ source, label, ...(args && { args }), ...((projectId || repository) && { repository: await this.repository(projectId) ?? repository ?? null }) });
+    const portable = async ({ source, label, args, name, projectId, repository }) => ({ source, label, ...(args && { args }), ...(name && { name }), ...((projectId || repository) && { repository: await this.repository(projectId) ?? repository ?? null }) });
     return { title, html, reads: await Promise.all(reads.map(portable)), createdAt, updatedAt };
   }
   async reads(reads) {
-    return Promise.all(reads.map(async ({ source, label, args, repository }) => ({ source, label, ...(args && { args }), ...(repository !== undefined && { projectId: (await this.project(repository?.remote))?.id ?? null, repository }) })));
+    return Promise.all(reads.map(async ({ source, label, args, name, repository }) => ({ source, label, ...(args && { args }), ...(name && { name }), ...(repository !== undefined && { projectId: (await this.project(repository?.remote))?.id ?? null, repository }) })));
   }
 
   // A repository without a remote address means nothing elsewhere, so it stays with this device and is not sent.
