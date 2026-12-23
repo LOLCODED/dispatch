@@ -206,17 +206,32 @@ test('Setup that joins another device opens a profile from it without a dead end
   await expect(setupMap(page)).toContainText('opened on');
 });
 
-test('Setup on a server asks what it may run and gives a code for a computer', { tag: '@ui' }, async ({ page, request }) => {
-  const { saved } = await beginSetup(page, request, { self: { ...shedSelf, runs: 'off' }, server: { name: 'Shed', origin: shedOrigin }, asks: [], profiles: [onPc] });
+test('Setup on a server covers its look, and connects a device by number before offering a code', { tag: '@ui' }, async ({ page, request }) => {
+  const { saved, state: shown } = await beginSetup(page, request, { self: { ...shedSelf, runs: 'off' }, server: { name: 'Shed', origin: shedOrigin }, asks: [], profiles: [onPc] });
   await setupTitle(page, 'What should we call these?');
   await onward(page);
+  await onward(page);
+  await setupTitle(page, 'How should a chat look?');
   await onward(page);
   await page.getByRole('button', { name: /In separate worktrees/ }).click();
   await expect.poll(() => saved.at(-1)).toEqual(['/api/settings', { key: 'devices.runs', value: 'worktrees' }]);
   await onward(page);
+  await expect(page.getByText('Waiting for a device to ask.')).toBeVisible();
+  shown.devices.asks = [asking];
+  await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
+  await expect(page.getByRole('button', { name: 'Review' })).toHaveCount(1);
+  await expect(page.locator('.join-here')).toContainText(asking.number);
+  await page.getByRole('button', { name: 'Review' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(page.getByText('Waiting for a device to ask.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Connected' })).toContainText('Work laptop');
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await fits(page)).toBe(true);
+  await page.getByRole('button', { name: 'Use a code instead' }).click();
   const sent = page.waitForRequest('**/api/devices/manage');
   await page.getByRole('button', { name: /A computer/ }).click();
   expect((await sent).postDataJSON()).toEqual({ action: 'pair', access: ['p-home', 'p-side', 'run', 'manage'] });
+  await expect(page.getByRole('button', { name: 'Connect something else' })).toBeVisible();
 });
 
 test('An agent is installed, turned on and signed in from one window', { tag: '@ui' }, async ({ page, request }, info) => {

@@ -25,6 +25,13 @@
 .setup-choice strong { font-size:var(--text-heading); font-weight:600; }
 .setup-choice small { font-size:var(--text-body); font-weight:400; color:var(--muted-foreground); }
 .setup-choice[aria-pressed=true] { border-color:var(--foreground); }
+.setup-how { display:grid; gap:14px; margin:0; padding:0; list-style:none; }
+.setup-how>li { display:grid; grid-template-columns:auto 1fr; gap:14px; align-items:start; }
+.setup-how svg { width:20px; height:20px; }
+.setup-how span { display:grid; gap:3px; }
+.setup-how span>strong { font-size:var(--text-heading); font-weight:600; }
+.setup-how small { font-size:var(--text-body); line-height:1.5; color:var(--muted-foreground); }
+.setup-how small strong { font-weight:600; color:var(--foreground); overflow-wrap:anywhere; }
 .setup-names { display:grid; gap:18px; }
 .setup-names>div { display:grid; grid-template-columns:auto 1fr; gap:16px; align-items:start; }
 .setup-names>div>svg { width:22px; height:22px; margin-top:30px; }

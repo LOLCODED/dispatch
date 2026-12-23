@@ -36,13 +36,15 @@ function Request({ ask, onReview, onAnswered }) {
     <Problem>{error}</Problem></>;
 }
 
-export function JoinRequests() {
+// In a corner of the app, or in the page that asks for devices, which then hides the corner.
+export function JoinRequests({ inPage = false }) {
   const { servers, self, asks } = useDevices(), [open, setOpen] = useState(null), [answered, setAnswered] = useState([]);
   const all = [...asks.map(ask => ({ ...ask, server: self.name, profiles: self.profiles })), ...servers.flatMap(item => item.asks.map(ask => ({ ...ask, origin: item.origin, server: item.name, profiles: item.profiles })))];
   const waiting = all.filter(ask => !answered.includes(ask.id)), current = waiting.find(ask => ask.id === open);
   const done = id => { setAnswered(ids => [...ids, id]); setOpen(null); refresh(); };
-  if (!waiting.length) return null;
-  return <div className="join-requests">
+  if (!waiting.length && !inPage) return null;
+  return <div className={inPage ? 'join-here' : 'join-requests'}>
+    {!waiting.length && <p className="muted" role="status">Waiting for a device to ask. It shows here by itself.</p>}
     {waiting.map(ask => <Request key={ask.id} ask={ask} onReview={() => setOpen(ask.id)} onAnswered={() => done(ask.id)}/>)}
     {current && <Approve key={current.id} ask={current} onClose={() => setOpen(null)} onAnswered={() => done(current.id)}/>}
   </div>;

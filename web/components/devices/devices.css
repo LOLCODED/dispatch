@@ -24,6 +24,8 @@
 .join-number { justify-self:start; padding:10px 20px; border-radius:var(--radius-box); background:var(--secondary); font-size:var(--text-title); font-weight:620; letter-spacing:.14em; font-variant-numeric:tabular-nums; }
 .join-inline { letter-spacing:.08em; font-variant-numeric:tabular-nums; }
 .join-requests { position:fixed; z-index:40; right:18px; bottom:18px; width:min(420px, calc(100vw - 24px)); display:grid; gap:8px; }
+:root:has(.join-here) .join-requests { display:none; }
+.join-here { display:grid; gap:8px; }
 .join-requests>* { background-color:var(--card); box-shadow:var(--shadow); }
 .join-requests>[data-kind=decision] { background-image:linear-gradient(color-mix(in srgb, var(--attention) 14%, transparent), color-mix(in srgb, var(--attention) 14%, transparent)); }
 

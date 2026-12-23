@@ -20,7 +20,7 @@ const titles = {
   tickets: { title: 'Tickets', words: 'Where do your tickets', accent: 'live?', lede: 'Turn on a connector to pull tickets in. This is optional; nothing is read until a repository turns it on.' },
   share: { title: 'Other devices', words: 'Should your other devices reach', accent: 'this one?', lede: 'Then a laptop or phone can open its profiles, or run chats here.' },
   runs: { title: 'Running chats', words: 'May your computers run chats', accent: 'here?', lede: 'They would use the agents signed in on this server, and keep going when you close your laptop.' },
-  invite: { title: 'Connect', words: 'What do you want to', accent: 'connect?', lede: 'This browser is already in. Add the devices you work on.' },
+  invite: { title: 'Connect', words: 'What do you want to', accent: 'connect?', lede: 'This browser is already in. Another device asks to join, and you approve it here.' },
 };
 
 const oneName = { title: 'Name this computer', words: 'What should we call', accent: 'this computer?', lede: 'Your other devices see this name, and whose accounts its chats use.' };
@@ -31,7 +31,7 @@ function titleOf({ step, ownProfile, asking }) {
   return titles[step];
 }
 
-const stepsFor = ({ server, joining, again, tickets }) => server ? ['names', 'agents', 'runs', 'invite']
+const stepsFor = ({ server, joining, again, tickets }) => server ? ['names', 'agents', 'look', 'runs', 'invite']
   : [...(again ? [] : ['where', ...(joining ? ['find', 'profile'] : [])]), 'names', 'agents', 'look', ...(tickets ? ['tickets'] : []), 'share'];
 
 function useNames({ self, current }) {

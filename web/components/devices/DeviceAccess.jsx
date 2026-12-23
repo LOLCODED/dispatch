@@ -69,19 +69,33 @@ function RemoveDevice({ device, server, call, onClose, reload }) {
   </Modal>;
 }
 
-function DeviceRow({ device, onEdit, onRemove }) {
+function DeviceLabel({ device }) {
   const Icon = device.kind === 'browser' ? Globe : Laptop;
-  return <li className="device-row"><Icon aria-hidden="true"/><span><strong>{device.name}</strong><small>{accessText(device)}</small></span><small>{lastSeen(device.seen)}</small>
+  return <><Icon aria-hidden="true"/><span><strong>{device.name}</strong><small>{accessText(device)}</small></span></>;
+}
+
+function DeviceRow({ device, onEdit, onRemove }) {
+  return <li className="device-row"><DeviceLabel device={device}/><small>{lastSeen(device.seen)}</small>
     <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Options for ${device.name}`} title="Options"><Ellipsis aria-hidden="true"/></Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end"><DropdownMenuItem onSelect={onEdit}>{device.kind === 'computer' ? <ShieldCheck aria-hidden="true"/> : <Pencil aria-hidden="true"/>}{device.kind === 'computer' ? 'Name and access' : 'Rename'}</DropdownMenuItem>
         <DropdownMenuItem onSelect={onRemove}><Trash2 aria-hidden="true"/>Remove</DropdownMenuItem></DropdownMenuContent></DropdownMenu></li>;
 }
 
-// Everyone who may use one device.
-export function DeviceAccess({ origin, device: server, profiles }) {
-  const [devices, setDevices] = useState(null), [dialog, setDialog] = useState(null), { error, perform } = useAction(), controls = useListControls(sorts);
+function useAllowed(origin) {
+  const [devices, setDevices] = useState(null), { error, perform } = useAction();
   const call = (action, more) => api('/api/devices/manage', { origin, action, ...more }), load = async () => setDevices(await call('devices'));
   useEffect(() => { perform(load); const again = () => load().catch(() => {}); window.addEventListener('dispatch-refresh', again); return () => window.removeEventListener('dispatch-refresh', again); }, [origin]);
+  return { devices, error, call, load };
+}
+
+export function ConnectedDevices() {
+  const { devices, error } = useAllowed();
+  return <><Problem>{error}</Problem>{devices?.length > 0 && <section aria-label="Connected"><h3 className="device-subtitle">Connected</h3><ul className="device-list">{devices.map(device => <li key={device.id} className="device-row"><DeviceLabel device={device}/></li>)}</ul></section>}</>;
+}
+
+// Everyone who may use one device.
+export function DeviceAccess({ origin, device: server, profiles }) {
+  const { devices, error, call, load } = useAllowed(origin), [dialog, setDialog] = useState(null), controls = useListControls(sorts);
   const rows = filterSort(devices ?? [], { query: controls.query, compare: controls.compare, matches: (device, query) => textMatches([device.name], query) }), page = usePage(rows, 8, controls.query + controls.sort), close = () => setDialog(null);
   return <section className="panel" aria-label={`Devices that can use ${server}`}>
     <div className="device-heading"><div><h2>Who can use {server}</h2><p className="muted">Each opens only the profiles you choose for it.</p></div><Button variant="outline" size="sm" onClick={() => setDialog({ kind: 'add' })}><Plus aria-hidden="true"/>Add a device</Button></div>

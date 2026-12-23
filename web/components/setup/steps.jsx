@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronRight, CircleUserRound, FolderTree, Globe, House, Laptop, Link2, Lock, Power, Server, ShieldAlert } from 'lucide-react';
+import { Check, ChevronRight, CircleUserRound, FolderTree, Globe, House, Laptop, Link2, Lock, Power, Server, ShieldAlert, Smartphone } from 'lucide-react';
 import { MotionChoice, ThemeChoice } from '@/components/AppearanceChoices';
 import { ConnectorList, useConnections } from '@/components/Connections';
 import { LayoutPicker } from '@/components/LayoutDemo';
 import { ChooseDevice, Waiting, endedJoins } from '@/components/devices/ConnectDevice';
-import { Invite } from '@/components/devices/DeviceAccess';
+import { ConnectedDevices, Invite } from '@/components/devices/DeviceAccess';
+import { JoinRequests } from '@/components/devices/JoinRequests';
 import { Reach } from '@/components/devices/SharedDevice';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Notice, Problem } from '@/components/ui/notice';
-import { refresh, useDevices } from '@/lib/devices';
+import { hostOf, refresh, useDevices } from '@/lib/devices';
 import { usePreferences } from '@/lib/preferences';
 import { useAction } from '@/lib/use-action';
 import { api } from '@/lib/workspace';
@@ -86,12 +87,25 @@ export function RunHere({ self, perform, busy }) {
 }
 
 // The code for a computer lets it open every profile here, run chats and manage this server, as its owner's own would.
-export function Invites({ self, perform, busy }) {
+function Codes({ self, perform, busy, onBack }) {
   const [invite, setInvite] = useState(null), pair = access => perform(async () => setInvite(await api('/api/devices/manage', { action: 'pair', access })));
-  if (invite) return <><Invite invite={invite}/><div><Button variant="ghost" size="sm" onClick={() => setInvite(null)}>Connect something else</Button></div></>;
-  return <div className="setup-choices">
-    <Choice icon={Laptop} title="A computer" disabled={busy} onClick={() => pair([...self.profiles.map(profile => profile.id), 'run', 'manage'])}>With the dispatch app. It works on the same profiles, and runs chats there or here.</Choice>
-    <Choice icon={Globe} title="A phone or browser" disabled={busy} onClick={() => pair('full')}>Shows this server’s own screen. Nothing to install.</Choice>
-  </div>;
+  return <>{invite ? <Invite invite={invite}/> : <div className="setup-choices">
+    <Choice icon={Laptop} title="A computer" disabled={busy} onClick={() => pair([...self.profiles.map(profile => profile.id), 'run', 'manage'])}>An address and a code for the dispatch app.</Choice>
+    <Choice icon={Globe} title="A phone or browser" disabled={busy} onClick={() => pair('full')}>A link and a QR code.</Choice></div>}
+    <div><Button variant="ghost" size="sm" onClick={invite ? () => setInvite(null) : onBack}>{invite ? 'Connect something else' : 'Approve by number instead'}</Button></div></>;
 }
 
+const HowTo = ({ icon: Icon, title, children }) => <li><Icon aria-hidden="true"/><span><strong>{title}</strong><small>{children}</small></span></li>;
+
+export function Invites({ self, perform, busy }) {
+  const [codes, useCodes] = useState(false), address = <strong>{hostOf(self.address)}</strong>;
+  if (codes) return <Codes self={self} perform={perform} busy={busy} onBack={() => useCodes(false)}/>;
+  return <>
+    <ul className="setup-how">
+      <HowTo icon={Laptop} title="On a computer">Open dispatch, choose “Yes, connect to it”, then {self.name}. If it is not listed, enter {address}.</HowTo>
+      <HowTo icon={Smartphone} title="On a phone">Open {address} in its browser and ask to join.</HowTo>
+    </ul>
+    <JoinRequests inPage/><ConnectedDevices/>
+    <div><Button variant="ghost" size="sm" onClick={() => useCodes(true)}>Use a code instead</Button></div>
+  </>;
+}
