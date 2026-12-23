@@ -1,60 +1,66 @@
 import { useState } from 'react';
-import { Cloud, CloudOff, HardDrive } from 'lucide-react';
-import { JoinServer } from '@/components/devices/JoinServer';
+import { CircleUserRound } from 'lucide-react';
+import { ConnectDevice } from '@/components/devices/ConnectDevice';
+import { DeviceIcon } from '@/components/devices/DeviceIcon';
+import { Select } from '@/components/Select';
 import { SettingsLayout } from '@/components/SettingsLayout';
-import { SwitchRow } from '@/components/Switch';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Notice, Problem } from '@/components/ui/notice';
-import { hostOf, lastSeen, profileMeaning, refresh, useDevices } from '@/lib/devices';
-import { canSwitchProfiles, profileName, showProfiles } from '@/lib/shell.mjs';
+import { lastSeen, profileMeaning, refresh, useDevices } from '@/lib/devices';
+import { canSwitchProfiles, openProfile, showProfiles } from '@/lib/shell.mjs';
 import { useAction } from '@/lib/use-action';
-import { api } from '@/lib/workspace';
+import { api, Link } from '@/lib/workspace';
 import '@/components/devices/devices.css';
 
-const Badge = ({ name }) => <span className="profile-badge" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>;
-const serverName = (servers, origin) => servers.find(server => server.origin === origin)?.name ?? hostOf(origin);
-const place = (servers, origin) => origin ? `On ${serverName(servers, origin)}` : 'Only on this computer';
+const here = '';
 
-const stateText = ({ state, problem, waiting, syncedAt }, server) => {
-  if (state === 'problem') return problem.revoked ? `${server} removed this computer. Stop storing it there, then connect again.` : `${problem.message} Trying again.`;
-  if (waiting) return `Sending ${waiting} ${waiting === 1 ? 'change' : 'changes'}`;
-  return syncedAt ? 'Up to date' : 'Connecting';
-};
-
-function StopStoring({ server, onClose }) {
-  const { shared } = useDevices(), [erase, setErase] = useState(false), { busy, error, perform } = useAction(), unreachable = shared.state === 'problem';
-  const stop = () => perform(async () => { await api('/api/shared/disconnect', { erase, force: unreachable }); refresh(); onClose(); });
-  return <Modal title={`Stop storing this profile on ${server}?`} onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={stop}>Stop storing it there</Button></>}>
-    <p>Chats that ran on this computer stay here. Chats from your other devices leave this computer, and stay on {server}.</p>
-    <SwitchRow label={`Also delete what this computer sent to ${server}`} description="Copies your other devices already have stay there." checked={erase} disabled={busy} onChange={setErase}/>
-    {unreachable && <Notice kind="caution" title={`${server} cannot be reached.`}>Remove this computer on {server} yourself afterwards, under Settings, Devices.</Notice>}
+function MoveProfile({ profile, to, onClose }) {
+  const { busy, error, perform } = useAction(), { self } = useDevices(), name = to?.name ?? self.name;
+  const move = () => perform(async () => { await api('/api/devices/profile', { id: profile.id, keepOn: to?.origin ?? here }); refresh(); onClose(); });
+  return <Modal title={`Keep ${profile.name} on ${name}?`} onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={move}>Move it</Button></>}>
+    <p>{profile.contents} move to {name}. {to ? 'It stays open here, and you can work offline: changes are sent when you are back.' : 'Other devices can open it only if you let them use this computer.'}</p>
+    <p className="muted">Never moved: agent sign-ins, terminals, repositories and files.</p>
+    {to && <Notice kind="note" title={`This does not decide where chats run.`}>You still choose that beside the message box, for each chat.</Notice>}
     <Problem>{error}</Problem>
   </Modal>;
 }
 
-function CurrentProfile({ name }) {
-  const { shared, servers } = useDevices(), [dialog, open] = useState(''), stored = Boolean(shared.origin), server = stored ? serverName(servers, shared.origin) : '', Icon = stored ? Cloud : HardDrive;
-  return <section className="device-card" aria-label={`Profile ${name}`}>
-    <header><Badge name={name}/><div><h2>{name}</h2><small>Open now</small></div>
-      <Button variant="outline" size="sm" onClick={() => open(stored ? 'stop' : 'store')}>{stored ? <CloudOff aria-hidden="true"/> : <Cloud aria-hidden="true"/>}{stored ? 'Stop storing it there' : 'Store this profile on a server'}</Button></header>
-    <dl className="device-facts">
-      <dt>Stored</dt><dd><Icon className="inline size-4 align-[-3px]" aria-hidden="true"/> {place(servers, shared.origin)}</dd>
-      {stored && <><dt>Status</dt><dd role="status" className={shared.state === 'problem' ? 'error' : undefined}>{stateText(shared, server)}</dd>
-        <dt>Open on</dt><dd>{shared.openOn?.length ? shared.openOn.map(item => item.id === shared.device ? `${item.name} (this computer)` : `${item.name} · ${item.online ? 'open now' : lastSeen(item.seen)}`).map(text => <div key={text}>{text}</div>) : 'This computer'}</dd></>}
-    </dl>
-    {!stored && <p className="muted device-card-note">Nothing in it leaves this computer, except chats you choose to run on a server.</p>}
-    {dialog === 'store' && <JoinServer use="profile" onClose={() => open('')}/>}
-    {dialog === 'stop' && <StopStoring server={server} onClose={() => open('')}/>}
+const seenText = item => item.here ? 'this computer' : item.online ? 'now' : lastSeen(item.seen).toLowerCase();
+
+function OpenOn({ profile, device }) {
+  const { self } = useDevices();
+  if (!device && self.reach !== 'on') return <p className="muted device-card-note">Only this computer can open it. To open it elsewhere, keep it on a device that stays on, or <Link href="/setup/devices" className="underline underline-offset-2">let your other devices use this one</Link>.</p>;
+  return <><dl className="device-facts"><dt>Open on</dt><dd>{profile.openOn.map(item => <div key={item.name}>{item.name} · {seenText(item)}</div>)}</dd></dl>
+    <p className="muted device-card-note">Which devices may open it is set for each one, under Devices on {device?.name ?? self.name}.</p></>;
+}
+
+function CurrentProfile({ profile }) {
+  const { self, servers } = useDevices(), [moving, move] = useState(null), device = servers.find(item => item.origin === profile.keptOn);
+  const places = servers.filter(item => item.access.includes('manage') || item.origin === profile.keptOn);
+  return <section className="device-card" aria-label={`Profile ${profile.name}`}>
+    <header><CircleUserRound aria-hidden="true"/><div><h2>{profile.name}</h2><small>Open now{device ? ` · ${profile.status ?? 'Up to date'}` : ''}</small></div></header>
+    <div className="setting-row profile-home"><div><label htmlFor="kept-on">Kept on</label><p className="muted">{device ? `${device.name} holds it, and this computer has a copy for working offline.` : 'Nothing in it leaves this computer, except chats you choose to run elsewhere.'}</p></div>
+      <Select id="kept-on" value={profile.keptOn ?? here} onChange={event => move({ to: servers.find(item => item.origin === event.target.value) })}><option value={here}>{self.name} (this computer)</option>{places.map(item => <option key={item.origin} value={item.origin}>{item.name}</option>)}</Select></div>
+    <OpenOn profile={profile} device={device}/>
+    {moving && <MoveProfile profile={profile} to={moving.to} onClose={() => move(null)}/>}
   </section>;
 }
 
+function ProfileGroup({ device, name, profiles }) {
+  if (!profiles.length) return null;
+  return <section className="panel" aria-label={`Profiles on ${name}`}><h2 className="device-inline"><DeviceIcon device={device}/>On {name}{device && !device.online && <small className="muted">Offline</small>}</h2>
+    <ul className="device-list">{profiles.map(profile => <li key={profile.id} className="device-row"><CircleUserRound aria-hidden="true"/><span><strong>{profile.name}</strong><small>{profile.detail}</small></span>
+      <Button variant="outline" size="sm" disabled={device && !device.online && !profile.open} onClick={() => openProfile(device?.origin, profile.id)}>Open</Button></li>)}</ul></section>;
+}
+
 export function Profiles() {
-  const { profiles, servers, server } = useDevices(), current = profileName() ?? profiles.find(profile => profile.current)?.name ?? 'This profile', others = profiles.filter(profile => !profile.current);
-  return <SettingsLayout title="Profiles" description={`${profileMeaning} Where a chat runs is a separate choice, under Devices.`} actions={canSwitchProfiles() && !server && <Button variant="outline" size="sm" onClick={() => showProfiles()}>Switch, add, rename or delete</Button>}>
-    {server ? <Notice kind="note" title={`You are looking at ${server.name} itself.`}>Your own profiles are listed in the dispatch app on your computer.</Notice> : <>
-      <CurrentProfile name={current}/>
-      {others.length > 0 && <section className="panel" aria-label="Other profiles"><h2>Other profiles on this computer</h2><ul className="device-list">{others.map(profile => <li key={profile.id} className="device-row"><Badge name={profile.name}/><span><strong>{profile.name}</strong><small>{place(servers, profile.stored)}</small></span></li>)}</ul></section>}
-    </>}
+  const { self, servers, profiles } = useDevices(), current = profiles.find(profile => profile.current), [connecting, connect] = useState(false);
+  return <SettingsLayout title="Profiles" description={`${profileMeaning} It is kept on one device, and any device you allow can open it.`} actions={canSwitchProfiles() && <Button variant="outline" size="sm" onClick={() => showProfiles()}>Add, rename or delete</Button>}>
+    {current && <CurrentProfile profile={current}/>}
+    <ProfileGroup name={`${self.name} (this computer)`} profiles={profiles.filter(profile => !profile.current && !profile.keptOn)}/>
+    {servers.map(device => <ProfileGroup key={device.origin} device={device} name={device.name} profiles={device.profiles.filter(profile => profile.id !== current?.id)}/>)}
+    {!servers.length && <div className="device-heading panel"><div><h2>Profiles on your other devices</h2><p className="muted">Connect a device to open the profiles kept on it.</p></div><Button variant="outline" size="sm" onClick={() => connect(true)}>Connect a device</Button></div>}
+    {connecting && <ConnectDevice onClose={() => connect(false)}/>}
   </SettingsLayout>;
 }

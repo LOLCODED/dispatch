@@ -1,8 +1,9 @@
 import { Notice, Problem } from '@/components/ui/notice';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowLeft, Check, CircleUserRound, Cloud, LogOut, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, CircleUserRound, HardDrive, LogOut, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
+import { DeviceIcon } from '@/components/devices/DeviceIcon';
 import { SwitchRow } from '@/components/Switch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,33 +21,41 @@ const titles = { list: () => 'Profiles', local: () => 'New profile', rename: () 
 const several = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 function ProfileRow({ profile, busy, submit, go }) {
-  const selected = profile.id === current;
+  const selected = profile.id === current, closed = profile.device && !profile.device.online && !profile.open, only = profiles.filter(item => !item.device).length < 2;
   return <div className="profile-item" data-current={selected}>
-    <Button variant="ghost" disabled={busy} aria-current={selected || undefined} onClick={() => submit({ action: 'select', id: profile.id })}>
-      <CircleUserRound size={17}/><span><strong>{profile.name}</strong><small>{profile.place}</small></span>{selected && <Check size={15}/>}
+    <Button variant="ghost" disabled={busy || closed} aria-current={selected || undefined} onClick={() => submit({ action: 'select', id: profile.id })}>
+      <CircleUserRound size={17}/><span><strong>{profile.name}</strong><small>{closed ? 'Opens when that device is back' : profile.detail}</small></span>{selected && <Check size={15}/>}
     </Button>
-    <IconButton label={`Rename ${profile.name}`} icon={Pencil} size="icon-sm" onClick={() => go('rename', profile)}/>
-    <IconButton label={profiles.length > 1 ? `Delete ${profile.name}` : 'Your only profile cannot be deleted'} icon={Trash2} size="icon-sm" disabled={profiles.length < 2} onClick={() => go('delete', profile)}/>
+    {(!profile.device || profile.manage) && <><IconButton label={`Rename ${profile.name}`} icon={Pencil} size="icon-sm" onClick={() => go('rename', profile)}/>
+      <IconButton label={!profile.device && only ? 'Your only profile cannot be deleted' : `Delete ${profile.name}`} icon={Trash2} size="icon-sm" disabled={!profile.device && only} onClick={() => go('delete', profile)}/></>}
   </div>;
+}
+
+function groupsOf(items) {
+  const groups = new Map();
+  for (const item of items) { const key = item.device?.name ?? ''; groups.set(key, [...groups.get(key) ?? [], item]); }
+  return [...groups.values()].map(list => ({ device: list[0].device, items: list }));
 }
 
 function ProfileList({ go, submit, busy }) {
   const controls = useListControls(sorts);
-  const rows = filterSort(profiles, { query: controls.query, compare: controls.compare, matches: (p,q) => textMatches([p.name, p.place], q) });
-  const page = usePage(rows, 6, controls.query + controls.sort);
+  const rows = filterSort(profiles, { query: controls.query, compare: controls.compare, matches: (p,q) => textMatches([p.name, p.device?.name], q) });
+  const page = usePage(rows, 8, controls.query + controls.sort);
   return <>
     {onDevice ? <Notice kind="note" title={`You are on ${onDevice.name}’s own screen.`}>That is a device, not a profile. Choose a profile to go back.</Notice>
-      : <p>What you are working on. Where a chat runs is chosen in the chat.</p>}
-    {profiles.length > 6 && <ListControls controls={controls} sorts={sorts} searchLabel="Search profiles"/>}
+      : <p>What you are working on, and the device that keeps it.</p>}
+    {profiles.length > 8 && <ListControls controls={controls} sorts={sorts} searchLabel="Search profiles"/>}
     <div className="profiles-list">
-      {page.items.map(profile => <ProfileRow key={profile.id} profile={profile} busy={busy} submit={submit} go={go}/>)}
+      {groupsOf(page.items).map(({ device, items }) => <section key={device?.name ?? ''} aria-label={device?.name ?? 'This computer'}>
+        <h2 className="profile-group"><DeviceIcon device={device}/>{device?.name ?? 'This computer'}{device && !device.online && <small>Offline</small>}</h2>
+        {items.map(profile => <ProfileRow key={profile.id} profile={profile} busy={busy} submit={submit} go={go}/>)}</section>)}
       {!rows.length && <p>No matching profiles.</p>}
       <Pager paged={page}/>
     </div>
     <div className="profile-actions">
       <Button variant="ghost" onClick={() => go('local')}><Plus size={17}/>New profile</Button>
       {onDevice ? <Button variant="ghost" onClick={() => submit({ action: 'signout' })}><LogOut size={17}/>Sign out of this device</Button>
-        : <Button variant="ghost" onClick={() => submit({ action: 'settings' })}><Cloud size={17}/>Where this profile is stored</Button>}
+        : <Button variant="ghost" onClick={() => submit({ action: 'settings' })}><HardDrive size={17}/>Where this profile is kept</Button>}
     </div>
   </>;
 }
@@ -124,7 +133,7 @@ function Panel() {
   };
   useFit(content);
   useEffect(() => {
-    const field = content.current.querySelector('input, [aria-current=true], [data-default], .profile-item>button');
+    const field = content.current.querySelector('input, [aria-current=true], [data-default]') ?? content.current.querySelector('.profile-item>button');
     field?.focus();
     if (mode === 'rename') field?.select();
   }, [mode]);

@@ -23,6 +23,7 @@ import { Project } from '@/pages/Project';
 import { SharedChat } from '@/pages/SharedChat';
 import { ChatList } from '@/components/chats/ChatList';
 import { Profiles } from '@/pages/Profiles';
+import { Start } from '@/pages/Start';
 import { Devices } from '@/pages/Devices';
 import { JoinRequests } from '@/components/devices/JoinRequests';
 import { Workflows } from '@/pages/Workflows';
@@ -45,6 +46,7 @@ function route(path, finishSetup, desktop) {
   if (path === '/sessions') return <Sessions/>;
   if (path === '/workflows' || path === '/activity') return <Workflows/>;
   if (path === '/') return <Work/>;
+  if (desktop && path === '/welcome') return <Start/>;
   if (path === '/welcome') return <Welcome onFinish={finishSetup}/>;
   if (path === '/setup') return <Setup/>;
   if (path === '/setup/keyboard') return <Keyboard/>;

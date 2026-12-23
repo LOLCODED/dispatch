@@ -1,13 +1,14 @@
-import { Check, ChevronDown, Laptop, Plus, Server } from 'lucide-react';
+import { Check, ChevronDown, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DeviceIcon } from './DeviceIcon';
 import { accountText, lastSeen, useDevices } from '@/lib/devices';
 import { navigate } from '@/lib/workspace';
 import './devices.css';
 
-function Option({ icon: Icon, name, detail, chosen, onChoose }) {
+function Option({ device, name, detail, chosen, onChoose }) {
   return <DropdownMenuItem className="device-option" onSelect={onChoose} aria-current={chosen || undefined}>
-    <Icon aria-hidden="true"/><span><strong>{name}</strong><small>{detail}</small></span>{chosen && <Check aria-hidden="true"/>}
+    <DeviceIcon device={device}/><span><strong>{name}</strong><small>{detail}</small></span>{chosen && <Check aria-hidden="true"/>}
   </DropdownMenuItem>;
 }
 
@@ -17,17 +18,17 @@ const serverDetail = server => server.online ? accountText(server) : `${lastSeen
 export function DevicePicker({ value, onChange, disabled }) {
   const { usable } = useDevices(), server = usable.find(item => item.origin === value);
   if (!usable.length) return null;
-  const Icon = server ? Server : Laptop, name = server?.name ?? 'This computer';
+  const name = server?.name ?? 'This computer';
   return <DropdownMenu>
     <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm" className="device-picker" disabled={disabled} data-server={Boolean(server) || undefined} data-offline={server && !server.online || undefined} aria-label={`Runs on ${name}. Change device`} title={server ? `Runs on ${name} · ${serverDetail(server)}` : 'Runs on this computer'}>
-      <Icon aria-hidden="true"/><span>{name}{server && <small>{server.online ? accountText(server) : 'Offline'}</small>}</span><ChevronDown aria-hidden="true"/>
+      <DeviceIcon device={server}/><span>{name}{server && <small>{server.online ? accountText(server) : 'Offline'}</small>}</span><ChevronDown aria-hidden="true"/>
     </Button></DropdownMenuTrigger>
     <DropdownMenuContent align="start" className="device-menu">
-      <DropdownMenuLabel>Device · where this runs, with its own sign-ins</DropdownMenuLabel>
-      <Option icon={Laptop} name="This computer" detail="Stops when you turn this computer off" chosen={!server} onChoose={() => onChange('')}/>
-      {usable.map(item => <Option key={item.origin} icon={Server} name={item.name} detail={serverDetail(item)} chosen={item.origin === value} onChoose={() => onChange(item.origin)}/>)}
+      <DropdownMenuLabel>Device this chat runs on</DropdownMenuLabel>
+      <Option name="This computer" detail="Stops when you turn this computer off" chosen={!server} onChoose={() => onChange('')}/>
+      {usable.map(item => <Option key={item.origin} device={item} name={item.name} detail={serverDetail(item)} chosen={item.origin === value} onChoose={() => onChange(item.origin)}/>)}
       <DropdownMenuSeparator/>
-      <DropdownMenuItem className="device-option" onSelect={() => navigate('/setup/devices')}><Plus aria-hidden="true"/>Add a server</DropdownMenuItem>
+      <DropdownMenuItem className="device-option" onSelect={() => navigate('/setup/devices')}><Plus aria-hidden="true"/>Connect a device</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>;
 }

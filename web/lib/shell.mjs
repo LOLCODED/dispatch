@@ -18,6 +18,8 @@ export function openDevice(origin, url, name) {
   if (webkit()?.device) return webkit().device.postMessage({ origin, url });
   window.open(url, '_blank', 'noopener');
 }
+// Opens a profile kept here (no origin) or on a connected device, in this window.
+export const openProfile = (origin, id) => electron()?.openProfile?.(origin ?? null, id) ?? webkit()?.profiles?.postMessage({ open: id, origin });
 export const forgetDevice = origin => electron()?.forgetDevice?.(origin) ?? webkit()?.device?.postMessage({ forget: origin });
 export const lacksDictation = () => Boolean(electron());
 export const reportAttention = status => electron()?.attention(status);

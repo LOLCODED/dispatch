@@ -13,11 +13,14 @@ body { background:var(--card); }
 :is(.profile-item>button:first-child,.profile-actions button):focus-visible { outline:none; border-color:transparent; box-shadow:none; }
 .profile-item>button:first-child:is(:hover,:focus-visible) { background:transparent; }
 .profile-item:has(>button:first-child:focus-visible) { background:color-mix(in srgb,var(--foreground) 11%,var(--card)); }
-.profile-item[data-current=true] svg:first-child,.profile-item svg:last-child { color:var(--success); }
+.profile-item[data-current=true]>button:first-child svg { color:var(--success); }
 .profile-item span { min-width:0; flex:1; }
 .profile-item strong,.profile-item small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .profile-item strong { font-weight:550; }
 .profile-item small { font-size:12px; }
+.profile-group { display:flex; align-items:center; gap:7px; margin:10px 6px 4px; font-size:var(--text-small); font-weight:550; color:var(--muted-foreground); }
+.profile-group svg { width:13px; height:13px; }
+.profile-group small { margin-left:auto; font-weight:400; }
 .profile-actions { margin-top:10px; padding-top:8px; border-top:1px solid var(--border); }
 .profile-panel p { font-size:13px; line-height:1.55; margin:10px 6px; overflow-wrap:anywhere; }
 .profile-panel p[role=alert] { color:var(--danger); }
