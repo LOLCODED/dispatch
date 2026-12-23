@@ -2,10 +2,11 @@ import { Problem } from '@/components/ui/notice';
 import { useState } from 'react';
 import { motion } from 'motion/react';
 import { settle } from '@/lib/motion';
-import { Brain, Check, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, GitPullRequest, Link2, Pencil, Plug, Plus, ScrollText, Search, ShieldCheck, SkipForward, Ticket, Undo2 } from 'lucide-react';
+import { Brain, Check, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, GitPullRequest, Link2, Package, Pencil, Plug, Plus, ScrollText, Search, ShieldCheck, SkipForward, Ticket, Undo2 } from 'lucide-react';
 import { SettingsLayout } from '@/components/SettingsLayout';
 import { SettingsTabs } from '@/components/SettingsTabs';
 import { FolderBrowser } from '@/components/FolderBrowser';
+import { connectorIcon } from '@/components/ConnectorIcon';
 import { IconButton } from '@/components/IconButton';
 import { SearchSelect } from '@/components/SearchSelect';
 import { Input } from '@/components/ui/input';
@@ -22,6 +23,7 @@ import { useProjectForm } from '@/components/repository/use-project-form';
 import { BatchAdd } from '@/components/repository/BatchAdd';
 import { branchChoices, checkIds, formChanged, newCommands } from '@/lib/project-form.mjs';
 import { api, Link, navigate, useWorkspace } from '@/lib/workspace';
+import { openStarter } from '@/lib/starters';
 import { usedConnectors } from '@/lib/connectors.mjs';
 
 const RepositoryChip = ({ project }) => project.git === false ? <span className="meta-chip"><Folder size={12} aria-hidden="true"/>Folder</span> : <span className="meta-chip"><GitBranch size={12} aria-hidden="true"/>{project.baseBranch}</span>;
@@ -45,7 +47,7 @@ function ProjectRow({ project, index }) {
 export function Projects() {
   const { state } = useWorkspace(), [adding, setAdding] = useState(false), [notice, setNotice] = useState('');
   const projects = state.projects.filter(project => project.id !== state.homeProjectId);
-  const actions = <><IconButton label="Add several repositories" icon={FolderPlus} variant="outline" aria-pressed={adding} onClick={() => setAdding(!adding)}/><IconButton label="Add repository" icon={Plus} variant="outline" href="/admin/projects/new"/></>;
+  const actions = <>{state.desktop && state.starters?.map(({ id, label, icon }) => <IconButton key={id} label={label} icon={connectorIcon(icon, Package)} variant="outline" onClick={() => openStarter(id)}/>)}<IconButton label="Add several repositories" icon={FolderPlus} variant="outline" aria-pressed={adding} onClick={() => setAdding(!adding)}/><IconButton label="Add repository" icon={Plus} variant="outline" href="/admin/projects/new"/></>;
   return <SettingsLayout title="Repositories" description={state.hosted ? 'Checkouts on this server and the checks each result must pass.' : 'Local checkouts dispatch can work on, and the checks each result must pass.'} actions={actions}>
     {adding && <BatchAdd hosted={state.hosted} projects={state.projects} onAdded={count => { setAdding(false); setNotice(`Added ${count} ${count === 1 ? 'repository' : 'repositories'}. Open one to adjust its checks.`); }}/>}
     {notice && <p className="muted" role="status">{notice}</p>}

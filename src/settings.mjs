@@ -104,8 +104,14 @@ export class SettingsRegistry {
   connectorGlobals() {
     return this.live.connectorList.flatMap(connector => [
       { key: `connectors.${connector.id}.enabled`, ...boolean, description: `Turn on ${connector.name} for every repository.`, get: () => connector.enabled === true, set: enabled => this.live.setGlobalConnector({ id: connector.id, enabled }), stateKey: 'connectorSettings' },
+      ...(connector.starter ? [this.starterFolder(connector)] : []),
       ...connector.actions.map(action => ({ key: `connectors.${connector.id}.actions.${action.id}`, ...boolean, description: `${action.label} (${action.access}) by default.`, get: () => action.enabled === true, set: on => this.live.setGlobalConnector({ id: connector.id, actions: { [action.id]: on } }), stateKey: 'connectorSettings' })),
     ]);
+  }
+
+  starterFolder({ id, starter }) {
+    const { starters } = this.live;
+    return { key: `connectors.${id}.folder`, ...text, description: `Where ${starter} puts new folders on this device.`, get: () => starters.folderOf(this.live.registry.get(id)), set: value => starters.setFolder(id, value), stateKey: 'starterFolders' };
   }
 
   setHiddenModels(value) {

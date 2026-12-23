@@ -77,6 +77,7 @@ import { recordEnvironment } from './agent-environment.mjs';
 import { coAuthored, commitIdentity } from './commit-identity.mjs';
 import { runBrowserSmoke, startScripts } from './browser-smoke.mjs';
 import { createFolder, createRepository } from './new-repository.mjs';
+import { Starters } from './starters.mjs';
 import { ensureHome, homeAndSaved, homeFolder, needsHome } from './home-repository.mjs';
 import { RepositoryRouter } from './repository-router.mjs';
 import { ensureShadow, folderRefusal, inPlaceFolders, isPlain, notRepository, shadowDir, shadowOf, workspaceGit } from './plain-folder.mjs';
@@ -219,7 +220,7 @@ export class LiveService {
     this.workspaceRoot = join(resolve(engine.dataDir), 'live-workspaces'); this.shadowRoot = join(resolve(engine.dataDir), 'shadow');
     this.logRoot = join(resolve(engine.dataDir), 'live-logs');
     mkdirSync(this.workspaceRoot, { recursive: true }); mkdirSync(this.logRoot, { recursive: true });
-    this.landings = new Landings(this); this.riskChecks = new RiskChecks(this); this.pullRequests = new PullRequests(this); this.linked = new LinkedRepositories(this); this.baseChecks = new BaseChecks(this); this.services = new Services(this); this.ci = new CiTool(this); this.databases = new Databases(this); this.taskDatabases = new TaskDatabases(this); this.databaseChanges = new DatabaseChanges(this); this.settingsRegistry = new SettingsRegistry(this); this.settingsTool = new SettingsTool(this); this.repositories = new RepositoryTool(this); this.router = new RepositoryRouter(this); this.sensitiveWrites = new SensitiveWrites(this);
+    this.starters = new Starters(this); this.landings = new Landings(this); this.riskChecks = new RiskChecks(this); this.pullRequests = new PullRequests(this); this.linked = new LinkedRepositories(this); this.baseChecks = new BaseChecks(this); this.services = new Services(this); this.ci = new CiTool(this); this.databases = new Databases(this); this.taskDatabases = new TaskDatabases(this); this.databaseChanges = new DatabaseChanges(this); this.settingsRegistry = new SettingsRegistry(this); this.settingsTool = new SettingsTool(this); this.repositories = new RepositoryTool(this); this.router = new RepositoryRouter(this); this.sensitiveWrites = new SensitiveWrites(this);
     this.reconcileWorktrees();
   }
   get projects() { return this.engine.store.state.projects; }

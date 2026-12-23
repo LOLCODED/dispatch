@@ -58,6 +58,7 @@ The module's default export is `createConnector(dispatch)`. The `dispatch` objec
 | `contractVersion` | `1` |
 | `runProcess(command, args, { cwd, env, inheritEnv, timeoutMs, signal, maxOutput })` | Runs a process without a shell → `{ exitCode, output, timedOut, cancelled }` |
 | `localEnvironment(extra)` | A minimal environment (`PATH`, `HOME`, locale and similar) merged with `extra` |
+| `starterVersion` | `1` when `starter`, `project.create` and `repository.create` are understood |
 | `git(cwd, args, { signal, timeoutMs })` | Runs Git with hooks off; resolves to its trimmed output, throws with `error.result` on failure |
 | `plainText(html)` | HTML to plain text |
 | `describeChange(change)` | `{ title, body }`: dispatch's title and Markdown description of a tested change (summary, work item, SQL to run, where to look, checks, how to test, flags). Optional; use it or write your own |
@@ -168,6 +169,26 @@ Delivery hooks receive `change`, the facts of one tested change: `id`, `title`, 
 | `delivery.reviews(change, ctx)` | `[{ author, body, at, path?, line?, state? }]`; dispatch keeps items written after the push and turns them into one follow-up |
 
 A pull request is `{ number, url, state, headRefOid?, reused?, baseRefName?, reviewDecision?, mergeable?, changesRequestedAt? }`, in this vocabulary: `state` is `OPEN`, `MERGED` or `CLOSED`; `mergeable: 'CONFLICTING'` means conflicts; `reviewDecision: 'CHANGES_REQUESTED'` with a `changesRequestedAt` after the push means changes were asked for; set `reused: true` on one you found rather than opened. A check is finished when `status` is `completed`; conclusions `success`, `neutral` and `skipped` pass, and `failure`, `cancelled`, `timed_out`, `action_required` and `startup_failure` fail. dispatch records each step's error on the run (`push`, `pr`, `ci`, `review`) and the tested local commit stays valid.
+
+#### Starting something new
+
+A connector can offer to start a repository of its kind. It returns a `starter` beside its actions, and one write action has the `project.create` hook. Return both only when `dispatch.starterVersion === 1`; an older dispatch refuses the hook.
+
+```js
+starter: { label: 'New sketch', description: 'A small sketch in a folder of its own.', example: 'What should it do?', // the last two are optional
+           folder: '~/sketches', actions: ['look'] },
+```
+
+| Hook | Returns |
+|---|---|
+| `project.create({ name, idea, folder }, ctx)` | Makes one new folder inside `folder` and returns `{ path, prompt? }`. `prompt` is the first message, which waits in the box unsent; without it dispatch uses the idea. Refuse a folder that already exists, and leave nothing behind on failure. `ctx.settings` holds the defaults, because there is no repository yet |
+| `repository.create({ workspace, name, remote }, ctx)` | For a code host: makes a private, empty repository and returns `{ url, settings? }`. `remote` is the address the folder already names, or `null`. `settings` are the ones that must differ from the repository the others were copied from. Refuse one that exists |
+
+In the desktop app and on a server, **New sketch** then appears under the chats, in the repository picker, on the Repositories page and in search, once the connector is on for the device or used by a repository. It asks for a name, an idea and a folder. dispatch makes a first commit if there is none, saves the repository, turns on the connector there with exactly the write actions listed in `starter.actions`, and opens a chat. List nothing there that publishes, uploads, spends or deletes.
+
+**Also create the private repository** is offered when a repository here already uses a connector with `repository.create`. The new one gets the same settings and switches as that repository, and dispatch pushes the first commit with this device's Git credentials. If that part fails, the repository stays usable here and the reason is shown.
+
+The folder is remembered per connector as `connectors.<id>.folder`; at first it is the folder that holds the latest repository using the connector. A connected device you may manage shows its starters on this one too, and opens its own screen to make it there.
 
 #### Run events
 

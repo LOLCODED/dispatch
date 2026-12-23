@@ -31,7 +31,7 @@ async function formBody(req) {
 }
 
 // Where a link to this device's own screen may lead: a named page, or one chat in the profile it belongs to.
-const screenPages = Object.assign(Object.create(null), { devices: '/setup/devices' });
+const screenPages = Object.assign(Object.create(null), { devices: '/setup/devices', starter: '/?new=1' });
 const screenPage = show => { const chat = /^chat-([a-f0-9-]{36})$/.exec(show ?? ''); return chat ? `/chat/${chat[1]}` : screenPages[show]; };
 const landing = req => { const { searchParams } = new URL(req.url, 'http://dispatch.invalid'); return { page: screenPage(searchParams.get('show')), profile: searchParams.get('profile') }; };
 
