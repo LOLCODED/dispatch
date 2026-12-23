@@ -3,7 +3,7 @@ import { InputError } from '../engine.mjs';
 import { validRecord } from './records.mjs';
 
 const pageSize = 200, maxAheadMs = 300_000;
-export const keeperId = 'server', syncVersion = 5;
+export const keeperId = 'server', syncVersion = 6;
 const needs = { push: 'profile', changes: 'profile', erase: 'profile', slot: 'profile', offer: 'profile', stored: 'profile', connection: 'manage', run: 'run', runs: 'run', command: 'run', diff: 'run', repository: 'run' };
 
 // One profile, kept on this device for the others that may open it. The device's front door decides who gets here and
@@ -47,8 +47,10 @@ export class ProfileKeeper {
 
   // A repository of the profile someone puts on this device. Its commands may run here at once only when the device that
   // asked manages this one, because it can already change everything here.
-  repository(device, { action, remote, name, place, allow }) {
+  async repository(device, { action, remote, name, place, allow }) {
     if (this.sync.limit === 'off') throw new InputError(`${this.sync.device.name} does not run chats for others. Turn that on in its settings, under Devices.`, 409);
+    if (action === 'plugin' && !device.access.includes('manage')) throw new InputError('This device has not been allowed to do that.', 403);
+    if (action === 'plugin') return this.sync.library.plugins.receive({ remote, place });
     if (action === 'offered') return this.sync.library.hosts.list();
     if (typeof remote !== 'string' || typeof name !== 'string' || !name.trim() || name.length > 100) throw new InputError('Unsupported repository. Update dispatch on both sides.');
     return this.sync.library.receive({ remote, name, place, allow: device.access.includes('manage') ? allow : null });

@@ -101,6 +101,17 @@ Choose the device beside the message box. The choice shows whose accounts it use
 - **What stays:** access, connections, network, databases, services, and any line that looks like a secret.
 - Git stays the master copy of the code. dispatch never merges or overwrites anything in your folders.
 
+### Plugins
+
+Connectors you add are in the same list, marked with a puzzle piece. The puzzle filter shows only them.
+
+- **Add one** with the plus button: choose **Plugin**, then pick its repository or paste its Git address. It goes on the device that keeps the profile when this one may manage it, and otherwise on this one.
+- **Each device asks once** before it runs a plugin, because it runs with your permissions. A plugin that is on the server does nothing on your computer until you allow it there.
+- **New versions** are looked for every 15 minutes. **Update** loads the new one without a restart. If it does not load, the old one keeps running and the row says why.
+- **A folder you added yourself** stays as it is and gets no updates. **Updates from Git** in its card switches to a copy that dispatch keeps, and leaves your folder alone.
+- **What travels:** the name, picture, description and address of a plugin and which devices have it. Its switches, settings and sign-ins stay on each device.
+- A plugin belongs to a device, so taking it off removes it from the other profiles there too. Only profiles that use it show it in their Library.
+
 New chats start on the device that keeps the profile when it stays on and can run them. You can choose another device beside the message box.
 
 ## Open and move profiles

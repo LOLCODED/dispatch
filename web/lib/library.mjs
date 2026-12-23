@@ -3,12 +3,14 @@ const matches = ({ name, remote }, words) => words.every(word => `${name} ${remo
 
 export const needOf = item => item.job?.state === 'failed' ? { kind: 'failed', problem: item.job.problem, to: item.job.to } : item.job ? null : item.needs;
 
+export const isHere = item => Boolean(item.project || item.here);
+
 // What fits on one screen: a few that need their owner, then the latest ones. Everything else is a search away.
 export function libraryView(items, { query = '', filter = 'recent' } = {}) {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean), all = items.filter(item => matches(item, words)), pool = filter === 'here' ? all.filter(item => item.project) : all;
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean), all = items.filter(item => matches(item, words) && (filter !== 'plugins' || item.kind === 'plugin')), pool = filter === 'here' ? all.filter(isHere) : all;
   const waiting = filter === 'here' ? [] : all.filter(needOf), needs = filter === 'needs' ? waiting : waiting.slice(0, urgent);
   if (filter === 'needs') return { needs, rows: [], more: 0 };
-  const rest = pool.filter(item => !needs.includes(item)), rows = rest.slice(0, words.length || filter === 'here' ? found : recent);
+  const rest = pool.filter(item => !needs.includes(item)), rows = rest.slice(0, words.length || ['here', 'plugins'].includes(filter) ? found : recent);
   return { needs, rows, more: rest.length - rows.length };
 }
 
@@ -28,6 +30,8 @@ export const addressOf = ({ place: { host, path, ssh } }) => `${ssh ? 'ssh://git
 
 const count = (total, one) => `${total} ${one}${total === 1 ? '' : 's'}`;
 export function needText(need, home) {
+  if (need.kind === 'update') return { text: 'New version', action: 'Update' };
+  if (need.kind === 'broken') return { text: 'Does not start', action: 'Look' };
   if (need.kind === 'push') return { text: `${count(need.count, 'change')} to push`, action: 'Push' };
   if (need.kind === 'home') return { text: 'Only on this computer', action: `Put on ${home.name}` };
   if (need.kind === 'commands') return { text: `${count(need.lines.length, 'command')} to allow`, action: 'Look' };

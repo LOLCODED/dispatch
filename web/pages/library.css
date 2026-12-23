@@ -35,6 +35,9 @@
 .library-ask ul { display:flex; flex-direction:column; gap:4px; max-height:160px; overflow:auto; padding:8px 10px; list-style:none; border-radius:var(--radius-control); background:var(--secondary); }
 .library-ask code { overflow-wrap:anywhere; font-size:var(--text-small); }
 .library-ask>div { display:flex; gap:6px; }
+.library-about { margin:0; font-size:var(--text-small); line-height:1.45; color:var(--muted-foreground); }
+.library-does { display:flex; flex-wrap:wrap; gap:4px; max-height:120px; margin:0; padding:0; overflow:auto; list-style:none; font-size:var(--text-small); }
+.library-does li { display:flex; align-items:center; gap:5px; padding:3px 8px; border-radius:var(--radius-control); background:var(--secondary); color:var(--muted-foreground); }
 .library-problem { display:flex; gap:7px; margin:0; font-size:var(--text-small); line-height:1.45; color:var(--danger); overflow-wrap:anywhere; }
 .library-problem svg { flex:none; margin-top:2px; }
 @media (hover:none) { .library-bring { opacity:.75; } }
@@ -55,6 +58,6 @@
 .library-add li button { width:100%; height:36px; justify-content:flex-start; gap:10px; padding:0 8px; font-weight:400; }
 .library-add li button>span { flex:1; min-width:0; overflow:hidden; text-align:left; text-overflow:ellipsis; }
 .library-add li svg { flex:none; color:var(--muted-foreground); }
-.library-add p { display:flex; align-items:flex-start; gap:8px; margin:0; padding:2px 8px; font-size:var(--text-small); line-height:1.45; color:var(--muted-foreground); }
-.library-add p[data-problem] { color:var(--danger); overflow-wrap:anywhere; }
+.library-add>p { display:flex; align-items:flex-start; gap:8px; margin:0; padding:2px 8px; font-size:var(--text-small); line-height:1.45; color:var(--muted-foreground); }
+.library-add>p[data-problem] { color:var(--danger); overflow-wrap:anywhere; }
 .library-add footer { display:flex; gap:4px; padding-top:8px; border-top:1px solid var(--border); }

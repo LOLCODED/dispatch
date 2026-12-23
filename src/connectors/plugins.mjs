@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { InputError } from '../engine.mjs';
 import { connectorApi } from './api.mjs';
 import { describeConnector, validateConnector } from './contract.mjs';
 
@@ -84,6 +85,16 @@ export class ConnectorPlugins {
     this.loaded.set(folder, connector.id);
     this.save([...this.entries, { path: folder, id: connector.id }]);
     return this.list().find(entry => entry.path === folder);
+  }
+  // Puts another version of a plugin in the place of the one that runs. The new one is loaded first, so a broken one changes nothing.
+  async install(path, { replaces = null } = {}) {
+    if (!replaces) return this.add(path);
+    const connector = await this.load(path), before = this.entries.find(entry => entry.path === replaces)?.id;
+    if (before && connector.id !== before) throw new InputError(`This version calls itself ${connector.id}, not ${before}, so it was not installed.`, 409);
+    this.unload(replaces);
+    this.registry.add(connector);
+    this.loaded.set(path, connector.id);
+    this.save(this.entries.map(entry => entry.path === replaces ? { path, id: connector.id } : entry));
   }
   remove(id) {
     const entry = this.entries.find(item => item.id === id || item.path === id);

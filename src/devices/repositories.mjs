@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { InputError } from '../engine.mjs';
 import { git } from '../local-tools.mjs';
 import { runProcess } from '../process.mjs';
@@ -67,19 +67,34 @@ async function cloneTo(folder, address, { root, execute, onProgress }) {
   return gitProblem(result.output);
 }
 
+// Tries every way this device may reach the repository, with its own Git sign-in.
+export async function cloneFrom(place, folder, { execute = runProcess, onProgress } = {}) {
+  const problems = [];
+  for (const address of addresses(place)) {
+    const problem = await cloneTo(folder, address, { root: dirname(folder), execute, onProgress });
+    if (!problem) return;
+    problems.push(problem);
+  }
+  throw new InputError(`This device could not clone ${place.path}. Check that the repository still exists there and that this device is signed in to Git for ${place.host}. Git said: ${problems[0]}`, 409);
+}
+export async function newestCommit(place, { execute = runProcess } = {}) {
+  for (const address of addresses(place)) {
+    const result = await execute('git', ['-c', 'protocol.ext.allow=never', 'ls-remote', '--', address, 'HEAD'], { cwd: homedir(), inheritEnv: false, env: cloneEnvironment(), timeoutMs: 20_000 });
+    const commit = result.exitCode === 0 && /([a-f0-9]{40,64})\s+HEAD/.exec(result.output)?.[1];
+    if (commit) return commit;
+  }
+  throw new InputError(`This device could not look at ${place.path}.`, 409);
+}
+
 // Clones with whatever Git credentials this device already has. It never asks for one and never receives one.
 export async function cloneRepository(place, { root = join(homedir(), 'dispatch-repositories'), execute = runProcess, onProgress } = {}) {
   if (!validPlace(place)) throw new InputError('This repository has no address this device can clone.');
   mkdirSync(root, { recursive: true });
   const known = await clonedBefore(root, place);
   if (known) return known;
-  const folder = freeFolder(root, place.path), problems = [];
-  for (const address of addresses(place)) {
-    const problem = await cloneTo(folder, address, { root, execute, onProgress });
-    if (!problem) return folder;
-    problems.push(problem);
-  }
-  throw new InputError(`This device could not clone ${place.path}. Check that the repository still exists there and that this device is signed in to Git for ${place.host}. Git said: ${problems[0]}`, 409);
+  const folder = freeFolder(root, place.path);
+  await cloneFrom(place, folder, { execute, onProgress });
+  return folder;
 }
 
 export async function defaultBranch(folder) {

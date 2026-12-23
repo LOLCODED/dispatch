@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.mjs';
 import { clientDevices, openDevices, sharedProfile, visit } from './devices-state.mjs';
-import { serveLibrary } from './library-state.mjs';
+import { library, plugins, serveLibrary } from './library-state.mjs';
 
 async function openLibrary(page, request, data) {
   const { calls } = await openDevices(page, request, { devices: clientDevices(), shared: sharedProfile });
@@ -60,7 +60,7 @@ test('@ui a phone shows the Library without sideways scrolling', async ({ page, 
 });
 
 test('@ui a repository is picked from a code host or pasted, and goes to the server', async ({ page, request }) => {
-  const calls = await openLibrary(page, request), box = page.getByRole('dialog', { name: 'Add a repository' }), open = () => page.getByRole('button', { name: 'Add a repository' }).click();
+  const calls = await openLibrary(page, request), box = page.getByRole('dialog', { name: 'Add to your Library' }), open = () => page.getByRole('button', { name: 'Add to your Library' }).click();
   await open();
   await expect(box.getByRole('listitem')).toHaveCount(8);
   await expect(box.getByRole('button', { name: /billing/ })).toHaveCount(0);
@@ -72,4 +72,24 @@ test('@ui a repository is picked from a code host or pasted, and goes to the ser
   await open(); await box.getByRole('searchbox').fill('git@example.com:team/pasted.git');
   await box.getByRole('button', { name: 'Add this address to Shed' }).click();
   await expect.poll(() => calls.filter(([, input]) => input.action === 'add').map(([, input]) => input.address)).toEqual(['https://example.com/team/mobile-app.git', 'git@example.com:team/pasted.git']);
+});
+
+test('@ui plugins share the list, update with one press and ask before they run on another device', async ({ page, request }) => {
+  const calls = await openLibrary(page, request, { ...library, items: [...plugins, ...library.items] });
+  await page.getByRole('button', { name: 'Update', exact: true }).click();
+  await expect(page.getByText('New version')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Plugins, 3' }).click();
+  await expect(page.getByRole('region', { name: 'Plugins' }).getByRole('listitem')).toHaveCount(3);
+  await row(page, 'Calendar').hover();
+  await page.getByRole('button', { name: 'Bring Calendar to this computer' }).click();
+  await page.getByRole('dialog', { name: 'Calendar' }).getByRole('button', { name: 'Allow here' }).click();
+  await page.keyboard.press('Escape');
+  const box = page.getByRole('dialog', { name: 'Add to your Library' });
+  await page.getByRole('button', { name: 'Add to your Library' }).click();
+  await box.getByRole('button', { name: 'Plugin' }).click();
+  await box.getByRole('searchbox').fill('sms');
+  await box.getByRole('button', { name: /sms-gateway/ }).click();
+  await expect(box).toContainText('sms-gateway will run on Shed with your permissions');
+  await box.getByRole('button', { name: 'Add it' }).click();
+  await expect.poll(() => calls.filter(([path]) => path === '/api/library').map(([, { action, kind, allow }]) => [action, kind, allow])).toEqual([['update', 'plugin', undefined], ['bring', 'plugin', true], ['add', 'plugin', true]]);
 });

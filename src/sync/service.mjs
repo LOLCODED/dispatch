@@ -78,9 +78,9 @@ export class SyncService {
     const { config } = this;
     try {
       await this.collect();
-      if (this.settled) { await this.profile.collect(); await this.repositories.level(); }
+      if (this.settled) { await this.profile.collect(); await this.levelLibrary(); }
       if (config) { await this.meet(); await this.push(); await this.pull(); }
-      if (this.active) { await this.profile.apply(); await this.repositories.level(); }
+      if (this.active) { await this.profile.apply(); await this.levelLibrary(); }
       if (config && !this.settled) this.remember({ settled: true });
       this.workflows = this.active ? await this.profile.list() : [];
       Object.assign(this, { problem: null, syncedAt: new Date().toISOString(), delay: this.everyMs });
@@ -89,6 +89,11 @@ export class SyncService {
       this.problem = { message: error.message, revoked: Boolean(error.revoked) };
       this.delay = Math.min(this.delay * 2, slowestMs);
     }
+  }
+
+  async levelLibrary() {
+    await this.repositories.level();
+    await this.library?.plugins.level().catch(error => console.error('Plugins:', error.message));
   }
 
   // Learns who else has this profile open, and what this computer is called there.

@@ -1,4 +1,4 @@
-const kinds = new Set(['turn', 'chat', 'widget', 'home', 'project', 'workflow', 'repository', 'copy']), maxBody = 120_000;
+const kinds = new Set(['turn', 'chat', 'widget', 'home', 'project', 'workflow', 'repository', 'copy', 'plugin', 'plugin-copy']), maxBody = 120_000;
 const idShape = /^[a-f0-9-]{1,64}$/;
 
 export function validRecord(record) {

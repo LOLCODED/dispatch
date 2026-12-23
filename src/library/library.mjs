@@ -6,6 +6,7 @@ import { homePath } from '../folders.mjs';
 import { readyDelivery } from '../when-ready.mjs';
 import { pushBase, unpushed } from './checkouts.mjs';
 import { mergeHosts, remoteOf, RepositoryHosts } from './hosts.mjs';
+import { LibraryPlugins } from './plugins.mjs';
 import { recordId } from './records.mjs';
 import { rest } from './resting.mjs';
 
@@ -17,13 +18,13 @@ const linesOf = ({ validation, setup }) => [...setup, ...validation].map(command
 export class Library {
   sending = new Map();
   adding = new Map();
-  constructor({ live, sync, copies, servers }) { Object.assign(this, { live, sync, copies, servers, records: sync.repositories, hosts: new RepositoryHosts(live) }); }
+  constructor({ live, sync, copies, servers }) { Object.assign(this, { live, sync, copies, servers, records: sync.repositories, hosts: new RepositoryHosts(live) }); this.plugins = new LibraryPlugins({ library: this }); }
 
   // The device that keeps the profile is where its repositories belong. A profile that stays on one computer has none.
   home() {
     const { sync } = this;
     if (sync.keeping) return { id: keeperId, name: sync.device.name, here: true, open: true };
-    return sync.config ? { id: keeperId, name: sync.placeName(keeperId), here: false, open: sync.mayRunOnServer && !sync.problem } : null;
+    return sync.config ? { id: keeperId, name: sync.placeName(keeperId), here: false, open: sync.mayRunOnServer && !sync.problem, manages: sync.peers?.me?.access?.includes('manage') === true } : null;
   }
   devices() {
     const { sync } = this, home = this.home(), here = { id: sync.device.id, name: home?.here ? sync.device.name : 'This computer', here: true, home: Boolean(home?.here), online: true };
@@ -36,6 +37,7 @@ export class Library {
     const stored = sync.active ? sync.records.of('repository').filter(record => !record.body.deleted) : [], ids = new Set([...stored.map(record => record.id), ...here.keys()]);
     const used = this.records.lastUsed(), items = await Promise.all([...ids].map(id => this.item(id, here.get(id), { copies, used })));
     items.push(...this.arriving(new Set(items.map(item => item.remote))));
+    items.push(...await this.plugins.items());
     const host = this.live.starters.describeHost(null);
     return { home: this.home(), devices: this.devices(), host: host && { name: host.name, permitted: host.permitted, label: host.label }, items: items.sort((a, b) => b.usedAt - a.usedAt || a.name.localeCompare(b.name)) };
   }
@@ -180,6 +182,7 @@ export class Library {
   }
 
   async act({ action, id, ...input }) {
+    if (input.kind === 'plugin') { await (action === 'add' ? this.plugins.add(input) : this.plugins.act({ action, id, ...input })); this.sync.schedule(0); return this.view(); }
     if (action === 'add') { await this.add(input); return this.view(); }
     const actions = { bring: this.bring, remove: this.remove, push: this.push, change: this.change, commands: this.decide, forget: this.forget, send: this.send };
     if (!Object.hasOwn(actions, action)) throw new InputError('Choose what to do with this repository.');

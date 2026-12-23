@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Check, FolderGit2, FolderOpen, Link2, Lock, Plug, Plus } from 'lucide-react';
+import { Check, FolderGit2, FolderOpen, Link2, Lock, Plug, Plus, Puzzle } from 'lucide-react';
 import { connectorIcon } from '@/components/ConnectorIcon';
 import { IconButton } from '@/components/IconButton';
 import { SearchInput } from '@/components/ListControls';
 import { Button } from '@/components/ui/button';
+import { ChoiceTile, ChoiceTiles } from '@/components/ui/choice-tile';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { addressIn, addressOf, offeredView } from '@/lib/library.mjs';
 import { api, Link } from '@/lib/workspace';
@@ -38,22 +39,41 @@ function Offers({ offered, error, known, query, target, busy, onAdd }) {
   </>;
 }
 
+// Asked before anything is fetched, because a plugin's code can do whatever its owner can.
+function Trust({ name, target, busy, onAllow, onBack }) {
+  return <div className="library-ask"><p><strong>{name}</strong> will run on {target} with your permissions. Add only a plugin you trust.</p>
+    <div><Button size="sm" disabled={busy} onClick={onAllow}>Add it</Button><Button size="sm" variant="ghost" onClick={onBack}>Back</Button></div></div>;
+}
+
+const shortName = address => address.split(/[/:]/).at(-1).replace(/\.git$/i, '');
 function Choices({ items, home, busy, onAdd }) {
-  const { offered, error } = useOffered(), [query, setQuery] = useState(''), address = addressIn(query), target = home?.open ? home.name : 'this computer';
+  const [plugin, setPlugin] = useState(false), [chosen, choose] = useState(null), takes = plugin ? home?.manages || home?.here : home?.open, target = takes ? home.name : 'this computer';
+  if (chosen) return <Trust name={shortName(chosen)} target={target} busy={busy} onAllow={() => onAdd(chosen, { kind: 'plugin', allow: true })} onBack={() => choose(null)}/>;
+  return <>
+    <ChoiceTiles label="What to add">
+      <ChoiceTile icon={FolderGit2} label="Repository" hint="Code that chats work on" on={!plugin} onPress={() => setPlugin(false)}/>
+      <ChoiceTile icon={Puzzle} label="Plugin" hint="Something new dispatch can do" on={plugin} onPress={() => setPlugin(true)}/>
+    </ChoiceTiles>
+    <Find items={items.filter(item => (item.kind === 'plugin') === plugin)} target={target} busy={busy} folders={plugin ? '/setup/integrations#connectors' : '/admin/projects'} onAdd={plugin ? choose : onAdd}/>
+  </>;
+}
+
+function Find({ items, target, busy, folders, onAdd }) {
+  const { offered, error } = useOffered(), [query, setQuery] = useState(''), address = addressIn(query);
   return <>
     <SearchInput value={query} onChange={setQuery} label="Search or paste a Git address" placeholder="Search or paste a Git address" autoFocus/>
     {address ? <ul aria-label="Repositories to add"><li><Button variant="ghost" disabled={busy} onClick={() => onAdd(address)}><Link2 size={16} aria-hidden="true"/><span>Add this address to {target}</span></Button></li></ul>
       : <Offers offered={offered} error={error} known={new Set(items.map(item => item.remote))} query={query} target={target} busy={busy} onAdd={onAdd}/>}
-    <footer><Button asChild size="sm" variant="ghost"><Link href="/admin/projects"><FolderOpen aria-hidden="true"/>Use a folder</Link></Button>
+    <footer><Button asChild size="sm" variant="ghost"><Link href={folders}><FolderOpen aria-hidden="true"/>Use a folder</Link></Button>
       <Button asChild size="sm" variant="ghost"><Link href="/setup/integrations#connectors"><Plug aria-hidden="true"/>Connect a host</Link></Button></footer>
   </>;
 }
 
 export function AddRepository({ onAdd, ...shared }) {
   const [open, setOpen] = useState(false);
-  const add = address => { setOpen(false); onAdd(address); };
+  const add = (address, more) => { setOpen(false); onAdd(address, more); };
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><IconButton label="Add a repository" icon={Plus}/></PopoverTrigger>
-    <PopoverContent align="end" className="library-add" aria-label="Add a repository"><Choices {...shared} onAdd={add}/></PopoverContent>
+    <PopoverTrigger asChild><IconButton label="Add to your Library" icon={Plus}/></PopoverTrigger>
+    <PopoverContent align="end" className="library-add" aria-label="Add to your Library"><Choices {...shared} onAdd={add}/></PopoverContent>
   </Popover>;
 }

@@ -43,6 +43,8 @@ dispatch connector list
 dispatch connector remove <id>
 ```
 
+Or in the **Library**, from a Git address: dispatch then keeps its own copy, tells you about new versions and loads them without a restart ([HOSTING.md](HOSTING.md#plugins)). That needs a connector without npm packages, or with its `node_modules` committed. Each version has a folder of its own, so keep state elsewhere.
+
 Or **Settings › Connectors**, or over HTTP: `GET /api/connectors/plugins`, `POST /api/connectors/plugins` with `{"path": "<absolute folder>"}`, and `POST /api/connectors/plugins/:id/remove`. Adding or removing takes effect without a restart; after editing a connector's code, restart dispatch to load the new version. A folder that fails to load is reported in the list and in the server log, and dispatch starts without it. Built-in connectors cannot be removed this way; delete their folder instead.
 
 In the desktop app and on a server, an added folder belongs to the device: every profile on that device has it. **Settings → Integrations → Connectors** shows which connected devices have each added connector, and a device you may manage has a switch for it. Adding a folder runs its code, so you do that on the device itself; other devices see only its name and state, never its path.
