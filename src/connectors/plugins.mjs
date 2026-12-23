@@ -28,26 +28,51 @@ export async function loadConnector(folder, { api = connectorApi(), importModule
 // Third-party connectors run in this process with the operator's permissions; they load only from folders the operator added.
 export class ConnectorPlugins {
   constructor(store, registry, { load = loadConnector } = {}) {
-    this.store = store; this.registry = registry; this.load = load; this.failures = new Map();
+    this.store = store; this.registry = registry; this.load = load; this.failures = new Map(); this.loaded = new Map();
     store.state.connectorPlugins ??= [];
   }
-  get entries() { return this.store.state.connectorPlugins; }
+  // In the desktop app a folder belongs to the device, so each of its profiles has it.
+  get entries() { return (this.device ? this.device.data.connectorPlugins : this.store.state.connectorPlugins) ?? []; }
+  save(entries) {
+    if (this.device) { this.device.update({ connectorPlugins: entries }); return; }
+    this.store.state.connectorPlugins = entries; this.store.save();
+  }
+  // Folders one profile added before they belonged to the device. The profile's list goes once a later read finds them there.
+  carryOver() {
+    const own = this.store.state.connectorPlugins;
+    if (!this.device || !own.length) return;
+    const entries = this.entries, missing = own.filter(item => !entries.some(({ path, id }) => path === item.path || (id && id === item.id)));
+    if (missing.length) this.save([...entries, ...missing]);
+    else { this.store.state.connectorPlugins = []; this.store.save(); }
+  }
   async loadBuiltIn(folders) {
     for (const folder of folders) {
       try { this.registry.add(await this.load(folder), { builtIn: true }); }
       catch (error) { this.failures.set(folder, error.message); }
     }
   }
-  async loadAll() {
-    for (const entry of this.entries) {
-      try { const connector = this.registry.add(await this.load(entry.path)); entry.id = connector.id; this.failures.delete(entry.path); }
-      catch (error) { this.failures.set(entry.path, error.message); }
-    }
+  // Another profile on this device may have added or removed a folder since the last look.
+  loadAll() { return this.loading ??= this.follow().finally(() => { this.loading = null; }); }
+  async follow() {
+    this.carryOver();
+    const { entries } = this;
+    for (const path of this.loaded.keys()) if (!entries.some(entry => entry.path === path)) this.unload(path);
+    for (const { path } of entries) if (!this.loaded.has(path)) await this.tryLoad(path);
+    const named = this.entries.map(entry => ({ ...entry, ...(this.loaded.get(entry.path) && { id: this.loaded.get(entry.path) }) }));
+    if (named.some((entry, index) => entry.id !== this.entries[index]?.id)) this.save(named);
+  }
+  async tryLoad(path) {
+    try { this.loaded.set(path, this.registry.add(await this.load(path)).id); }
+    catch (error) { this.loaded.set(path, null); this.failures.set(path, error.message); }
+  }
+  unload(path) {
+    if (this.loaded.get(path)) this.registry.remove(this.loaded.get(path));
+    this.loaded.delete(path); this.failures.delete(path);
   }
   builtInFailures() { return [...this.failures].filter(([path]) => !this.entries.some(entry => entry.path === path)).map(([path, error]) => ({ path, error })); }
   list() {
     return this.entries.map(entry => {
-      const connector = entry.id ? this.registry.get(entry.id) : null;
+      const id = this.loaded.get(entry.path), connector = id ? this.registry.get(id) : null;
       return { path: entry.path, id: entry.id ?? null, name: connector?.name ?? null, loaded: Boolean(connector), error: this.failures.get(entry.path) ?? null, ...(connector ? { connector: describeConnector(connector) } : {}) };
     });
   }
@@ -56,15 +81,16 @@ export class ConnectorPlugins {
     const folder = resolve(path);
     if (this.entries.some(entry => entry.path === folder)) throw new Error(`${folder} is already added.`);
     const connector = this.registry.add(await this.load(folder));
-    this.entries.push({ path: folder, id: connector.id }); this.store.save();
+    this.loaded.set(folder, connector.id);
+    this.save([...this.entries, { path: folder, id: connector.id }]);
     return this.list().find(entry => entry.path === folder);
   }
   remove(id) {
     const entry = this.entries.find(item => item.id === id || item.path === id);
     if (!entry) return null;
-    if (entry.id && this.registry.get(entry.id)) this.registry.remove(entry.id);
-    this.failures.delete(entry.path);
-    this.store.state.connectorPlugins = this.entries.filter(item => item !== entry); this.store.save();
+    this.unload(entry.path);
+    if (this.device) this.store.state.connectorPlugins = this.store.state.connectorPlugins.filter(item => item.path !== entry.path);
+    this.save(this.entries.filter(item => item.path !== entry.path));
     return { path: entry.path, id: entry.id ?? null };
   }
 }

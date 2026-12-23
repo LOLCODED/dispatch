@@ -44,6 +44,8 @@ dispatch connector remove <id>
 
 Or **Settings › Connectors**, or over HTTP: `GET /api/connectors/plugins`, `POST /api/connectors/plugins` with `{"path": "<absolute folder>"}`, and `POST /api/connectors/plugins/:id/remove`. Adding or removing takes effect without a restart; after editing a connector's code, restart dispatch to load the new version. A folder that fails to load is reported in the list and in the server log, and dispatch starts without it. Built-in connectors cannot be removed this way; delete their folder instead.
 
+In the desktop app and on a server, an added folder belongs to the device: every profile on that device has it. **Settings → Integrations → Connectors** shows which connected devices have each added connector, and a device you may manage has a switch for it. Adding a folder runs its code, so you do that on the device itself; other devices see only its name and state, never its path.
+
 A connector runs inside the dispatch server with your user's permissions. Only add code you trust.
 
 ### What a connector receives

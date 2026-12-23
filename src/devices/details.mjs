@@ -31,7 +31,8 @@ export class DeviceDetails {
   }
   async setConnection({ id, on }) {
     if (typeof on !== 'boolean') throw new InputError('Choose on or off.');
-    if (!connectionSwitches(this.live.connectors).some(connection => connection.id === id)) throw new InputError('That device does not have this connection. Update dispatch on both sides.');
+    await this.live.connectorPlugins.loadAll();
+    if (!connectionSwitches(this.live.connectors).some(connection => connection.id === id)) throw new InputError('That device does not have this connection. Add it there, or update dispatch on both sides.');
     this.live.setGlobalConnector({ id, enabled: on });
     await this.refreshConnections({ now: true });
     return this.connections.find(connection => connection.id === id);
@@ -46,6 +47,7 @@ export class DeviceDetails {
   }
 
   async read() {
+    await this.live.connectorPlugins.loadAll();
     await Promise.all([this.refreshProviders(), this.refreshConnections()]);
     const { modelCatalog, projects } = this.live, remotes = await Promise.all(projects.map(project => this.remotes.of(project.repositoryPath)));
     return {

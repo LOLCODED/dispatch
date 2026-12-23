@@ -26,9 +26,9 @@ export const hostOf = origin => new URL(origin).host;
 export const readyProviders = device => (device.providers ?? []).filter(provider => provider.ready).map(provider => provider.name);
 export const connectionOn = (server, id) => server.connections?.find(connection => connection.id === id);
 export const switchConnection = (origin, id, on) => api('/api/devices/connection', { origin, id, on });
-const connectionStates = { off: 'Off', missing: 'Not installed', login: 'Not signed in', ready: 'Connected' };
-export function connectionText(server, connection) {
-  if (!connection) return server.online ? 'Update dispatch there' : 'Offline';
+const connectionStates = { off: 'Off', missing: 'Not installed', login: 'Not signed in', ready: 'Connected', check: 'Needs attention' };
+export function connectionText(server, connection, added = false) {
+  if (!connection) return !server.online ? 'Offline' : added ? 'Not added' : 'Update dispatch there';
   return connectionStates[connection.state] ?? 'Off';
 }
 // That device's own screen, on its first page or a named one.

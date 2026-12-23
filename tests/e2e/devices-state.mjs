@@ -45,7 +45,7 @@ const terminalFrame = id => {
   return { spans: lines.map((text, row) => [row, 0, text.padEnd(80), null, null, false, false, false, false, false]), cursor: [lines.length - 1, lines.at(-1).length + 1], hidden: false, scroll: 0, rows: 16, cols: 80 };
 };
 // Serves this state to a page, and records what the page sends.
-export async function openDevices(page, request, { devices = clientDevices(), shared = sharedProfile, desktop = {} } = {}) {
+export async function openDevices(page, request, { devices = clientDevices(), shared = sharedProfile, desktop = {}, added = [] } = {}) {
   const original = await (await request.get('/api/workspace')).json(), calls = [];
   const state = { ...original, desktop: true, tasks: [], projects: [{ id: 'billing', name: 'billing', access: 'worktrees' }], board: { folders: [], items: {} }, runs: [], sessions: [], activity: [], workflowChecks: {}, workflows: [], shared: structuredClone(shared), devices: structuredClone(devices), ...desktop };
   const reply = (path, answer) => page.route(path, async route => {
@@ -57,10 +57,10 @@ export async function openDevices(page, request, { devices = clientDevices(), sh
   await reply('/api/devices/manage', input => input.action === 'devices' ? accessList : input.action === 'pair' ? { origin: shedOrigin, code: 'example-code-4711', expires: now + 10 * minute, link: input.access === 'full' ? `${shedOrigin}/pair#code=example-code-4711` : undefined } : {});
   const offered = structuredClone(agents), linked = [structuredClone(connection)];
   await reply('/api/connectors/setup', input => input ? startTerminal(`${input.step}-${input.id}`, 'GitHub') : linked);
-  await reply('/api/connectors', input => { if (!input) return [{ id: 'github', name: 'GitHub', description: 'Pushes branches and opens pull requests.', icon: null, setup: true, enabled: true, actions: [], settings: [] }]; linked[0].state = 'login'; });
-  await reply('/api/connections', () => ({ connectors: { github: { enabled: true, available: true, authenticated: true, detail: 'GitHub CLI installed and logged in.' } } }));
-  await reply('/api/connectors/plugins', () => []);
-  await reply('/api/devices/connection', ({ origin, id, on }) => Object.assign(state.devices.servers.find(server => server.origin === origin).connections.find(item => item.id === id), { on, state: on ? 'missing' : 'off' }));
+  await reply('/api/connectors', input => { if (!input) return [{ id: 'github', name: 'GitHub', description: 'Pushes branches and opens pull requests.', icon: null, builtIn: true, setup: true, enabled: true, actions: [], settings: [] }, ...added.map(connector => ({ description: null, icon: null, builtIn: false, setup: false, enabled: true, actions: [], settings: [], ...connector }))]; linked[0].state = 'login'; });
+  await reply('/api/connections', () => ({ connectors: { github: { enabled: true, available: true, authenticated: true, detail: 'GitHub CLI installed and logged in.' }, ...Object.fromEntries(added.map(({ id }) => [id, { enabled: true, available: true, authenticated: true, detail: 'Loaded.' }])) } }));
+  await reply('/api/connectors/plugins', () => added.map(({ id, name }) => ({ path: `/home/me/connectors/${id}`, id, name, loaded: true, error: null })));
+  await reply('/api/devices/connection', ({ origin, id, on }) => Object.assign(state.devices.servers.find(server => server.origin === origin).connections.find(item => item.id === id), { on, state: !on ? 'off' : id === 'github' ? 'missing' : 'ready' }));
   await reply('/api/devices/screen', ({ origin, show }) => ({ url: `${origin}/pair${show ? `?show=${show}` : ''}#code=example` }));
   await reply('/api/providers/setup', () => offered);
   await reply('/api/providers', ({ id }) => { offered.find(agent => agent.id === id).state = 'login'; });

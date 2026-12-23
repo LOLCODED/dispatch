@@ -149,7 +149,7 @@ async function connectionSetupRoute(live, terminals, req) {
   return [201, terminals.connection(setupStep(live.connectors, id, step))];
 }
 async function connectorPluginRoute(live, req, path) {
-  if (req.method === 'GET' && path === '/api/connectors/plugins') return [200, live.connectorPlugins.list()];
+  if (req.method === 'GET' && path === '/api/connectors/plugins') { await live.connectorPlugins.loadAll(); return [200, live.connectorPlugins.list()]; }
   if (req.method === 'POST' && path === '/api/connectors/plugins') {
     const input = await jsonBody(req);
     try { return [201, await live.connectorPlugins.add(input.path)]; } catch (error) { throw new InputError(error.message); }
@@ -171,7 +171,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const staged = desktop && !desktop.origin ? stagedSchedules(engine.dataDir) : null;
   const headless = Boolean(desktop?.origin), thisDevice = desktop && new ThisDevice(engine.dataDir);
   if (headless) thisDevice.update({ reach: 'on', address: new URL(desktop.origin).origin, staysOn: true });
-  if (desktop) live.providers.device = live.connectors.device = thisDevice;
+  if (desktop) live.providers.device = live.connectors.device = live.connectorPlugins.device = thisDevice;
   engine.hosted = Boolean(thisDevice?.staysOn);
   const terminals = desktop && new Terminals(engine, desktop.resources);
   const sync = desktop && new SyncService({ engine, live, thisDevice, summaries: () => engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)), ...desktop.sync });
@@ -333,7 +333,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       }
       if (req.method === 'POST' && path === '/api/queue/hold') return json(res, 200, engine.holdQueue((await jsonBody(req)).seconds));
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
-      if (req.method === 'GET' && path === '/api/workspace') { live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
+      if (req.method === 'GET' && path === '/api/workspace') { await live.connectorPlugins.loadAll(); live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
       if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, widgets: live.widgets.catalog(), shared: sync.overview(), devices: await devicesOverview(devices, { away: isAway(req, front) }), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
         ...(isAway(req, front) && { hosted: true }), ticketSources:ticketCatalog(live), chatActions:hasChatActions(live), modelDefault: live.modelDefault,
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
@@ -395,7 +395,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       }
       if (req.method === 'POST' && path === '/api/local-endpoints') return json(res, 200, live.setLocalEndpoints(await jsonBody(req)));
       if (req.method === 'POST' && path === '/api/local-agent') return json(res, 200, live.setLocalAgent(await jsonBody(req)));
-      if (req.method === 'GET' && path === '/api/connectors') return json(res, 200, live.connectorList);
+      if (req.method === 'GET' && path === '/api/connectors') { await live.connectorPlugins.loadAll(); return json(res, 200, live.connectorList); }
       if (req.method === 'POST' && path === '/api/connectors') {
         if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
         return json(res, 200, live.setGlobalConnector(await body(req)));

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bot, ChevronDown, Code, Folder, FolderPlus, MousePointer2, Sparkles, Terminal, Ticket, Trash2, X } from 'lucide-react';
 import { ConnectionRow, connectionStatus } from '@/components/ConnectionRow';
-import { ConnectionDevices } from '@/components/devices/Connections';
+import { addedElsewhere, ConnectionDevices } from '@/components/devices/Connections';
 import { connectorIcon } from '@/components/ConnectorIcon';
 import { IconButton } from '@/components/IconButton';
 import { FolderBrowser } from '@/components/FolderBrowser';
@@ -88,19 +88,24 @@ function TicketConnection({ id }) {
 }
 
 function ConnectorRow({ connector, connection, busy, onToggle, onAction }) {
-  const [open, setOpen] = useState(false), icon = useMemo(() => connectorIcon(connector.icon, Ticket), [connector.icon]), perDevice = useDevices().servers.length > 0 && connector.setup;
+  const [open, setOpen] = useState(false), icon = useMemo(() => connectorIcon(connector.icon, Ticket), [connector.icon]), added = !connector.builtIn, perDevice = useDevices().servers.length > 0 && (connector.setup || added);
   return <>
     <ConnectionRow perDevice={perDevice} icon={icon} name={connector.name} setup={connector.description ?? `${connector.name} connector.`} enabled={connection?.enabled ?? connector.enabled} checked={connector.enabled} connection={connection} busy={busy} onToggle={onToggle}>
       {onAction && <IconButton label={open ? `Hide what ${connector.name} can do` : `Show what ${connector.name} can do`} icon={ChevronDown} aria-expanded={open} className="disclosure" data-open={open || undefined} onClick={() => setOpen(!open)}/>}
     </ConnectionRow>
-    {perDevice && <li><ConnectionDevices connector={connector} here={connectionStatus(connection?.enabled ?? connector.enabled, connection)} busy={busy} onToggle={onToggle}/></li>}
+    {perDevice && <li><ConnectionDevices connector={{ ...connector, added }} here={connectionStatus(connection?.enabled ?? connector.enabled, connection)} busy={busy} onToggle={onToggle}/></li>}
     {open && <li><TicketConnection id={connector.id}/><ConnectorActions connector={connector} busy={busy} onAction={onAction}/><p className="muted">These are the defaults for every repository; a repository can switch an action off or on for itself under Extras.</p></li>}
   </>;
 }
 
+function ElsewhereRow({ connection }) {
+  const icon = useMemo(() => connectorIcon(connection.icon, Ticket), [connection.icon]);
+  return <><ConnectionRow perDevice icon={icon} name={connection.name} setup="Added on another device. Its code runs only there."/><li><ConnectionDevices connector={{ ...connection, enabled: false }} here="Not added"/></li></>;
+}
+
 export function ConnectorList({ connections, busy, onToggle, onAction }) {
-  const catalog = useConnectorCatalog();
-  return <ul className="row-list connection-list">{catalog.map(connector => <ConnectorRow key={connector.id} connector={connector} connection={connections?.connectors?.[connector.id]} busy={busy} onToggle={enabled => onToggle(connector.id, enabled)} onAction={onAction}/>)}</ul>;
+  const catalog = useConnectorCatalog(), { servers } = useDevices();
+  return <ul className="row-list connection-list">{catalog.map(connector => <ConnectorRow key={connector.id} connector={connector} connection={connections?.connectors?.[connector.id]} busy={busy} onToggle={enabled => onToggle(connector.id, enabled)} onAction={onAction}/>)}{addedElsewhere(servers, catalog).map(connection => <ElsewhereRow key={connection.id} connection={connection}/>)}</ul>;
 }
 
 const pluginDetail = plugin => plugin.error ? `Did not load: ${plugin.error}` : plugin.loaded ? plugin.path : `Not loaded · ${plugin.path}`;

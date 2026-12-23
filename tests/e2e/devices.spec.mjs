@@ -360,6 +360,23 @@ test('Each device has its own switch for a connection, and the missing part is s
   expect(await fits(page)).toBe(true);
 });
 
+test('Added connectors show which device has them, and are switched on but never added from another one', { tag: '@ui' }, async ({ page, request }) => {
+  const devices = clientDevices(), [shed] = devices.servers;
+  shed.connections = [...shed.connections, { id: 'chat', name: 'Team chat', icon: null, on: false, state: 'off', added: true }];
+  const { calls } = await openDevices(page, request, { devices, added: [{ id: 'tickets', name: 'Ticket board', description: 'Reads tickets from the team’s board.' }] });
+  await visit(page, '/setup/integrations#connectors');
+  const row = (name, device) => page.getByRole('list', { name: `Devices with ${name}` }).getByRole('listitem').filter({ hasText: device });
+  await expect(row('Ticket board', 'Work laptop')).toContainText('Connected');
+  await expect(row('Ticket board', 'Shed')).toContainText('Not added'); await expect(row('Ticket board', 'Shed').getByRole('switch')).toBeDisabled();
+  await expect(row('Team chat', 'Work laptop').getByRole('switch')).toBeDisabled();
+  await row('Team chat', 'Shed').getByRole('switch', { name: 'Team chat on Shed' }).click();
+  await expect.poll(() => calls.at(-1)).toEqual(['/api/devices/connection', { origin: shedOrigin, id: 'chat', on: true }]);
+  if (process.env.PLUGIN_SHOTS) await page.screenshot({ path: `${process.env.PLUGIN_SHOTS}/1-integrations.png`, fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await fits(page)).toBe(true);
+  if (process.env.PLUGIN_SHOTS) await page.screenshot({ path: `${process.env.PLUGIN_SHOTS}/2-phone.png`, fullPage: true });
+});
+
 test('A chat about to run without a connection says so once, and offers to turn it on there', { tag: '@ui' }, async ({ page, request }) => {
   await opened(page);
   const { calls } = await openDevices(page, request);

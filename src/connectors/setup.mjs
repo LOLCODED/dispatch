@@ -3,9 +3,13 @@ import { InputError } from '../engine.mjs';
 const withSetup = service => service.registry.list.filter(connector => connector.setup);
 const isOn = (service, { id }) => service.global[id]?.enabled === true;
 
-// The same words as for agents: missing, connect (ready, but turned off), login or ready.
+const isAdded = (service, { id }) => !service.registry.builtIn.has(id);
+
+// The same words as for agents: missing, connect (ready, but turned off), login or ready. Without setup steps to offer,
+// one that is not ready says only that it needs a check.
 async function stateOf(service, connector) {
   const { available, authenticated } = await service.probe(connector);
+  if (!connector.setup && !(available && authenticated)) return 'check';
   if (!available) return 'missing';
   if (!authenticated) return 'login';
   return isOn(service, connector) ? 'ready' : 'connect';
@@ -28,7 +32,9 @@ export function setupStep(service, id, step, platform = process.platform) {
   return { command: install[platform], name: `Install ${connector.setup.tool}` };
 }
 
-export const connectionSwitches = service => withSetup(service).map(connector => ({ id: connector.id, name: connector.name, icon: connector.icon ?? null, on: isOn(service, connector) }));
+// Connections and added connectors belong to a device. Another device sees their names and switches, never a folder.
+export const connectionSwitches = service => service.registry.list.filter(connector => connector.setup || isAdded(service, connector))
+  .map(connector => ({ id: connector.id, name: connector.name, icon: connector.icon ?? null, on: isOn(service, connector), ...(isAdded(service, connector) && { added: true }) }));
 
 // What other devices see. A connection that is off here is not asked about.
 export const describeConnections = service => Promise.all(connectionSwitches(service).map(async connection => ({ ...connection, state: connection.on ? await stateOf(service, service.registry.get(connection.id)) : 'off' })));

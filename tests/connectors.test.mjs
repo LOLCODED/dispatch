@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { describeConnector, validateConnector } from '../src/connectors/contract.mjs';
 import { ConnectorRegistry } from '../src/connectors/registry.mjs';
 import { globalConnectorSettings, permitted, projectConnectors, updateGlobal } from '../src/connectors/settings.mjs';
+import { ThisDevice } from '../src/devices/this-device.mjs';
+import { connectionSwitches, describeConnections } from '../src/connectors/setup.mjs';
 import { ConnectorPlugins, connectorEntry, loadConnector } from '../src/connectors/plugins.mjs';
 import { ConnectorDisabledError, ConnectorNotPermitted, ConnectorService } from '../src/connectors/service.mjs';
 import { connectorApi } from '../src/connectors/api.mjs';
@@ -163,6 +165,36 @@ test('added connectors persist, reload at startup, report failures and remove cl
   assert.deepEqual(restarted.ids(), ['alpha']); assert.match(reloaded.list().find(plugin => plugin.path === missing).error, /No connector entry/);
   assert.deepEqual(plugins.remove('alpha'), { path: good, id: 'alpha' });
   assert.deepEqual(registry.ids(), []); assert.deepEqual(store.state.connectorPlugins, []); assert.equal(plugins.remove('alpha'), null);
+});
+
+test('a folder added in one profile is in the others on this device, and lists saved per profile carry over', async t => {
+  const device = new ThisDevice(folder(t, {})), alpha = folder(t, { 'index.mjs': source('alpha') }), beta = folder(t, { 'index.mjs': source('beta') }), copy = folder(t, { 'index.mjs': source('alpha') });
+  const profile = (saved = []) => { const registry = new ConnectorRegistry(), store = storeDouble({ connectorPlugins: saved }); return { registry, store, plugins: Object.assign(new ConnectorPlugins(store, registry), { device }) }; };
+  const first = profile([{ path: alpha, id: 'alpha' }]), second = profile([{ path: beta }, { path: copy, id: 'alpha' }]);
+  await first.plugins.loadAll(); await second.plugins.loadAll(); await first.plugins.loadAll();
+  for (const { registry } of [first, second]) assert.deepEqual(registry.ids(), ['alpha', 'beta']);
+  assert.deepEqual(device.data.connectorPlugins, [{ path: alpha, id: 'alpha' }, { path: beta, id: 'beta' }]);
+  await second.plugins.loadAll(); assert.deepEqual([first.store.state.connectorPlugins, second.store.state.connectorPlugins], [[], []]);
+  second.plugins.remove('alpha'); await first.plugins.loadAll();
+  assert.deepEqual([first.registry.ids(), second.registry.ids(), profile().plugins.entries], [['beta'], ['beta'], [{ path: beta, id: 'beta' }]]);
+});
+
+test('a folder removed before its carried-over list was cleared does not come back', async t => {
+  const device = new ThisDevice(folder(t, {})), alpha = folder(t, { 'index.mjs': source('alpha') }), registry = new ConnectorRegistry();
+  const plugins = Object.assign(new ConnectorPlugins(storeDouble({ connectorPlugins: [{ path: alpha, id: 'alpha' }] }), registry), { device });
+  await plugins.loadAll(); plugins.remove('alpha'); await plugins.loadAll();
+  assert.deepEqual([registry.ids(), device.data.connectorPlugins], [[], []]);
+});
+
+test('another device sees the name and switch of an added connector, never its folder', async t => {
+  const path = folder(t, { 'index.mjs': source('alpha') }), registry = new ConnectorRegistry([], { builtIn: [exampleTracker().connector] }), store = storeDouble({ connectorPlugins: [{ path }] });
+  await new ConnectorPlugins(store, registry).loadAll();
+  const connectors = new ConnectorService({ registry, store });
+  assert.deepEqual(connectionSwitches(connectors), [{ id: 'alpha', name: 'Folder alpha', icon: null, on: false, added: true }]);
+  connectors.setGlobal('alpha', { enabled: true });
+  assert.equal((await describeConnections(connectors))[0].state, 'ready');
+  registry.get('alpha').status = async () => ({ available: true, authenticated: false });
+  assert.equal((await describeConnections(connectors))[0].state, 'check');
 });
 
 const toolConnector = (runs = []) => ({ id: 'box', name: 'Box', settings: { scope: { label: 'Scope', type: 'string', default: 'all' } }, actions: {
