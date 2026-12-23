@@ -32,7 +32,7 @@ async function formBody(req) {
 
 // Who may open this device's own screen, and the codes and requests with which any device joins it.
 // Where a link to this device's own screen may lead.
-const screenPages = Object.assign(Object.create(null), { devices: '/setup/devices' });
+const screenPages = Object.assign(Object.create(null), { devices: '/setup/devices', starter: '/?new=1' });
 const shownPage = req => new URL(req.url, 'http://dispatch.invalid').searchParams.get('show');
 
 export class HostAccess {

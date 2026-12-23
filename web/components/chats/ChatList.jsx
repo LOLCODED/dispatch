@@ -1,6 +1,7 @@
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
 import { FolderPlus } from 'lucide-react';
+import { StarterEntries } from '@/components/starters/StarterEntries';
 import { ChatSection } from './ChatSection';
 import { useBoardAction } from '@/lib/board-actions';
 import { openProject, sharedChange, useChats } from '@/lib/chat-list';
@@ -44,6 +45,7 @@ export function ChatList({ path, roomy = false }) {
       </button>}
       {sections.map(section => <ChatSection key={section.id} section={section} projects={projects} currentKey={currentKey} filtering={filtering} update={update}/>)}
       {!filtering && <button type="button" className="chat-more chat-add" onClick={() => openProject({})}><FolderPlus aria-hidden="true"/>New project</button>}
+      {!filtering && <StarterEntries/>}
     </div>
     <Problem>{error}</Problem>
     {settled && <div className="chat-undo" role="status"><span>Settled “{settled.title}”</span><button type="button" onClick={() => update(settled, { settled: false })}>Undo</button></div>}

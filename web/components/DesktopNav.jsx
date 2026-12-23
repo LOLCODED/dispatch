@@ -8,6 +8,7 @@ import { Logo } from './Logo';
 import { extensionPath } from './ExtensionFrame';
 import { ListControls, Pager, useListControls, usePage } from './ListControls';
 import { ChatList } from './chats/ChatList';
+import { StarterDialog } from './starters/StarterDialog';
 import { ProjectDialog } from './chats/ProjectDialog';
 import { newChat, useChats } from '@/lib/chat-list';
 import { boardView } from '@/lib/board.mjs';
@@ -47,6 +48,7 @@ function Palette({ state, plugins, close }) {
   const rows = [
     ...[['/', 'New chat'], ...pages, ['/#tasks', 'View all work'], ['/sessions?new=1', 'New CLI tab'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
       .map(([href, label]) => ({ href, label, kind: 'Go to', keywords: href === '/sessions' ? ['sessions', 'terminals'] : [] })),
+    ...(state.starters ?? []).map(({ id, label, connector }) => ({ href: `/?new=${id}`, label, kind: connector })),
     ...plugins.map(view => ({ href: extensionPath(view), label: view.title, kind: 'Plugin' })),
     ...(state.sessions ?? []).map(s => ({ href: '/sessions?open=' + s.id, label: s.name, kind: s.profile + ' · ' + s.activity })),
     ...Object.values(boardView(state)).flat().map(({ title, key, latest, request, state }) => ({
@@ -151,6 +153,7 @@ export function DesktopNav({ path }) {
     </nav>
     <ChatList path={path}/>
     <ProjectDialog/>
+    <StarterDialog/>
     <nav className="rail-foot" aria-label="Settings and plugins">
       {plugins.map(view => item([extensionPath(view), view.title, Puzzle]))}
       {item(['/setup', 'Settings', Settings])}

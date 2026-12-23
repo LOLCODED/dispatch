@@ -30,7 +30,9 @@ import { widgetCommand } from '../../src/widget-layout.mjs';
 import { useReducedMotionConfig } from 'motion/react';
 import { DeviceNote, DevicePicker } from '@/components/devices/DevicePicker';
 import { useDevices } from '@/lib/devices';
+import { openStarter } from '@/lib/starters';
 import { onCompose, useHomeWidgets } from '@/lib/widgets';
+const starterPrefix = 'new:';
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 function Composer({ state, workspace, taskRef, children, quiet }) {
   const workspaceId = workspace.scope?.id;
@@ -307,6 +309,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
                 aria-label="Repository"
                 value={projectId}
                 onChange={(e) => {
+                  if (e.target.value.startsWith(starterPrefix)) { openStarter(e.target.value.slice(starterPrefix.length)); return; }
                   setConnection(undefined);
                   project(e.target.value);
                   setAccess('');
@@ -320,6 +323,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
                     {p.name}
                   </option>
                 ))}
+                {(state.starters ?? []).map(({ id, label }) => <option key={id} value={starterPrefix + id}>{label}…</option>)}
               </SearchSelect>
               <ModelPicker label="Model" title={details} models={models} value={model} disabled={busy}
                 defaultLabel={server ? `${server.name}’s own default` : [source, models.find(m => modelKey(m) === modelKey(fallback))?.displayName || fallback?.model || (fallback?.provider && providerName(fallback.provider))].filter(Boolean).join(' · ')}

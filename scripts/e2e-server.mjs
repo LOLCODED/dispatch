@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { createServer } from '../src/server.mjs';
 import { boardDouble } from '../tests/extension-double.mjs';
 import { forgeDouble } from '../tests/forge-double.mjs';
+import { hostDouble, starterDouble } from '../tests/starter-double.mjs';
 import { exampleTracker } from '../tests/tracker-double.mjs';
 import { e2ePort } from './e2e-port.mjs';
 const dataDir = mkdtempSync(join(tmpdir(), 'dispatch-e2e-'));
@@ -135,7 +136,7 @@ const worker = {
 const provider = models => ({ ...worker, models: async () => ({ available: models.length > 0, message: 'Test provider catalog', models }) });
 // Tracker and code-host doubles: no tracker or code-host process ever runs in the browser suite.
 const trackerDouble = exampleTracker(), forge = forgeDouble({ checks: [{ name: 'ci', status: 'completed', conclusion: 'success' }] });
-const live = new LiveService(engine, { adapter: worker, createRoot: dataDir, connectors: [trackerDouble.connector, forge.connector, boardDouble()], adapters: {
+const live = new LiveService(engine, { adapter: worker, createRoot: dataDir, connectors: [trackerDouble.connector, forge.connector, boardDouble(), starterDouble(), hostDouble({ remote: join(dataDir, 'no-remote.git') }).connector], adapters: {
   claude: provider([{ model: 'opus', displayName: 'Opus', defaultReasoningEffort: null, supportedReasoningEfforts: [{ reasoningEffort: 'high' }] }]),
   'local-models': provider([{ model: 'ollama/qwen3.6:latest', displayName: 'qwen3.6:latest · Ollama', defaultReasoningEffort: null, supportedReasoningEfforts: [] }]),
 } });

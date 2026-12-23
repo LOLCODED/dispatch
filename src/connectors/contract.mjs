@@ -6,6 +6,7 @@ export const hookNames = new Set([
   'workflow.inbox', 'workflow.merge', 'workflow.scan', 'ticket.detect', 'ticket.read', 'chat.match', 'chat.preview', 'ticket.revision', 'ticket.comment', 'ticket.states', 'ticket.setState',
   'database.url', 'database.connect', 'database.disconnect', 'database.query', 'database.provision', 'database.release', 'database.snapshot', 'database.changes',
   'delivery.push', 'delivery.findPullRequest', 'delivery.openPullRequest', 'delivery.describe', 'delivery.checks', 'delivery.checkLogs', 'delivery.reviews',
+  'project.create', 'repository.create',
   ...runEvents,
 ]);
 
@@ -46,6 +47,16 @@ function validateSetup(connector, setup) {
   if (!isRecord(setup.install) || !Object.values(setup.install).every(text)) fail(connector, 'setup.install must map a platform to its command.');
   if (setup.signInHelp !== undefined && !text(setup.signInHelp)) fail(connector, 'setup.signInHelp must be text.');
   if (typeof connector.status !== 'function') fail(connector, 'setup needs a status function.');
+}
+
+const shortText = (value, limit) => typeof value === 'string' && Boolean(value.trim()) && value.length <= limit;
+function validateStarter(connector, hooks) {
+  const { starter } = connector;
+  if (hooks.has('project.create') !== (starter !== undefined)) fail(connector, 'project.create and starter come together.');
+  if (starter === undefined) return;
+  if (!isRecord(starter) || !shortText(starter.label, 30) || !/^(~\/|\/)\S/.test(starter.folder ?? '')) fail(connector, 'starter needs a label of at most 30 characters and a folder starting with ~/ or /.');
+  for (const key of ['description', 'example']) if (starter[key] !== undefined && !shortText(starter[key], 200)) fail(connector, `starter.${key} must be text of at most 200 characters.`);
+  if (!Array.isArray(starter.actions) || starter.actions.some(id => !Object.hasOwn(connector.actions, id))) fail(connector, 'starter.actions must list action ids to turn on in the new repository.');
 }
 
 function validateAction(connector, id, action, seen, tools) {
@@ -99,6 +110,8 @@ export function validateConnector(connector) {
   if (hooks.has('ticket.setState') !== hooks.has('ticket.states')) fail(connector, 'ticket.states and ticket.setState come together.');
   if (hooks.has('database.snapshot') !== hooks.has('database.changes')) fail(connector, 'database.snapshot and database.changes come together.');
   if (hooks.has('delivery.openPullRequest') && !hooks.has('delivery.push')) fail(connector, 'delivery.openPullRequest needs delivery.push.');
+  for (const hook of ['project.create', 'repository.create']) if (Object.values(connector.actions).some(action => action.hooks?.[hook] && action.access !== 'write')) fail(connector, `${hook} needs a write action.`);
+  validateStarter(connector, hooks);
   validateSetup(connector, connector.setup);
   validateViews(connector, hooks);
   return connector;
@@ -109,7 +122,7 @@ export const delivers = connector => hooksOf(connector).includes('delivery.push'
 
 export function describeConnector(connector, { builtIn = false } = {}) {
   return {
-    id: connector.id, name: connector.name, description: connector.description ?? null, icon: connector.icon ?? null, builtIn, setup: Boolean(connector.setup), delivers: delivers(connector), tickets: hooksOf(connector).includes('ticket.read'), databases: ['database.url', 'database.connect'].some(hook => hooksOf(connector).includes(hook)), databaseOptions: Object.entries(connector.databaseOptions ?? {}).map(([key, spec]) => ({ key, label: spec.label, description: spec.description ?? null, type: spec.type, default: spec.default ?? (spec.type === 'boolean' ? false : ''), pattern: spec.pattern ?? null })), queries: hooksOf(connector).includes('database.query'), provisions: hooksOf(connector).includes('database.provision'), changes: hooksOf(connector).includes('database.changes'),
+    id: connector.id, name: connector.name, description: connector.description ?? null, icon: connector.icon ?? null, builtIn, setup: Boolean(connector.setup), starter: connector.starter?.label ?? null, delivers: delivers(connector), tickets: hooksOf(connector).includes('ticket.read'), databases: ['database.url', 'database.connect'].some(hook => hooksOf(connector).includes(hook)), databaseOptions: Object.entries(connector.databaseOptions ?? {}).map(([key, spec]) => ({ key, label: spec.label, description: spec.description ?? null, type: spec.type, default: spec.default ?? (spec.type === 'boolean' ? false : ''), pattern: spec.pattern ?? null })), queries: hooksOf(connector).includes('database.query'), provisions: hooksOf(connector).includes('database.provision'), changes: hooksOf(connector).includes('database.changes'),
     actions: Object.entries(connector.actions).map(([id, action]) => ({ id, label: action.label, description: action.description ?? null, access: action.access, hooks: Object.keys(action.hooks ?? {}), tools: Object.keys(action.tools ?? {}).map(name => exposedToolName(connector, name)) })),
     settings: Object.entries(connector.settings ?? {}).map(([key, spec]) => ({ key, label: spec.label, description: spec.description ?? null, type: spec.type, default: spec.secret ? '' : spec.default ?? (spec.type === 'boolean' ? false : ''), pattern: spec.pattern ?? null, secret: spec.secret === true })),
   };
