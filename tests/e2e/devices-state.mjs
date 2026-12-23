@@ -39,6 +39,11 @@ export const sharedProfile = { state: 'connected', origin: shedOrigin, name: 'Wo
   openOn: [{ id: 'd1', name: 'Work laptop', online: true, seen: now }, { id: 'd2', name: 'Home PC', online: false, seen: now - 26 * 60 * minute }] };
 export const clientDevices = extra => ({ servers: [shed], screens: [], chats: [running], profiles, joining: null, suggestedName: 'Work laptop', ...extra });
 
+const signInPage = 'https://claude.ai/oauth/authorize?state=' + 'example-'.repeat(9);
+const terminalFrame = id => {
+  const lines = id.startsWith('login') ? ['If the browser didn’t open, visit:', signInPage.slice(0, 80), signInPage.slice(80), 'Paste code here if prompted >'] : ['Setting up OpenCode…', 'Downloading version 2.0.4', '########################        62%'];
+  return { spans: lines.map((text, row) => [row, 0, text.padEnd(80), null, null, false, false, false, false, false]), cursor: [lines.length - 1, lines.at(-1).length + 1], hidden: false, scroll: 0, rows: 16, cols: 80 };
+};
 // Serves this state to a page, and records what the page sends.
 export async function openDevices(page, request, { devices = clientDevices(), shared = sharedProfile, desktop = {} } = {}) {
   const original = await (await request.get('/api/workspace')).json(), calls = [];
@@ -50,7 +55,20 @@ export async function openDevices(page, request, { devices = clientDevices(), sh
   });
   await page.route('/api/workspace', route => route.fulfill({ json: state }));
   await reply('/api/devices/manage', input => input.action === 'devices' ? accessList : input.action === 'pair' ? { origin: shedOrigin, code: 'example-code-4711', expires: now + 10 * minute, link: input.access === 'full' ? `${shedOrigin}/pair#code=example-code-4711` : undefined } : {});
-  await reply('/api/providers/setup', () => agents);
+  const offered = structuredClone(agents);
+  await reply('/api/providers/setup', () => offered);
+  await reply('/api/providers', ({ id }) => { offered.find(agent => agent.id === id).state = 'login'; });
+  const startTerminal = (id, name) => { const session = { id, name, profile: 'shell', status: 'running', activity: 'Running', createdAt: new Date().toISOString() }; state.sessions = [...state.sessions, session]; return session; };
+  await reply('/api/providers/install', ({ id }) => startTerminal('install-' + id, 'Install'));
+  await reply('/api/terminals', ({ profile }) => startTerminal('login-' + profile, 'Sign in'));
+  await page.route('/api/terminals/*', route => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1), input = route.request().method() === 'POST' ? route.request().postDataJSON() : null;
+    if (!input) return route.fulfill({ contentType: 'text/event-stream', body: `retry: 60000\ndata: ${JSON.stringify(terminalFrame(id))}\n\n` });
+    if (input.input || input.close) calls.push([`/api/terminals/${id}`, input]);
+    if (input.close) state.sessions = state.sessions.filter(session => session.id !== id);
+    return route.fulfill({ json: { ok: true } });
+  });
+  const endTerminal = (id, exitCode, became) => { Object.assign(state.sessions.find(session => session.id === id), { status: 'exited', exitCode, result: `Exited with status ${exitCode}` }); if (became) offered.find(agent => id.endsWith(agent.id)).state = became; };
   await reply('/api/devices/chats', () => ({ id: ids.fresh, chat: ids.fresh }));
   await reply('/api/devices/chats/*', () => ({ id: ids.fresh }));
   await reply('/api/devices/join', input => { state.devices.joining = { state: 'waiting', origin: input.origin, name: input.name, number: '62', expires: now + 5 * minute }; return { joining: state.devices.joining }; });
@@ -62,7 +80,7 @@ export async function openDevices(page, request, { devices = clientDevices(), sh
     const id = route.request().url().split('/').at(-1), turns = [storedTurns, [laptopTurn]].find(list => list[0].id === id), thread = sharedProfile.threads.find(item => item.id === id);
     return turns ? route.fulfill({ json: { ...thread, here: false, turns, missing: [] } }) : route.fulfill({ status: 404, json: { error: 'This chat is not on this device yet.' } });
   });
-  return { state, calls };
+  return { state, calls, endTerminal };
 }
 
 // The test server is no desktop app, so app-only addresses open from inside the page.

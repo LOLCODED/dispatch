@@ -175,9 +175,11 @@ function SessionDesk({ workspace, embedded, detached }) {
       const panel = params.get('panel') || 'terminal';
       open(destination, null, Object.hasOwn(panelNames, panel) ? { views: { ...layout.views, [destination]: panel } } : {});
       history.replaceState(null, '', '/sessions');
-    } else if (requested) fail('Session unavailable in this workspace.');
-    else if (groups.length && !preferenceNow('desktop.sessions')[key]?.groups) save({});
-  }, [requested, key]);
+    } else if (requested) {
+      const timer = setTimeout(() => fail('Session unavailable in this workspace.'), 5000);
+      return () => clearTimeout(timer);
+    } else if (groups.length && !preferenceNow('desktop.sessions')[key]?.groups) save({});
+  }, [requested, key, byId.has(destination)]);
   useEffect(() => {
     container.current?.querySelector('[data-session-tab][data-active=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [current]);

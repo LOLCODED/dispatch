@@ -38,7 +38,7 @@ At most one filled button is visible in a view. Labels say what happens: "Group"
 
 ## Modals, pages and popovers
 
-- `Modal`: a short form about one thing, such as a project. It has a title, a close button and its actions in the footer.
+- `Modal`: a short form about one thing, such as a project. It has a title, a close button and its actions in the footer. Add `persistent` while it runs something, so Escape or a click outside cannot end it.
 - Page: work you return to or link to, such as a chat or settings.
 - Popover or menu: a choice that takes effect at once.
 

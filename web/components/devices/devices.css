@@ -62,6 +62,10 @@
 .invite dt { font-size:var(--text-small); color:var(--muted-foreground); }
 .invite dd { margin:0 0 6px; }
 .invite code, .install-command { overflow-wrap:anywhere; white-space:pre-wrap; user-select:all; }
+.agent-terminal { display:flex; flex-direction:column; flex:none; height:min(340px,45dvh); overflow:hidden; border-radius:var(--radius-box); }
+.agent-terminal .desk-screen { min-height:0; }
+.agent-sign-in { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px; }
+.agent-sign-in p { flex:1 1 280px; line-height:1.55; }
 .install-command { padding:12px 14px; border-radius:var(--radius-box); background:var(--secondary); font-size:var(--text-small); }
 .remote-running { display:flex; align-items:center; gap:10px; }
 .workflow-place { display:inline-flex; align-items:center; gap:4px; }

@@ -105,6 +105,58 @@ test('Devices show accounts, access and who may use a server, and removing one i
   expect(calls).toContainEqual(['/api/devices/forget', { origin: shedOrigin }]);
 });
 
+test('An agent is installed, turned on and signed in from one window', { tag: '@ui' }, async ({ page, request }, info) => {
+  const { calls, endTerminal } = await openDevices(page, request);
+  await visit(page, '/setup/devices');
+  const row = page.getByRole('listitem').filter({ hasText: 'OpenCode' }), modal = page.getByRole('dialog');
+  await row.getByRole('button', { name: 'Install' }).click();
+  await modal.getByRole('button', { name: 'Install' }).click();
+  await expect(modal.getByRole('application')).toContainText('Downloading version');
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeVisible();
+  await page.screenshot({ path: info.outputPath('installing.png') });
+  endTerminal('install-opencode', 0);
+  await expect(modal).toContainText('OpenCode is installed. Sign in to use it');
+  expect(calls).toContainEqual(['/api/providers', { id: 'opencode', enabled: true }]);
+  expect(calls).toContainEqual(['/api/terminals/install-opencode', { close: true }]);
+  await modal.getByRole('button', { name: 'Sign in' }).click();
+  await expect(modal.getByRole('link', { name: 'Open claude.ai' })).toHaveAttribute('href', /state=(example-){9}$/);
+  await expect(modal.getByRole('application')).toBeFocused();
+  await page.evaluate(() => { const data = new DataTransfer(); data.setData('text/plain', 'pasted-code'); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true })); });
+  await expect.poll(() => calls).toContainEqual(['/api/terminals/login-opencode', { input: 'pasted-code' }]);
+  await page.screenshot({ path: info.outputPath('signing-in.png') });
+  endTerminal('login-opencode', 0, 'ready');
+  await expect(modal).toContainText('OpenCode is ready on');
+  await page.screenshot({ path: info.outputPath('ready.png') });
+  await modal.getByRole('button', { name: 'Done' }).click();
+  await expect(row).toContainText('Signed in');
+});
+
+test('A failed install keeps its output, turns nothing on and can be tried again', { tag: '@ui' }, async ({ page, request }) => {
+  const { calls, endTerminal } = await openDevices(page, request);
+  await visit(page, '/setup/devices');
+  const modal = page.getByRole('dialog');
+  await page.getByRole('listitem').filter({ hasText: 'OpenCode' }).getByRole('button', { name: 'Install' }).click();
+  await modal.getByRole('button', { name: 'Install' }).click();
+  await expect(modal.getByRole('application')).toBeVisible();
+  endTerminal('install-opencode', 1);
+  await expect(modal).toContainText('Exited with status 1');
+  await modal.getByRole('button', { name: 'Try again' }).click();
+  await expect(modal.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await modal.getByRole('button', { name: 'Stop' }).click();
+  await expect(modal).toHaveCount(0);
+  expect(calls.filter(([path]) => path === '/api/providers')).toEqual([]);
+});
+
+test('A terminal opened before the list knows it still opens', { tag: '@ui' }, async ({ page, request }) => {
+  const { state } = await openDevices(page, request);
+  await visit(page, '/sessions?open=late');
+  await expect(page.locator('.desk-sessions')).toBeVisible();
+  state.sessions = [{ id: 'late', name: 'Late shell', profile: 'shell', status: 'running', activity: 'Running', createdAt: new Date().toISOString() }];
+  await expect(page.locator('[data-pane-id=late]')).toBeVisible();
+  await expect(page.getByText('Session unavailable in this workspace.')).toHaveCount(0);
+});
+
 test('A server opened before as a profile is listed as a device and can be connected', { tag: '@ui' }, async ({ page, request }) => {
   await openDevices(page, request, { devices: clientDevices({ servers: [], chats: [], screens: [{ name: 'Barn', origin: 'https://barn.example.test' }] }), shared: { state: 'local' } });
   await visit(page, '/setup/devices');

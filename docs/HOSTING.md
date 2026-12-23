@@ -46,7 +46,7 @@ Use the exact HTTPS address of your proxy, without a subpath. It forwards to `ht
 3. **May your computers run chats here?** The answer is no until you change it, and it sets the most access any of them gets.
 4. **Your first device.** It prints a one-time link, the same link as a QR code, and a code. Whoever can use this terminal owns the server, so this proves it is yours.
 
-You can change all of this later on the server's own screen, under **Settings → Devices**. Data is in `~/.dispatch-host`. To use another directory, add `--data-dir` to every command.
+You can change all of this later on the server's own screen, under **Settings → Devices**. There, one window installs an agent, turns it on and opens its sign-in page. Data is in `~/.dispatch-host`. To use another directory, add `--data-dir` to every command.
 
 ## Add a device
 

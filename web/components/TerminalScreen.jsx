@@ -38,13 +38,14 @@ export function TerminalStream({ ids, children }) {
   return <Stream.Provider value={stream}>{children}</Stream.Provider>;
 }
 
-export function Screen({ session }) {
+export function Screen({ session, onFrame, easyPaste = false }) {
   const [frame, setFrame] = useState(null),
     [problem, setProblem] = useState('');
   const el = useRef(),
     queue = useRef(Promise.resolve());
   const stream = useContext(Stream);
   const path = '/api/terminals/' + session.id;
+  useEffect(() => { if (frame) onFrame?.(frame); }, [frame]);
   function send(data) {
     queue.current = queue.current.then(() => api(path, data)).catch((error) => setProblem(error.message));
   }
@@ -91,6 +92,7 @@ export function Screen({ session }) {
   }
   function key(e) {
     if (e.ctrlKey && e.shiftKey && !e.altKey) return appKey(e);
+    if (easyPaste && e.ctrlKey && e.key === 'v') return;
     if ((e.shiftKey && e.key === 'Tab') || (e.ctrlKey && [']', '[', 'k', 'K'].includes(e.key)) || e.metaKey || e.isComposing || session.status !== 'running') return;
     let input = Object.hasOwn(keys, e.key) ? keys[e.key] : null;
     if (Object.hasOwn(arrows, e.key)) input = '\x1b' + (frame?.application ? 'O' : '[') + arrows[e.key];
