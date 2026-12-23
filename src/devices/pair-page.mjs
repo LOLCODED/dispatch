@@ -19,8 +19,8 @@ const codeForm = (name, open) => `<details${open ? ' open' : ''}><summary>Use a 
   ${nameField(name)}<label>Code<input name="code" type="password" autocomplete="one-time-code" required maxlength="64" spellcheck="false"></label>
   <button class="quiet">Connect with a code</button><small>Get one under Settings, Devices, Add a device on a device you already use.</small></form></details>`;
 
-const askForm = ({ problem, name, code }) => `<h1>Open this server</h1>
-  <p>This is a private dispatch server. Approve this device on one you already use, and you are in.</p>
+const askForm = ({ problem, name, code }) => `<h1>Open this device</h1>
+  <p>This is a private dispatch. Approve this device on one you already use, and you are in.</p>
   ${problem ? `<p role="alert">${escape(problem)}</p>` : ''}
   <form method="post" action="/pair/ask">${nameField(name)}<button>Ask to join</button><small>Joining here gives this device full access: chats, repositories, settings and terminals.</small></form>
   ${codeForm(name, code)}`;
@@ -45,7 +45,7 @@ export function pairPage(res, { number, problem, name, code = false, cookies = [
     'Referrer-Policy': 'same-origin',
   });
   res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  ${number ? '<meta http-equiv="refresh" content="3;url=/pair">' : ''}<title>${number ? 'Waiting for approval' : 'Open this server'} · dispatch</title><style>${styles}</style>
+  ${number ? '<meta http-equiv="refresh" content="3;url=/pair">' : ''}<title>${number ? 'Waiting for approval' : 'Open this device'} · dispatch</title><style>${styles}</style>
   <main><header>${logo}dispatch<span>.</span></header>${number ? waiting({ number, name }) : askForm({ problem, name, code })}</main>
   ${number ? '' : `<script nonce="${nonce}">${fillFromLink}</script>`}</html>`);
 }

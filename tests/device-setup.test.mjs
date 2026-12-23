@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { qrText, providerTable } from '../bin/host-setup.mjs';
 import { DeviceDetails } from '../src/devices/details.mjs';
-import { appProfiles } from '../src/devices/app-profiles.mjs';
+import { appProfiles, switcherProfiles } from '../src/devices/app-profiles.mjs';
+import { nearbyDevices, tailscaleStatus } from '../src/devices/network.mjs';
+import { ThisDevice } from '../src/devices/this-device.mjs';
+import { ProviderRegistry } from '../src/providers.mjs';
 import { removalReport } from '../src/devices/removal.mjs';
 import { Servers } from '../src/devices/servers.mjs';
 import { installableProviders, installerFor, providerStates, withUserPrograms } from '../src/provider-setup.mjs';
@@ -24,48 +27,55 @@ const list = (root, profiles) => writeFileSync(join(root, 'profiles.json'), JSON
 function servers(t, dataDir, config = null) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  const made = new Servers({ engine: { dataDir, store: { db } }, sync: { config }, send: async () => { throw new Error('offline'); } });
+  const made = new Servers({ engine: { dataDir, store: { db } }, sync: { config, sharesWith: () => false }, send: async () => { throw new Error('offline'); } });
   t.after(() => made.stop());
   return made;
 }
 
-test('the app’s list is read as profiles and, apart from them, servers opened before', t => {
+test('the list says where each profile is kept and what is in it, without starting any of them', t => {
   const root = folder(t), work = join(root, 'Profiles', second);
-  assert.deepEqual(appProfiles(root), { profiles: [], screens: [] });
+  assert.deepEqual(appProfiles(root).map(({ name, current, keptOn, detail }) => [name, current, keptOn, detail]), [['Personal', true, null, 'Nothing yet']]);
   mkdirSync(work, { recursive: true });
-  list(root, [{ id: primary, name: 'This PC', hidden: true }, { id: second, name: 'Work' }, entry('Shed', `${shed}/`, 1)]);
-  writeFileSync(join(work, 'sync.json'), JSON.stringify({ origin: shed, token: 'private' }));
-  writeFileSync(join(root, 'servers.json'), JSON.stringify([{ origin: shed, server: 'Shed' }]));
-  assert.deepEqual(appProfiles(work), { profiles: [{ id: second, name: 'Work', current: true, stored: shed, place: 'On Shed' }], screens: [{ name: 'Shed', origin: shed }] });
+  list(root, [{ id: primary, name: 'Personal', hidden: true }, { id: second, name: 'Work' }, entry('Shed', `${shed}/`, 1)]);
+  writeFileSync(join(work, 'sync.json'), JSON.stringify({ origin: shed, profile: primary }));
+  writeFileSync(join(work, 'about.json'), JSON.stringify({ chats: 1, projects: 3, widgets: 2, workflows: 0 }));
+  const [profile, ...rest] = appProfiles(work);
+  assert.deepEqual(rest, []);
+  assert.deepEqual(profile, { id: second, name: 'Work', current: true, keptOn: shed, remote: primary, detail: '1 chat · 3 projects', contents: '1 chat, 3 projects, and 2 widgets', empty: false });
 });
 
-test('a server opened as a profile becomes a device only when it stores this profile, and the old list is not touched', t => {
-  const root = folder(t), config = { origin: shed, token: 'secret', deviceId: 'd1', name: 'Laptop' };
-  list(root, [{ id: primary, name: 'This PC' }, entry('Shed', shed, 1), entry('Barn', 'https://barn.example.test', 2)]);
-  const before = readFileSync(join(root, 'profiles.json'), 'utf8'), made = servers(t, root, config);
-  made.adopt();
-  assert.deepEqual(made.list().map(({ origin, token, id }) => ({ origin, token, id })), [{ origin: shed, token: 'secret', id: 'd1' }]);
-  assert.deepEqual(made.screens(), [{ name: 'Barn', origin: 'https://barn.example.test' }]);
-  assert.equal(readFileSync(join(root, 'profiles.json'), 'utf8'), before);
-  const unshared = servers(t, folder(t));
-  unshared.adopt();
-  assert.deepEqual(unshared.list(), []);
+test('the switcher groups profiles by device, and keeps a copy whose device is no longer connected', () => {
+  const profiles = [{ id: 'a', name: 'Personal', keptOn: null }, { id: 'b', name: 'Home', keptOn: shed, remote: 'r1' }, { id: 'c', name: 'Old', keptOn: 'https://barn.example.test', remote: 'r9' }];
+  const rows = switcherProfiles({ profiles, servers: [{ origin: shed, name: 'Shed', online: true, staysOn: true, profiles: [{ id: 'r1', name: 'Home' }, { id: 'r2', name: 'Side' }] }] });
+  assert.deepEqual(rows.map(({ id, device, open = false }) => [id, device?.name, open]), [['a', undefined, false], ['b', 'Shed', true], [`${shed}#r2`, 'Shed', false], ['c', 'barn.example.test', true]]);
 });
 
-test('a server removed here does not come back by itself, and can be added again', async t => {
-  const root = folder(t), config = { origin: shed, token: 'secret', deviceId: 'd1', name: 'Laptop' };
-  list(root, [{ id: primary, name: 'This PC' }, entry('Shed', shed, 1), entry('Barn', 'https://barn.example.test', 2)]);
-  const made = servers(t, root, config);
-  made.adopt();
+test('a device is connected once, and disconnecting waits for work that was not sent', async t => {
+  const root = folder(t), made = servers(t, root, { origin: shed, profile: primary });
+  made.sync.records = { pending: 1 };
+  await made.add({ origin: shed, token: 'secret', id: 'd1', name: 'Laptop' }).catch(() => {});
+  await assert.rejects(made.forget(shed), /have not reached/);
+  made.sync.records.pending = 0;
   made.remote = () => ({ call: async () => { throw Object.assign(new Error('offline'), { status: 503 }); } });
   assert.deepEqual(await made.forget(shed), { left: false });
-  made.adopt();
-  assert.deepEqual(await made.forget('https://barn.example.test'), { left: true });
-  assert.deepEqual([made.list(), made.screens()], [[], []]);
-  await assert.rejects(made.forget('https://other.example.test'), /Choose one of your servers/);
-  made.add({ origin: shed, token: 'new', id: 'd2', name: 'Laptop' });
-  assert.equal(made.find(shed).token, 'new');
-  assert.equal(made.removed().length, 1);
+  assert.deepEqual(made.list(), []);
+});
+
+test('dispatch on the network is found by asking each online peer, and anything else is ignored', async () => {
+  const peers = { a: { DNSName: 'shed.example.test.', Online: true }, b: { DNSName: 'printer.example.test.', Online: true }, c: { DNSName: 'off.example.test.', Online: false } }, asked = [];
+  const send = async url => { asked.push(url); return url.includes('shed') ? { ok: true, json: async () => ({ id: 'x', name: 'Shed', staysOn: true }) } : { ok: true, json: async () => ({ hello: 1 }) }; };
+  assert.deepEqual(await nearbyDevices({ Peer: peers }, { send }), [{ id: 'x', name: 'Shed', staysOn: true, origin: shed }]);
+  assert.deepEqual(asked, [`${shed}/api/sync/whoami`, 'https://printer.example.test/api/sync/whoami']);
+  assert.deepEqual(await nearbyDevices(null, { send }), []);
+  assert.equal(await tailscaleStatus(async () => ({ exitCode: 1 })), null);
+});
+
+test('an agent turned on in one profile is on in the others, unless they chose otherwise', t => {
+  const device = new ThisDevice(folder(t)), registry = state => Object.assign(new ProviderRegistry({ state, save() {} }, { codex: {}, claude: {} }), { device });
+  const first = registry({}), second = registry({}), off = registry({ providerSettings: { claude: false } });
+  assert.equal(second.isEnabled('claude'), false);
+  first.setEnabled('claude', true);
+  assert.deepEqual([second.isEnabled('claude'), off.isEnabled('claude')], [true, false]);
 });
 
 test('before a profile is deleted, uncommitted and unpushed work in its worktrees is listed', async t => {

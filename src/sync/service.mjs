@@ -1,24 +1,26 @@
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { appProfiles } from '../devices/app-profiles.mjs';
 import { DeviceDetails } from '../devices/details.mjs';
+import { writePrivate } from '../devices/this-device.mjs';
 import { rootOf } from '../conversations.mjs';
 import { boardEntries } from '../board-state.mjs';
 import { chatHome } from '../chat-projects.mjs';
 import { InputError } from '../engine.mjs';
 import { RepositoryRemotes, shareable, signature, turnBody } from './collect.mjs';
-import { hostId, syncVersion } from './host.mjs';
+import { keeperId } from './keeper.mjs';
 import { ProfileIdentity } from './identity.mjs';
 import { ProfileRecords } from './profile.mjs';
-import { legacyKinds, RecordStore, validRecord } from './records.mjs';
+import { RecordStore, validRecord } from './records.mjs';
 import { SyncRemote } from './remote.mjs';
 import { buildThreads, transcript } from './threads.mjs';
 
-const intervalMs = 5000, slowestMs = 60_000, oldServerMs = 300_000, batch = 50;
+const intervalMs = 5000, slowestMs = 60_000, batch = 50;
 const thisComputer = { id: 'here', name: 'This computer' };
 const excerpt = (value, limit) => String(value ?? '').slice(0, limit);
 
-// Keeps this computer's copy of a profile level with the server that stores it. A profile kept only here sends nothing,
-// and records nothing but the chats it ran on a server.
+// Keeps this computer's copy of a profile level with the device that keeps it, or gathers what others need when this one
+// does. A profile nobody else opens sends nothing, and records nothing but the chats it ran elsewhere.
 export class SyncService {
   collected = new Map();
   problem = null;
@@ -26,28 +28,37 @@ export class SyncService {
 
   peers = null;
 
-  constructor({ engine, live, summaries, host = false, send, everyMs = intervalMs }) {
-    Object.assign(this, { engine, live, summaries, host, send, everyMs, delay: everyMs });
+  constructor({ engine, live, summaries, thisDevice, send, everyMs = intervalMs }) {
+    Object.assign(this, { engine, live, summaries, thisDevice, send, everyMs, delay: everyMs });
     this.path = join(engine.dataDir, 'sync.json');
     this.records = new RecordStore(engine.store.db);
     this.remotes = new RepositoryRemotes();
-    this.config = !host && existsSync(this.path) ? JSON.parse(readFileSync(this.path, 'utf8')) : null;
+    this.config = existsSync(this.path) ? JSON.parse(readFileSync(this.path, 'utf8')) : null;
     this.identity = new ProfileIdentity(engine.store.db);
     this.details = new DeviceDetails(live, this.remotes);
     this.profile = new ProfileRecords({ live, sync: this, remotes: this.remotes });
     live.workflowLimit = policy => this.profile.limitFor(policy);
   }
 
-  get active() { return this.host || Boolean(this.config); }
+  get keeping() { return !this.config && this.identity.keeping; }
+  get active() { return this.keeping || Boolean(this.config); }
   get device() {
-    if (this.host) return { id: hostId, name: this.live.settingsRegistry.get('devices.name') };
+    if (this.keeping) return { id: keeperId, name: this.thisDevice.name };
     return this.config ? { id: this.config.deviceId, name: this.config.name } : thisComputer;
   }
-  get limit() { return this.live.settingsRegistry.get('devices.runs'); }
-  get modern() { return this.host || this.config?.version === syncVersion; }
-  // Nothing of this computer's own Home or workflows is sent before it has seen the stored profile's.
-  get settled() { return this.host || this.config?.settled === true; }
-  sharesWith(origin) { return this.config?.origin === origin; }
+  get limit() { return this.thisDevice.runs; }
+  // Nothing of this computer's own Home or workflows is sent before it has seen what the profile already has.
+  get settled() { return this.keeping || this.config?.settled === true; }
+  sharesWith(origin) { return Boolean(origin) && this.config?.origin === origin; }
+
+  // From the first time another device opens this profile, this one gathers its chats for it.
+  keep() {
+    if (this.config) throw new InputError('This profile is now kept on another device.', 409);
+    if (this.identity.keeping) return;
+    this.records.rehome(new Map([[thisComputer.id, keeperId]]), { own: keeperId });
+    this.identity.keeping = true;
+    this.schedule(0);
+  }
 
   start() { this.schedule(0); }
   stop() { this.stopped = true; clearTimeout(this.timer); }
@@ -64,39 +75,31 @@ export class SyncService {
     const { config } = this;
     try {
       await this.collect();
-      if (this.modern && this.settled) await this.profile.collect();
-      if (config) { await this.push(); await this.meet(); await this.pull(); }
-      if (this.modern) { await this.profile.apply(); if (config && !this.settled) this.remember({ settled: true }); }
-      this.workflows = this.modern ? await this.profile.list() : [];
+      if (this.settled) await this.profile.collect();
+      if (config) { await this.meet(); await this.push(); await this.pull(); }
+      if (this.active) await this.profile.apply();
+      if (config && !this.settled) this.remember({ settled: true });
+      this.workflows = this.active ? await this.profile.list() : [];
       Object.assign(this, { problem: null, syncedAt: new Date().toISOString(), delay: this.everyMs });
     } catch (error) {
-      if (this.config?.token !== config?.token) return;
+      if (this.config?.origin !== config?.origin) return;
       this.problem = { message: error.message, revoked: Boolean(error.revoked) };
       this.delay = Math.min(this.delay * 2, slowestMs);
     }
   }
 
-  // Learns who else has this profile open. A server from before version 2 only keeps chats level.
+  // Learns who else has this profile open, and what this computer is called there.
   async meet() {
-    if (this.oldServerUntil > Date.now()) return;
-    try { this.peers = await this.remote().call('hello', {}); } catch (error) {
-      if (!error.unsupported) throw error;
-      Object.assign(this, { peers: null, oldServerUntil: Date.now() + oldServerMs });
-      return;
-    }
-    const { me, stored, version } = this.peers;
-    if (!stored) await this.remote().call('offer', this.identity.ensure());
-    else if (stored.id !== this.identity.current?.id) this.identity.keep(stored);
-    // The first contact with a newer server starts over once, to fetch the kinds of record an older version skipped.
-    if (this.config.version !== version) this.remember({ version, since: 0 });
+    this.peers = await this.remote().call('meet', {});
+    const { me, stored } = this.peers;
+    if (stored.id !== this.identity.current?.id) this.identity.keep(stored);
+    if (this.config.deviceId !== me.id) { this.records.rehome(new Map([[this.config.deviceId, me.id]]), { own: me.id, resend: true }); this.remember({ deviceId: me.id }); }
     if (this.config.name !== me.name) this.remember({ name: me.name });
   }
 
   remember(change) {
     this.config = { ...this.config, ...change };
-    const temporary = `${this.path}.tmp`;
-    writeFileSync(temporary, JSON.stringify(this.config), { mode: 0o600 });
-    renameSync(temporary, this.path);
+    writePrivate(this.path, this.config);
   }
 
   record(kind, id, body) {
@@ -115,9 +118,9 @@ export class SyncService {
     return byRun;
   }
 
-  // A chat another profile sent to this server is not part of the profile stored here, so it stays out of its records.
+  // A chat another profile sent to this device is not part of this one, so it stays out of its records.
   belongs(run, byId, tracked) {
-    if (run.remote && this.host) return run.remote.stored;
+    if (run.remote) return run.remote.stored;
     if (this.active) return true;
     const root = rootOf(run, byId);
     return tracked.has(root.shared?.chatId ?? root.id);
@@ -139,9 +142,9 @@ export class SyncService {
 
   async push() {
     const remote = this.remote();
-    const only = this.modern ? null : legacyKinds, next = () => this.records.unsent(batch, only);
+    const next = () => this.records.unsent(batch);
     for (let waiting = next(); waiting.length; waiting = next()) {
-      await remote.push(waiting.map(({ kind, id, at, body }) => ({ kind, id, at, body })));
+      await remote.push(waiting.map(({ kind, id, at, body, device, deviceName }) => ({ kind, id, at, body, ...(device !== this.device.id && { by: deviceName }) })));
       this.records.markSent(waiting);
     }
   }
@@ -149,7 +152,7 @@ export class SyncService {
   async pull() {
     const remote = this.remote();
     for (let more = true; more;) {
-      const page = await remote.changes(this.config.since ?? 0, this.config.version);
+      const page = await remote.changes(this.config.since ?? 0);
       if (!Array.isArray(page.records) || !page.records.every(validRecord) || !Number.isSafeInteger(page.next)) throw new InputError('Unsupported sync records. Update dispatch on both sides.', 502);
       for (const record of page.records) this.records.put(record);
       more = page.more === true && page.next > (this.config.since ?? 0);
@@ -157,16 +160,22 @@ export class SyncService {
     }
   }
 
-  remote() { return new SyncRemote(this.config, this.send); }
+  remote() {
+    const { origin, profile } = this.config, server = this.servers.find(origin);
+    if (!server) throw Object.assign(new InputError(`This computer is no longer connected to ${new URL(origin).host}.`, 409), { revoked: true });
+    return new SyncRemote({ origin, token: server.token, profile }, this.send);
+  }
 
-  // The server said yes to storing this profile, so everything it already has starts to travel there.
-  begin({ origin, token, id, name }) {
-    this.records.resend(this.engine.runs.map(run => run.id));
+  // Opens a profile another device keeps, or hands this one over to it. Either way everything here travels there.
+  begin({ origin, profile }) {
+    const { id, name } = this.servers.find(origin), own = this.device.id;
+    this.records.rehome(new Map([[own, id]]), { own: id, resend: true, moved: true });
     this.collected.clear();
-    this.profile.forget();
-    Object.assign(this, { peers: null, oldServerUntil: 0, problem: null });
-    this.remember({ origin, token, deviceId: id, name, since: 0 });
-    this.shareChoices();
+    Object.assign(this, { peers: null, problem: null });
+    this.identity.keeping = false;
+    this.config = null;
+    this.remember({ origin, profile, deviceId: id, name, since: 0 });
+    if (own === thisComputer.id) this.shareChoices();
     this.schedule(0);
   }
 
@@ -178,22 +187,50 @@ export class SyncService {
     }
   }
 
-  // Keeps the profile only on this computer from now on. An unreachable server cannot prevent that when it is forced,
-  // but then this computer has to be removed there by hand.
-  async disconnect({ erase = false, force = false } = {}) {
-    if (!this.config) throw new InputError('This profile is not stored on a server.', 409);
-    const remote = this.remote();
-    const erased = erase ? await remote.erase().then(() => true, error => { if (!force) throw error; return false; }) : false;
-    const left = await remote.leave(['profile']).then(() => true, error => Boolean(error.revoked));
-    this.stopped = false;
+  // Everything has to be level before a profile changes place, or something would be left behind.
+  async level() {
+    await this.tick();
+    if (this.problem && !this.problem.revoked) throw new InputError(`This profile is not up to date yet: ${this.problem.message}`, 409);
+    if (!this.problem && this.records.pending) throw new InputError('This profile still has changes to send. Try again in a moment.', 409);
+  }
+
+  async moveTo(server) {
+    if (this.config?.origin === server.origin) return this.status();
+    if (this.servers.rows().length) throw new InputError('Wait until the chats running on other devices are over, or stop them.', 409);
+    if (this.config) await this.moveHere();
+    const name = appProfiles(this.engine.dataDir).find(profile => profile.current)?.name ?? 'Profile', identity = this.identity.ensure(name);
+    const { profile } = await this.servers.remote(server).call('take', { id: identity.id, name });
+    this.begin({ origin: server.origin, profile });
+    return this.status();
+  }
+
+  // The other device sets its copy apart when this one may manage it. If it no longer answers to this computer at all, the
+  // copy here simply becomes the profile.
+  async moveHere() {
+    if (!this.config) return this.status();
+    if (this.servers.rows().length) throw new InputError('Wait until the chats running on other devices are over, or stop them.', 409);
+    await this.level();
+    const { origin, deviceId } = this.config, gone = Boolean(this.problem?.revoked);
+    if (!gone && this.peers.me.access.includes('manage')) await this.remote().call('release', {});
+    this.records.rehome(new Map([[keeperId, `${keeperId}:${origin}`], [deviceId, keeperId]]), { own: keeperId, moved: true });
+    this.detach();
+    this.identity.keeping = true;
+    this.schedule(0);
+    return this.status();
+  }
+  detach() {
     this.config = null;
     rmSync(this.path, { force: true });
-    this.records.keepTurns(this.servers?.sentIds() ?? []);
     this.collected.clear();
-    this.profile.forget();
-    Object.assign(this, { problem: null, syncedAt: null, delay: this.everyMs, peers: null, workflows: [] });
-    this.schedule(0);
-    return { ...this.status(), left, erased };
+    Object.assign(this, { problem: null, syncedAt: null, delay: this.everyMs, peers: null });
+  }
+
+  // Before this copy is deleted. A device that is off cannot prevent that when it is forced.
+  async disconnect({ erase = false, force = false } = {}) {
+    if (!this.config) throw new InputError('This profile is kept on this computer.', 409);
+    const erased = erase ? await Promise.resolve().then(() => this.remote().erase()).then(() => true, error => { if (!force) throw error; return false; }) : false;
+    this.detach();
+    return { ...this.status(), left: true, erased };
   }
 
   threads() {
@@ -245,8 +282,7 @@ export class SyncService {
   }
 
   status() {
-    if (this.host) return { state: 'server' };
-    if (!this.config) return { state: 'local' };
+    if (!this.config) return { state: this.keeping ? 'kept' : 'local' };
     const { origin, name } = this.config;
     return { state: this.problem ? 'problem' : 'connected', origin, name, syncedAt: this.syncedAt, waiting: this.records.pending, problem: this.problem };
   }
@@ -259,29 +295,29 @@ export class SyncService {
   }
 
   placeName(id) {
-    if (id === this.device.id) return this.host ? this.device.name : thisComputer.name;
-    if (id === hostId) return this.peers?.server.name ?? 'The server';
+    if (id === this.device.id) return this.keeping ? this.device.name : thisComputer.name;
+    if (id === keeperId) return this.peers?.server.name ?? 'The device that keeps it';
     return this.peers?.openOn?.find(item => item.id === id)?.name ?? 'Another computer';
   }
-  get mayRunOnServer() { return this.host || Boolean(this.peers?.me.access.includes('run')); }
+  get mayRunOnServer() { return this.keeping || Boolean(this.peers?.me.access.includes('run')); }
   projectOf(remote) { return this.profile.portable.project(remote); }
 
-  // In a stored profile the server gives each scheduled time to one place. Null means it could not be asked, so the time stays open.
+  // The device that keeps a profile gives each scheduled time to one place. Null means it could not be asked, so the time stays open.
   async slot(policy, window) {
-    const record = this.config && this.modern ? this.profile.recordOf(policy) : null;
-    if (this.host) return this.hostSlot(policy, window);
+    const record = this.config ? this.profile.recordOf(policy) : null;
+    if (this.keeping) return this.ownSlot(policy, window);
     if (!record) return true;
     try { return (await this.remote().call('slot', { key: `${record.id}:${window}` })).yours; } catch { return null; }
   }
-  hostSlot(policy, window) {
+  ownSlot(policy, window) {
     const record = this.profile.recordOf(policy);
-    return !record || this.server.slot(this.device, { key: `${record.id}:${window}` }).yours;
+    return !record || this.keeper.slot(this.device, { key: `${record.id}:${window}` }).yours;
   }
 
-  // The turn a server finished for this profile. When that server also stores the profile, its own copy replaces this one.
+  // The turn another device finished for this profile. When that device also keeps the profile, its own copy replaces this one.
   keepTurn({ id, body }, { origin, name }) {
-    if (!validRecord({ kind: 'turn', id, at: Date.parse(body?.finishedAt), body })) throw new InputError('Unsupported reply from the server. Update dispatch on both sides.', 502);
-    const stored = this.sharesWith(origin), device = stored ? hostId : `${hostId}:${origin}`;
+    if (!validRecord({ kind: 'turn', id, at: Date.parse(body?.finishedAt), body })) throw new InputError('Unsupported reply from that device. Update dispatch on both sides.', 502);
+    const stored = this.sharesWith(origin), device = stored ? keeperId : `${keeperId}:${origin}`;
     this.records.put({ kind: 'turn', id, at: Date.parse(body.finishedAt), body, device, deviceName: name }, { unsent: Boolean(this.config) && !stored });
     this.schedule(0);
   }

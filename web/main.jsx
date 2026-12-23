@@ -68,7 +68,7 @@ function route(path, finishSetup, desktop) {
 
 function useFirstRun(path) {
   const { state, loaded } = useWorkspace(), [finished, setFinished] = useState(false), [revealing, setRevealing] = useState(false);
-  useEffect(() => { if (loaded && state.setupNeeded && !state.desktop && !finished && path === '/') navigate('/welcome', { replace: true }); }, [loaded, state.setupNeeded, finished, path]);
+  useEffect(() => { if (loaded && state.setupNeeded && !state.hosted && !finished && path === '/') navigate('/welcome', { replace: true }); }, [loaded, state.setupNeeded, finished, path]);
   return { revealing, finish: () => { setFinished(true); setRevealing(true); }, revealed: () => setRevealing(false) };
 }
 
@@ -84,7 +84,7 @@ function App() {
   const { state, loaded } = useWorkspace();
   const path = usePath(), firstRun = useFirstRun(path);
   useAttention();
-  if (!loaded && (path.startsWith('/chat/') || ['/', '/sessions', '/director', '/workflows', '/activity'].includes(path))) return <main className="desk-empty" role="status">Connecting to Dispatch…</main>;
+  if (!loaded && (path.startsWith('/chat/') || ['/', '/sessions', '/director', '/workflows', '/activity'].includes(path))) return <main className="desk-empty" role="status">Connecting to dispatch…</main>;
   if (state.desktop && path !== '/welcome') return <div className="desktop-shell">
     <DesktopNav path={path}/>{route(path, firstRun.finish, true)}<JoinRequests/><WhatsNew/>
   </div>;

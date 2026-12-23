@@ -10,8 +10,8 @@ import { cloneRepository, defaultBranch, validPlace } from './repositories.mjs';
 const idShape = /^[a-f0-9-]{36}$/, bodyLimit = 7_500_000;
 const read = row => row && { ...row, body: JSON.parse(row.body), blocked: row.blocked ? JSON.parse(row.blocked) : null };
 const quiet = new Set(['message', 'raw', 'tool', 'files', 'setup']);
-const interrupted = 'The server restarted before this chat began, so it was not started again. Send it again.';
-const cloneFailed = 'The server could not clone the repository.';
+const interrupted = 'That device restarted before this chat began, so it was not started again. Send it again.';
+const cloneFailed = 'That device could not clone the repository.';
 
 function runView(run) {
   const pending = run.interactions?.find(item => item.status === 'pending'), latest = run.events.filter(event => !quiet.has(event.kind)).at(-1);
@@ -28,12 +28,12 @@ function validBody(body) {
 
 const requestFields = ({ input, title, kind, chat, shared, repository, project, access, execution, files, images }) => ({ input, title, kind, chat, shared, repository, project, access, execution, files, images });
 
-// Runs chats other computers send to this server, once its owner allows that. A chat's id becomes the run's id and is
+// Runs chats other devices send to this one, once that is allowed. A chat's id becomes the run's id and is
 // written down before anything starts, so a retry, a repeated delivery or a crash can never start the same work twice.
 export class HostRuns {
   working = new Set();
-  constructor({ live, projectOf, remotes, storedProfile, clone = cloneRepository }) {
-    Object.assign(this, { live, projectOf, remotes, storedProfile, clone, engine: live.engine });
+  constructor({ live, thisDevice, projectOf, remotes, storedProfile, clone = cloneRepository }) {
+    Object.assign(this, { live, thisDevice, projectOf, remotes, storedProfile, clone, engine: live.engine });
     const { db } = this.engine.store;
     db.exec(`CREATE TABLE IF NOT EXISTS host_runs (id TEXT PRIMARY KEY, device TEXT NOT NULL, deviceName TEXT NOT NULL, profile TEXT NOT NULL, state TEXT NOT NULL,
       body TEXT NOT NULL, blocked TEXT, createdAt INTEGER NOT NULL)`);
@@ -44,7 +44,7 @@ export class HostRuns {
     this.writeBody = db.prepare('UPDATE host_runs SET body=? WHERE id=?');
   }
 
-  get limit() { return this.live.settingsRegistry.get('devices.runs'); }
+  get limit() { return this.thisDevice.runs; }
   row(id) { return read(this.one.get(id)); }
   // Newest first. A chat that carried on by itself has more than one run.
   runs(id) { return this.engine.runs.filter(run => run.remote?.id === id); }
@@ -64,7 +64,7 @@ export class HostRuns {
     const known = this.row(id);
     if (known && known.device !== device.id) throw new InputError('Unsupported request.', 409);
     if (known) return this.view(known);
-    if (this.limit === 'off') throw new InputError('This server does not run chats for other computers. Turn that on in its settings, under Devices.', 409);
+    if (this.limit === 'off') throw new InputError('This device does not run chats for others. Turn that on in its settings, under Devices.', 409);
     if (!idShape.test(id ?? '') || !idShape.test(profile ?? '') || !validBody(body)) throw new InputError('Unsupported request. Update dispatch on both sides.');
     this.insert.run(id, device.id, device.name, profile, JSON.stringify({ ...requestFields(body), stored: this.stores(device, profile) }), Date.now());
     this.begin(id);
@@ -92,12 +92,12 @@ export class HostRuns {
     if (blocked) return this.set(id, 'blocked', blocked);
     if (question?.candidates?.length) return this.set(id, 'blocked', { reason: 'choose', message: error.message, options: question.candidates.map(({ id: value, name }) => ({ value, label: name })) });
     if (!error.status) console.error('Chat from another computer:', error);
-    this.fail(id, error.status ? error.message : 'The server could not start this chat. Check its log.');
+    this.fail(id, error.status ? error.message : 'That device could not start this chat. Check its log.');
   }
 
   async start({ id, device, deviceName, profile, body }) {
     const { limit } = this;
-    if (limit === 'off') throw new InputError('This server stopped running chats for other computers.', 409);
+    if (limit === 'off') throw new InputError('This device stopped running chats for others.', 409);
     const remote = { id, profile, requester: { id: device, name: deviceName }, access: limit, stored: body.stored === true, project: body.project ?? null };
     if (await this.resume(body, remote)) return;
     const automatic = body.kind === 'auto', action = automatic ? intent(body.input) : body.kind;
@@ -133,7 +133,7 @@ export class HostRuns {
     if (!value?.provider) return 'auto';
     const known = this.live.modelCatalog?.models?.some(item => item.provider === value.provider && item.model === value.model);
     // Another agent would mean another account, so a choice that is not available here is refused, never replaced.
-    if (!known) throw Object.assign(new InputError(`${providerName(value.provider)} with ${value.model ?? 'its default model'} is not available on ${this.live.settingsRegistry.get('devices.name')}. Choose another model and send it again.`, 409), { refused: true });
+    if (!known) throw Object.assign(new InputError(`${providerName(value.provider)} with ${value.model ?? 'its default model'} is not available on ${this.thisDevice.name}. Choose another model and send it again.`, 409), { refused: true });
     return { provider: value.provider, model: value.model, ...(value.effort && { effort: value.effort }) };
   }
 
@@ -142,13 +142,13 @@ export class HostRuns {
     if (!repository) return 'auto';
     const found = await this.projectOf(repository.remote);
     if (found) return found.id;
-    throw Object.assign(new InputError(`${repository.name} is not on this server.`, 409), { blocked: { reason: 'repository', name: repository.name, clone: validPlace(repository.place) } });
+    throw Object.assign(new InputError(`${repository.name} is not on this device.`, 409), { blocked: { reason: 'repository', name: repository.name, clone: validPlace(repository.place) } });
   }
 
   command(device, { id, profile, kind, ...input }) {
     const row = this.row(id);
-    if (!row || !this.visible(device, row, profile)) throw new InputError('This chat is not on the server.', 404);
-    const actions = { stop: () => this.stop(id, 'Stopped from another computer.'), answer: () => this.live.interactions.answer(this.run(id)?.id, input), clone: () => this.cloneFor(row), choose: () => this.choose(row, input.value) };
+    if (!row || !this.visible(device, row, profile)) throw new InputError('This chat is not on that device.', 404);
+    const actions = { stop: () => this.stop(id, 'Stopped from another device.'), answer: () => this.live.interactions.answer(this.run(id)?.id, input), clone: () => this.cloneFor(row), choose: () => this.choose(row, input.value) };
     if (!Object.hasOwn(actions, kind)) throw new InputError('Unsupported command.');
     actions[kind]();
     return this.view(this.row(id));
@@ -183,7 +183,7 @@ export class HostRuns {
   settle() {
     for (const row of this.open.all().map(read)) {
       const run = this.run(row.id);
-      if (this.limit === 'off') this.stop(row.id, 'This server stopped running chats for other computers.');
+      if (this.limit === 'off') this.stop(row.id, 'This device stopped running chats for others.');
       else if (!this.working.has(row.id)) this.recover(row, run);
       if (run && terminal.has(run.status) && this.row(row.id).state === 'started') { this.set(row.id, 'finished'); this.forgetInput(row.id); }
     }
@@ -191,10 +191,10 @@ export class HostRuns {
   recover({ id, state, blocked }, run) {
     if (state === 'received') this.begin(id);
     if (state === 'starting') { if (run) this.set(id, 'started'); else this.fail(id, interrupted); }
-    if (state === 'cloning') this.set(id, 'blocked', { ...blocked, problem: 'The server restarted while it was cloning.' });
+    if (state === 'cloning') this.set(id, 'blocked', { ...blocked, problem: 'That device restarted while it was cloning.' });
   }
 
-  forgetDevice(device) { for (const row of this.open.all()) if (row.device === device) this.stop(row.id, 'The computer that asked for this was removed.'); }
+  forgetDevice(device) { for (const row of this.open.all()) if (row.device === device) this.stop(row.id, 'The device that asked for this was removed.'); }
 
   stores(device, profile) { return device.access.includes('profile') && this.storedProfile()?.id === profile; }
 

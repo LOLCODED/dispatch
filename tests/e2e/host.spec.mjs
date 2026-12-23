@@ -47,7 +47,7 @@ test('a private HTTPS proxy pairs a phone, restores its session and supports sig
       await form.getByRole('button', { name: 'Connect with a code' }).click();
       await expect(page.getByRole('link', { name: 'CLI' })).toBeVisible();
     };
-    const joinPage = page.getByRole('heading', { name: 'Open this server' });
+    const joinPage = page.getByRole('heading', { name: 'Open this device' });
     await expect(joinPage).toBeVisible();
     await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390);
     await page.screenshot({ path: info.outputPath('pair-light.png') });

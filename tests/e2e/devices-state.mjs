@@ -4,15 +4,13 @@ export const shedOrigin = 'https://shed.example.test', ids = { fresh: '10000000-
 const model = (provider, id, displayName) => ({ provider, model: id, displayName, efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' });
 
 export const shed = {
-  origin: shedOrigin, name: 'Shed', online: true, seen: now, problem: null, revoked: false, access: ['profile', 'run', 'manage'], runs: 'worktrees', asking: null, asks: [], platform: 'linux', account: 'personal',
-  providers: [{ id: 'claude', name: 'Claude', ready: true }, { id: 'codex', name: 'Codex', ready: false }], models: [model('claude', 'opus', 'Opus')], repositories: ['example.com/team/billing', 'example.com/team/web'],
+  origin: shedOrigin, name: 'Shed', online: true, seen: now, problem: null, revoked: false, access: ['run', 'manage'], staysOn: true, runs: 'worktrees', asks: [], platform: 'linux', account: 'personal',
+  providers: [{ id: 'claude', name: 'Claude', ready: true }, { id: 'codex', name: 'Codex', ready: false }], models: [model('claude', 'opus', 'Opus')], repositories: ['example.com/team/billing', 'example.com/team/web'], profiles: [{ id: 'p1', name: 'Work', detail: '42 chats · 3 projects', open: true }],
 };
 export const offlineShed = { ...shed, online: false, seen: now - 3 * 60 * minute };
-export const phoneAsks = { id: 'ask-phone', kind: 'browser', name: 'My phone', number: '47', wants: [], expires: now + 5 * minute };
-export const computerAsks = { id: 'ask-pc', kind: 'computer', name: 'Home PC', number: '83', wants: ['profile', 'run'], expires: now + 5 * minute };
 export const accessList = [
-  { id: 'd1', kind: 'computer', name: 'Work laptop', access: ['profile', 'run', 'manage'], seen: now, online: true, expires: null },
-  { id: 'd2', kind: 'computer', name: 'Home PC', access: ['profile'], seen: now - 26 * 60 * minute, online: false, expires: null },
+  { id: 'd1', kind: 'computer', name: 'Work laptop', access: ['run', 'manage'], profiles: ['Work'], seen: now, online: true, expires: null },
+  { id: 'd2', kind: 'computer', name: 'Home PC', access: [], profiles: ['Work'], seen: now - 26 * 60 * minute, online: false, expires: null },
   { id: 'd3', kind: 'browser', name: 'My phone', access: 'full', seen: now - 12 * minute, online: false, expires: now + 30 * 1440 * minute },
 ];
 export const agents = [
@@ -20,7 +18,7 @@ export const agents = [
   { id: 'codex', name: 'Codex', state: 'login', command: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh', guide: 'https://developers.openai.com/codex/cli', folder: '~/.local/bin' },
   { id: 'opencode', name: 'OpenCode', state: 'missing', command: 'curl -fsSL https://opencode.ai/v2/install | bash', guide: 'https://opencode.ai/docs', folder: '~/.opencode/bin' },
 ];
-export const profiles = [{ id: 'p1', name: 'Work', current: true, stored: shedOrigin, place: 'On Shed' }, { id: 'p2', name: 'Personal', current: false, stored: null, place: 'Only on this computer' }];
+export const profiles = [{ id: 'p1', name: 'Work', current: true, keptOn: shedOrigin, remote: 'p1', contents: '42 chats', openOn: [{ name: 'Work laptop', here: true }] }, { id: 'p2', name: 'Personal', current: false, keptOn: null, detail: '6 chats' }];
 
 const turn = (id, fields) => ({ id, chat: id, previous: null, device: 'server', deviceName: 'Shed', status: 'ready', provider: 'claude', model: 'opus', files: [], branch: null, commit: null, pushed: false, pr: null, repositories: [{ name: 'billing', remote: 'example.com/team/billing' }], ...fields });
 export const storedTurns = [turn(ids.stored, { title: 'Why invoices round twice', request: 'Why do some invoices round twice?', answer: 'Two places round the total.\n\n1. `lineTotal()` rounds each line to cents.\n2. `invoiceTotal()` rounds the sum **again**, after tax.\n\nKeep the second one and let lines carry four decimals.', createdAt: ago(40), finishedAt: ago(36) })];
@@ -37,7 +35,7 @@ export const workflows = [
 ];
 export const sharedProfile = { state: 'connected', origin: shedOrigin, name: 'Work laptop', syncedAt: ago(0), waiting: 0, problem: null, stored: 'Work', device: 'd1', workflows, threads: [threadOf(storedTurns), threadOf([laptopTurn], { latest: { id: laptopTurn.id, device: 'd1', deviceName: 'Work laptop', status: 'ready', finishedAt: laptopTurn.finishedAt, here: true } })],
   openOn: [{ id: 'd1', name: 'Work laptop', online: true, seen: now }, { id: 'd2', name: 'Home PC', online: false, seen: now - 26 * 60 * minute }] };
-export const clientDevices = extra => ({ servers: [shed], screens: [], chats: [running], profiles, joining: null, suggestedName: 'Work laptop', ...extra });
+export const clientDevices = extra => ({ self: { name: 'Work laptop', account: 'work', staysOn: false, reach: 'off', runs: 'off', profiles: [] }, nearby: [], servers: [shed], chats: [running], profiles, joining: null, asks: [], ...extra });
 
 const signInPage = 'https://claude.ai/oauth/authorize?state=' + 'example-'.repeat(9);
 const terminalFrame = id => {
@@ -71,10 +69,12 @@ export async function openDevices(page, request, { devices = clientDevices(), sh
   const endTerminal = (id, exitCode, became) => { Object.assign(state.sessions.find(session => session.id === id), { status: 'exited', exitCode, result: `Exited with status ${exitCode}` }); if (became) offered.find(agent => id.endsWith(agent.id)).state = became; };
   await reply('/api/devices/chats', () => ({ id: ids.fresh, chat: ids.fresh }));
   await reply('/api/devices/chats/*', () => ({ id: ids.fresh }));
-  await reply('/api/devices/join', input => { state.devices.joining = { state: 'waiting', origin: input.origin, name: input.name, number: '62', expires: now + 5 * minute }; return { joining: state.devices.joining }; });
+  await reply('/api/devices/join', input => { state.devices.joining = { state: 'waiting', origin: input.origin, device: 'Shed', name: state.devices.self.name, number: '835', expires: now + 5 * minute }; return { joining: state.devices.joining }; });
   await reply('/api/devices/joining', () => { state.devices.joining = null; });
   await reply('/api/devices/forget', input => { state.devices.servers = state.devices.servers.filter(server => server.origin !== input.origin); return { left: true }; });
-  await reply('/api/shared/disconnect', () => { state.shared = { state: 'local' }; });
+  await reply('/api/devices/nearby', () => ({}));
+  await reply('/api/devices/profile', () => ({}));
+  await reply('/api/devices/open', ({ id }) => ({ id }));
   await reply('/api/shared/workflows**', () => ({ id: 'w1' }));
   await page.route('/api/shared/chats/*', route => {
     const id = route.request().url().split('/').at(-1), turns = [storedTurns, [laptopTurn]].find(list => list[0].id === id), thread = sharedProfile.threads.find(item => item.id === id);

@@ -2,14 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { InputError } from '../engine.mjs';
-import { appProfiles, serversPath } from './app-profiles.mjs';
+import { syncVersion } from '../sync/keeper.mjs';
 import { SyncRemote } from '../sync/remote.mjs';
+import { appProfiles, serversPath } from './app-profiles.mjs';
 
 const intervalMs = 5000, activeMs = 1500, slowestMs = 60_000;
 const read = row => row && { ...row, uncertain: Boolean(row.uncertain), body: JSON.parse(row.body), progress: row.progress ? JSON.parse(row.progress) : null };
 const over = phase => ['done', 'failed'].includes(phase);
 
-// The servers this computer may run chats on, and the chats it sent there. A chat for a server it cannot reach waits here.
+// The devices this computer is connected to, and the chats it sent there. A chat for a device it cannot reach waits here.
 export class Servers {
   known = new Map();
   others = [];
@@ -27,53 +28,42 @@ export class Servers {
     this.remove = db.prepare('DELETE FROM sent_chats WHERE id=?');
   }
 
-  saved() { return existsSync(this.path) ? JSON.parse(readFileSync(this.path, 'utf8')) : []; }
-  list() { return this.saved().filter(server => !server.removed); }
-  // The app's own list may still name a server that was removed here. This keeps it from coming back by itself.
-  removed() { return this.saved().filter(server => server.removed); }
+  list() { return existsSync(this.path) ? JSON.parse(readFileSync(this.path, 'utf8')) : []; }
   find(origin) { return this.list().find(server => server.origin === origin) ?? null; }
-  save(servers, removed = this.removed()) {
+  save(servers) {
     mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
     const temporary = `${this.path}.${process.pid}.tmp`;
-    writeFileSync(temporary, JSON.stringify([...servers, ...removed], null, 2), { mode: 0o600 });
+    writeFileSync(temporary, JSON.stringify(servers, null, 2), { mode: 0o600 });
     renameSync(temporary, this.path);
   }
-  add({ origin, token, id, name, server = null }) {
-    this.save([...this.list().filter(item => item.origin !== origin), { origin, token, id, name, server }], this.removed().filter(item => item.origin !== origin));
+  async add({ origin, token, id, name }) {
+    const before = this.find(origin);
+    this.save([...this.list().filter(item => item.origin !== origin), { origin, token, id, name, server: before?.server ?? null, last: before?.last }]);
+    this.known.delete(origin);
+    await this.meet(this.find(origin));
     this.schedule(0);
   }
 
-  // Stops using a server from every profile on this computer. A profile stored there stays stored.
+  // Ends the connection for every profile on this computer. What is on that device stays there.
   async forget(origin) {
-    const server = this.find(origin), removed = [...this.removed().filter(item => item.origin !== origin), { origin, removed: true }];
-    if (!server && this.screens().some(screen => screen.origin === origin)) { this.save(this.list(), removed); return { left: true }; }
-    if (!server) throw new InputError('Choose one of your servers.', 404);
-    if (this.rows().some(row => row.origin === origin)) throw new InputError('Stop or move the chats waiting for this server first.', 409);
-    this.save(this.list().filter(item => item.origin !== origin), removed);
+    const server = this.find(origin);
+    if (!server) throw new InputError('Choose one of your devices.', 404);
+    if (this.rows().some(row => row.origin === origin)) throw new InputError('Stop or move the chats on this device first.', 409);
+    if (this.sync.config?.origin === origin && this.sync.records.pending && !this.known.get(origin)?.revoked) throw new InputError('Changes in this profile have not reached that device yet. Wait until it answers, then try again.', 409);
+    const left = await this.remote(server).call('leave', {}).then(() => true, error => Boolean(error.revoked));
+    this.save(this.list().filter(item => item.origin !== origin));
     this.known.delete(origin);
-    const left = await this.remote(server).call('leave', { access: ['run', 'manage'] }).then(() => true, error => Boolean(error.revoked));
     return { left };
   }
 
-  remote(server) { return new SyncRemote(server, this.send); }
+  // A chat of a profile that device keeps runs inside that profile there. Any other names no profile.
+  remote(server) { return new SyncRemote({ origin: server.origin, token: server.token, profile: this.sync.sharesWith(server.origin) ? this.sync.config.profile : undefined }, this.send); }
   sentIds() { return this.allIds.all().map(row => row.id); }
   rows() { return this.openRows.all().map(read); }
   row(id) { return read(this.one.get(id)); }
   put(row) { this.write.run(row.origin, row.state, row.uncertain ? 1 : 0, JSON.stringify(row.body), row.progress && JSON.stringify(row.progress), row.id); }
 
-  // A server that was opened as if it were a profile, and that stores this very profile, becomes one of your devices.
-  adopt() {
-    const { config } = this.sync;
-    if (!config || this.saved().some(server => server.origin === config.origin) || !appProfiles(this.engine.dataDir).screens.some(screen => screen.origin === config.origin)) return;
-    this.add({ origin: config.origin, token: config.token, id: config.deviceId, name: config.name });
-  }
-  // Other servers opened that way stay listed, so nobody loses their way back to one.
-  screens() {
-    const known = new Set(this.saved().map(server => server.origin));
-    return appProfiles(this.engine.dataDir).screens.filter(screen => !known.has(screen.origin));
-  }
-
-  start() { this.adopt(); this.schedule(0); }
+  start() { this.schedule(0); }
   stop() { this.stopped = true; clearTimeout(this.timer); }
   schedule(after = this.delay) {
     clearTimeout(this.timer);
@@ -95,6 +85,7 @@ export class Servers {
     const { origin } = server, before = this.known.get(origin);
     try {
       const answer = await this.remote(server).call('hello', {});
+      if (answer.version !== syncVersion) throw new InputError('It runs a different version of dispatch. Update both.', 409);
       this.known.set(origin, { ...answer, online: true, seen: Date.now(), problem: null });
       this.rememberServer(origin, answer);
       if (!answer.me.access.includes('run')) return;
@@ -107,8 +98,8 @@ export class Servers {
   }
 
   // What was last known, so a server that is off is still named and offered after a restart here.
-  rememberServer(origin, { me, server: { name, runs, account, providers } }) {
-    const last = { access: me.access, runs, account, providers }, saved = this.find(origin);
+  rememberServer(origin, { me, server: { name, runs, account, providers, staysOn }, profiles }) {
+    const last = { access: me.access, runs, account, providers, staysOn, profiles }, saved = this.find(origin);
     if (saved && (saved.server !== name || JSON.stringify(saved.last) !== JSON.stringify(last))) this.save(this.list().map(item => item.origin === origin ? { ...item, server: name, last } : item));
   }
 
@@ -161,7 +152,7 @@ export class Servers {
 
   usable(origin) {
     const server = this.find(origin), state = this.known.get(origin);
-    if (!server) throw new InputError('Choose one of your servers.', 404);
+    if (!server) throw new InputError('Choose one of your devices.', 404);
     if (state?.online && !state.me.access.includes('run')) throw new InputError(`${this.nameOf(origin)} has not allowed this computer to run chats yet.`, 409);
     return server;
   }
@@ -183,7 +174,7 @@ export class Servers {
   movable(id) {
     const row = this.row(id);
     if (row?.state === 'failed' && !row.progress?.run) return row;
-    if (row?.state !== 'waiting' || row.uncertain) throw new InputError(row?.uncertain ? `It may already have reached ${this.nameOf(row.origin)}. Wait until that server answers, or cancel it.` : 'It has already started, so it cannot move.', 409);
+    if (row?.state !== 'waiting' || row.uncertain) throw new InputError(row?.uncertain ? `It may already have reached ${this.nameOf(row.origin)}. Wait until that device answers, or cancel it.` : 'It has already started, so it cannot move.', 409);
     return row;
   }
   move(id, origin) {
@@ -220,7 +211,7 @@ export class Servers {
   // Any chat of this profile on a server can be answered or stopped, including one another computer sent.
   act(id, input) {
     const row = this.row(id) ?? this.others.find(item => item.id === id);
-    if (!row) throw new InputError('This chat is no longer running on a server.', 409);
+    if (!row) throw new InputError('This chat is no longer running on another device.', 409);
     return this.command(row, input);
   }
 
@@ -232,9 +223,11 @@ export class Servers {
   }
 
   overview() {
+    const here = appProfiles(this.engine.dataDir);
     return this.list().map(({ origin, last }) => {
-      const { online = false, seen = null, problem = null, revoked = false, me, asking = null, server = {}, asks = [] } = this.known.get(origin) ?? {};
-      return { origin, online, seen, problem, revoked, access: [], ...last, ...(me && { access: me.access }), asking, asks, ...server, name: this.nameOf(origin) };
+      const { online = false, seen = null, problem = null, revoked = false, me, server = {}, asks = [], profiles = last?.profiles ?? [] } = this.known.get(origin) ?? {};
+      const opened = new Set(here.filter(profile => profile.keptOn === origin).map(profile => profile.remote));
+      return { origin, online, seen, problem, revoked, access: [], runs: 'off', ...last, ...(me && { access: me.access }), asks, ...server, name: this.nameOf(origin), profiles: profiles.map(profile => ({ ...profile, open: opened.has(profile.id) })) };
     });
   }
 }

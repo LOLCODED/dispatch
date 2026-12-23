@@ -13,6 +13,7 @@ import { git } from '../src/local-tools.mjs';
 import { createServer } from '../src/server.mjs';
 import { liveFixture, settle, temporaryRepository, unitCheck, workerDouble } from './live-double.mjs';
 
+export const home = '00000000-0000-4000-8000-000000000001';
 export const origin = 'https://server.example.test', remote = 'https://example.com/team/player.git';
 const host = new URL(origin).host, operator = 'Bearer test', desktop = { authorization: 'Basic ' + Buffer.from('desktop:test').toString('base64') };
 
@@ -73,11 +74,12 @@ export async function computer(t, server, name) {
   t.after(close);
   const call = caller(() => port, desktop), devices = async () => (await call('/api/workspace')).body.devices, shared = async () => (await call('/api/workspace')).body.shared;
   const until = async (check, what) => { for (let i = 0; i < 200; i++) { const value = await check(); if (value) return value; await sleep(40); } assert.fail(`${name}: ${what}\n${JSON.stringify({ devices: await devices(), shared: await shared() }, null, 1).slice(0, 4000)}`); };
-  const join_ = async access => { const { code } = await server.control({ action: 'pair', access }); return call('/api/devices/join', { origin, name, code, wants: access }); };
+  const join_ = async access => { const { code } = await server.control({ action: 'pair', access }); return call('/api/devices/join', { origin, name, code }); };
+  const keep = async () => { const [device] = (await devices()).servers; http.devices.sync.begin({ origin, profile: device.profiles[0].id }); };
   const chat = id => devices().then(({ chats }) => chats.find(item => item.id === id));
   const send = (input, more) => call('/api/devices/chats', { origin, input, kind: 'answer', ...more }).then(({ body }) => body);
   const ask = async input => { const run = await setup.live.create({ input, kind: 'answer' }, { director: true }); await settle(setup.engine, run); return run; };
-  return { ...setup, http, call, devices, shared, until, join: join_, chat, send, ask, network, name };
+  return { ...setup, http, call, devices, shared, until, join: join_, keep, chat, send, ask, network, name };
 }
 
 async function serve(dir, repo) {

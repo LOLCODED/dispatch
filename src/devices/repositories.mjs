@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { InputError } from '../engine.mjs';
@@ -32,10 +32,22 @@ function freeFolder(root, path) {
 
 const cloneEnvironment = () => ({ ...fullEnvironment(), GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new' });
 
+// Another profile on this device may have cloned it already.
+async function clonedBefore(root, place) {
+  const same = ({ host, path }) => `${host}/${path.replace(/\.git$/, '')}`.toLowerCase();
+  for (const name of readdirSync(root)) {
+    const found = await git(join(root, name), ['remote', 'get-url', 'origin'], { timeoutMs: 5000 }).then(repositoryPlace, () => null);
+    if (found && same(found) === same(place)) return join(root, name);
+  }
+  return null;
+}
+
 // Clones with whatever Git credentials this device already has. It never asks for one and never receives one.
 export async function cloneRepository(place, { root = join(homedir(), 'dispatch-repositories'), execute = runProcess } = {}) {
   if (!validPlace(place)) throw new InputError('This repository has no address this device can clone.');
   mkdirSync(root, { recursive: true });
+  const known = await clonedBefore(root, place);
+  if (known) return known;
   const folder = freeFolder(root, place.path), problems = [];
   for (const address of addresses(place)) {
     const result = await execute('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never', 'clone', '--', address, folder], { cwd: root, inheritEnv: false, env: cloneEnvironment(), timeoutMs: null });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Engine } from '../src/engine.mjs';
@@ -31,7 +31,7 @@ async function listen(t, engine, desktop) {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, { method: data ? 'POST' : 'GET', headers: { authorization: 'Basic ' + Buffer.from('desktop:test').toString('base64'), ...(data && { 'content-type': 'application/json' }) }, ...(data && { body: JSON.stringify(data) }) });
     return { status: response.status, body: await response.json() };
   };
-  return { port, call };
+  return { server, port, call };
 }
 
 async function hostFixture(t) {
@@ -46,7 +46,12 @@ async function device(t, server, name) {
   const network = {}, setup = await liveFixture(t, { desktop: true, project: { name: 'player' }, behavior: ({ prompt }) => ({ sessionId: `${name}-session`, outcome: 'completed', summary: `${name} answered: ${prompt.slice(-20)}` }) });
   await git(setup.project.repositoryPath, ['remote', 'add', 'origin', name === 'Laptop' ? 'git@example.com:team/player.git' : 'https://example.com/team/player']);
   const api = await listen(t, setup.engine, { sync: { send: send(server.port, network), everyMs: 40 } });
-  const connect = async () => api.call('/api/shared/connect', { origin, name, code: (await server.control({ action: 'pair' })).code });
+  const connect = async () => {
+    const joined = await api.call('/api/devices/join', { origin, name, code: (await server.control({ action: 'pair' })).code });
+    assert.equal(joined.status, 200, JSON.stringify(joined.body));
+    api.server.devices.sync.begin({ origin, profile: joined.body.joining.device.profiles[0].id });
+    return joined;
+  };
   const shared = async () => (await api.call('/api/workspace')).body.shared;
   const until = async (check, what) => { for (let i = 0; i < 160; i++) { const value = await shared(); if (check(value)) return value; await new Promise(resolve => setTimeout(resolve, 50)); } assert.fail(`${name}: ${what}`); };
   const ask = async input => { const run = await setup.live.create({ input, kind: 'answer' }, { director: true }); await settle(setup.engine, run); return run; };
@@ -117,8 +122,8 @@ test('names and projects travel, and a revoked device stops', { timeout: 60000 }
   assert.deepEqual(devices.map(item => item.name).sort(), ['Laptop', 'PC']);
   await server.control({ action: 'revoke', id: devices.find(item => item.name === 'PC').id });
   await pc.until(shared => shared.problem?.revoked, 'the PC is told');
-  assert.equal((await pc.call('/api/shared/disconnect', {})).body.state, 'local');
-  assert.equal(pc.engine.store.db.prepare('SELECT COUNT(*) AS n FROM sync_records').get().n, 0);
+  assert.equal((await pc.call('/api/devices/profile', { keepOn: '' })).body.state, 'kept');
+  assert.ok((await pc.shared()).threads.some(thread => thread.id === run.id));
   assert.equal((await laptop.call('/api/shared/disconnect', { erase: true })).body.state, 'local');
   assert.equal(server.engine.store.db.prepare("SELECT COUNT(*) AS n FROM sync_records WHERE kind='turn'").get().n, 0);
   assert.ok(laptop.engine.get(run.id));
@@ -129,12 +134,12 @@ test('a sync token opens nothing but the sync address', async t => {
   const post = (path, data, headers) => ask(`${origin}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(data) });
   assert.equal((await post('/api/sync/pair', { code: 'wrong', name: 'X' })).status, 403);
   assert.equal((await post('/api/sync/pair', { code, name: 'X' }, { origin })).status, 403);
-  const { token } = await (await post('/api/sync/pair', { code, name: 'X' })).json(), headers = { authorization: `Bearer ${token}` };
+  const { token } = await (await post('/api/sync/pair', { code, name: 'X' })).json(), headers = { authorization: `Bearer ${token}`, 'x-dispatch-profile': '00000000-0000-4000-8000-000000000001' };
   assert.equal((await post('/api/sync/pair', { code, name: 'Y' })).status, 403);
   assert.equal((await ask(`${origin}/api/workspace`, { method: 'GET', headers })).status, 401);
   assert.equal((await post('/api/terminals', {}, { ...headers, origin })).status, 401);
   assert.equal((await ask(`${origin}/api/sync/changes?since=0`, { method: 'GET' })).status, 401);
   assert.equal((await post('/api/sync/push', { records: [{ kind: 'file' }] }, headers)).status, 400);
   assert.equal((await post('/api/sync/push', { records: [{ kind: 'chat', id: 'a1', at: Date.now() + 9e8, body: {} }] }, headers)).status, 400);
-  assert.ok(!JSON.stringify(server.engine.store.db.prepare('SELECT * FROM sync_devices').all()).includes(token));
+  assert.ok(!readFileSync(join(server.engine.dataDir, 'device.db')).includes(token));
 });

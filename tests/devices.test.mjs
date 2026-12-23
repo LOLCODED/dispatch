@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { request } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { SyncHost } from '../src/sync/host.mjs';
+import { ProfileKeeper } from '../src/sync/keeper.mjs';
 import { ProfileIdentity } from '../src/sync/identity.mjs';
 import { RecordStore } from '../src/sync/records.mjs';
-import { computer, origin, sendTo, serverProcess } from './device-double.mjs';
+import { computer, home, origin, sendTo, serverProcess } from './device-double.mjs';
 
 const slow = { timeout: 90_000 };
 const over = async (device, id, state = 'finished') => device.until(async () => {
@@ -79,7 +80,7 @@ test('the server refuses until its owner allows chats, caps their access, and st
   await laptop.join(['run']);
   const refused = await laptop.send('Not allowed');
   await over(laptop, refused.id, 'failed');
-  assert.match((await laptop.chat(refused.id)).progress.blocked.message, /does not run chats for other computers/);
+  assert.match((await laptop.chat(refused.id)).progress.blocked.message, /does not run chats for others/);
   assert.equal((await server.runs()).length, 0);
   await server.set('devices.runs', 'worktrees');
   const { id } = await laptop.send('hold with full access', { access: 'full', kind: 'change', projectId: laptop.project.id });
@@ -107,7 +108,7 @@ test('a removed computer can start nothing more and its running chats stop', slo
 
 test('two computers on one stored profile see and stop each other’s server chats; another profile sees nothing', slow, async t => {
   const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), tablet = await computer(t, server, 'Tablet'), other = await computer(t, server, 'Other');
-  for (const device of [laptop, tablet]) assert.equal((await device.join(['profile', 'run'])).status, 200);
+  for (const device of [laptop, tablet]) { assert.equal((await device.join([home, 'run'])).status, 200); await device.keep(); await device.until(async () => (await device.shared()).syncedAt, 'level'); }
   await other.join(['run']);
   const { id } = await laptop.send('hold together');
   await tablet.until(async () => (await tablet.chat(id))?.from === 'Laptop', 'the tablet sees it');
@@ -136,59 +137,67 @@ test('a token opens only what it was given', slow, async t => {
   const { code } = await server.control({ action: 'pair', access: ['run'] });
   const post = async (path, data, token) => { const response = await send(`${origin}/api/sync/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: JSON.stringify(data) }); return { status: response.status, body: await response.json() }; };
   const { body: { token } } = await post('pair', { code, name: 'Runner' });
-  for (const [path, data] of [['push', { records: [] }], ['erase', {}], ['slot', { key: 'a' }], ['offer', {}], ['devices', { action: 'pair' }], ['devices', { action: 'approve', id: 'x', access: ['manage'] }]]) assert.equal((await post(path, data, token)).status, 403, path);
-  assert.equal((await post('more', { wants: ['manage'] }, token)).status, 200);
+  for (const [path, data] of [['push', { records: [] }], ['erase', {}], ['slot', { key: 'a' }], ['meet', {}], ['release', {}], ['take', {}], ['devices', { action: 'pair' }], ['devices', { action: 'screen' }], ['devices', { action: 'approve', id: 'x', access: ['manage'] }]]) assert.equal((await post(path, data, token)).status, 403, path);
   const hello = (await post('hello', {}, token)).body;
-  assert.deepEqual(hello.me.access, ['run']);
-  assert.ok(!('asks' in hello) && !('stored' in hello));
+  assert.deepEqual([hello.me.access, hello.profiles], [['run'], []]);
+  assert.ok(!('asks' in hello));
   assert.equal((await post('hello', {})).status, 401);
+  const answer = await send(`${origin}/api/sync/whoami`);
+  assert.deepEqual(Object.keys(await answer.json()).sort(), ['id', 'name', 'staysOn', 'version']);
 });
 
 const ownerActions = (device, data) => device.call('/api/devices/manage', { origin, ...data });
 const joining = async device => (await device.devices()).joining;
 
-test('a computer joins when an owner approves the same number, and never gets more than was approved', slow, async t => {
+test('one approval connects a computer, which gets exactly what was approved', slow, async t => {
   const server = await serverProcess(t), owner = await computer(t, server, 'Owner'), laptop = await computer(t, server, 'Laptop'), tablet = await computer(t, server, 'Tablet');
-  await owner.join(['profile', 'manage']);
-  const ask = (device, wants) => device.call('/api/devices/join', { origin, name: device.name, wants });
-  assert.equal((await ask(laptop, ['run', 'manage'])).body.joining.state, 'waiting');
-  assert.equal((await ask(tablet, ['run'])).body.joining.state, 'waiting');
+  await owner.join([home, 'manage']);
+  const ask = device => device.call('/api/devices/join', { origin, name: device.name });
+  const { joining: first } = (await ask(laptop)).body;
+  assert.deepEqual([first.state, first.device], ['waiting', 'Shed']);
+  assert.equal((await ask(tablet)).body.joining.state, 'waiting');
   const { asks } = await owner.until(async () => { const [known] = (await owner.devices()).servers; return known.asks.length === 2 && known; }, 'the owner sees both');
-  const [first, second] = [asks.find(item => item.name === 'Laptop'), asks.find(item => item.name === 'Tablet')];
-  assert.notEqual(first.number, second.number);
-  assert.equal((await joining(laptop)).number, first.number);
-  assert.equal((await ownerActions(laptop, { action: 'approve', id: first.id, access: ['manage'] })).status, 404);
-  assert.equal((await ownerActions(owner, { action: 'approve', id: first.id, access: ['run'] })).status, 200);
-  assert.equal((await ownerActions(owner, { action: 'approve', id: first.id, access: ['manage'] })).status, 409);
-  await laptop.until(async () => (await laptop.devices()).servers[0]?.online, 'the laptop joins');
-  assert.deepEqual((await laptop.devices()).servers[0].access, ['run']);
-  assert.equal((await joining(laptop)).state, 'partly');
+  const [mine, other] = [asks.find(item => item.name === 'Laptop'), asks.find(item => item.name === 'Tablet')];
+  assert.notEqual(mine.number, other.number);
+  assert.equal(first.number, mine.number);
+  assert.equal((await ownerActions(laptop, { action: 'approve', id: mine.id, access: ['manage'] })).status, 404);
+  assert.equal((await ownerActions(owner, { action: 'approve', id: mine.id, access: [home, 'run'] })).status, 200);
+  assert.equal((await ownerActions(owner, { action: 'approve', id: mine.id, access: ['manage'] })).status, 409);
+  const { device } = await laptop.until(async () => { const found = await joining(laptop); return found?.state === 'connected' && found; }, 'the laptop joins');
+  assert.deepEqual([device.name, device.access, device.profiles.map(({ name, open }) => [name, open])], ['Shed', ['run'], [['Personal', false]]]);
+  await laptop.call('/api/devices/joining', { action: 'done' });
+  assert.equal(await joining(laptop), null);
   assert.equal((await ownerActions(laptop, { action: 'devices' })).status, 403);
-  assert.equal((await ownerActions(owner, { action: 'decline', id: second.id })).status, 200);
+  assert.equal((await ownerActions(owner, { action: 'decline', id: other.id })).status, 200);
   await tablet.until(async () => (await joining(tablet)).state === 'declined', 'the tablet is told');
   assert.deepEqual((await tablet.devices()).servers, []);
+  assert.equal((await ask(laptop)).body.joining.state, 'connected');
+  assert.equal((await ownerActions(owner, { action: 'devices' })).body.length, 2);
 });
 
-test('storing a second profile on a server is noticed before anything is mixed', slow, async t => {
-  const server = await serverProcess(t), work = await computer(t, server, 'Work'), home = await computer(t, server, 'Home');
-  await work.ask('Work question');
-  const mine = await home.ask('Home question');
-  await work.join(['profile']);
-  await work.until(async () => (await work.shared()).syncedAt && (await work.shared()).waiting === 0, 'stored');
-  const { body } = await home.join(['profile']);
-  assert.deepEqual([body.joining.state, body.joining.chats], ['combine', 1]);
-  assert.equal((await home.shared()).state, 'local');
-  await home.call('/api/devices/joining', { action: 'cancel' });
-  assert.ok(!(await work.shared()).threads.some(thread => thread.id === mine.id));
-  await home.join(['profile']);
-  await home.call('/api/devices/joining', { action: 'combine' });
-  await work.until(async () => (await work.shared()).threads.some(thread => thread.id === mine.id), 'combined on request');
+const signIn = (server, form) => new Promise((resolve, reject) => {
+  const req = request({ host: '127.0.0.1', port: server.port, path: '/pair', method: 'POST', headers: { host: new URL(origin).host, origin, 'content-type': 'application/x-www-form-urlencoded' } }, res => { res.resume(); resolve({ status: res.statusCode, cookie: res.headers['set-cookie']?.[0].split(';')[0] }); });
+  req.on('error', reject); req.end(form);
+});
+
+test('a computer opens the other device’s screen with its own approval, and loses both together', slow, async t => {
+  const server = await serverProcess(t), owner = await computer(t, server, 'Owner'), send = sendTo(server);
+  await owner.join(['manage']);
+  const { body: { url } } = await owner.call('/api/devices/screen', { origin }), form = new URLSearchParams(new URL(url).hash.slice(1)).toString();
+  const { status, cookie } = await signIn(server, form);
+  assert.equal(status, 303);
+  const workspace = () => send(`${origin}/api/workspace`, { headers: { cookie } }).then(({ status: code }) => code);
+  assert.equal(await workspace(), 200);
+  const listed = await server.control({ action: 'devices' });
+  assert.deepEqual(listed.map(item => [item.name, item.kind]), [['Owner', 'computer']]);
+  await server.control({ action: 'access', id: listed[0].id, access: ['run'] });
+  assert.equal(await workspace(), 401);
 });
 
 const page = { title: 'Late invoices', html: '<p>Late</p>', reads: [] };
-const stored = async (t, access = ['profile', 'run'], options) => {
+const stored = async (t, access = [home, 'run'], options) => {
   const server = await serverProcess(t, options), laptop = await computer(t, server, 'Laptop'), tablet = await computer(t, server, 'Tablet');
-  for (const device of [laptop, tablet]) { await device.join(access); await device.until(async () => (await device.shared()).syncedAt, 'level'); }
+  for (const device of [laptop, tablet]) { await device.join(access); await device.keep(); await device.until(async () => (await device.shared()).syncedAt, 'level'); }
   return { server, laptop, tablet };
 };
 
@@ -224,16 +233,16 @@ test('a workflow runs in one place, moves to the server on request, and each tim
 });
 
 test('a workflow never reaches the server without permission to run there', slow, async t => {
-  const { laptop } = await stored(t, ['profile']);
+  const { laptop } = await stored(t, [home]);
   await laptop.live.settingsRegistry.set('director.workflows', [{ workspaceId: 'all', source: 'briefing', mode: 'observe', trigger: 'manual' }]);
   const [listed] = await laptop.until(async () => { const { workflows } = await laptop.shared(); return workflows.length && workflows; }, 'listed');
   const refused = await laptop.call(`/api/shared/workflows/${listed.id}`, { runsOn: 'server' });
   assert.equal(refused.status, 403);
-  assert.match(refused.body.error, /Add the server as a device/);
+  assert.match(refused.body.error, /has not allowed this computer/);
 });
 
 test('each scheduled time is handed to one computer, however often it is asked for', () => {
-  const db = new DatabaseSync(':memory:'), server = new SyncHost({ db, records: new RecordStore(db), identity: new ProfileIdentity(db) });
+  const db = new DatabaseSync(':memory:'), server = new ProfileKeeper({ db, records: new RecordStore(db), identity: new ProfileIdentity(db) });
   const claim = id => server.slot({ id }, { key: 'workflow:2026-01-01T09:00' }).yours;
   assert.deepEqual([claim('laptop'), claim('tablet'), claim('server'), claim('laptop')], [true, false, false, true]);
   assert.throws(() => server.push({ id: 'laptop', name: 'Laptop', access: ['profile'] }, { records: [{ kind: 'file' }] }), /Unsupported/);

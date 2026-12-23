@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures.mjs';
-import { clientDevices, computerAsks, ids, needsClone, offlineShed, openDevices, phoneAsks, running, shed, shedOrigin, visit, waiting } from './devices-state.mjs';
+import { asking, joiningDone, onPc, openConnect, pcOn, phoneAsking, shedSelf } from './connect-state.mjs';
+import { clientDevices, ids, needsClone, offlineShed, openDevices, running, shedOrigin, visit, waiting } from './devices-state.mjs';
 
 const composer = page => page.locator('.desk-compose');
 const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -52,57 +53,94 @@ test('A repository the server does not have is offered to clone there', { tag: '
   await expect.poll(() => calls.at(-1)?.[1]).toEqual({ action: 'clone' });
 });
 
-test('Approving a computer starts with the least it asked for, and a browser says it gets everything', { tag: '@ui' }, async ({ page, request }) => {
-  const { state, calls } = await openDevices(page, request, { devices: clientDevices({ servers: [{ ...shed, asks: [computerAsks] }] }) });
+test('One approval covers profiles and running chats, and a browser says it gets everything', { tag: '@ui' }, async ({ page, request }) => {
+  const { state: shown, calls } = await openConnect(page, request, { self: shedSelf, server: { name: 'Shed', origin: shedOrigin }, servers: [], chats: [], asks: [asking] });
   await page.goto('/');
-  await expect(page.locator('.join-requests')).toContainText('83');
+  await expect(page.locator('.join-requests')).toContainText('835');
   await page.getByRole('button', { name: 'Review' }).click();
   const modal = page.getByRole('dialog', { name: 'Approve Home PC?' });
-  await expect(modal.getByLabel('Matching number')).toHaveText('83');
-  await expect(modal.getByRole('switch', { name: 'Open the stored profile' })).toBeChecked();
-  await expect(modal.getByRole('switch', { name: 'Run chats on this server' })).not.toBeChecked();
+  await expect(modal.getByLabel('Matching number')).toHaveText('835');
+  await expect(modal.getByRole('switch', { name: 'Manage this device' })).not.toBeChecked();
+  await modal.getByRole('switch', { name: 'Open Side projects' }).click();
+  const sent = page.waitForRequest('**/api/devices/manage');
   await modal.getByRole('button', { name: 'Approve' }).click();
-  await expect.poll(() => calls.filter(([path, input]) => path.endsWith('/manage') && input.action === 'approve').at(-1)?.[1]).toEqual({ origin: shedOrigin, action: 'approve', id: 'ask-pc', access: ['profile'] });
-  state.devices.servers[0].asks = [phoneAsks];
+  expect((await sent).postDataJSON()).toEqual({ action: 'approve', id: 'ask-pc', access: ['p-home', 'run'] });
+  shown.devices.asks = [phoneAsking];
   await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
   await page.getByRole('button', { name: 'Review' }).click();
   await expect(page.getByRole('dialog')).toContainText('A browser gets full access');
+  expect(calls).toEqual([]);
 });
 
-test('Adding a server shares no profile unless that is chosen too', { tag: '@ui' }, async ({ page, request }) => {
-  const { calls } = await openDevices(page, request, { devices: clientDevices({ servers: [], chats: [] }), shared: { state: 'local' } });
+test('Connecting picks a found device, shows a number, then offers its profiles', { tag: '@ui' }, async ({ page, request }) => {
+  const { state: shown, calls } = await openConnect(page, request, { servers: [], chats: [], profiles: [onPc] });
   await visit(page, '/setup/devices');
-  await page.getByRole('button', { name: 'Add a server' }).click();
-  const modal = page.getByRole('dialog', { name: 'Add a server' });
-  await expect(modal).toContainText('Adding it copies nothing');
-  await expect(modal.getByRole('switch', { name: 'Also store this profile there' })).not.toBeChecked();
-  await modal.getByLabel('Server address').fill(shedOrigin);
-  await modal.getByRole('button', { name: 'Connect' }).click();
-  await expect(modal.getByLabel('Matching number')).toHaveText('62');
-  expect(calls.find(([path]) => path === '/api/devices/join')[1]).toMatchObject({ origin: shedOrigin, name: 'Work laptop', wants: ['run'] });
-  await modal.getByRole('button', { name: 'Cancel request' }).click();
-  await expect(modal).toHaveCount(0);
+  await page.getByRole('button', { name: 'Connect a device' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /Shed/ }).click();
+  const modal = page.getByRole('dialog', { name: 'Approve on Shed' });
+  await expect(modal.getByLabel('Matching number')).toHaveText('835');
+  expect(calls.find(([path]) => path === '/api/devices/join')[1]).toEqual({ origin: shedOrigin });
+  shown.devices.joining = joiningDone;
+  await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
+  const done = page.getByRole('dialog', { name: 'Connected to Shed' });
+  await expect(done).toContainText('Side projects');
+  await done.getByRole('button', { name: 'Open', exact: true }).first().click();
+  await expect.poll(() => calls.find(([path]) => path === '/api/devices/open')?.[1]).toEqual({ origin: shedOrigin, id: 'p-home' });
 });
 
-test('Devices show accounts, access and who may use a server, and removing one is its own action', { tag: '@ui' }, async ({ page, request }) => {
-  const { calls } = await openDevices(page, request);
+test('An address and a one-time code work without a found device', { tag: '@ui' }, async ({ page, request }) => {
+  const { calls } = await openConnect(page, request, { servers: [], chats: [], nearby: [] });
   await visit(page, '/setup/devices');
-  const card = page.getByRole('region', { name: 'Server Shed' });
-  await expect(card).toContainText('Claude');
-  await expect(card.getByRole('listitem').filter({ hasText: 'Home PC' })).toContainText('Opens the stored profile');
-  await card.getByRole('button', { name: 'Add a device' }).click();
-  await page.getByRole('button', { name: 'Make a link' }).click();
-  await expect(page.getByRole('img', { name: 'One-time link as a QR code' })).toBeVisible();
-  await page.getByRole('button', { name: 'Done' }).click();
-  await page.getByRole('button', { name: 'Install' }).first().click();
-  await expect(page.getByRole('dialog')).toContainText('https://opencode.ai/v2/install');
-  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Connect a device' }).click();
+  const modal = page.getByRole('dialog');
+  await expect(modal).toContainText('No other dispatch found');
+  await modal.getByRole('button', { name: 'Enter an address instead' }).click();
+  await modal.getByLabel('Address').fill(shedOrigin);
+  await modal.getByRole('button', { name: 'I have a one-time code' }).click();
+  await modal.getByLabel('One-time code').fill('example-code');
+  await modal.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect.poll(() => calls.find(([path]) => path === '/api/devices/join')?.[1]).toEqual({ origin: shedOrigin, code: 'example-code' });
+});
+
+test('Every connected device looks the same, and disconnecting says what closes', { tag: '@ui' }, async ({ page, request }) => {
+  const { calls } = await openConnect(page, request);
+  await visit(page, '/setup/devices');
+  const card = page.getByRole('region', { name: 'Shed', exact: true });
+  await expect(card).toContainText('Home (open here), Side projects');
+  await expect(page.getByRole('region', { name: 'Work laptop', exact: true })).toContainText('Claude, Codex · work');
   await card.getByRole('button', { name: 'Options for Shed' }).click();
-  await page.getByRole('menuitem', { name: 'Remove server' }).click();
-  await expect(page.getByRole('dialog')).toContainText('This profile stays stored on Shed');
-  await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+  await page.getByRole('menuitem', { name: 'Disconnect' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Home is kept there, and will close on this computer.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
   await expect(card).toHaveCount(0);
   expect(calls).toContainEqual(['/api/devices/forget', { origin: shedOrigin }]);
+});
+
+test('This computer opens itself to others from its own card', { tag: '@ui' }, async ({ page, request }) => {
+  const { state: shown } = await openConnect(page, request, { servers: [], chats: [] });
+  await visit(page, '/setup/devices');
+  await page.getByRole('button', { name: 'Set up' }).click();
+  await expect(page.getByRole('dialog')).toContainText('tailscale serve --bg http://127.0.0.1:4318');
+  const sent = page.waitForRequest('**/api/devices/share');
+  await page.getByRole('button', { name: 'Check and turn on' }).click();
+  expect((await sent).postDataJSON()).toEqual({ on: true, address: 'https://home-pc.example.ts.net' });
+  shown.devices.self = pcOn;
+  await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
+  const who = page.getByRole('region', { name: 'Devices that can use Home PC' });
+  await expect(who.getByRole('listitem').filter({ hasText: 'Work laptop' })).toContainText('Opens Personal · Runs chats here');
+  await who.getByRole('button', { name: 'Add a device' }).click();
+  await expect(page.getByRole('dialog')).toContainText('You rarely need this');
+});
+
+test('A new install asks one question', { tag: '@ui' }, async ({ page, request }) => {
+  await openConnect(page, request, { servers: [], chats: [], profiles: [onPc] }, { desktop: { setupNeeded: true } });
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/welcome$/);
+  await page.getByRole('button', { name: /Yes, connect to it/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Connect a device' })).toContainText('Shed');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /No, start here/ }).click();
+  await expect(page.getByRole('heading', { name: 'Agents on this computer' })).toBeVisible();
 });
 
 test('An agent is installed, turned on and signed in from one window', { tag: '@ui' }, async ({ page, request }, info) => {
@@ -157,28 +195,20 @@ test('A terminal opened before the list knows it still opens', { tag: '@ui' }, a
   await expect(page.getByText('Session unavailable in this workspace.')).toHaveCount(0);
 });
 
-test('A server opened before as a profile is listed as a device and can be connected', { tag: '@ui' }, async ({ page, request }) => {
-  await openDevices(page, request, { devices: clientDevices({ servers: [], chats: [], screens: [{ name: 'Barn', origin: 'https://barn.example.test' }] }), shared: { state: 'local' } });
-  await visit(page, '/setup/devices');
-  const earlier = page.getByRole('region', { name: 'Servers you opened before' });
-  await expect(earlier).toContainText('Barn');
-  await earlier.getByRole('button', { name: 'Connect' }).click();
-  await expect(page.getByLabel('Server address')).toHaveValue('https://barn.example.test');
-});
-
-test('A profile says where it is stored and which devices have it open', { tag: '@ui' }, async ({ page, request }) => {
-  const { calls } = await openDevices(page, request);
+test('A profile says where it is kept and who has it open, and moves on request', { tag: '@ui' }, async ({ page, request }) => {
+  const { calls } = await openConnect(page, request);
   await page.goto('/setup#sharing');
   await expect(page).toHaveURL(/\/setup\/profiles$/);
-  const current = page.getByRole('region', { name: 'Profile Work' });
-  await expect(current).toContainText('On Shed');
-  await expect(current).toContainText('Home PC');
-  await expect(page.getByRole('region', { name: 'Other profiles' })).toContainText('Only on this computer');
-  await current.getByRole('button', { name: 'Stop storing it there' }).click();
-  await page.getByRole('switch', { name: /Also delete/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Stop storing it there' }).click();
-  await expect(page.getByRole('region', { name: 'Profile Work' })).toContainText('Only on this computer');
-  expect(calls.at(-1)).toEqual(['/api/shared/disconnect', { erase: true, force: false }]);
+  const current = page.getByRole('region', { name: 'Profile Home' });
+  await expect(current).toContainText('Shed holds it');
+  await expect(current).toContainText('Work laptop · now');
+  await expect(page.getByRole('region', { name: 'Profiles on Shed' })).toContainText('Side projects');
+  await expect(page.getByRole('region', { name: 'Profiles on Home PC (this computer)' })).toContainText('Personal');
+  await current.getByRole('combobox', { name: 'Kept on' }).click();
+  await page.getByRole('option', { name: /this computer/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Keep Home on Home PC?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Move it' }).click();
+  await expect.poll(() => calls.at(-1)).toEqual(['/api/devices/profile', { id: 'p-home', keepOn: '' }]);
 });
 
 test('A schedule runs in exactly one place, chosen in its editor', { tag: '@ui' }, async ({ page, request }) => {

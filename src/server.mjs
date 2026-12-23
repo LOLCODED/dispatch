@@ -24,13 +24,20 @@ import { Board } from './board.mjs';
 import { Storage } from './storage.mjs';
 import { providerStates, withUserPrograms } from './provider-setup.mjs';
 import { hostSetup } from './devices/host-setup.mjs';
+import { Door, DoorLink } from './devices/door.mjs';
+import { LocalServices, quitServices } from './devices/local-services.mjs';
+import { contentsOf, removalReport } from './devices/removal.mjs';
+import { firstServerProfile } from './devices/opening.mjs';
+import { aboutPath } from './devices/app-profiles.mjs';
+import { ThisDevice, writePrivate } from './devices/this-device.mjs';
+import { processStarted, sameProcess } from './process-identity.mjs';
 import { snapshotAppAssets, root } from './app-assets.mjs';
-import { HostAccess } from './host-access.mjs';
+import { primaryId } from './devices/catalog.mjs';
 import { HostRuns } from './devices/host-runs.mjs';
 import { Joining } from './devices/joining.mjs';
 import { devicesRoute, overview as devicesOverview } from './devices/routes.mjs';
 import { Servers } from './devices/servers.mjs';
-import { SyncHost } from './sync/host.mjs';
+import { ProfileKeeper } from './sync/keeper.mjs';
 import { sharedRoute } from './sync/routes.mjs';
 import { SyncService } from './sync/service.mjs';
 import { LiveService } from './live.mjs';
@@ -155,11 +162,14 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const extensions = new ExtensionUI(live);
   const director = desktop && new Director(engine);
   const staged = desktop && !desktop.origin ? stagedSchedules(engine.dataDir) : null;
-  engine.hosted = Boolean(desktop?.origin);
+  const headless = Boolean(desktop?.origin), thisDevice = desktop && new ThisDevice(engine.dataDir);
+  if (headless) thisDevice.update({ reach: 'on', address: new URL(desktop.origin).origin, staysOn: true });
+  if (desktop) live.providers.device = thisDevice;
+  engine.hosted = Boolean(thisDevice?.staysOn);
   const terminals = desktop && new Terminals(engine, desktop.resources);
-  const host = desktop?.origin && new HostAccess(desktop.origin, engine.store.db);
-  const sync = desktop && new SyncService({ engine, live, host: Boolean(host), summaries: () => engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)), ...desktop.sync });
-  const devices = desktop && connectDevices({ engine, live, sync, host, terminals, options: desktop.sync });
+  const sync = desktop && new SyncService({ engine, live, thisDevice, summaries: () => engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)), ...desktop.sync });
+  const devices = desktop && connectDevices({ engine, live, sync, thisDevice, terminals, headless, resources: desktop.resources, options: desktop.sync });
+  const door = devices?.door;
   if (desktop) director.sharedSlot = (policy, window) => sync.slot(policy, window);
   let wakeTimer, stopped = false;
   function wakeOnEvent() {
@@ -174,7 +184,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   }
   const tasks = new Tasks(live), board = new Board(live), storage = new Storage(live), appAssets = snapshotAppAssets(assetRoot), traceViewer = snapshotTraceViewer();
   const viewRun = run => ({ ...run, ...(run.mode === 'live' ? { insights: runInsights(run), ...handoffView(run, live), repositories: repositoriesView(run), linkOffer: live.router.offerFor(run), walkthroughAvailable: walkthroughAvailable(run), ...(run.usageLimit && { usageRecoveryProviders: live.usageRecoveryProviders(run) }) } : {}) });
-  const server = http.createServer(async (req, res) => {
+  const answer = async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     // Worktree previews are embedded by dispatch on a different loopback port.
@@ -182,18 +192,18 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
     res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' ${emptyStyle}; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:*; frame-ancestors ${ancestors}; base-uri 'none'; form-action 'self'`);
     try {
       // Loopback only. Reject foreign host/origin requests, including DNS rebinding.
-      const authority = `127.0.0.1:${serverPort(res)}`;
-      if (![authority, `localhost:${serverPort(res)}`, ...(host ? [host.origin.host] : [])].includes(req.headers.host)) throw new InputError('Untrusted host', 403);
-      if (req.headers.origin && !(host ? [host.origin.origin] : [`http://${authority}`, `http://localhost:${serverPort(res)}`]).includes(req.headers.origin)) throw new InputError('Untrusted origin', 403);
+      const front = Boolean(door?.receives(req)), authority = `127.0.0.1:${serverPort(res)}`;
+      if (![authority, `localhost:${serverPort(res)}`, ...(front ? [req.headers.host] : [])].includes(req.headers.host)) throw new InputError('Untrusted host', 403);
+      if (req.headers.origin && !(front ? [door.access.origin.origin] : [`http://${authority}`, `http://localhost:${serverPort(res)}`]).includes(req.headers.origin)) throw new InputError('Untrusted origin', 403);
       const url = new URL(req.url, `http://${authority}`), path = url.pathname;
       if (desktop) {
-        if (host && ['/api/host/devices', '/api/host/setup'].includes(path)) {
-          if (req.method !== 'POST' || req.headers.host !== authority || req.headers.origin ||
-              req.headers.authorization !== 'Bearer ' + desktop.token) throw new InputError('Host operator required.', 403);
-          const input = await jsonBody(req);
-          return json(res, 200, await (path === '/api/host/setup' ? hostSetup({ live, terminals }, input) : host.control(input)));
+        const inside = path.match(/^\/api\/(host|keeper|door)\/([a-z]+)$/);
+        if (inside) {
+          // Only a process that can read this service's own token gets here, never a page or another device.
+          if (req.method !== 'POST' || front || req.headers.origin || req.headers.authorization !== 'Bearer ' + desktop.token) throw new InputError('Only this device itself can do that.', 403);
+          return json(res, 200, await insideRoute(devices, inside[1], inside[2], await jsonBody(req, 8_500_000)));
         }
-        if (!host && req.method === 'POST' && path === '/api/desktop/quit' && desktop.quit) {
+        if (!front && req.method === 'POST' && path === '/api/desktop/quit' && desktop.quit) {
           // Only the native app presents the token explicitly. A WebView's
           // cached Basic credentials must never be enough to quit the service.
           if (req.headers.origin || req.headers.authorization !== 'Bearer ' + desktop.token) throw new InputError('Native app required.', 403);
@@ -229,16 +239,18 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           if (accepted.queued) wakeOnEvent();
           return json(res, 202, accepted);
         }
-        if (host && path.startsWith('/api/sync/')) return json(res, 200, await host.sync.handle(req, url, jsonBody));
-        if (host) {
-          if (!await host.authorize(req, res, path)) return;
-          if (path === '/api/desktop/quit') throw new InputError('Quit the service on its host.', 403);
-          if (path === '/api/folders/pick' || /^\/api\/runs\/[a-f0-9-]+\/open$/.test(path))
-            throw new InputError('Use the folder browser to select a path on the server.', 403);
+        if (front && path.startsWith('/api/sync/')) return json(res, 200, await door.handle(req, url, jsonBody));
+        if (front) {
+          if (!await door.access.authorize(req, res, path)) return;
+          if (path === '/api/devices/open' && req.method === 'POST') { const { id } = await jsonBody(req); door.choose(res, id); return json(res, 200, { id }); }
+          const shown = door.screenOf(req);
+          if (shown !== primaryId) return await door.relay(shown, req, res);
         } else if (req.headers.authorization !== 'Basic '+Buffer.from('desktop:'+desktop.token).toString('base64')) {
           res.writeHead(401,{'WWW-Authenticate':'Basic realm="Dispatch"'}); res.end(); return;
         }
-        if (path === '/api/shared' || path.startsWith('/api/shared/')) { const result = await sharedRoute({ sync, live, joining: devices.joining }, req, path, jsonBody); if (result) return json(res, ...result); }
+        const away = front || req.headers['x-dispatch-away'] === '1';
+        if (away && (path === '/api/desktop/quit' || path === '/api/folders/pick' || /^\/api\/runs\/[a-f0-9-]+\/open$/.test(path))) throw new InputError('Do this on the device itself. Use the folder browser to select a path on it.', 403);
+        if (path === '/api/shared' || path.startsWith('/api/shared/')) { const result = await sharedRoute({ sync, live }, req, path, jsonBody); if (result) return json(res, ...result); }
         const device = await devicesRoute(devices, req, path, jsonBody, runBodyLimit);
         if (device) return json(res, ...device);
         const reply = path.match(/^\/api\/director\/messages\/([a-f0-9-]+)$/);
@@ -312,8 +324,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.method === 'POST' && path === '/api/queue/hold') return json(res, 200, engine.holdQueue((await jsonBody(req)).seconds));
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
       if (req.method === 'GET' && path === '/api/workspace') { live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
-      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, widgets: live.widgets.catalog(), shared: sync.overview(), devices: devicesOverview(devices), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
-        ...(host && { hosted: true }), ticketSources:ticketCatalog(live), chatActions:hasChatActions(live), modelDefault: live.modelDefault,
+      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, widgets: live.widgets.catalog(), shared: sync.overview(), devices: await devicesOverview(devices, { away: isAway(req, front) }), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
+        ...(isAway(req, front) && { hosted: true }), ticketSources:ticketCatalog(live), chatActions:hasChatActions(live), modelDefault: live.modelDefault,
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
           projects:live.projects.filter(p=>live.connectors.active(p,connector.id) && live.connectors.allows(p,connector.id,'workflow.scan')).map(p=>p.id)
@@ -341,7 +353,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       const taskImage = path.match(/^\/api\/tasks\/([a-f0-9-]+)\/images\/([1-9])$/);
       if (req.method === 'GET' && taskImage) {
         const { mimeType, bytes } = tasks.image(taskImage[1], Number(taskImage[2]));
-        res.writeHead(200, { 'Content-Type': mimeType, 'Content-Length': bytes.length, 'Cache-Control': host ? 'no-store' : 'private, max-age=3600' });
+        res.writeHead(200, { 'Content-Type': mimeType, 'Content-Length': bytes.length, 'Cache-Control': desktop ? 'no-store' : 'private, max-age=3600' });
         res.end(bytes); return;
       }
       const taskStart = path.match(/^\/api\/tasks\/([a-f0-9-]+)\/start$/);
@@ -521,7 +533,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         return json(res, 200, engine.cancel(cancel[1]));
       }
       if (await evidenceRoute({ live, engine, viewRun, traceViewer }, req, res, url, path)) return;
-      const clientRoute = (desktop && /^\/(?:director|sessions|activity|workflows|chats|(?:projects|shared)\/[a-f0-9-]+)$/.test(path)) || /^\/(?:setup(?:\/keyboard|\/integrations|\/profiles|\/devices)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
+      const clientRoute = (desktop && /^\/(?:director|sessions|activity|workflows|chats|(?:projects|shared)\/[a-f0-9-]+)$/.test(path)) || /^\/(?:welcome|setup(?:\/keyboard|\/integrations|\/profiles|\/devices)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
       const clientAsset = /^\/assets\/[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(path);
       if (req.method === 'GET' && (clientRoute || clientAsset)) {
         const name = clientRoute ? 'index.html' : path, content = appAssets.get(name);
@@ -534,45 +546,75 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       json(res, error.status ?? 500, { error: error.status ? error.message : 'Unexpected server error. Inspect server logs.', ...(error.question ? { question: error.question } : {}) });
       if (!error.status) console.error(error);
     }
-  });
+  };
+  const server = http.createServer(answer);
   if (desktop) {
     const tick = () => director.tick().catch(error => console.error('Workflow tick:',error.message)).finally(wakeOnEvent);
     let timer;
-    server.once('listening', () => { timer=setInterval(tick,30000); tick(); sync.start(); if (!host) devices.servers.start(); });
+    const describe = () => { try { saveAbout(devices); } catch (error) { console.error('Profile summary:', error.message); } };
+    server.once('listening', () => { timer = setInterval(() => { tick(); describe(); }, 30000); tick(); describe(); sync.start(); devices.servers.start(); openDoor(devices, answer).catch(error => console.error('Front door:', error.message)); });
     const stop = () => { stopped = true; clearInterval(timer); clearTimeout(wakeTimer); };
     server.once('close', stop);
-    server.stopDesktop = () => { stop(); sync.stop(); devices.servers.stop(); devices.joining.stop(); terminals.close(); };
+    server.stopDesktop = () => { stop(); sync.stop(); devices.servers.stop(); devices.joining.stop(); door?.stop(); terminals.close(); };
+    server.devices = devices;
+    server.stopProfiles = () => headless ? quitServices(devices.profiles.running(devices.profiles.list().map(({ id }) => id).filter(id => id !== primaryId)), () => true) : null;
   }
   return server;
 }
-function connectDevices({ engine, live, sync, host, terminals, options = {} }) {
-  const servers = new Servers({ engine, sync, send: options.send, everyMs: options.everyMs }), joining = new Joining({ sync, servers });
-  sync.servers = servers;
-  if (host) {
-    const runs = new HostRuns({ live, projectOf: remote => sync.projectOf(remote), remotes: sync.remotes, storedProfile: () => sync.identity.current, clone: options.clone });
-    host.sync = sync.server = new SyncHost({ db: engine.store.db, records: sync.records, access: host, identity: sync.identity, runs, details: sync.details, name: () => sync.device.name });
-  }
-  return { engine, live, sync, host, terminals, servers, joining };
+const isAway = (req, front) => front || req.headers['x-dispatch-away'] === '1';
+
+function connectDevices({ engine, live, sync, thisDevice, terminals, headless, resources, options = {} }) {
+  const { send } = options, profiles = new LocalServices({ dataDir: engine.dataDir, resources });
+  const servers = new Servers({ engine, sync, send, everyMs: options.everyMs }), joining = new Joining({ device: thisDevice, servers, send, everyMs: options.everyMs });
+  const runs = new HostRuns({ live, thisDevice, projectOf: remote => sync.projectOf(remote), remotes: sync.remotes, storedProfile: () => sync.identity.current, clone: options.clone });
+  const keeper = new ProfileKeeper({ db: engine.store.db, records: sync.records, identity: sync.identity, runs, details: sync.details, sync });
+  const door = thisDevice.root === engine.dataDir ? new Door({ device: thisDevice, profiles, keeper, send, headless }) : null;
+  Object.assign(sync, { servers, keeper });
+  return { engine, live, sync, device: thisDevice, profiles, terminals, servers, joining, keeper, door, headless, send, network: { nearby: [], suggested: null }, link: new DoorLink({ device: thisDevice, profiles, door }) };
+}
+
+// A server's profiles all run from the start, so their workflows keep their times. On a computer, the app starts them.
+async function openDoor({ door, profiles, headless }, answer) {
+  if (!door) return;
+  door.listen = port => new Promise((resolve, reject) => {
+    const listener = http.createServer(answer).once('error', reject).listen(port, '127.0.0.1', () => resolve());
+    door.unlisten = () => { door.unlisten = null; listener.closeAllConnections(); listener.close(); };
+  });
+  await door.start();
+  if (headless) await Promise.all(profiles.list().filter(({ id }) => id !== primaryId).map(({ id }) => profiles.ensure(id)));
+}
+
+async function insideRoute(devices, area, action, input) {
+  if (area === 'host' && action === 'setup') return hostSetup(devices, input);
+  if (area === 'host' && action === 'devices') return devices.link.call('manage', input);
+  if (area === 'keeper' && action === 'report') return removalReport(devices);
+  if (area === 'keeper') return devices.keeper.perform(input.device ?? {}, action, input.data ?? {});
+  if (area === 'door' && devices.door) return devices.door.control(action, input);
+  throw new InputError('Not found', 404);
+}
+
+function saveAbout(devices) {
+  const about = contentsOf(devices), text = JSON.stringify(about);
+  if (devices.about === text) return;
+  writePrivate(aboutPath(devices.engine.dataDir), about);
+  devices.about = text;
 }
 function serverPort(res) { return res.socket.localPort; }
 
-const held = new Set();
-function processAlive(pid) {
-  try { process.kill(pid, 0); return true; } catch (error) { if (error.code !== 'ESRCH') throw error; return false; }
-}
-// One local process owns each store. Crash recovery removes a stale PID lock, including our own PID, which a restarted container reuses.
+const held = new Set(), lockText = () => [process.pid, processStarted(process.pid)].filter(Boolean).join('\n');
+// One local process owns each store. Crash recovery removes a stale PID lock, including a PID that a restarted container gave to another process.
 export function acquireLock(directory) {
   mkdirSync(directory, { recursive: true });
   const path = join(directory, 'server.lock');
   if (existsSync(path)) {
-    const pid = Number(readFileSync(path, 'utf8'));
+    const [owner, started] = readFileSync(path, 'utf8').split('\n'), pid = Number(owner);
     if (!Number.isSafeInteger(pid) || pid < 1) throw new Error('Invalid server.lock; inspect it before removing it.');
-    if (held.has(path) || pid !== process.pid && processAlive(pid)) throw new Error(`dispatch data directory is in use by PID ${pid}`);
+    if (held.has(path) || pid !== process.pid && sameProcess(pid, started)) throw new Error(`dispatch data directory is in use by PID ${pid}`);
     unlinkSync(path);
   }
-  const fd = openSync(path, 'wx', 0o600); writeFileSync(fd, String(process.pid)); closeSync(fd);
+  const fd = openSync(path, 'wx', 0o600); writeFileSync(fd, lockText()); closeSync(fd);
   held.add(path);
-  return () => { held.delete(path); if (existsSync(path) && readFileSync(path, 'utf8') === String(process.pid)) unlinkSync(path); };
+  return () => { held.delete(path); if (existsSync(path) && readFileSync(path, 'utf8') === lockText()) unlinkSync(path); };
 }
 export async function startServer({ dataDir = resolve(process.env.DISPATCH_DATA_DIR ?? join(root, '.dispatch')),
   resources = process.env.DISPATCH_DESKTOP, port = Number(process.env.PORT ?? 4317), origin } = {}) {
@@ -589,6 +631,7 @@ export async function startServer({ dataDir = resolve(process.env.DISPATCH_DATA_
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid PORT');
   process.env.PATH = withUserPrograms(process.env.PATH);
   const unlock = acquireLock(dataDir);
+  if (origin) firstServerProfile(dataDir);
   let engine;
   try { engine = new Engine({ dataDir, concurrency, desktop:Boolean(desktop) }); } catch (error) { unlock(); throw error; }
   const updates = new Updates({ root, version: appVersion });
@@ -597,12 +640,13 @@ export async function startServer({ dataDir = resolve(process.env.DISPATCH_DATA_
   void loadShellEnvironment();
   for (const failure of await engine.live.loadConnectors()) console.error(`dispatch: connector ${failure.path} did not load: ${failure.error}`);
   server.on('error', error => { unlock(); console.error(error); process.exitCode = 1; });
-  server.listen(port, '127.0.0.1', () => { if (desktop) writeFileSync(join(dataDir,'desktop.json'),JSON.stringify({pid:process.pid,port:server.address().port,token:desktop.token,origin}),{mode:0o600}); console.log(`dispatch: http://127.0.0.1:${server.address().port}`); engine.pump(); });
+  server.listen(port, '127.0.0.1', () => { if (desktop) writeFileSync(join(dataDir,'desktop.json'),JSON.stringify({pid:process.pid,started:processStarted(process.pid),port:server.address().port,token:desktop.token,origin}),{mode:0o600}); console.log(`dispatch: http://127.0.0.1:${server.address().port}`); engine.pump(); });
   let stopping;
   const stop = () => stopping ??= shutdown();
   async function shutdown() {
     stopChecking();
     server.stopDesktop?.();
+    await server.stopProfiles?.();
     server.close();
     await engine.shutdown();
     if (desktop) {

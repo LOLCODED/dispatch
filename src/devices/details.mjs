@@ -28,9 +28,9 @@ export class DeviceDetails {
 
   async read() {
     await this.refreshProviders();
-    const { settingsRegistry, modelCatalog, projects } = this.live, remotes = await Promise.all(projects.map(project => this.remotes.of(project.repositoryPath)));
+    const { modelCatalog, projects } = this.live, remotes = await Promise.all(projects.map(project => this.remotes.of(project.repositoryPath)));
     return {
-      platform: process.platform, account: settingsRegistry.get('devices.account'), providers: this.providers,
+      platform: process.platform, providers: this.providers,
       models: (modelCatalog?.models ?? []).slice(0, 200).map(modelFields), repositories: [...new Set(remotes.filter(Boolean))].slice(0, 500),
     };
   }

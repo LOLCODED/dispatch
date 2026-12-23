@@ -16,12 +16,17 @@ function worktrees(runs, root) {
   return [...new Map(own.filter(item => item.workspace?.startsWith(root) && existsSync(item.workspace)).map(item => [item.workspace, item])).values()];
 }
 
+export function contentsOf({ engine, live, sync }) {
+  const chats = sync.active ? sync.threads().threads.length : engine.runs.filter(run => run.mode === 'live' && !run.previousRunId && run.kind !== 'landing').length;
+  return { chats, projects: live.settingsRegistry.get('desktop.workspaces')?.length ?? 0, widgets: live.widgets.items.length, workflows: engine.store.state.workflows?.length ?? 0 };
+}
+
 // Everything that leaves with a profile, and what has to stop first. Repositories themselves are never part of it.
 export async function removalReport({ engine, live, terminals, sync, servers }) {
-  const { state } = engine.store, runs = engine.runs.filter(run => run.mode === 'live'), kept = worktrees(runs, live.workspaceRoot), found = [];
+  const runs = engine.runs.filter(run => run.mode === 'live'), kept = worktrees(runs, live.workspaceRoot), found = [];
   for (let start = 0; start < kept.length; start += atOnce) found.push(...(await Promise.all(kept.slice(start, start + atOnce).map(unsaved))).flat());
   return {
-    chats: runs.filter(run => !run.previousRunId && run.kind !== 'landing').length, projects: live.settingsRegistry.get('desktop.workspaces')?.length ?? 0, widgets: live.widgets.items.length, workflows: state.workflows?.length ?? 0,
+    ...contentsOf({ engine, live, sync }),
     running: [...runs.filter(run => !terminal.has(run.status)).map(run => run.title), ...servers.chats().filter(chat => chat.mine && chat.state !== 'failed').map(chat => `${chat.title} (on ${chat.device})`)],
     terminals: terminals.list().filter(item => item.status === 'running').map(item => item.name), unsaved: found, stored: sync.config ? { origin: sync.config.origin, device: sync.config.name } : null,
   };

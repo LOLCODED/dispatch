@@ -9,7 +9,7 @@ test('the bundled profile panel switches by keyboard and edits settings without 
   await page.addStyleTag({content: files.find(file => file.fileName === 'panel.css').source});
   await page.evaluate(() => {
     window.panelState = { screen: 'list', dark: true, current: 'work', profiles: [
-      { id: 'work', name: 'Work', place: 'On Shed', stored: true }, { id: 'home', name: 'Home', place: 'Only on this computer' },
+      { id: 'work', name: 'Work', detail: '12 chats', open: true, manage: true, device: { name: 'Shed', online: true, staysOn: true } }, { id: 'home', name: 'Home', detail: '3 chats' },
     ] };
     window.actions = [];
     window.report = { chats: 12, projects: 2, widgets: 1, workflows: 0, running: ['Fix login'], terminals: [], unsaved: [], stored: { origin: 'https://shed.example.test' } };
@@ -23,8 +23,8 @@ test('the bundled profile panel switches by keyboard and edits settings without 
   await page.addScriptTag({content: files.find(file => file.fileName === 'panel.js').code});
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveAccessibleName('Profiles');
-  await expect(page.getByRole('button', {name: /^Work On Shed/})).toBeFocused();
-  await expect(page.getByRole('button', {name: /^Work On Shed/})).toHaveCSS('box-shadow', 'none');
+  await expect(page.getByRole('button', {name: /^Work 12 chats/})).toBeFocused();
+  await expect(page.getByRole('button', {name: /^Work 12 chats/})).toHaveCSS('box-shadow', 'none');
   await page.screenshot({path: info.outputPath('profiles-dark.png')});
   await page.keyboard.press('ArrowDown');
   await page.screenshot({path: info.outputPath('profiles-moved.png')});

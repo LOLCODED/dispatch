@@ -20,12 +20,14 @@ export class ProviderRegistry {
   constructor(store, adapters) { this.store = store; this.adapters = adapters; }
   get settings() {
     this.settleCodexDefault();
-    return Object.fromEntries(providerCatalog.map(({ id }) => [id, this.store.state.providerSettings?.[id] ?? defaults[id]]));
+    return Object.fromEntries(providerCatalog.map(({ id }) => [id, this.store.state.providerSettings?.[id] ?? this.onDevice[id] ?? defaults[id]]));
   }
+  // An agent turned on in one profile is on in this device's other profiles too, unless one of them chose otherwise.
+  get onDevice() { return this.device?.data.providers ?? {}; }
   // Codex starts on only where its CLI is installed; the first answer is saved so a later install never enables it implicitly.
   settleCodexDefault() {
     if (this.store.state.providerSettings?.codex !== undefined) return;
-    this.store.state.providerSettings = { ...this.store.state.providerSettings, codex: this.adapters.codex?.installed?.() ?? true };
+    this.store.state.providerSettings = { ...this.store.state.providerSettings, codex: this.onDevice.codex ?? this.adapters.codex?.installed?.() ?? true };
     this.store.save();
   }
   enabledIds() { return providerCatalog.map(provider => provider.id).filter(id => this.settings[id] === true && this.adapters[id]); }
@@ -35,6 +37,7 @@ export class ProviderRegistry {
     if (typeof enabled !== 'boolean') throw new InputError('Enabled must be a boolean.');
     this.store.state.providerSettings = { ...this.store.state.providerSettings, [id]: enabled };
     this.store.save();
+    this.device?.update({ providers: { ...this.onDevice, [id]: enabled } });
     return this.settings;
   }
   adapter(id) {

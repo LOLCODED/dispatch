@@ -3,7 +3,10 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { panelAction } from './panel-actions.mjs';
 import { discard, otherProfile, outcome, removalReport, restoreStaged, retire } from './profile-removal.mjs';
-import { dataRoot, deviceScreen, dropProfile, forgetScreen, profileDirectory, readCatalog, saveCatalog, selectedProfile } from './profiles.mjs';
+import { appProfiles } from '../../src/devices/app-profiles.mjs';
+import { LocalServices } from '../../src/devices/local-services.mjs';
+import { ThisDevice } from '../../src/devices/this-device.mjs';
+import { addProfile, dataRoot, deviceScreen, dropProfile, forgetScreen, freeName, localProfiles, primaryId, profileDirectory, readCatalog, saveCatalog, selectedProfile } from './profiles.mjs';
 import { sameOrigin } from './navigation.mjs';
 import { connectService, quitServices, quitWarning, runningEndpoint } from './service.mjs';
 import { DesktopTray } from './tray.mjs';
@@ -22,15 +25,19 @@ class Desktop {
 
   start() {
     restoreStaged(data);
-    this.catalog = readCatalog(data);
     this.node = readFileSync(join(resources, 'node-path'), 'utf8').trim();
     this.tray = new DesktopTray(this);
+    this.openDoor();
     return this.open(selectedProfile(this.catalog));
   }
 
+  // Other devices reach this computer through its first service, also while that service's own profile is not open.
+  openDoor() { if (new ThisDevice(data).reachable) this.service({ id: primaryId }).catch(error => this.fail(error)); }
+
+  // Read each time, because opening or moving a profile changes the list from its service.
+  get catalog() { return readCatalog(data); }
   save(catalog) {
     saveCatalog(data, catalog);
-    this.catalog = catalog;
     this.refreshTray();
   }
 
@@ -52,7 +59,8 @@ class Desktop {
     return `http://127.0.0.1:${endpoint.port}`;
   }
 
-  async open(profile, window, address) {
+  async open(wanted, window, address) {
+    const profile = this.catalog.profiles.find(({ id }) => id === wanted.id) ?? selectedProfile(this.catalog);
     const origin = await this.origin(profile);
     if (this.quitting) return;
     const target = window && this.windows.has(window) ? window : this.addWindow();
@@ -112,7 +120,8 @@ class Desktop {
 
   // The window moves to another profile first, so there is always one open, and it stays on this one if that fails.
   async removeProfile(profile, window, choices) {
-    const catalog = dropProfile(this.catalog, profile.id), next = otherProfile(this.catalog, profile.id);
+    dropProfile(this.catalog, profile.id);
+    const next = otherProfile(this.catalog, profile.id);
     if (window.profile.id === profile.id) await this.open(next, window);
     await window.openPanel('deleting', '', profile);
     try {
@@ -120,7 +129,8 @@ class Desktop {
       this.endpoints.delete(profile.id);
       await this.erase(profile, { data: false });
       await discard(data, profile, { trash: path => shell.trashItem(path), permanent: choices.permanent });
-      this.save(catalog);
+      this.save(dropProfile(this.catalog, profile.id));
+      this.openDoor();
       await profileSession(profile).clearStorageData();
       await window.openPanel('deleted', outcome(profile.name, result, choices), profile);
     } catch (error) { await window.openPanel('not-deleted', error.message, profile); }
@@ -134,11 +144,21 @@ class Desktop {
     await this.open(profile, window, signedIn.length ? undefined : url);
   }
 
+  // Its own screen closes, and so do the copies of the profiles it keeps. They move to the trash; the device has the originals.
   async forgetDevice(window, origin) {
+    if (window.profile.origin) return;
     const screen = this.catalog.profiles.find(profile => profile.origin && sameOrigin(profile.origin, origin));
-    if (window.profile.origin || !screen) return;
-    this.save(forgetScreen(this.catalog, screen.id));
-    await this.erase(screen);
+    if (screen) { this.save(forgetScreen(this.catalog, screen.id)); await this.erase(screen); }
+    const copies = appProfiles(data).filter(profile => profile.keptOn === origin);
+    if (copies.length && copies.length === localProfiles(this.catalog).length) this.save(addProfile(this.catalog, { name: freeName(this.catalog, 'Personal') }).catalog);
+    for (const { id } of copies) await this.removeProfile(this.catalog.profiles.find(profile => profile.id === id), window, { erase: false, permanent: false });
+  }
+
+  async openProfile(window, id) {
+    const profile = localProfiles(this.catalog).find(item => item.id === id);
+    if (!profile) return;
+    await this.open(profile, window);
+    this.renamed(profile);
   }
 
   shortcut(action) {
@@ -169,7 +189,7 @@ class Desktop {
     if (this.quitting) return;
     this.quitting = true;
     await Promise.allSettled(this.starting.values());
-    const outcome = await quitServices([...this.endpoints.values()], activity => this.confirmQuit(activity)).catch(() => 'unconfirmed');
+    const outcome = await quitServices(new LocalServices({ dataDir: data, resources }).running(), activity => this.confirmQuit(activity)).catch(() => 'unconfirmed');
     if (outcome === 'unconfirmed') {
       const { response } = await dialog.showMessageBox({ type: 'warning', message: 'dispatch couldn’t confirm shutdown', buttons: ['Cancel', 'Quit app only'], defaultId: 0, cancelId: 0,
         detail: 'A local service may still be running. You can try quitting again or close just the app.' });
@@ -191,6 +211,7 @@ function listen(desktop) {
   const fromPage = event => event.senderFrame === event.sender.mainFrame && windowOf(event.sender);
   ipcMain.on('show-profiles', event => { if (fromPage(event)) windowOf(event.sender).openPanel(); });
   ipcMain.on('open-device', (event, request) => { if (fromPage(event)) desktop.openDevice(windowOf(event.sender), request ?? {}).catch(error => desktop.fail(error)); });
+  ipcMain.on('open-profile', (event, id) => { if (fromPage(event)) desktop.openProfile(windowOf(event.sender), id).catch(error => desktop.fail(error)); });
   ipcMain.on('forget-device', (event, origin) => { if (fromPage(event)) desktop.forgetDevice(windowOf(event.sender), origin).catch(error => desktop.fail(error)); });
   ipcMain.on('attention', (event, status) => { if (fromPage(event)) desktop.attention(event.sender, status ?? {}); });
   ipcMain.on('panel-state', event => { event.returnValue = panelOf(event.sender)?.panelState ?? null; });

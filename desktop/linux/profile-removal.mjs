@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { localProfiles, primaryId, profileDirectory } from './profiles.mjs';
 import { quitServices } from './service.mjs';
 
-const shared = new Set(['Profiles', 'Browser', 'profiles.json', 'profiles.json.tmp', 'servers.json']), stagedName = 'dispatch profile, deleted';
+const shared = new Set(['Profiles', 'Browser', 'profiles.json', 'profiles.json.tmp', 'servers.json', 'device.json', 'device.db', 'device.db-journal', 'Moved profiles']), stagedName = 'dispatch profile, deleted';
 const staging = root => join(root, stagedName);
 
 function move(from, to, names) {
@@ -52,7 +52,7 @@ export function refusal({ running, terminals }) {
   return parts.length ? `${parts.join('. ')} first.` : null;
 }
 
-// Stops everything this profile does and takes this computer off the server that stores it. A server that is off cannot prevent it.
+// Stops everything this profile does. A device that keeps the profile and is off cannot prevent it.
 export async function retire(endpoint, { erase }) {
   const report = await removalReport(endpoint), problem = refusal(report);
   if (problem) throw new Error(problem);
@@ -66,7 +66,7 @@ export const otherProfile = (catalog, id) => localProfiles(catalog).find(profile
 export function outcome(name, { stored, left, erased }, { permanent, erase }) {
   const host = stored && new URL(stored.origin).host;
   return [`${name} was ${permanent ? 'deleted for good' : 'moved to the trash'}.`,
-    stored && !left && `${host} could not be reached. Remove this computer there too, under Settings, Devices.`,
+    stored && !left && `${host} could not be reached.`,
     stored && erase && !erased && `What this computer sent to ${host} is still there.`,
     stored && !erase && `Its copy on ${host} stays, and your other devices keep it.`].filter(Boolean).join(' ');
 }

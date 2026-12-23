@@ -1,8 +1,10 @@
 import { BaseWindow, nativeTheme, session, shell, WebContentsView } from 'electron';
 import { join } from 'node:path';
-import { appProfiles } from '../../src/devices/app-profiles.mjs';
+import { appProfiles, switcherProfiles } from '../../src/devices/app-profiles.mjs';
 import { externalAddress, sameOrigin, shellShortcut } from './navigation.mjs';
-import { primaryId } from './profiles.mjs';
+import { askService } from './profile-removal.mjs';
+import { primaryId, profileDirectory, selectedProfile } from './profiles.mjs';
+import { runningEndpoint } from './service.mjs';
 
 const here = import.meta.dirname, aborted = -3, allowedPermissions = ['clipboard-sanitized-write', 'fullscreen'];
 const prepared = new Set();
@@ -111,12 +113,12 @@ export class WorkspaceWindow {
   async openPanel(screen = 'list', problem = '', target = null) {
     this.closePanel();
     if (!this.page) return;
-    const dark = await this.dark();
+    const [dark, profiles] = await Promise.all([this.dark(), this.listed()]);
     if (this.window.isDestroyed() || this.panel) return;
     const panel = new WebContentsView({ webPreferences: { partition: 'profile-panel', preload: join(here, 'panel-preload.cjs') } });
     this.panel = panel;
-    const listed = appProfiles(this.host.data).profiles, profiles = listed.length ? listed : this.host.catalog.profiles.map(profile => ({ ...profile, place: 'Only on this computer' })), device = this.profile.origin ? { name: this.profile.name, host: new URL(this.profile.origin).host } : null;
-    this.panelState = { profiles: profiles.map(({ id, name, place, stored }) => ({ id, name, place, stored: Boolean(stored) })), current: this.profile.id, screen, problem, target, dark, onDevice: device };
+    const device = this.profile.origin ? { name: this.profile.name, host: new URL(this.profile.origin).host } : null;
+    this.panelState = { profiles, current: this.profile.id, screen, problem, target, dark, onDevice: device };
     panel.setBackgroundColor('#00000000');
     panel.webContents.on('will-navigate', event => event.preventDefault());
     panel.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -125,6 +127,13 @@ export class WorkspaceWindow {
     this.layout();
     await panel.webContents.loadFile(join(this.host.resources, 'panel.html')).catch(() => {});
     if (this.panel === panel) panel.webContents.focus();
+  }
+
+  // A profile's service knows which devices are online. Without one, the profiles on this computer are still listed.
+  async listed() {
+    const endpoint = runningEndpoint(profileDirectory(this.host.data, selectedProfile(this.host.catalog)));
+    const here = () => switcherProfiles({ profiles: appProfiles(this.host.data), servers: [] });
+    return endpoint ? askService(endpoint, '/api/devices/panel').catch(here) : here();
   }
 
   // A page that failed to load has no theme, so the last one seen stands in for it.

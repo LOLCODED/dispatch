@@ -3,7 +3,7 @@ import { policies } from '../director.mjs';
 import { InputError } from '../engine.mjs';
 import { validHome } from '../widget-layout.mjs';
 import { workflowKey } from '../workflow-definition.mjs';
-import { hostId } from './host.mjs';
+import { keeperId } from './keeper.mjs';
 import { Portable } from './portable.mjs';
 
 const kinds = ['widget', 'home', 'workflow'], homeId = '0', deleted = { deleted: true };
@@ -109,23 +109,23 @@ export class ProfileRecords {
     this.agree('workflow', id, body, policy ? { local: workflowKey(policy), mark: JSON.stringify(policy) } : {});
   }
 
-  // A server runs what other computers put there once its owner allows that. A personal computer takes no work from
-  // others, so a workflow changed elsewhere stays paused here until someone resumes it on this computer.
+  // The device that keeps a profile runs what others put there once that is allowed on it. Any other computer takes no
+  // work from others, so a workflow changed elsewhere stays paused here until someone resumes it on this computer.
   async localPolicy(record, earlier) {
     const foreign = record.device !== this.sync.device.id;
-    if (foreign && this.sync.host && this.sync.limit === 'off') return { problem: 'This server does not run chats for other computers. Turn that on in its settings, under Devices.' };
+    if (foreign && this.sync.keeping && this.sync.limit === 'off') return { problem: 'This device does not run chats for others. Turn that on in its settings, under Devices.' };
     const { policy, missing } = await this.portable.localWorkflow(record.body);
     if (missing) return { problem: `${missing} is not set up on ${this.sync.device.name} yet.` };
     if ((this.state.workflows ?? []).some(item => workflowKey(item) === workflowKey(policy) && workflowKey(item) !== earlier)) return { problem: `${this.sync.device.name} already has that workflow.` };
-    try { return { policy: policies(this.live, [foreign && !this.sync.host ? { ...policy, paused: true } : policy])[0] }; } catch (error) { return { problem: error.message }; }
+    try { return { policy: policies(this.live, [foreign && !this.sync.keeping ? { ...policy, paused: true } : policy])[0] }; } catch (error) { return { problem: error.message }; }
   }
 
   recordOf(policy) {
     const local = workflowKey(policy), row = [...this.agreed('workflow').values()].find(item => item.local === local);
     return row ? this.sync.records.get('workflow', row.id) : null;
   }
-  // A schedule another computer put on this server gets no more access than a chat that computer sends.
-  limitFor(policy) { const record = this.recordOf(policy); return record && this.sync.host && record.device !== hostId ? this.sync.limit : null; }
+  // A schedule another device put here gets no more access than a chat that device sends.
+  limitFor(policy) { const record = this.recordOf(policy); return record && this.sync.keeping && record.device !== keeperId ? this.sync.limit : null; }
 
   async list() {
     const agreed = this.agreed('workflow'), rows = this.sync.records.of('workflow').filter(record => !record.body.deleted);
@@ -140,8 +140,8 @@ export class ProfileRecords {
     const { device } = this.sync, existing = id ? this.sync.records.get('workflow', id) : null;
     if (id && (!existing || existing.body.deleted)) throw new InputError('Workflow not found. Refresh and try again.', 404);
     const from = existing?.body.runsOn, next = runsOn ?? from ?? device.id;
-    if (next !== from && ![device.id, hostId].includes(next)) throw new InputError('A workflow runs on this computer or on the server.');
-    if ([from, next].includes(hostId) && !this.sync.mayRunOnServer) throw new InputError('Add the server as a device before running workflows there.', 403);
+    if (next !== from && ![device.id, keeperId].includes(next)) throw new InputError('A workflow runs on this computer or on the device that keeps the profile.');
+    if ([from, next].includes(keeperId) && !this.sync.mayRunOnServer) throw new InputError('That device has not allowed this computer to run anything on it.', 403);
     if (remove) { this.sync.record('workflow', id, deleted); return { id }; }
     if (policy) policies(this.live, [policy]);
     const base = policy ? await this.portable.workflow(policy, next) : { ...existing.body, runsOn: next }, body = { ...base, policy: { ...base.policy } };

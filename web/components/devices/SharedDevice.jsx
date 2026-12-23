@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Copy, Settings2 } from 'lucide-react';
 import { DeviceAccess } from './DeviceAccess';
 import { IconButton } from '@/components/IconButton';
@@ -22,6 +22,7 @@ function Reach({ self, form }) {
 
 function TurnOn({ self, onClose }) {
   const { busy, error, perform } = useAction();
+  useEffect(() => { perform(async () => { await api('/api/devices/nearby', {}); refresh(); }); }, []);
   const submit = event => { event.preventDefault(); const { address } = Object.fromEntries(new FormData(event.currentTarget)); perform(async () => { await api('/api/devices/share', { on: true, address: address?.trim() || self.suggested }); refresh(); onClose(); }); };
   return <Modal title="Let my other devices use this one" onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" form="share-device" disabled={busy}>Check and turn on</Button></>}>
     <form id="share-device" className="device-form" onSubmit={submit}>
@@ -49,7 +50,7 @@ export function SharedDevice() {
   return <section className="panel" aria-label="Use from other devices">
     <div className="device-heading"><div><h2>Let my other devices use this one</h2><p className="muted">{on ? <>On, at <code>{hostOf(self.address)}</code>. Only devices you approved can use it.</> : 'Off. Nothing can connect to this computer. It can still connect to other devices.'}</p></div>
       {on ? !self.staysOn && <Button variant="outline" size="sm" disabled={busy} onClick={turnOff}>Turn off</Button> : <Button variant="outline" size="sm" onClick={() => open(true)}><Settings2 aria-hidden="true"/>Set up</Button>}</div>
-    <Problem>{error}</Problem>
+    <Problem>{error || on && self.problem}</Problem>
     {on && <Offers self={self}/>}
     {on && <DeviceAccess device={self.name} profiles={self.profiles}/>}
     {setup && <TurnOn self={self} onClose={() => open(false)}/>}

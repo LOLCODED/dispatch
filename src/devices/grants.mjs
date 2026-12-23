@@ -1,9 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { InputError } from '../engine.mjs';
 
-// What a connected computer may do on a server. profile: open the profile stored there. run: run chats there.
-// manage: add and remove devices. Each is given on its own, and none of them opens a terminal or settings.
-export const permissions = ['profile', 'run', 'manage'];
+// What a connected device may do on this one: run chats here, manage it, and open each profile listed by its id.
+// Each is given on its own.
+export const permissions = ['run', 'manage'];
+const profileShape = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const known = item => permissions.includes(item) || profileShape.test(item);
 export const digest = value => createHash('sha256').update(value).digest('hex');
 
 export function deviceName(value) {
@@ -12,8 +14,8 @@ export function deviceName(value) {
 }
 
 export function validPermissions(value) {
-  if (!Array.isArray(value) || !value.length || value.some(item => !permissions.includes(item))) throw new InputError('Choose what this computer may do.');
-  return permissions.filter(item => value.includes(item));
+  if (!Array.isArray(value) || !value.length || value.some(item => typeof item !== 'string' || !known(item))) throw new InputError('Choose what this device may do.');
+  return [...new Set(value)];
 }
 
 export function addColumns(db, table, columns) {
@@ -23,11 +25,13 @@ export function addColumns(db, table, columns) {
 
 const read = row => row && { ...row, access: row.access.split(',').filter(Boolean) };
 
-// Computers paired before permissions existed keep exactly what they had: the stored profile.
 export class Grants {
   constructor(db) {
-    db.exec('CREATE TABLE IF NOT EXISTS sync_devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, digest TEXT UNIQUE NOT NULL)');
-    addColumns(db, 'sync_devices', { access: "TEXT NOT NULL DEFAULT 'profile'", seen: 'INTEGER' });
+    db.exec(`CREATE TABLE IF NOT EXISTS sync_devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, digest TEXT UNIQUE NOT NULL, access TEXT NOT NULL, seen INTEGER);
+      CREATE TABLE IF NOT EXISTS opened_profiles (device TEXT NOT NULL, profile TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (device, profile))`);
+    this.openedOn = db.prepare('SELECT d.id, d.name, d.access, o.at FROM opened_profiles o JOIN sync_devices d ON d.id=o.device WHERE o.profile=? ORDER BY d.name');
+    this.markOpened = db.prepare('REPLACE INTO opened_profiles VALUES (?,?,?)');
+    this.dropOpened = db.prepare('DELETE FROM opened_profiles WHERE device=?');
     const columns = 'id, name, access, seen';
     this.byDigest = db.prepare(`SELECT ${columns} FROM sync_devices WHERE digest=?`);
     this.byId = db.prepare(`SELECT ${columns} FROM sync_devices WHERE id=?`);
@@ -50,5 +54,9 @@ export class Grants {
     if (device) this.update.run(name ?? device.name, (access ?? device.access).join(), id);
     return Boolean(device);
   }
-  revoke(id) { return Number(this.remove.run(id).changes) > 0; }
+  revoke(id) {
+    this.dropOpened.run(id);
+    return Number(this.remove.run(id).changes) > 0;
+  }
+  opened(profile) { return this.openedOn.all(profile).map(read).filter(({ access }) => access.includes(profile)).map(({ id, name, at }) => ({ id, name, seen: at })); }
 }

@@ -1,6 +1,4 @@
-// Devices from before version 2 refuse a page with any other kind, so they are never sent one.
-export const legacyKinds = ['turn', 'chat'];
-const kinds = new Set([...legacyKinds, 'widget', 'home', 'workflow']), maxBody = 120_000;
+const kinds = new Set(['turn', 'chat', 'widget', 'home', 'workflow']), maxBody = 120_000;
 const idShape = /^[a-f0-9-]{1,64}$/;
 
 export function validRecord(record) {
@@ -26,20 +24,18 @@ export class RecordStore {
     this.db = db;
     this.one = db.prepare('SELECT * FROM sync_records WHERE kind=? AND id=?');
     this.every = db.prepare('SELECT * FROM sync_records ORDER BY seq');
-    const known = "(? IS NULL OR kind IN ('turn','chat'))";
-    this.after = db.prepare(`SELECT * FROM sync_records WHERE seq>? AND ${known} ORDER BY seq LIMIT ?`);
-    this.waiting = db.prepare(`SELECT * FROM sync_records WHERE unsent=1 AND ${known} ORDER BY seq LIMIT ?`);
+    this.after = db.prepare(`SELECT * FROM sync_records WHERE seq>? ORDER BY seq LIMIT ?`);
+    this.waiting = db.prepare(`SELECT * FROM sync_records WHERE unsent=1 ORDER BY seq LIMIT ?`);
     this.count = db.prepare('SELECT COUNT(*) AS total FROM sync_records WHERE unsent=1');
     this.write = db.prepare('REPLACE INTO sync_records (kind, id, device, deviceName, at, body, unsent) VALUES (?,?,?,?,?,?,?)');
     this.first = db.prepare('SELECT 1 FROM sync_records LIMIT 1');
-    this.dropOne = db.prepare('DELETE FROM sync_records WHERE seq=?');
     this.sent = db.prepare('UPDATE sync_records SET unsent=0 WHERE seq=?');
   }
   get(kind, id) { return read(this.one.get(kind, id)); }
   all() { return this.every.all().map(read); }
   of(kind) { return this.all().filter(record => record.kind === kind); }
-  since(seq, limit, only = null) { return this.after.all(seq, only && 1, limit).map(read); }
-  unsent(limit, only = null) { return this.waiting.all(only && 1, limit).map(read); }
+  since(seq, limit) { return this.after.all(seq, limit).map(read); }
+  unsent(limit) { return this.waiting.all(limit).map(read); }
   get pending() { return this.count.get().total; }
   // Replacing a record gives it a new sequence number, which is how other devices learn of the change.
   put(record, { unsent = false } = {}) {
@@ -54,18 +50,19 @@ export class RecordStore {
     this.revision++;
     return Number(changes);
   }
-  wroteAny(device) { return Boolean(this.db.prepare('SELECT 1 FROM sync_records WHERE device=? LIMIT 1').get(device)); }
   get any() { return Boolean(this.first.get()); }
-  // Before a profile moves to a server: this computer's own turns are gathered afresh, and what other servers ran goes along.
-  resend(ownIds) {
-    const own = new Set(ownIds);
-    for (const record of this.of('turn')) if (own.has(record.id)) this.dropOne.run(record.seq);
-    this.db.exec('UPDATE sync_records SET unsent=1');
+  // A device gets another id where the profile is kept, or the profile moves. After a move, a workflow that ran on a place
+  // which does not come along waits, paused, with the device that moved it.
+  rehome(devices, { own, resend = false, moved = false }) {
+    for (const record of this.all()) {
+      const device = devices.get(record.device) ?? record.device, workflow = record.kind === 'workflow' && !record.body.deleted, body = workflow ? this.replaced(record.body, devices, moved && own) : record.body, changed = body !== record.body;
+      this.write.run(record.kind, record.id, changed ? own : device, record.deviceName, changed ? Math.max(Date.now(), record.at + 1) : record.at, JSON.stringify(body), resend ? 1 : 0);
+    }
     this.revision++;
   }
-  keepTurns(ids) {
-    const kept = new Set(ids);
-    for (const record of this.all()) if (record.kind !== 'turn' || !kept.has(record.id)) this.dropOne.run(record.seq);
-    this.revision++;
+  replaced(body, devices, owner) {
+    const runsOn = devices.get(body.runsOn) ?? body.runsOn;
+    if (owner && runsOn !== owner) return { ...body, runsOn: owner, policy: { ...body.policy, paused: true } };
+    return runsOn === body.runsOn ? body : { ...body, runsOn };
   }
 }

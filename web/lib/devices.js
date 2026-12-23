@@ -1,4 +1,5 @@
-import { useWorkspace } from '@/lib/workspace';
+import { showProfile } from '@/lib/shell.mjs';
+import { api, useWorkspace } from '@/lib/workspace';
 
 export const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 export const profileMeaning = 'A profile is what you are working on: its chats, projects, widgets, Home and workflows.';
@@ -9,6 +10,10 @@ export const permissionText = {
 };
 export const runLimits = { off: 'Off', worktrees: 'In separate worktrees', home: 'In its home folder', full: 'With full access' };
 
+// Opens a profile kept on this computer (no origin) or on a connected device.
+export async function openProfile(origin, id) {
+  showProfile((await api('/api/devices/open', { origin, id })).id);
+}
 export const hostOf = origin => new URL(origin).host;
 export const readyProviders = device => (device.providers ?? []).filter(provider => provider.ready).map(provider => provider.name);
 export const accountText = device => [readyProviders(device).join(', ') || 'No agent signed in', device.account].filter(Boolean).join(' · ');
@@ -22,8 +27,8 @@ export function lastSeen(at) {
 }
 
 export function useDevices() {
-  const { state } = useWorkspace(), { self = {}, nearby = [], servers = [], screens = [], chats = [], profiles = [], joining = null, suggestedName = '', server = null, asks = [] } = state.devices ?? {};
-  return { self, nearby, servers, screens, chats, profiles, joining, suggestedName, server, asks, shared: state.shared ?? {}, usable: servers.filter(item => item.access.includes('run') && item.runs !== 'off' && !item.revoked) };
+  const { state } = useWorkspace(), { self = {}, nearby = [], servers = [], chats = [], profiles = [], joining = null, server = null, asks = [] } = state.devices ?? {};
+  return { self, nearby, servers, chats, profiles, joining, server, asks, shared: state.shared ?? {}, usable: servers.filter(item => item.access.includes('run') && item.runs !== 'off' && !item.revoked) };
 }
 
 // The server a turn ran on, if this computer may still run chats there.

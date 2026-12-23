@@ -16,7 +16,7 @@ npm run host -- providers install <name>   install one with its own installer
 npm run host -- devices
 npm run host -- revoke <device-id>
 Add --data-dir <path> to any command to select another environment.`;
-const accessNames = { profile: 'opens the stored profile', run: 'runs chats here', manage: 'manages devices' };
+const accessNames = { run: 'runs chats here', manage: 'manages this device' };
 
 function start(values, dataDir) {
   const origin = hostOrigin(values.origin).origin;
@@ -43,7 +43,7 @@ function runningHost(dataDir) {
   };
 }
 
-const deviceRow = ({ id, name, access, seen, expires }) => ({ id, name, access: access === 'full' ? access : access.map(item => accessNames[item]).join(', '), seen: seen ? new Date(seen).toISOString() : 'never', expires: expires ? new Date(expires).toISOString() : 'until revoked' });
+const deviceRow = ({ id, name, access, profiles = [], seen, expires }) => ({ id, name, access: access === 'full' ? access : [...profiles.map(profile => `opens ${profile}`), ...access.map(item => accessNames[item]).filter(Boolean)].join(', '), seen: seen ? new Date(seen).toISOString() : 'never', expires: expires ? new Date(expires).toISOString() : 'until revoked' });
 
 async function install(id) {
   const lines = createInterface({ input: process.stdin, output: process.stdout });

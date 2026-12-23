@@ -41,7 +41,7 @@ test('profile names are unique, and a server is a device screen that is never li
   assert.throws(() => deviceScreen(catalog, { origin: 'http://shed.example.test' }), /HTTPS/);
   for (const address of ['https://a:b@c.test', 'https://c.test/path', 'https://c.test?q=1', 'https://c.test#x', 'nope']) assert.equal(serverOrigin(address), null);
   assert.equal(renameProfile(catalog, profile.id, 'WORK').profiles[1].name, 'WORK');
-  assert.deepEqual(localProfiles(opened.catalog).map(item => item.name), ['This PC', 'Work']);
+  assert.deepEqual(localProfiles(opened.catalog).map(item => item.name), ['Personal', 'Work']);
   assert.equal(deviceScreen(opened.catalog, { origin: 'https://shed.example.test' }).catalog, opened.catalog);
   assert.equal(selectedProfile({ ...opened.catalog, current: opened.profile.id }).id, primaryId);
   assert.throws(() => renameProfile(opened.catalog, opened.profile.id, 'Other'), /Reopen/);
@@ -59,7 +59,7 @@ test('deleting keeps one profile and a list that older versions can read', t => 
   assert.throws(() => dropProfile(withoutFirst, profile.id), /only profile/);
   saveCatalog(root, withoutFirst);
   assert.deepEqual(readCatalog(root), withoutFirst);
-  assert.equal(addProfile(withoutFirst, { name: 'This PC' }).profile.name, 'This PC');
+  assert.equal(addProfile(withoutFirst, { name: 'Personal' }).profile.name, 'Personal');
 });
 
 function populated(root, profile) {
@@ -83,7 +83,7 @@ test('the first profile leaves without the profiles beside it, and a failed or c
   assert.deepEqual(readdirSync(root).sort(), before);
   await discard(root, first, { trash: async path => renameSync(path, bin) });
   assert.deepEqual(readdirSync(root).sort(), ['Profiles', 'profiles.json', 'servers.json']);
-  assert.equal(readFileSync(join(bin, 'dispatch.sqlite'), 'utf8'), 'This PC');
+  assert.equal(readFileSync(join(bin, 'dispatch.sqlite'), 'utf8'), 'Personal');
   assert.equal(readFileSync(join(root, 'Profiles', profile.id, 'dispatch.sqlite'), 'utf8'), 'Work');
   await assert.rejects(discard(root, profile, { trash: refuse }), /trash/);
   assert.ok(existsSync(join(root, 'Profiles', profile.id, 'dispatch.sqlite')));
@@ -120,12 +120,12 @@ test('the profile panel reports problems and never acts on a device screen as a 
   const host = { catalog, save(next) { this.catalog = next; }, open: async profile => { log.push(`open ${profile.name}`); }, renamed: () => {}, removal: async profile => ({ chats: 1, name: profile.name }), removeProfile: async (profile, _window, choices) => { log.push(['delete', profile.name, choices]); } };
   const window = { profile: device, page: { failed: true }, closePanel: () => log.push('close') };
   assert.deepEqual(await panelAction(host, window, { action: 'constructor' }), { problem: 'Unknown profile action.' });
-  assert.match((await panelAction(host, window, { action: 'local', name: 'this pc' })).problem, /unique/);
+  assert.match((await panelAction(host, window, { action: 'local', name: 'personal' })).problem, /unique/);
   for (const action of ['select', 'rename', 'delete', 'report']) assert.match((await panelAction(host, window, { action, id: device.id, name: 'x' })).problem, /Reopen/);
   assert.deepEqual(await panelAction(host, window, { action: 'report', id: added.profile.id }), { value: { chats: 1, name: 'Work' } });
   assert.deepEqual(await panelAction(host, window, { action: 'close' }), { value: null });
   await panelAction(host, window, { action: 'delete', id: added.profile.id });
-  assert.deepEqual(log, ['close', 'open This PC', ['delete', 'Work', { erase: false, permanent: false }]]);
+  assert.deepEqual(log, ['close', 'open Personal', ['delete', 'Work', { erase: false, permanent: false }]]);
 });
 
 test('the app starts one service, asks before ending work and then stops it', { timeout: 30000 }, async t => {

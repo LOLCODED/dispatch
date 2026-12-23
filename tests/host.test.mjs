@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { Engine } from '../src/engine.mjs';
 import { createServer } from '../src/server.mjs';
 import { PairRequests } from '../src/devices/pairing.mjs';
@@ -108,7 +109,7 @@ test('host commands pair, list and revoke in the selected environment', async t 
   assert.ok(list.includes(id) && list.includes('Phone'));
   assert.doesNotMatch(list, /private-control|digest/);
   const { code } = await control('pair'), sharing = JSON.parse((await send('/api/sync/pair', { headers: { origin: '' }, data: { name: 'Laptop', code } })).text);
-  assert.match(await run('devices'), new RegExp(`${sharing.id}.*Laptop.*opens the stored profile.*until revoked`));
+  assert.match(await run('devices'), new RegExp(`${sharing.id}.*Laptop.*opens Personal, runs chats here.*until revoked`));
   assert.match(await run('revoke', sharing.id), /Device revoked/);
   assert.match(await run('revoke', id), /Device revoked/);
   assert.deepEqual(await control('devices'), []);
@@ -121,9 +122,9 @@ test('host accepts only a single HTTPS origin, never a path or credentials', () 
 });
 
 test('only a fresh, single-use code pairs a device and origin checks protect all writes', async t => {
-  const { send, control, pair, engine } = await setup(t);
+  const { send, control, pair, dataDir } = await setup(t);
   const form = await send('/', { headers: { accept: 'text/html' } });
-  assert.match(form.text, /Open this server/);
+  assert.match(form.text, /Open this device/);
   assert.doesNotMatch(form.text, /private-control/);
   assert.equal((await send('/api/workspace')).status, 401);
   assert.equal((await send('/api/workspace', { headers: { authorization: 'Basic ' + Buffer.from('desktop:private-control').toString('base64') } })).status, 401);
@@ -152,7 +153,7 @@ test('only a fresh, single-use code pairs a device and origin checks protect all
   assert.equal(devices.length, 1);
   assert.deepEqual(Object.keys(devices[0]).sort(), ['access','expires','id','kind','name','seen']);
   assert.equal(devices[0].name, 'Phone');
-  const record = engine.store.db.prepare('SELECT digest FROM devices').get();
+  const record = new DatabaseSync(join(dataDir, 'device.db')).prepare('SELECT digest FROM devices').get();
   assert.ok(!cookie.includes(record.digest));
   assert.equal((await send('/disconnect', { headers: { cookie }, data: {} })).status, 303);
   assert.equal((await send('/api/workspace', { headers: { cookie } })).status, 401);
@@ -176,8 +177,7 @@ test('revocation ends an open stream and leaves a second device paired', { timeo
 });
 
 test('pairing expires and failed attempts invalidate the outstanding code', async t => {
-  const { engine } = await setup(t);
-  const host = new HostAccess(origin, engine.store.db);
+  const host = new HostAccess(origin, new DatabaseSync(':memory:'));
   const attempt = async code => {
     const form = new URLSearchParams({ name: 'Laptop', code });
     const req = Object.assign([form.toString()], { headers: { 'content-type': 'application/x-www-form-urlencoded' } });
@@ -210,7 +210,7 @@ test('a browser joins when an owner approves its number, and only the browser th
   assert.match((await send('/pair', { headers: { ...page, cookie: cookieOf(other, '__Host-dispatch-ask') } })).text, /declined/);
   assert.match(JSON.stringify(await control('approve', mine.id, { access: 'run' })), /full access/);
   assert.deepEqual(await control('approve', mine.id, { access: 'full' }), { approved: true });
-  assert.match((await send('/', { headers: { ...page, cookie: `${secret}x` } })).text, /Open this server/);
+  assert.match((await send('/', { headers: { ...page, cookie: `${secret}x` } })).text, /Open this device/);
   const entered = await send('/pair', { headers: { ...page, cookie: secret } });
   assert.equal(entered.status, 303);
   assert.equal((await send('/api/workspace', { headers: { cookie: cookieOf(entered, '__Host-dispatch') } })).status, 200);

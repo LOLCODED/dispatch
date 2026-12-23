@@ -13,22 +13,20 @@ export class PairRequests {
   asked = [];
   constructor(now = Date.now) { this.now = now; }
 
-  ask({ name, kind, tokenDigest, device, wants }) {
+  ask({ name, kind, tokenDigest }) {
     const label = deviceName(name), now = this.now();
     if (!label) throw new InputError('Name this device, up to 60 characters.');
     if (!digestShape.test(tokenDigest ?? '')) throw new InputError('Unsupported pairing request. Update dispatch on this device.');
-    const earlier = device ? this.ofDevice(device) : this.find(tokenDigest);
+    const earlier = this.find(tokenDigest);
     if (earlier?.state === 'waiting') return earlier;
     this.asked = this.asked.filter(at => at > now - lifetimeMs);
     if (this.waiting().length >= openLimit || this.asked.length >= askLimit) throw new InputError('Too many devices are asking to join. Try again in a few minutes, or use a code.', 429);
     if (earlier) this.requests.delete(earlier.id);
     this.asked.push(now);
-    const request = { id: randomBytes(8).toString('hex'), name: label, kind, tokenDigest, device, wants, number: this.freeNumber(), state: 'waiting', createdAt: now, expires: now + lifetimeMs };
+    const request = { id: randomBytes(8).toString('hex'), name: label, kind, tokenDigest, number: this.freeNumber(), state: 'waiting', createdAt: now, expires: now + lifetimeMs };
     this.requests.set(request.id, request);
     return request;
   }
-
-  ofDevice(device) { return this.waiting().find(request => request.device === device) ?? null; }
 
   freeNumber() {
     const used = new Set(this.waiting().map(request => request.number));
@@ -39,7 +37,7 @@ export class PairRequests {
 
   sweep() { for (const [id, request] of this.requests) if (request.expires <= this.now()) this.requests.delete(id); }
   waiting() { this.sweep(); return [...this.requests.values()].filter(request => request.state === 'waiting'); }
-  list() { return this.waiting().map(({ id, name, kind, wants, number, createdAt, expires }) => ({ id, name, kind, wants, number, createdAt, expires })); }
+  list() { return this.waiting().map(({ id, name, kind, number, createdAt, expires }) => ({ id, name, kind, number, createdAt, expires })); }
   find(tokenDigest) { this.sweep(); return [...this.requests.values()].find(request => request.tokenDigest === tokenDigest) ?? null; }
 
   take(id) {
@@ -55,14 +53,14 @@ export class PairRequests {
 export class PairCode {
   pending = null;
   constructor(now = Date.now) { this.now = now; }
-  issue(access) {
-    this.pending = { code: randomBytes(12).toString('base64url'), access, expires: this.now() + lifetimeMs, attempts: codeAttempts };
+  issue(access, owner = null) {
+    this.pending = { code: randomBytes(12).toString('base64url'), access, owner, expires: this.now() + lifetimeMs, attempts: codeAttempts };
     return { code: this.pending.code, expires: this.pending.expires };
   }
   redeem(code, name, allowed) {
     const label = deviceName(name), { pending } = this;
     if (!label || !pending || pending.expires <= this.now() || pending.attempts-- <= 0 || typeof code !== 'string' || !matches(pending.code, code.trim()) || !allowed(pending.access)) return null;
     this.pending = null;
-    return { name: label, access: pending.access };
+    return { name: label, access: pending.access, owner: pending.owner };
   }
 }

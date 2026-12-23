@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { InputError } from './engine.mjs';
-import { addColumns, deviceName, digest, validPermissions } from './devices/grants.mjs';
+import { deviceName, digest, validPermissions } from './devices/grants.mjs';
 import { pairPage } from './devices/pair-page.mjs';
 import { PairCode, PairRequests } from './devices/pairing.mjs';
 
 const cookie = '__Host-dispatch', askCookie = '__Host-dispatch-ask';
 const lifetime = 30 * 86400, askLifetime = 600, seenEveryMs = 60_000;
 const cookieField = (name, value, age) => `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`;
-const readCookie = (req, name) => req.headers.cookie?.split(/;\s*/).find(field => field.startsWith(name + '='))?.slice(name.length + 1);
+export const readCookie = (req, name) => req.headers.cookie?.split(/;\s*/).find(field => field.startsWith(name + '='))?.slice(name.length + 1);
 const opensBrowser = access => access === 'full' || access === 'any';
 
 export function hostOrigin(value) {
@@ -17,6 +17,8 @@ export function hostOrigin(value) {
     throw new Error('Use a private HTTPS origin without a path, query or credentials.');
   return url;
 }
+
+const liveStream = (req, path) => req.method === 'GET' && /^\/api\/(terminals\/(?:stream|[a-f0-9-]+)|runs\/[a-f0-9-]+\/events)$/.test(path);
 
 async function formBody(req) {
   if (req.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') throw new InputError('Use the pairing form.', 415);
@@ -28,26 +30,26 @@ async function formBody(req) {
   return new URLSearchParams(text);
 }
 
-// One private server per host. A device joins with a code, or when an owner approves its request.
+// Who may open this device's own screen, and the codes and requests with which any device joins it.
 export class HostAccess {
   streams = new Map();
   codes = new PairCode();
   requests = new PairRequests();
   constructor(origin, db) {
     this.origin = hostOrigin(origin);
-    db.exec('CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, origin TEXT, name TEXT, digest TEXT UNIQUE, expires INTEGER)');
-    addColumns(db, 'devices', { seen: 'INTEGER' });
-    this.find = db.prepare('SELECT id, expires, seen FROM devices WHERE digest=? AND origin=? AND expires>?');
-    this.list = db.prepare('SELECT id, name, expires, seen FROM devices WHERE origin=? AND expires>? ORDER BY expires');
-    this.save = db.prepare('INSERT INTO devices (id, origin, name, digest, expires) VALUES (?,?,?,?,?)');
+    db.exec('CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, origin TEXT, name TEXT, digest TEXT UNIQUE, expires INTEGER, seen INTEGER, owner TEXT)');
+    this.find = db.prepare('SELECT id, expires, seen, owner FROM devices WHERE digest=? AND origin=? AND expires>?');
+    this.list = db.prepare('SELECT id, name, expires, seen FROM devices WHERE origin=? AND expires>? AND owner IS NULL ORDER BY expires');
+    this.save = db.prepare('INSERT INTO devices (id, origin, name, digest, expires, owner) VALUES (?,?,?,?,?,?)');
     this.remove = db.prepare('DELETE FROM devices WHERE origin=? AND id=?');
+    this.ownedBy = db.prepare('SELECT id FROM devices WHERE owner=?');
     this.rename = db.prepare('UPDATE devices SET name=? WHERE origin=? AND id=?');
     this.touch = db.prepare('UPDATE devices SET seen=? WHERE id=?');
     db.prepare('DELETE FROM devices WHERE expires<=?').run(Date.now());
   }
 
   newToken() { return randomBytes(32).toString('base64url'); }
-  addBrowser(name, tokenDigest) { this.save.run(randomBytes(8).toString('hex'), this.origin.origin, name, tokenDigest, Date.now() + lifetime * 1000); }
+  addBrowser(name, tokenDigest, owner = null) { this.save.run(randomBytes(8).toString('hex'), this.origin.origin, name, tokenDigest, Date.now() + lifetime * 1000, owner); }
   browser(token) { return token && this.find.get(digest(token), this.origin.origin, Date.now()); }
 
   // Only the host operator, a signed-in browser and a computer that may manage devices reach this.
@@ -66,6 +68,14 @@ export class HostAccess {
     return actions[action]();
   }
 
+  // A computer that manages this device opens its screen without a second approval. That sign-in belongs to the computer
+  // and ends with it, so one computer is never listed twice.
+  screenFor({ id, name }) {
+    const { code } = this.codes.issue('full', id);
+    return { link: `${this.origin.origin}/pair#${new URLSearchParams({ code, name })}` };
+  }
+  closeScreens(owner) { for (const { id } of this.ownedBy.all(owner)) this.removeBrowser(id); }
+
   issueCode(access, forName) {
     const allowed = opensBrowser(access) ? access : validPermissions(access), { code, expires } = this.codes.issue(allowed), name = deviceName(forName);
     const link = opensBrowser(access) ? { link: `${this.origin.origin}/pair#${new URLSearchParams({ code, ...(name && { name }) })}` } : {};
@@ -74,7 +84,7 @@ export class HostAccess {
 
   approve(id, access) {
     const browser = this.requests.take(id).kind === 'browser', allowed = browser ? null : validPermissions(access);
-    if (browser && access !== 'full') throw new InputError('A browser that opens this server gets full access. Approve that, or decline.');
+    if (browser && access !== 'full') throw new InputError('A browser that opens this device gets full access. Approve that, or decline.');
     const request = this.requests.approve(id);
     if (browser) this.addBrowser(request.name, request.tokenDigest);
     else this.sync.admit(request, allowed);
@@ -83,10 +93,13 @@ export class HostAccess {
 
   revoke(id) {
     if (typeof id !== 'string') throw new InputError('Choose a device.');
-    if (this.sync?.revoke(id)) return { revoked: true };
-    if (!this.remove.run(this.origin.origin, id).changes) throw new InputError('Unknown device.', 404);
-    for (const [res, device] of this.streams) if (device === id) res.end();
+    if (!this.sync?.revoke(id) && !this.removeBrowser(id)) throw new InputError('Unknown device.', 404);
     return { revoked: true };
+  }
+  removeBrowser(id) {
+    const { changes } = this.remove.run(this.origin.origin, id);
+    for (const [res, device] of this.streams) if (device === id) res.end();
+    return changes > 0;
   }
 
   renameDevice(id, value) {
@@ -97,7 +110,7 @@ export class HostAccess {
   }
 
   setAccess(id, access) {
-    if (!this.sync?.grants.change(id, { access: validPermissions(access) })) throw new InputError('A browser always has full access. Remove it instead.', 409);
+    if (!this.sync?.setAccess(id, validPermissions(access))) throw new InputError('A browser always has full access. Remove it instead.', 409);
     return { changed: true };
   }
 
@@ -105,7 +118,7 @@ export class HostAccess {
     const form = await formBody(req), found = this.codes.redeem(form.get('code') ?? '', form.get('name') ?? '', opensBrowser);
     if (!found) return pairPage(res, { problem: 'That code is invalid or expired. Check the name, or get a new code.', name: form.get('name'), code: true });
     const token = this.newToken();
-    this.addBrowser(found.name, digest(token));
+    this.addBrowser(found.name, digest(token), found.owner);
     this.signIn(res, token);
   }
 
@@ -169,7 +182,7 @@ export class HostAccess {
 
   // Live streams end with the pairing that opened them.
   follow(req, res, path, device) {
-    if (req.method !== 'GET' || !/^\/api\/(terminals\/(?:stream|[a-f0-9-]+)|runs\/[a-f0-9-]+\/events)$/.test(path)) return true;
+    if (!liveStream(req, path)) return true;
     this.streams.set(res, device.id);
     let timer;
     const expire = () => {

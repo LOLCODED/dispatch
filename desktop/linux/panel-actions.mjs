@@ -1,9 +1,17 @@
+import { askService } from './profile-removal.mjs';
 import { addProfile, localProfiles, renameProfile, selectedProfile } from './profiles.mjs';
 
 function chosen(host, id) {
   const profile = localProfiles(host.catalog).find(item => item.id === id);
   if (!profile) throw new Error('Reopen Profiles and try again.');
   return profile;
+}
+
+// A profile that is only on another device so far gets its copy here first.
+async function select(host, window, { id }) {
+  const [origin, remote] = String(id).split('#');
+  const opened = remote ? await askService(await host.service(selectedProfile(host.catalog)), '/api/devices/open', { origin, id: remote }) : { id };
+  await host.open(chosen(host, opened.id), window);
 }
 
 const actions = {
@@ -13,7 +21,7 @@ const actions = {
     window.closePanel();
     if (failed) await host.open(selectedProfile(host.catalog), window);
   },
-  select: (host, window, { id }) => host.open(chosen(host, id), window),
+  select,
   retry: (host, window) => host.open(window.profile, window),
   settings: (_host, window) => { window.closePanel(); return window.page.view.webContents.loadURL(`${window.page.origin}/setup/profiles`); },
   signout: (_host, window) => { window.closePanel(); signOut(window); },

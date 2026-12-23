@@ -18,8 +18,12 @@ export function openDevice(origin, url, name) {
   if (webkit()?.device) return webkit().device.postMessage({ origin, url });
   window.open(url, '_blank', 'noopener');
 }
-// Opens a profile kept here (no origin) or on a connected device, in this window.
-export const openProfile = (origin, id) => electron()?.openProfile?.(origin ?? null, id) ?? webkit()?.profiles?.postMessage({ open: id, origin });
+// Shows a profile of this computer in this window. A browser has no windows for them, so its page starts again instead.
+export function showProfile(id) {
+  if (electron()?.openProfile) return electron().openProfile(id);
+  if (webkit()?.profiles) return webkit().profiles.postMessage({ open: id });
+  location.assign('/');
+}
 export const forgetDevice = origin => electron()?.forgetDevice?.(origin) ?? webkit()?.device?.postMessage({ forget: origin });
 export const lacksDictation = () => Boolean(electron());
 export const reportAttention = status => electron()?.attention(status);

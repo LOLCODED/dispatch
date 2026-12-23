@@ -19,7 +19,7 @@ async function continueHere(sync, live, id, input) {
   return { id: run.id };
 }
 
-export async function sharedRoute({ sync, live, joining }, req, path, readBody) {
+export async function sharedRoute({ sync, live }, req, path, readBody) {
   if (req.method === 'GET' && path === '/api/shared') return [200, sync.status()];
   const chat = path.match(/^\/api\/shared\/chats\/([a-f0-9-]+)(\/messages)?$/);
   if (req.method === 'GET' && chat && !chat[2]) {
@@ -28,7 +28,6 @@ export async function sharedRoute({ sync, live, joining }, req, path, readBody) 
   }
   if (req.method !== 'POST') return;
   const input = await readBody(req);
-  if (path === '/api/shared/connect') { await joining.withCode({ ...input, wants: ['profile'] }); return [200, sync.status()]; }
   if (path === '/api/shared/disconnect') return [200, await sync.disconnect({ erase: input.erase === true, force: input.force === true })];
   const workflow = path.match(/^\/api\/shared\/workflows(?:\/([a-f0-9-]+))?$/);
   if (workflow) { const changed = await sync.profile.change(workflow[1] ?? null, input); await sync.tick(); return [200, changed]; }
