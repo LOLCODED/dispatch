@@ -14,9 +14,23 @@ It is not another agent. It has no agent loop of its own and calls no model API.
 
 </div>
 
-## Desktop preview on v2
+## One place for all of it
 
-The [desktop preview](docs/DESKTOP.md) for macOS and Linux opens to a single composer, with on-device dictation on macOS. Home surfaces decisions and incomplete reviews. **View all work** opens the searchable task board. Group repositories into workspaces, split or detach native sessions, and opt into scheduled or signed event workflows. Build it locally with `npm run desktop:build`. Use named local profiles or [pair a private server](docs/HOSTING.md) to work from another device. The browser release described below retains its separate data and defaults.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dispatch-home-dark.png">
+  <img src="docs/assets/dispatch-home-light.png" alt="dispatch's Home with example data: chats grouped by project in the sidebar, a message box, and widgets for what needs you, what is running, what is ready for review, provider usage and workflows">
+</picture>
+
+Version 2 is a desktop app for macOS and Linux that replaces a pile of terminals with one window:
+
+- **Chats, grouped by themselves.** A project is a name and any number of repositories. dispatch suggests one when a chat spans several, or when chats share a ticket.
+- **A Home you shape by asking.** Type `/widget provider usage` and an agent builds it from what dispatch knows: plan limits, tokens, chats, pull requests, repositories and your connectors. You approve what it reads.
+- **Profiles and devices.** A profile is what you work on, a device is where it runs. Keep a profile on your own [server](docs/HOSTING.md), open it from any computer or phone, and let chats keep running there when you close the laptop.
+- **Real terminals and workflows.** Split terminals beside a chat, and run checks and briefings on a schedule.
+
+Setup takes a few short steps, for a first computer, one that joins others, or a server. See [the desktop guide](docs/DESKTOP.md).
+
+dispatch also runs in the browser as a single local service, with its own data and the task board shown below. The app has the same board under **View all work**.
 
 ## Why dispatch
 
@@ -76,6 +90,22 @@ When a change is ready, **Walkthrough** opens with what changed, the tested revi
 
 Requires macOS or Linux, Node.js 24+, Git, and at least one agent CLI you already use (Codex, Claude Code, Cursor, OpenCode or pi). dispatch never asks you to sign in; each CLI keeps its own login.
 
+### The desktop app
+
+Building it also needs Cargo, and Swift on macOS.
+
+```sh
+git clone https://github.com/LOLCODED/dispatch.git
+cd dispatch
+npm ci
+npm run desktop                   # build and open the app
+npm run desktop:launcher          # Linux: add it to your app launcher
+```
+
+The app runs from this checkout, so keep the folder. To put dispatch on a server, see [Your own server](docs/HOSTING.md).
+
+### In the browser
+
 ```sh
 git clone https://github.com/LOLCODED/dispatch.git
 cd dispatch
@@ -120,7 +150,7 @@ Follow-ups, answers and repairs reuse the same session and worktree, and re-run 
 ## What it isn't
 
 - **Not an agent or an agent loop.** dispatch doesn't prompt-engineer, route, or orchestrate models. It wraps the CLIs you already trust.
-- **Not hosted.** One process on your machine, bound to loopback. Commands run as your user — use trusted repositories.
+- **Not a hosted service.** It runs on your machines, bound to loopback. Reaching it from your other devices is off until you turn it on, over your own private network. Commands run as your user — use trusted repositories.
 - **Not an auto-merger.** Nothing is merged or deployed. You review the commit.
 
 ## Status
@@ -128,10 +158,14 @@ Follow-ups, answers and repairs reuse the same session and worktree, and re-run 
 dispatch is early and says so. Every feature is labelled **live-verified** (run against a real provider) or **tested with doubles** (automated tests with controlled CLIs and real Git and Chromium).
 
 - **Live-verified:** Codex runs, repairs, follow-ups, questions and review; Claude Code runs; desktop chats with commands and MCP tools in each access mode on Codex and Claude Code; recovery from a Claude Code usage limit through an approved switch to Codex; read-only Azure Boards ticket intake through an external connector; local models through Ollama with Claude Code, OpenCode and pi; the dispatch browser on Codex and Claude Code; tasks across several repositories; check scopes; the browser smoke check; new repositories.
+- **Live-verified, desktop:** the Linux app; a server and computers sharing a profile; running a Claude Code chat on another device; widgets built by Claude Code.
+- **Built, not yet run by hand:** the macOS app in version 2.0.0, which automated checks build.
 - **Tested with doubles:** AFK mode; asking to allow hosts the sandbox refused; Cursor, and OpenCode and pi with hosted models; Claude Code questions and review; usage-limit recovery with partial edits and other provider choices; UI review questions with screenshots and the live app; the live browser stage; offline walkthrough export and contributed workspace views and run tiles; the GitHub connector; ticket comment writeback, state moves and run-event notifications; connector agent tools; repository memory; following a repository's AGENTS.md over the brief.
 
 ## Docs
 
+- [Desktop](docs/DESKTOP.md) — the app: profiles, Home, widgets, chats, terminals, workflows
+- [Your own server](docs/HOSTING.md) — devices, pairing, what syncs and what stays
 - [Guide](docs/GUIDE.md) — setup, runs, checks, browser, memory, connectors, delivery, configuration
 - [Architecture](docs/ARCHITECTURE.md) — lifecycle, validation, delivery internals
 - [Integrations](docs/INTEGRATIONS.md) — providers, connectors, and writing your own (tickets, delivery, notifications, agent tools)
@@ -140,7 +174,7 @@ dispatch is early and says so. Every feature is labelled **live-verified** (run 
 ## Development
 
 ```sh
-npm run check        # syntax check
+npm run check        # syntax and UI library checks
 npm run build
 npm run test:unit
 npm run e2e          # or one lane: npm run e2e:run | e2e:setup | e2e:tasks | e2e:ui | e2e:smoke
@@ -151,7 +185,7 @@ npm run dev:ui       # frontend with hot reload against a backend on 4317
 
 Automated suites use controlled CLI doubles and never touch provider credentials. `npm run live:smoke` is explicitly live and spends real Codex usage.
 
-Backend: Node built-ins only. Frontend: React, Tailwind CSS, Vite and shadcn/ui.
+Backend: Node built-ins only. Frontend: React, Tailwind CSS, Vite and shadcn/ui. Desktop: Swift on macOS, Electron on Linux, and a small Rust helper for terminals.
 
 ## License
 

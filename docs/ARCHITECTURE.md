@@ -1,6 +1,6 @@
 # Architecture
 
-## Desktop v2
+## Desktop app
 
 The [desktop build](DESKTOP.md) keeps the engine, provider adapters, linked repository checks, connector permissions and task board. The macOS shell connects to a private local service with SQLite persistence. It owns windows and on-device dictation. The service owns native PTYs, so closing a viewer leaves the process alive. Quitting the app checks all connected local services for activity, requests one confirmation for live work and waits for the services to exit. The service uses the same shutdown path as a termination signal.
 
@@ -18,7 +18,7 @@ The [desktop build](DESKTOP.md) keeps the engine, provider adapters, linked repo
 - Only pages of this Mac's own service get a dictation bridge. The signed app binds both privacy descriptions. The bridge verifies the main frame and local service origin, waits briefly for window focus after each permission sheet and requires on-device recognition. Only text or a recovery message returns to the caller. Navigation and profile switches invalidate the attempt.
 - The editor and Home use the same workflow definition and settings registry. New and edited policies require a separate resume. Each workflow can run manually. A workspace can also own a schedule, a signed event receiver, or both. The server verifies signatures before storing deduplicated notifications. A timer wakes the same deterministic scheduler that handles local slots. Only fresh connector reads determine eligible queue work. Briefings reuse recorded evidence. Active investigations run through the read-only task path. No model is needed for scheduling, matching or deduplication.
 
-## Browser release
+## Browser service
 
 ## Ownership
 

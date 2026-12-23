@@ -1,4 +1,4 @@
-# Dispatch desktop preview
+# The desktop app
 
 The desktop app runs on macOS and Linux. Both use a Node 24 service, a Rust PTY helper and the same interface. macOS shows it in the system WebView, Linux in Electron. Elsewhere, use the browser interface or [set up a server](HOSTING.md). Keep the built app in this checkout. It uses the checkout’s service and the Node installation from build time.
 
@@ -8,9 +8,9 @@ With dependencies installed and Swift and Cargo available, run `npm run desktop:
 
 **Command-W** closes one window. Terminals, tasks and workflows continue in the background, even after the last window closes.
 
-**Command-Q** quits Dispatch and stops the local services of all profiles, including those with closed windows. Other devices keep running, but can no longer reach this one. If a terminal is live or work is in progress, Dispatch asks before quitting. Escape keeps everything running. Confirming ends live terminals and interrupts active tasks. Saved panels return disconnected on the next launch. Workflow schedules can run again when the service starts, subject to their saved pause settings.
+**Command-Q** quits dispatch and stops the local services of all profiles, including those with closed windows. Other devices keep running, but can no longer reach this one. If a terminal is live or work is in progress, dispatch asks before quitting. Escape keeps everything running. Confirming ends live terminals and interrupts active tasks. Saved panels return disconnected on the next launch. Workflow schedules can run again when the service starts, subject to their saved pause settings.
 
-The service keeps the interface it loaded at startup. After rebuilding, quit with Command-Q and reopen Dispatch to load the new build. If Dispatch cannot verify shutdown, **Quit App Only** may leave the previous service running.
+The service keeps the interface it loaded at startup. After rebuilding, quit with Command-Q and reopen dispatch to load the new build. If dispatch cannot verify shutdown, **Quit App Only** may leave the previous service running.
 
 The service uses a private random loopback port and HTTP authentication. Keep the contents of `~/Library/Application Support/LOLCODED/Dispatch`, including the connection file, database, logs and credentials, out of source control. To inspect settings from this checkout use `DISPATCH_NATIVE=1 node bin/dispatch.mjs settings list`.
 
@@ -77,7 +77,7 @@ If the microphone is crossed out, open one of your profiles in the Mac app. A se
 
 Use **Terminal** in the Chat header to inspect a working directory while keeping your draft, conversation and evidence open. One directory opens immediately. With multiple repositories, check the paths you want and choose **Open shells**. Each selected folder gets a separate shell in one panel. A missing folder stays unavailable. If a launch fails, the others remain usable. Use **+** to retry the missing selection or deliberately open another shell.
 
-The shell runs on the current profile’s host with your account’s permissions. It has separate input and a separate process from the agent. Commands can change the same files the agent is using, even during a read-only turn. For changes, use the isolated worktree when available. Dispatch waits for a worktree to be ready and never substitutes its source checkout. A question can use its existing checkout or private conversation directory without setup.
+The shell runs on the current profile’s host with your account’s permissions. It has separate input and a separate process from the agent. Commands can change the same files the agent is using, even during a read-only turn. For changes, use the isolated worktree when available. dispatch waits for a worktree to be ready and never substitutes its source checkout. A question can use its existing checkout or private conversation directory without setup.
 
 - Drag **Terminal** by its title to move the panel. Drag a shell title to a pane edge to split or to the middle to swap. Drag a divider to resize. Focus a divider and use the arrow keys or Return to balance.
 - With a shell focused, use Ctrl+[ and Ctrl+] to cycle panes, or the configured numbered tile shortcuts to jump to a pane. Shift+Tab moves back to the toolbar. The CLI focus and outline preferences apply here too. Narrow panels stack the shells.
@@ -90,7 +90,7 @@ The sidebar lists every chat under a **project**: a name plus any number of repo
 
 - A repository outside every project groups its own chats, so nothing needs setting up.
 - When a chat changes repositories that share no project, a bar above the chat offers to group them. When two or more open chats are about the same ticket, it offers a group named after the ticket, such as `AB#9999`. **Not now** is remembered, and **Undo** ungroups. A chat gets one suggestion at most, ticket first. After two refusals in a row dispatch stops suggesting that kind of group, and **Always group** does it without asking. Both are in **Settings → Home**, saved per profile as `desktop.groupTickets` and `desktop.groupRepositories`.
-- Dispatch reads the ticket from the item a chat was started from, a link or ID a connector recognizes, or a written reference such as `AB#9999` in the request.
+- dispatch reads the ticket from the item a chat was started from, a link or ID a connector recognizes, or a written reference such as `AB#9999` in the request.
 - **New project** makes one by hand. A name with a ticket reference, such as `AB#1234`, files chats that mention it.
 - A chat is filed under the project you moved it to, else its ticket's project, else the project it was started in, else the only project holding every repository it changed. Anything else stays under **Chats**. A manual move is final.
 - **Settle** hides a finished chat without deleting it, with **Undo**. A new message brings it back, and a merged pull request settles it. Search still finds settled chats.
@@ -103,7 +103,7 @@ On narrow screens the list is its own page, **Chats**. Projects are stored in `d
 
 Start with a request. To narrow discovery, open **Auto** under the composer and choose a repository or create a project. The active project stays visible and scopes Home, CLI and Workflows. A saved task retains its project ID and a conversation carries its original scope into follow-ups. Existing repository links, grants, branches and check recipes stay with their owners.
 
-“Update Dashboard and Service together” can select two distinct saved Git repositories in one run. Routing uses explicit mentions, saved links, learned choices and repository fingerprints. When no code target is clear, the provider investigates in a private conversation directory without Git, dependency installation or a routing agent. An eligible implementation request can use `dispatch_worktrees` to request specific saved Git repositories. Dispatch checks the scope and starts isolated work only after the investigation completes. The same owner continues the task. Explicit read-only questions cannot request worktrees. In Auto, an explicit follow-up such as “Fix it” can start implementation.
+“Update Dashboard and Service together” can select two distinct saved Git repositories in one run. Routing uses explicit mentions, saved links, learned choices and repository fingerprints. When no code target is clear, the provider investigates in a private conversation directory without Git, dependency installation or a routing agent. An eligible implementation request can use `dispatch_worktrees` to request specific saved Git repositories. dispatch checks the scope and starts isolated work only after the investigation completes. The same owner continues the task. Explicit read-only questions cannot request worktrees. In Auto, an explicit follow-up such as “Fix it” can start implementation.
 
 The provider chooses how to investigate with its available knowledge and tools. Its sandbox, network access and account permissions still apply. A chat without a repository can use a connector’s read tools when exactly one connection is available to it. Ticket read access grants no infrastructure access. Providers without tool support in read-only turns can report a missing code target. Choose the relevant repository under **Auto** for a direct change.
 
@@ -111,7 +111,7 @@ After implementation starts, the worker can request another repository with `dis
 
 Desktop changes stop at local review. Use the explicit pull request action after checking the evidence. Each changed Git repository has its own PR and the service links related PRs. Enable the necessary connector actions first. A push can succeed before PR creation fails, so check the remote branch before retrying. Desktop workflows do not publish or merge. A full-access CLI can independently use your credentials.
 
-### Ask Dispatch
+### Ask dispatch
 
 “Brief me”, “Check what needs my attention” and “What's blocking my PRs?” use local records. The PR answer reports last observed state, including linked repositories. “Show my tickets” requests up to 30 assigned items from an enabled connector. “Grab my tickets and start working through them” explicitly submits up to nine eligible queue items for local work, skipping existing work and saved references. It leaves schedules unchanged. “Pause workflows” and “Resume workflows” require confirmation.
 
@@ -127,7 +127,7 @@ Confirm the exact selection in Chat. A changed selection requires another confir
 
 The Home composer shows the starting model when known. Open its options to search by provider or model, browse a provider or set reasoning effort. **Detect action** routes the request. Use **Model defaults** in the composer options to save a starting model, including a lower-cost choice. Auto follows a saved repository preference, then the first available configured tier, then the provider default. It does not estimate difficulty. A repository discovered later can have its own preference.
 
-Choose the next model in Chat, including during an answer. A compatible switch resumes the native session. A different provider or incompatible session starts fresh and receives up to four recent conversation excerpts. An incompatible switch between investigation and editing also carries the recent diagnosis into the worktree. Earlier turns stay visible in Dispatch. An answer runs read-only even with Full access selected for changes. A change request in an adaptive conversation can acquire isolated worktrees. Explicitly read-only conversations stay read-only.
+Choose the next model in Chat, including during an answer. A compatible switch resumes the native session. A different provider or incompatible session starts fresh and receives up to four recent conversation excerpts. An incompatible switch between investigation and editing also carries the recent diagnosis into the worktree. Earlier turns stay visible in dispatch. An answer uses the access you picked, and is read-only only when you choose or ask for that. A change request in an adaptive conversation can acquire isolated worktrees. Explicitly read-only conversations stay read-only.
 
 The Subagents setting allows supported providers to delegate. Chat shows an expandable summary only after the provider reports activity. The summary uses reported child status and tool counts. An agent without a final result at the end of the turn is marked unconfirmed. Native CLI tabs keep the provider’s own interface.
 
@@ -135,7 +135,7 @@ The Subagents setting allows supported providers to delegate. Chat shows an expa
 
 Choose **New tab** or press Command-T from the main desktop window. Pick a CLI with the arrow keys and press Return to start. **Connect** checks an installed tool for use in CLI tabs only. **Sign in** opens the provider’s own login command in your home folder with default permissions. **More providers** links to installation guides. Refresh the list after installing a CLI or signing in elsewhere.
 
-Dispatch checks enabled providers and those you connect in CLI. Checks run on demand and reuse results for up to a minute. Session connections last for the service lifetime and leave tracked provider settings and workflows unchanged. Grok Build and Cursor share one entry when they point to the same executable. Separate installations stay separate. **CLI manages sign-in** means the native tool handles authentication when opened. Dispatch has not verified an account or model entitlement.
+dispatch checks enabled providers and those you connect in CLI. Checks run on demand and reuse results for up to a minute. Session connections last for the service lifetime and leave tracked provider settings and workflows unchanged. Grok Build and Cursor share one entry when they point to the same executable. Separate installations stay separate. **CLI manages sign-in** means the native tool handles authentication when opened. dispatch has not verified an account or model entitlement.
 
 Use **Folder** to search repositories and stopped tasks’ available Git worktrees, or choose your home folder. **CLI history** uses the provider's own resume picker for Codex and Claude Code with default access. Native input goes directly to the CLI outside tracked checks, delivery controls and queue limits. CLI lists native terminals. A linked terminal can show Diff, Preview, Files and Checks as evidence becomes available. Use **Open chat** for the conversation. Files shows the changed paths in the patch. A standalone CLI has no tracked diff or verification record.
 
@@ -148,7 +148,7 @@ Use **Folder** to search repositories and stopped tasks’ available Git worktre
 
 Double-click a tab or focus it and press F2 to rename it. Return or clicking away saves the name. Escape cancels. Naming a group leaves its underlying task titles unchanged.
 
-Use **×** on a panel for that session or on a tab for the entire group. Dispatch lists live processes before ending them in all windows. **Pop out** opens a separate viewer. Closing that window leaves the terminal running. Only visible panels subscribe to output.
+Use **×** on a panel for that session or on a tab for the entire group. dispatch lists live processes before ending them in all windows. **Pop out** opens a separate viewer. Closing that window leaves the terminal running. Only visible panels subscribe to output.
 
 Running and Quiet describe recent output. Input likely is inferred from visible prompts. Only process exit determines Completed or Exited. Tracked tasks use their recorded lifecycle.
 
@@ -179,7 +179,7 @@ Workflows start paused. They can operate globally or in a project. **Observe** r
 
 ### Signed notifications
 
-Use a trusted forwarder restricted to the specific hook path. Never expose the entire desktop listener. Dispatch installs no public listener, webhook subscription or forwarder. Supply separate private secret files in the data directory before service startup. Choose **Webhook only** or **Webhook + schedule** in Workflows. Use Observe to check routing first.
+Use a trusted forwarder restricted to the specific hook path. Never expose the entire desktop listener. dispatch installs no public listener, webhook subscription or forwarder. Supply separate private secret files in the data directory before service startup. Choose **Webhook only** or **Webhook + schedule** in Workflows. Use Observe to check routing first.
 
 | Source | POST path | Secret file | Forwarded data |
 | --- | --- | --- | --- |
