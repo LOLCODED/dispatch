@@ -453,6 +453,8 @@ a.board-title:hover { text-decoration:underline; text-underline-offset:4px; text
 .tile-body { flex:1; min-height:0; overflow:auto; padding:10px 14px 14px; }
 .tile-chat .tile-body { padding:0; overflow:hidden; }
 .tile-walkthrough .tile-body { padding:0; overflow:hidden; }
+.tile.is-framed .tile-body { display:flex; padding:0; overflow:hidden; }
+.tiles.is-dragging iframe { pointer-events:none; }
 .walkthrough-frame { display:block; width:100%; height:100%; border:0; }
 .gutter-slot { position:relative; background:var(--border); }
 .tile-gutter { position:absolute; inset:0 -4px; z-index:4; cursor:col-resize; }

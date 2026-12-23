@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, rmSync } from 'node:fs';
 import test from 'node:test';
+import { validateConnector } from '../src/connectors/contract.mjs';
 import { ExtensionUI } from '../src/extension-ui.mjs';
 import { Store } from '../src/store.mjs';
-import { liveFixture } from './live-double.mjs';
+import { liveFixture, settle } from './live-double.mjs';
 import { boardDouble } from './extension-double.mjs';
 
 test('extension scope and consent are checked per operation, including after the view loaded', async t => {
@@ -23,6 +25,34 @@ test('extension scope and consent are checked per operation, including after the
   await assert.rejects(ui.request('sample', 'tile', { ...scope, runId: run.id, kind: 'context' }), { status: 400 });
   live.setConnector(project.id, { sample: { enabled: false } });
   await assert.rejects(ui.request('sample', 'board', { ...scope, ...change }), { status: 403 });
+});
+
+test('a run tile gets the workspace its run and follow-ups share, and null once it is gone', async t => {
+  const connector = boardDouble(), { live, engine, project } = await liveFixture(t, { services: { connectors: [connector] } });
+  live.setConnector(project.id, { sample: { enabled: true } });
+  const ui = new ExtensionUI(live), place = runId => ui.request('sample', 'tile', { runId, kind: 'action', action: 'read', operation: 'place' });
+  const waiting = live.newRun(project, { id: '1', title: 'Waiting' }, 'Waiting');
+  engine.runs.push(waiting);
+  assert.deepEqual(await place(waiting.id), { workspace: null });
+  const first = await settle(engine, await live.create({ projectId: project.id, input: 'Change the value' }));
+  assert.deepEqual(await place(first.id), { workspace: first.workspace });
+  const next = await settle(engine, await live.followup(first.id, { input: 'And again' }));
+  assert.notEqual(next.id, first.id);
+  assert.deepEqual(await place(next.id), { workspace: first.workspace });
+  assert.equal((await ui.request('sample', 'tile', { runId: first.id, kind: 'context' })).reference, false);
+  assert.equal((await ui.request('sample', 'tile', { runId: next.id, kind: 'context' })).reference, true);
+  rmSync(first.workspace, { recursive: true }); assert.deepEqual(await place(next.id), { workspace: null });
+  mkdirSync(first.workspace); next.worktreeRemovedAt = new Date().toISOString();
+  assert.deepEqual(await place(next.id), { workspace: null });
+});
+
+test('a tile can bring its own icon, and otherwise uses its connector’s', async t => {
+  const connector = boardDouble(), { live, project } = await liveFixture(t, { services: { connectors: [connector] } });
+  live.setConnector(project.id, { sample: { enabled: true } });
+  connector.icon = 'M0 0h1';
+  assert.deepEqual(new ExtensionUI(live).catalog().map(({ id, icon }) => [id, icon]), [['board', 'M0 0h1'], ['tile', 'M4 4h16v16H4z']]);
+  connector.ui.tile.icon = '<svg onload=alert(1)>';
+  assert.throws(() => validateConnector(connector), /icon of SVG path data/);
 });
 
 test('intake coalesces simultaneous submissions and persists a retryable link before work starts', async t => {

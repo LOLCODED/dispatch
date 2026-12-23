@@ -87,6 +87,8 @@ function validateAction(connector, id, action, seen, tools) {
   }
 }
 
+const iconPath = value => value === undefined || (typeof value === 'string' && value.length <= 4000 && /^[MmLlHhVvCcSsQqTtAaZz0-9.,\s-]+$/.test(value));
+
 function validateViews(connector, hooks) {
   if (connector.ui === undefined) return;
   if (!isRecord(connector.ui)) fail(connector, 'ui must map contribution ids to objects.');
@@ -96,8 +98,8 @@ function validateViews(connector, hooks) {
       typeof view.html !== 'string' || !view.html.trim() || Buffer.byteLength(view.html) > 256_000 ||
       !Array.isArray(view.actions) || view.actions.some(action => !Object.hasOwn(connector.actions, action) || !Object.keys(connector.actions[action].ui ?? {}).length) ||
       !view.actions.includes(view.requires) || connector.actions[view.requires].access !== 'read' ||
-      (view.intake !== undefined && (view.intake !== true || view.kind !== 'workspace' || !hooks.has('ticket.read')))) {
-      fail(connector, `UI contribution ${id} needs a kind, title, HTML, allowed UI actions and a required read action.`);
+      !iconPath(view.icon) || (view.intake !== undefined && (view.intake !== true || view.kind !== 'workspace' || !hooks.has('ticket.read')))) {
+      fail(connector, `UI contribution ${id} needs a kind, title, HTML, an icon of SVG path data if it has one, allowed UI actions and a required read action.`);
     }
   }
 }
@@ -107,7 +109,7 @@ export function validateConnector(connector) {
   if (typeof connector.id !== 'string' || !connectorId.test(connector.id) || reservedIds.has(connector.id)) fail(connector, 'id must be 2–31 lowercase letters or digits, start with a letter, and not be text or dispatch.');
   if (typeof connector.name !== 'string' || !connector.name.trim()) fail(connector, 'needs a name.');
   if (connector.status !== undefined && typeof connector.status !== 'function') fail(connector, 'status must be a function.');
-  if (connector.icon !== undefined && (typeof connector.icon !== 'string' || connector.icon.length > 4000 || !/^[MmLlHhVvCcSsQqTtAaZz0-9.,\s-]+$/.test(connector.icon))) fail(connector, 'icon must be SVG path data for a 24 × 24 view box.');
+  if (!iconPath(connector.icon)) fail(connector, 'icon must be SVG path data for a 24 × 24 view box.');
   if (!isRecord(connector.actions) || !Object.keys(connector.actions).length) fail(connector, 'needs at least one action.');
   const hooks = new Set(), tools = new Set();
   for (const [id, action] of Object.entries(connector.actions)) validateAction(connector, id, action, hooks, tools);

@@ -28,6 +28,7 @@ function Gutter({ ratio, onRatio, container }) {
     const move = moveEvent => onRatio((moveEvent.clientX - bounds.left) / bounds.width);
     const stop = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', stop); };
     event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', stop);
   };
   const key = event => {

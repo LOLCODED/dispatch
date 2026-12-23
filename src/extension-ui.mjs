@@ -1,5 +1,8 @@
+import { existsSync } from 'node:fs';
 import { ticketConnections } from './ticket-sources.mjs';
 import { InputError } from './engine.mjs';
+
+const workspaceOf = run => !run.worktreeRemovedAt && run.workspace && existsSync(run.workspace) ? run.workspace : null;
 
 export class ExtensionUI {
   constructor(live) {
@@ -17,7 +20,7 @@ export class ExtensionUI {
   catalog() {
     return this.live.registry.list.flatMap(connector => Object.entries(connector.ui ?? {}).flatMap(([id, view]) => {
       const projects = this.connections(connector, view)?.map(c => ({ id: c.key, name: c.label })) ?? this.live.savedProjects().filter(project => this.live.connectors.allowsUI(project, connector, view.requires));
-      return projects.length ? [{ connector: connector.id, id, kind: view.kind, title: view.title, projects: projects.map(({ id, name }) => ({ id, name })) }] : [];
+      return projects.length ? [{ connector: connector.id, id, kind: view.kind, title: view.title, icon: view.icon ?? connector.icon ?? null, projects: projects.map(({ id, name }) => ({ id, name })) }] : [];
     }));
   }
 
@@ -35,14 +38,14 @@ export class ExtensionUI {
   async request(connectorId, id, input) {
     const { connector, view, project, run } = this.resolve(connectorId, id, input);
     if (input.kind === 'context') {
-      return { actions: view.actions.filter(action => this.live.connectors.allowsUI(project, connector, action)), ...(run && { run: { id: run.id, status: run.status } }) };
+      return { actions: view.actions.filter(action => this.live.connectors.allowsUI(project, connector, action)), ...(run && { run: { id: run.id, status: run.status }, reference: !run.supersededBy }) };
     }
     if (input.kind === 'intake' && view.intake) return this.intake(connector, project, input);
     const { action, operation, args } = input;
     const operations = view.actions.includes(action) && connector.actions[action].ui;
     if (input.kind !== 'action' || !operations || !Object.hasOwn(operations, operation)) throw new InputError('Unknown extension operation.', 404);
     const ticket = run?.ticket?.tracker === connectorId ? { id: run.ticket.id, sourceUrl: run.ticket.sourceUrl } : null;
-    try { return await this.live.connectors.callUI(project, connector, action, operations[operation], args, { ...(run && { run: { id: run.id, status: run.status, ticket } }) }) ?? null; }
+    try { return await this.live.connectors.callUI(project, connector, action, operations[operation], args, { ...(run && { run: { id: run.id, status: run.status, ticket }, workspace: workspaceOf(run) }) }) ?? null; }
     catch (error) { throw new InputError(error.message, error.status ?? 502); }
   }
 
