@@ -1,6 +1,6 @@
 # Dispatch desktop preview
 
-The desktop app runs on macOS and Linux. Both use a Node 24 service, a Rust PTY helper and the same interface. macOS shows it in the system WebView, Linux in Electron. Elsewhere, use the browser interface or [run a private host](HOSTING.md). Keep the built app in this checkout. It uses the checkout’s service and the Node installation from build time.
+The desktop app runs on macOS and Linux. Both use a Node 24 service, a Rust PTY helper and the same interface. macOS shows it in the system WebView, Linux in Electron. Elsewhere, use the browser interface or [set up a server](HOSTING.md). Keep the built app in this checkout. It uses the checkout’s service and the Node installation from build time.
 
 ## Start locally
 
@@ -8,7 +8,7 @@ With dependencies installed and Swift and Cargo available, run `npm run desktop:
 
 **Command-W** closes one window. Terminals, tasks and workflows continue in the background, even after the last window closes.
 
-**Command-Q** quits Dispatch and stops the local services for all open profiles, including those with closed windows. Remote servers continue running. If a terminal is live or work is in progress, Dispatch asks before quitting. Escape keeps everything running. Confirming ends live terminals and interrupts active tasks. Saved panels return disconnected on the next launch. Workflow schedules can run again when the service starts, subject to their saved pause settings.
+**Command-Q** quits Dispatch and stops the local services of all profiles, including those with closed windows. Other devices keep running, but can no longer reach this one. If a terminal is live or work is in progress, Dispatch asks before quitting. Escape keeps everything running. Confirming ends live terminals and interrupts active tasks. Saved panels return disconnected on the next launch. Workflow schedules can run again when the service starts, subject to their saved pause settings.
 
 The service keeps the interface it loaded at startup. After rebuilding, quit with Command-Q and reopen Dispatch to load the new build. If Dispatch cannot verify shutdown, **Quit App Only** may leave the previous service running.
 
@@ -29,11 +29,11 @@ Install dependencies, then run `npm run desktop`. It needs Cargo and downloads E
 
 ## Profiles
 
-A profile keeps its own chats, projects, widgets, Home and workflows. Click the profile name at the bottom of the sidebar, or use **Profiles** in the macOS menu bar or the Linux tray menu. **This Mac**, or **This PC** on Linux, keeps your existing data. The list says where each profile is stored, and can add, rename and delete them.
+A profile keeps its own chats, projects, widgets, Home and workflows. Click the profile name at the bottom of the sidebar, or use **Profiles** in the macOS menu bar or the Linux tray menu. The first one is called **Personal**. The list shows the profiles kept on this computer and those your other devices let you open, and can add, rename and delete them.
 
 Deleting shows what goes, including uncommitted and unpushed work in dispatch's own worktrees, and moves the profile's data to the system trash. Your repositories are not touched. Stop its chats and terminals first. The last profile cannot be deleted.
 
-Where a chat runs is a separate choice. All profiles on this computer use the same devices, files and agent sign-ins. For separate sign-ins, [add a server](HOSTING.md) or use another operating system account. Each profile has its own service and data folder.
+Where a chat runs is a separate choice. All profiles on this computer use the same devices, files and agent sign-ins, and an agent turned on in one is on in all that did not turn it off. For separate sign-ins, [connect another device](HOSTING.md) or use another operating system account. Each profile has its own service and data folder.
 
 ## Home
 

@@ -14,7 +14,12 @@ struct Endpoint: Decodable {
 final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
     let resources = Bundle.main.resourceURL!
     let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/LOLCODED/Dispatch")
-    var catalog = ProfileCatalog()
+    var savedCatalog = ProfileCatalog()
+    // Read each time, because opening or moving a profile changes the list from its service.
+    var catalog: ProfileCatalog {
+        get { (try? ProfileCatalog.read(in: directory)) ?? savedCatalog }
+        set { savedCatalog = newValue }
+    }
     var endpoints = [UUID:Endpoint]()
     var dictations = [UUID:Dictation]()
     var windows = [NSWindow:UUID]()
@@ -22,6 +27,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     var hiddenViews = [NSWindow:[UUID:WKWebView]]()
     var dataStores = [UUID:WKWebsiteDataStore]()
     var starting = Set<UUID>()
+    var unseen = Set<UUID>()
     var quitting = false
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -39,17 +45,30 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         installProfiles(menu)
         NSApp.mainMenu = menu
         connect(catalog.selected)
+        openDoor()
     }
-    func connect(_ profile: Profile, attempts: Int = 0, replacing window: NSWindow? = nil) {
+    // Other devices reach this computer through its first service, also while that service's own profile is not open.
+    func openDoor() {
+        struct Reach: Decodable { let reach, address: String? }
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent("device.json")),
+              let device = try? JSONDecoder().decode(Reach.self, from: data), device.reach == "on", device.address != nil else { return }
+        connect(Profile.primary, visible: false)
+    }
+    func connect(_ profile: Profile, attempts: Int = 0, replacing window: NSWindow? = nil, visible: Bool = true) {
         if profile.origin != nil { openWindow(profile, replacing: window); return }
         let directory = profile.directory(in: self.directory)
-        if attempts == 0 && !starting.insert(profile.id).inserted { return }
+        if attempts == 0 && !starting.insert(profile.id).inserted {
+            if visible && unseen.contains(profile.id) { DispatchQueue.main.asyncAfter(deadline: .now()+0.1) { self.connect(profile, replacing: window) } }
+            return
+        }
+        if attempts == 0 && !visible { unseen.insert(profile.id) }
         if let data = try? Data(contentsOf: directory.appendingPathComponent("desktop.json")),
            let info = try? JSONDecoder().decode(Endpoint.self, from: data), info.pid > 0, kill(info.pid,0) == 0 {
             starting.remove(profile.id)
+            unseen.remove(profile.id)
             endpoints[profile.id] = info
             if quitting { if starting.isEmpty { finishQuit() } }
-            else { openWindow(profile, replacing: window) }
+            else if visible { openWindow(profile, replacing: window) }
             return
         }
         if attempts == 0 {
@@ -84,10 +103,10 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
             do { try service.run() } catch { fail(error.localizedDescription, profile); return }
         }
         if attempts >= 100 { fail("Could not reach the local service. Check the desktop service log.", profile); return }
-        DispatchQueue.main.asyncAfter(deadline: .now()+0.1) { self.connect(profile, attempts: attempts + 1, replacing: window) }
+        DispatchQueue.main.asyncAfter(deadline: .now()+0.1) { self.connect(profile, attempts: attempts + 1, replacing: window, visible: visible) }
     }
     func fail(_ message: String, _ profile: Profile? = nil) {
-        if let profile { starting.remove(profile.id) }
+        if let profile { starting.remove(profile.id); unseen.remove(profile.id) }
         if quitting { if starting.isEmpty { finishQuit() }; return }
         let alert = NSAlert()
         alert.messageText = "Dispatch could not start"
@@ -131,12 +150,18 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         return alert.runModal() == .alertSecondButtonReturn
     }
     func quitServices() async -> Bool {
-        // Check every local profile before stopping any. Remote hosts own their lifecycle.
-        let services = endpoints.values.filter { kill($0.pid, 0) == 0 }
+        // Check every local profile before stopping any. Other devices own their lifecycle.
+        let known = Set(endpoints.values.map(\.pid))
+        var services = catalog.profiles.filter { $0.origin == nil }.compactMap(runningService)
         var count = 0, working = false
         do {
             for service in services {
-                let state = try await requestQuit(service, check: true)
+                let state: Activity
+                do { state = try await requestQuit(service, check: true) } catch {
+                    if known.contains(service.pid) { throw error }
+                    services.removeAll { $0.pid == service.pid }
+                    continue
+                }
                 count += state.running
                 working = working || state.working
             }

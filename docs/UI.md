@@ -51,7 +51,7 @@ At most one filled button is visible in a view. Labels say what happens: "Group"
 
 - A profile is what you are working on. It uses the round person icon and sits at the bottom of the sidebar.
 - A device is where a chat runs. It uses the laptop or server icon and sits beside the message box, as the only pill-shaped control there.
-- Never use one word for the other. Say "this computer" and the server's name, not "local", "remote" or "shared".
+- Never use one word for the other. A profile is "kept on" a device. Say "this computer" and the device's name, not "local", "remote", "shared" or "stored".
 - `Qr` in `components/ui/qr.jsx` draws one-time links, always dark on white.
 
 ## Widgets

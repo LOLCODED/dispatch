@@ -1,23 +1,45 @@
-# Profiles, devices and your own server
+# Profiles and devices
 
-## Profiles and devices
+- A **profile** is what you are working on: its chats, projects, widgets, Home and workflows. It is **kept on** one device, and your other devices can open it from there.
+- A **device** is a computer that runs dispatch. It holds agent sign-ins, repositories and terminals, and a chat runs on one of them.
 
-- A **profile** is what you are working on: its chats, projects, widgets, Home and workflows. It is stored only on this computer, or on a server so that several of your devices can open it.
-- A **device** is where a chat runs, and whose agent sign-ins it uses. It is either **this computer** or **a server**: another computer that runs dispatch and stays on.
-
-They are two separate choices. One server can do both jobs, but adding a server as a device never shares a profile, and storing a profile on a server never lets it run your chats. Each has its own page in **Settings**: **Profiles** and **Devices**.
+Every copy of dispatch can do the same things. A **server** is not a special kind: it is a device that stays on and has no screen of its own, so you reach it from your other devices.
 
 | | Profile | Device |
 |---|---|---|
 | Holds | Chats, projects, widgets, Home, workflows | Agent sign-ins, repositories, terminals |
 | Where you choose it | The bottom of the sidebar | Beside the message box |
-| Leaves this computer when | You store it on a server | You run a chat on a server: only that chat is sent |
+| Where you manage it | **Settings → Profiles** | **Settings → Devices** |
 
-## Before you start a server
+They are separate choices. With a profile that is kept on your server open, a chat can still run on this computer, on the server or on any other connected device.
 
-A server is for one owner on a private network. **A device with full access can run shell commands as the server's account.** Use a dedicated unprivileged account, devices you own and a private HTTPS address only you can reach. Keep work and personal sign-ins on separate servers or under separate accounts.
+## Before you let another device in
 
-Use a dedicated hostname and never publish it to the internet. The server listens on loopback only. Your private proxy must terminate HTTPS, keep the public-facing Host and Origin headers, path and cookies, and stream responses without buffering. Use a certificate your devices trust. Do not log request bodies or cookies.
+This is for one owner on a private network. **A chat can run shell commands on the device it runs on, and a browser gets full access to the device it opens.** Connect only devices you own, through a private HTTPS address only you can reach. Never publish that address to the internet. Keep work and personal sign-ins on separate devices or under separate accounts.
+
+dispatch itself listens on loopback only. A private proxy in front of it provides HTTPS. It must keep the public-facing Host and Origin headers, path and cookies, and stream responses without buffering. Use a certificate your devices trust, and do not log request bodies or cookies.
+
+## Connect two devices
+
+On the device you are using, choose **Settings → Devices → Connect a device**. With [Tailscale](https://tailscale.com/) running, dispatch asks each online device on your network whether it runs dispatch too and lists the ones that do. It looks only while this window is open. For any other address, choose **Enter an address instead**.
+
+Both devices then show the same number. Approve it on the other one, or decline if the numbers differ. If nobody is at the other device, use a one-time code from it instead. Requests expire after a few minutes, work once and are limited in number. Until you approve, a device learns only the other one's name and whether it stays on.
+
+When you approve a computer, you choose what it gets:
+
+| Permission | Allows |
+|---|---|
+| Open a profile | Reading and adding to that profile. Each profile kept on the device has its own switch |
+| Run chats here | Using this device's agent sign-ins, within its own limit |
+| Manage this device | Approving, changing and removing devices, moving profiles there and opening its screen. Treat it like full access |
+
+A phone or browser opens the device's address, chooses **Ask to join** and always gets full access.
+
+## Let other devices reach this computer
+
+A computer accepts nothing until you turn this on under **Settings → Devices**. dispatch suggests the command that gives it a private address, such as `tailscale serve --bg http://127.0.0.1:4318`. Run it yourself, then choose **Check and turn on**. dispatch turns it on only after this very computer answers at that address. It works while dispatch is running.
+
+Turning it on gives nobody access: you still approve each device. Chats from other devices also stay off until you choose the most access they may get.
 
 ## Set up a server
 
@@ -28,7 +50,7 @@ ORIGIN=https://your-private-host docker compose -f deploy/container/compose.yaml
 ORIGIN=https://your-private-host docker compose -f deploy/container/compose.yaml exec dispatch node bin/host.mjs setup
 ```
 
-**Without one**, on Linux or macOS, install Node.js 24 or later, Git and a Rust toolchain. Then, as the account that will own the work:
+**Without one**, on Linux or macOS, install Node.js 24 or later, Git and a Rust toolchain. Then, as a dedicated unprivileged account:
 
 ```sh
 npm ci
@@ -37,7 +59,7 @@ npm run host -- start --origin https://your-private-host
 npm run host -- setup
 ```
 
-Use the exact HTTPS address of your proxy, without a subpath. It forwards to `http://127.0.0.1:4318`. `--port` changes that. On a private tailnet, [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) can be the proxy: check `tailscale serve status` first, then run `tailscale serve 4318`.
+Use the exact HTTPS address of your proxy, without a subpath. It forwards to `http://127.0.0.1:4318`. `--port` changes that.
 
 `setup` runs in a second terminal and asks four things:
 
@@ -46,62 +68,40 @@ Use the exact HTTPS address of your proxy, without a subpath. It forwards to `ht
 3. **May your computers run chats here?** The answer is no until you change it, and it sets the most access any of them gets.
 4. **Your first device.** It prints a one-time link, the same link as a QR code, and a code. Whoever can use this terminal owns the server, so this proves it is yours.
 
-You can change all of this later on the server's own screen, under **Settings → Devices**. There, one window installs an agent, turns it on and opens its sign-in page. Data is in `~/.dispatch-host`. To use another directory, add `--data-dir` to every command.
+After the first device you no longer need the terminal: everything is on the server's own screen under **Settings → Devices**. `npm run host -- devices` and `npm run host -- revoke <id>` list and remove devices from a terminal. Data is in `~/.dispatch-host`. To use another directory, add `--data-dir` to every command.
 
-## Add a device
+## Run a chat on another device
 
-After the first device you no longer need the terminal.
-
-- **A phone or browser:** open the server's address and choose **Ask to join**.
-- **A computer with the app:** choose **Settings → Devices → Add a server** and enter the address.
-
-Both show a two-digit number. A device that already manages the server shows the same number and asks you to approve. Decline it if the numbers differ. Requests expire after a few minutes, work once and are limited in number. A device learns nothing about the server until you approve it.
-
-A browser always gets full access. A computer gets only what you leave on, starting with the first thing it asked for:
-
-| Permission | Allows |
-|---|---|
-| Open the stored profile | Reading and adding to it |
-| Run chats on this server | Using its agent sign-ins, within the server's own limit |
-| Manage its devices | Approving, changing and removing devices. Treat it like full access |
-
-**Add a device** in the same list makes a one-time link, QR code or code instead. The list shows each device's access and when it was last seen, and can rename or remove it. `npm run host -- devices` and `npm run host -- revoke <id>` do the same from a terminal.
-
-## Run a chat on a server
-
-Choose the server beside the message box. The choice shows whose accounts it uses, and stays hidden while you have only this computer.
+Choose the device beside the message box. The choice shows whose accounts it uses, and stays hidden while you have only this computer.
 
 - The chat keeps running when your computer is off. Progress, questions and approvals appear in the same chat, and any of your devices with the profile open can answer or stop it.
-- If this profile is not stored on that server, only this chat is sent: your message, attachments, and for a reply the first request and recent turns.
-- A chat starts at most once. If the server is off, the chat waits, and you can cancel it or run it here. If the connection dropped while sending, it cannot move until the server answers, because it may already have started.
-- Repositories match by their `origin` address. If the server lacks one, it offers to clone it with the server's own Git sign-in. Changes stay on the server until they are pushed.
-- Terminals stay on the device they run on. **Open this device** shows the server's own screen, which is also what a phone sees.
+- If this profile is not kept on that device, only this chat is sent: your message, attachments, and for a reply the first request and recent turns.
+- A chat starts at most once. If the device is off, the chat waits, and you can cancel it or run it here. If the connection dropped while sending, it cannot move until the device answers, because it may already have started.
+- Repositories match by their `origin` address. If the device lacks one, it offers to clone it with its own Git sign-in. Changes stay there until they are pushed.
+- Terminals stay on the device they run on. If you may manage a device, its menu opens its own screen, which is also what a phone sees.
 
-Personal computers never accept work from other devices.
+## Open and move profiles
 
-## Store a profile on a server
+The profile list at the bottom of the sidebar shows the profiles kept here and, under each connected device, the ones it lets you open.
 
-Choose **Settings → Profiles → Store this profile on a server**.
+**Settings → Profiles → Kept on** moves the open profile to another device that you may manage, or back. Moving copies everything first, and the old device then opens it from the new one.
 
-- **Copied:** every chat, including earlier ones, with its requests, final answers, project and repository names, changed file names, branches, commits and pull request links. Also widgets, the Home layout and workflows. Common token formats are removed first, but treat the copy as readable by anyone who can read the server's disk.
-- **Not copied:** terminals, tool output, file contents, settings and sign-ins. What a widget may read is approved on each device.
-- Work done offline follows later. If two devices reply to the same message, the later reply becomes a linked chat. The server refuses a device whose clock is more than five minutes ahead.
-- A workflow of a stored profile **runs on** exactly one place: a computer, only while it is on, or the server.
-- **Stop storing it there** removes other devices' chats from this computer and can delete what this one sent.
+- **What travels:** every chat with its requests, final answers, project and repository names, changed file names, branches, commits and pull request links. Also widgets, the Home layout and workflows. Common token formats are removed first, but treat the copy as readable by anyone who can read that device's disk.
+- **What stays:** terminals, tool output, file contents, settings and sign-ins. What a widget may read is approved on each device.
+- Work done offline follows later. If two devices reply to the same message, the later reply becomes a linked chat. A device whose clock is more than five minutes ahead is refused.
+- A workflow **runs on** exactly one device, and only while that device is on. A workflow whose device does not come along is paused.
+- A profile moves away from a computer only on that computer itself. A server lets go of one when you may manage it and nothing in it is running or unpushed. It keeps the old folder under `Moved profiles`.
+- After a profile moves, other devices that had it open are told and keep their copy.
 
-A server stores one profile. If it already has another, dispatch asks before combining them. For work and personal, use two servers.
+## Disconnect, delete and recover
 
-## Remove and recover
+- **Disconnect a device** under **Settings → Devices**. Copies of the profiles it keeps move from this computer to the system trash. The device keeps the originals.
+- **Delete a profile** from the profile list. dispatch lists uncommitted and unpushed work first, moves the profile to the system trash, and leaves your own repositories and other devices' copies alone. Stop its chats and terminals first. A profile kept on a server cannot be renamed or deleted from a browser: move it to a computer first.
+- **A lost device:** remove it under **Settings → Devices** on the device it could reach, or with `revoke`.
+- **Update a server:** finish active work, stop it, rebuild and start it with the same data directory and address. Devices stay connected. Connected devices need the same version of dispatch.
 
-- **Remove a server** under **Settings → Devices**. A profile stored there stays stored.
-- **Delete a profile** from the profile list at the bottom of the sidebar. dispatch lists uncommitted and unpushed work first, moves the profile to the system trash, and leaves your own repositories and other devices' copies alone. Stop its chats and terminals first.
-- **A lost device:** remove it under **Settings → Devices** from another one, or with `revoke`.
-- **Update a server:** finish active work, stop it, rebuild and start it with the same data directory and address. Devices stay connected.
-
-Earlier versions listed a server among your profiles. Such an entry is now under **Settings → Devices**, with its sign-in. If the server also stores your current profile, it is connected already and you can ask it to run chats. Otherwise choose **Connect**.
+Connections made before profiles could be kept on any device do not carry over. Connect those devices again.
 
 ## What has been verified
 
-Two dispatch services on one Linux computer, with separate data and a private HTTPS proxy between them, were run with Claude Code (Haiku): approving by number, a chat that finished while the asking computer's dispatch was stopped, a reply in the same session, and a code change that was checked and committed on the server. The container and `setup` were run too, including the Claude Code installer.
-
-Tested only with simulated agents: other providers, questions and approvals on a server, cloning, stored profiles and workflows. The macOS app's part has not been compiled or run yet.
+Tested with simulated agents and real processes: moving a profile to a server and back, opening it on another computer, several profiles on one server, and opening a computer to others. The macOS app has been compiled but not run.

@@ -26,3 +26,9 @@ jobs:
           name: browser-evidence
           path: test-results/
           retention-days: 7
+  mac-app:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: swiftc -typecheck desktop/main.swift desktop/Profiles.swift desktop/ProfileRemoval.swift desktop/Dictation.swift

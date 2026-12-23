@@ -25,12 +25,13 @@ function validCatalog({ profiles, current } = {}) {
     profiles.every(({ id, name, origin }) => uuid.test(id) && typeof name === 'string' && (!origin || serverOrigin(origin)));
 }
 
+// Swift writes ids in capitals, and other devices are given them as they are here.
 export function readCatalog(root) {
   const path = join(root, 'profiles.json');
   if (!existsSync(path)) return emptyCatalog();
   const catalog = JSON.parse(readFileSync(path, 'utf8'));
   if (!validCatalog(catalog)) throw new Error('The profile list is damaged. Your saved work has not been changed.');
-  return catalog;
+  return { ...catalog, current: catalog.current.toLowerCase(), profiles: catalog.profiles.map(profile => ({ ...profile, id: profile.id.toLowerCase() })) };
 }
 
 export function saveCatalog(root, catalog) {
