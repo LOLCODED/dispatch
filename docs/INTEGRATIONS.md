@@ -59,6 +59,7 @@ The module's default export is `createConnector(dispatch)`. The `dispatch` objec
 | `runProcess(command, args, { cwd, env, inheritEnv, timeoutMs, signal, maxOutput })` | Runs a process without a shell → `{ exitCode, output, timedOut, cancelled }` |
 | `localEnvironment(extra)` | A minimal environment (`PATH`, `HOME`, locale and similar) merged with `extra` |
 | `starterVersion` | `1` when `starter`, `project.create` and `repository.create` are understood |
+| `repositoriesVersion` | `1` when `repository.list` is understood |
 | `storageVersion` | `1` when `storage.list` and `storage.remove` are understood |
 | `git(cwd, args, { signal, timeoutMs })` | Runs Git with hooks off; resolves to its trimmed output, throws with `error.result` on failure |
 | `plainText(html)` | HTML to plain text |
@@ -190,6 +191,16 @@ In the desktop app and on a server, **New sketch** then appears under the chats,
 **Also create the private repository** is offered when a repository here already uses a connector with `repository.create`. The new one gets the same settings and switches as that repository, and dispatch pushes the first commit with this device's Git credentials. If that part fails, the repository stays usable here and the reason is shown.
 
 The folder is remembered per connector as `connectors.<id>.folder`; at first it is the folder that holds the latest repository using the connector. A connected device you may manage shows its starters on this one too, and opens its own screen to make it there.
+
+#### Repositories to add
+
+A connector for a code host can offer its repositories under **Library › Add a repository**. Give one read action the `repository.list` hook, only when `dispatch.repositoriesVersion === 1`.
+
+| Hook | Returns |
+|---|---|
+| `repository.list(ctx)` | The repositories this sign-in can reach, newest first, as `[{ name, url, private, updatedAt, settings? }]`. `url` is an HTTPS or SSH address without a sign-in in it; dispatch drops a row without one and shows at most 1,000. `settings` are the ones that must differ from the repository `ctx.settings` came from |
+
+`ctx.settings` comes from the latest repository that uses the connector, or holds the defaults. dispatch keeps the answer for a minute, searches in it, and clones with the Git sign-in of the device, never with the connector’s. A repository added this way starts with the connector on and those settings. Its write actions stay as the device has them.
 
 #### Storage it keeps on this device
 

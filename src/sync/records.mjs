@@ -1,4 +1,4 @@
-const kinds = new Set(['turn', 'chat', 'widget', 'home', 'project', 'workflow']), maxBody = 120_000;
+const kinds = new Set(['turn', 'chat', 'widget', 'home', 'project', 'workflow', 'repository', 'copy']), maxBody = 120_000;
 const idShape = /^[a-f0-9-]{1,64}$/;
 
 export function validRecord(record) {
@@ -24,6 +24,7 @@ export class RecordStore {
     this.db = db;
     this.one = db.prepare('SELECT * FROM sync_records WHERE kind=? AND id=?');
     this.every = db.prepare('SELECT * FROM sync_records ORDER BY seq');
+    this.kind = db.prepare('SELECT * FROM sync_records WHERE kind=? ORDER BY seq');
     this.after = db.prepare(`SELECT * FROM sync_records WHERE seq>? ORDER BY seq LIMIT ?`);
     this.waiting = db.prepare(`SELECT * FROM sync_records WHERE unsent=1 ORDER BY seq LIMIT ?`);
     this.count = db.prepare('SELECT COUNT(*) AS total FROM sync_records WHERE unsent=1');
@@ -33,7 +34,7 @@ export class RecordStore {
   }
   get(kind, id) { return read(this.one.get(kind, id)); }
   all() { return this.every.all().map(read); }
-  of(kind) { return this.all().filter(record => record.kind === kind); }
+  of(kind) { return this.kind.all(kind).map(read); }
   since(seq, limit) { return this.after.all(seq, limit).map(read); }
   unsent(limit) { return this.waiting.all(limit).map(read); }
   get pending() { return this.count.get().total; }

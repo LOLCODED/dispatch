@@ -49,11 +49,27 @@ At most one filled button is visible in a view. Labels say what happens: "Group"
 
 A notice that waits for something measurable holds `NoticeProgress`.
 
+## Tooltips (hard rule)
+
+Every icon that is a control or carries meaning says what it is on hover and on keyboard focus. There are no exceptions, on any screen.
+
+- `IconButton` does it by itself. For any other element, give it a `title` or an `aria-label`: `TooltipLayer`, mounted once for the whole app, shows it. Do not build another tooltip.
+- An icon that only repeats the word beside it is decoration: `aria-hidden="true"`.
+- Say what a press does ("Bring billing to this computer"), or what a mark means ("Also on Home PC"). A control that cannot be used here says why, so use `aria-disabled` rather than hiding the reason.
+- `tests/e2e/tooltips.spec.mjs` opens every screen and fails on an icon without a name. Add a new screen to its list.
+
+## Show it, then let it be changed
+
+- Show state as a picture with a word or a mark, not as a sentence. The thing that shows a state is also what changes it.
+- What is normal gets no mark. Mark only what differs, and put the fix beside what needs the owner.
+- `ChoiceTile` in `components/ui/choice-tile.jsx` is a choice shown as an icon with a word.
+- A list that can grow to hundreds shows what needs the owner and the latest few. A search finds the rest.
+
 ## Modals, pages and popovers
 
 - `Modal`: a short form about one thing, such as a project. It has a title, a close button and its actions in the footer. Add `persistent` while it runs something, so Escape or a click outside cannot end it.
 - Page: work you return to or link to, such as a chat or settings.
-- Popover or menu: a choice that takes effect at once.
+- `Popover` or menu: a choice that takes effect at once.
 
 ## Setup
 

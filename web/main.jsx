@@ -26,6 +26,8 @@ import { Profiles } from '@/pages/Profiles';
 import { Start } from '@/pages/Start';
 import { Devices } from '@/pages/Devices';
 import { JoinRequests } from '@/components/devices/JoinRequests';
+import { Library } from '@/pages/Library';
+import { TooltipLayer } from '@/components/TooltipLayer';
 import { Workflows } from '@/pages/Workflows';
 import { Sessions, DetachedPanel } from '@/pages/Sessions';
 import './styles.css';
@@ -44,6 +46,7 @@ function route(path, finishSetup, desktop) {
   if (desktop && path === '/chats') return <main className="chats-page"><ChatList path={path} roomy/></main>;
   if (path === '/director' || (desktop && path === '/')) return <Home/>;
   if (path === '/sessions') return <Sessions/>;
+  if (desktop && path === '/library') return <Library/>;
   if (path === '/workflows' || path === '/activity') return <Workflows/>;
   if (path === '/') return <Work/>;
   if (desktop && path === '/welcome') return <Start onFinish={finishSetup}/>;
@@ -95,4 +98,4 @@ function App() {
 }
 
 redirectMovedSettings();
-createRoot(document.getElementById('root')).render(<ThemeProvider><PreferencesProvider><WorkspaceProvider><App/><OpeningReveal/></WorkspaceProvider></PreferencesProvider></ThemeProvider>);
+createRoot(document.getElementById('root')).render(<ThemeProvider><PreferencesProvider><WorkspaceProvider><App/><OpeningReveal/><TooltipLayer/></WorkspaceProvider></PreferencesProvider></ThemeProvider>);

@@ -89,13 +89,27 @@ Choose the device beside the message box. The choice shows whose accounts it use
 - If this computer lacks a repository of the chat, **Clone it here** clones it with this computer’s own Git sign-in into `~/dispatch-repositories` and adds it. **I already have it** picks a folder instead, and only accepts one with the same `origin`. It is added without checks or setup commands, so nothing in it runs until you choose them.
 - Terminals stay on the device they run on. If you may manage a device, its menu opens its own screen, and **Open on** in a chat goes straight to that chat there. That screen is also what a phone sees.
 
+## Library: your repositories on every device
+
+**Library** in the sidebar lists the repositories of the open profile, however many devices have them. The device that keeps the profile is where they belong, so one that is there has no mark. A small icon shows a copy on another device, and anything that needs you comes first with its fix beside it.
+
+- **The plus button** adds a repository: pick one from the code hosts you connected, such as GitHub, or paste a Git address. It is cloned on the device that keeps the profile, or on this one when there is no other. Both devices are asked what they can reach.
+- **Bring it here** clones a repository with this device’s own Git sign-in. **Take it off** removes it from dispatch on this device only: its folder and chats stay, and it comes back as it was. That is refused while a chat uses it or it has commits that were not pushed.
+- **Put on** hands a repository to the device that keeps the profile. Its commits are pushed first, without force, then that device clones it. If it has no Git address, dispatch offers to make a private repository on the code host you already use. That device must let this one run chats.
+- **What follows a repository:** its name, base branch, what happens to finished work, where chats start, notes, review and evidence switches, the co-author line, agent rules and protected paths. A change on one device reaches the others.
+- **Commands** such as checks and setup follow too, but wait until you allow them on each device, because they run there. A device that manages the server allows them there when it puts the repository on it.
+- **What stays:** access, connections, network, databases, services, and any line that looks like a secret.
+- Git stays the master copy of the code. dispatch never merges or overwrites anything in your folders.
+
+New chats start on the device that keeps the profile when it stays on and can run them. You can choose another device beside the message box.
+
 ## Open and move profiles
 
 The profile list at the bottom of the sidebar shows the profiles kept here and, under each connected device, the ones it lets you open.
 
 **Settings → Profiles → Kept on** moves the open profile to another device that you may manage, or back. Moving copies everything first, and the old device then opens it from the new one.
 
-- **What travels:** every chat with its requests, final answers, project and repository names, changed file names, branches, commits and pull request links. Also projects, widgets, the Home layout and workflows. A project lists the repositories a device has, and picks up the others once they are added there; a repository without an `origin` address stays with its device. Common token formats are removed first, but treat the copy as readable by anyone who can read that device's disk.
+- **What travels:** every chat with its requests, final answers, project and repository names, changed file names, branches, commits and pull request links. Also projects, widgets, the Home layout, workflows, and the list of repositories with the settings named under Library. A project lists the repositories a device has, and picks up the others once they are added there; a repository without an `origin` address stays with its device. Common token formats are removed first, but treat the copy as readable by anyone who can read that device's disk.
 - **What stays:** terminals, tool output, file contents, settings and sign-ins. What a widget may read is approved on each device.
 - Work done offline follows later. If two devices reply to the same message, the later reply becomes a linked chat. A device whose clock is more than five minutes ahead is refused.
 - A workflow **runs on** exactly one device, and only while that device is on. A workflow whose device does not come along is paused.

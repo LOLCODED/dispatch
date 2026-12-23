@@ -56,6 +56,13 @@ export const missingOn = (self, server, remotes = []) => (self.connections ?? []
   return on && there && there.state !== 'ready' && !(delivers && deliversWithout(server, id, remotes));
 });
 
+// A new chat runs where the profile is kept, because everything in it is there and keeps going. A repository that only this
+// computer can reach, or a server that is off, leaves it here.
+export function usualDevice({ shared, usable, self }, projectId) {
+  const home = usable.find(server => server.origin === shared.origin && server.online && server.staysOn);
+  return home && (!projectId || projectId === 'auto' || self.repositories?.[projectId]) ? home.origin : '';
+}
+
 // The server a turn ran on, if this computer may still run chats there.
 export function serverOf(device, { shared, usable }) {
   const origin = device === 'server' ? shared.origin : device?.startsWith('server:') ? device.slice(7) : null;

@@ -1,0 +1,10 @@
+.choice-tiles { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:6px; }
+.choice-tile { height:auto; min-height:64px; flex-direction:column; justify-content:flex-start; gap:6px; padding:11px 4px 9px; border-radius:var(--radius-box); background:var(--secondary); color:var(--muted-foreground); font-size:var(--text-small); line-height:1.25; white-space:normal; }
+.choice-tile svg { width:20px; height:20px; flex:none; }
+.choice-tile span { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.choice-tile:hover { color:var(--foreground); }
+.choice-tile[aria-pressed=true],.choice-tile[aria-pressed=true]:hover { background:color-mix(in srgb,var(--primary) 24%,var(--card)); color:var(--foreground); }
+.choice-tile[aria-pressed=true] svg { color:var(--success); }
+.choice-tile[data-warn] svg { color:var(--attention); }
+.choice-tile[aria-disabled=true] { cursor:default; }
+.choice-tile[aria-disabled=true]:not([aria-pressed=true]):hover { color:var(--muted-foreground); }

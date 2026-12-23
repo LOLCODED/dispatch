@@ -42,6 +42,7 @@ test('declares its actions, settings and mark so dispatch can switch each one of
   assert.deepEqual(Object.entries(connector.actions).map(([id, action]) => [id, action.access, Object.keys(action.hooks)]), [
     ['push', 'write', ['delivery.push']], ['openPullRequest', 'write', ['delivery.openPullRequest', 'delivery.describe']],
     ['readPullRequests', 'read', ['delivery.findPullRequest', 'delivery.reviews', 'workflow.inbox']], ['readChecks', 'read', ['delivery.checks', 'delivery.checkLogs']],
+    ['listRepositories', 'read', ['repository.list']],
   ]);
   assert.deepEqual(Object.entries(connector.settings).map(([key, setting]) => [key, setting.type, setting.default]), [['remote', 'string', 'origin'], ['draft', 'boolean', true]]);
   assert.match(connector.icon, /^M12/);
@@ -168,4 +169,15 @@ test('its installer needs no administrator, checks the download and writes to th
     execFileSync('/bin/sh', ['-n', '-c', command]);
   }
   assert.match(setup.signIn, /^gh auth login .*--web && gh auth setup-git/);
+});
+
+test('lists every repository the login reaches, a page at a time and at most five', async () => {
+  const row = index => ({ name: `team/app-${index}`, url: `https://github.com/team/app-${index}.git`, private: true, updatedAt: '2026-01-01T00:00:00Z' });
+  const pages = sizes => github((command, args) => { const page = Number(/page=(\d+)$/.exec(args[1] ?? '')?.[1]); return page ? { output: JSON.stringify(Array.from({ length: sizes[page - 1] ?? 100 }, (_, index) => row(page * 1000 + index))) } : undefined; });
+  const some = pages([100, 3]), endless = pages([]);
+  assert.equal((await some.hook('repository.list')(some.ctx())).length, 103);
+  assert.equal((await endless.hook('repository.list')(endless.ctx())).length, 500);
+  assert.equal(endless.gh().length, 5);
+  const out = github(() => ({ exitCode: 1, output: 'gh auth login' }));
+  await assert.rejects(out.hook('repository.list')(out.ctx()), /not logged in/);
 });

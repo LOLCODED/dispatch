@@ -8,7 +8,7 @@ export const hookNames = new Set([
   'workflow.inbox', 'workflow.merge', 'workflow.scan', 'ticket.detect', 'ticket.read', 'chat.match', 'chat.preview', 'ticket.revision', 'ticket.comment', 'ticket.states', 'ticket.setState',
   'database.url', 'database.connect', 'database.disconnect', 'database.query', 'database.provision', 'database.release', 'database.snapshot', 'database.changes',
   'delivery.push', 'delivery.findPullRequest', 'delivery.openPullRequest', 'delivery.describe', 'delivery.checks', 'delivery.checkLogs', 'delivery.reviews',
-  'project.create', 'repository.create', 'storage.list', 'storage.remove',
+  'project.create', 'repository.create', 'repository.list', 'storage.list', 'storage.remove',
   ...runEvents,
 ]);
 
@@ -129,6 +129,7 @@ export function validateConnector(connector) {
   if (hooks.has('database.snapshot') !== hooks.has('database.changes')) fail(connector, 'database.snapshot and database.changes come together.');
   if (hooks.has('delivery.openPullRequest') && !hooks.has('delivery.push')) fail(connector, 'delivery.openPullRequest needs delivery.push.');
   for (const hook of ['project.create', 'repository.create']) if (Object.values(connector.actions).some(action => action.hooks?.[hook] && action.access !== 'write')) fail(connector, `${hook} needs a write action.`);
+  if (Object.values(connector.actions).some(action => action.hooks?.['repository.list'] && action.access !== 'read')) fail(connector, 'repository.list needs a read action.');
   validateStarter(connector, hooks);
   validateStorage(connector, hooks);
   validateSetup(connector, connector.setup);

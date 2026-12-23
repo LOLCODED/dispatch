@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { Button } from '@/components/ui/button';
 import { useDevices } from '@/lib/devices';
-import { MessageSquare, Plus, SquareTerminal, Workflow, Search, Settings, PanelLeft, Puzzle, X, CircleUserRound, Server, Undo2, ChevronsUpDown, LogOut } from 'lucide-react';
+import { Library, MessageSquare, Plus, SquareTerminal, Workflow, Search, Settings, PanelLeft, Puzzle, X, CircleUserRound, Server, Undo2, ChevronsUpDown, LogOut } from 'lucide-react';
 import { needsAttention, workflowKey } from '../../src/workflow-definition.mjs';
 import { Logo } from './Logo';
 import { extensionPath } from './ExtensionFrame';
@@ -16,7 +16,7 @@ import { byText, filterSort, textMatches } from '@/lib/list-view.mjs';
 import { api, Link, navigate, preference, savePreference, useWorkspace } from '@/lib/workspace';
 import { appShortcut, canSwitchProfiles, onProfileName, profileName, searchShortcutLabel, showProfiles } from '@/lib/shell.mjs';
 
-const pages = [['/sessions', 'CLI', SquareTerminal], ['/workflows', 'Workflows', Workflow]];
+const pages = [['/library', 'Library', Library], ['/sessions', 'CLI', SquareTerminal], ['/workflows', 'Workflows', Workflow]];
 const searchDelayMs = 180;
 
 function useMessageMatches(query) {

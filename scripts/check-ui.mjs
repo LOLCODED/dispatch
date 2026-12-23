@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const root = join(import.meta.dirname, '..'), baselinePath = join(root, 'web/ui-baseline.json');
-const library = /^web\/(?:components\/(?:ui\/|IconButton|Select|SearchSelect|Switch|Checkbox)|lib\/)/;
+const library = /^web\/(?:components\/(?:ui\/|IconButton|TooltipLayer|Select|SearchSelect|Switch|Checkbox)|lib\/)/;
 const rules = {
   'raw-button': { files: /\.jsx$/, pattern: /<button\b/g, fix: 'Use Button or IconButton.' },
   'own-dialog': { files: /\.jsx$/, pattern: /<(?:Alert)?Dialog\.Content\b/g, fix: 'Use Modal from components/ui/modal.' },

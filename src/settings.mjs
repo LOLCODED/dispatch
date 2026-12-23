@@ -18,7 +18,7 @@ const boolean = { type: 'boolean' }, json = { type: 'json' }, text = { type: 'st
 
 // Run state, caches and records dispatch keeps for itself; none of them is a setting.
 // modelRouting is left by older versions and no longer read.
-export const internalStateKeys = ['version', 'runs', 'tasks', 'projects', 'board', 'brain', 'modelCatalog', 'providerLimits', 'setupCompletedAt', 'connectorPlugins', 'modelRouting'];
+export const internalStateKeys = ['version', 'runs', 'tasks', 'projects', 'board', 'brain', 'modelCatalog', 'providerLimits', 'setupCompletedAt', 'connectorPlugins', 'modelRouting', 'restingProjects'];
 // Repository fields that identify it or are derived from its folder.
 export const internalProjectKeys = ['id', 'repositoryPath', 'provider', 'maxRepairs', 'git', 'connectorMemory'];
 

@@ -3,8 +3,8 @@ import { InputError } from '../engine.mjs';
 import { validRecord } from './records.mjs';
 
 const pageSize = 200, maxAheadMs = 300_000;
-export const keeperId = 'server', syncVersion = 4;
-const needs = { push: 'profile', changes: 'profile', erase: 'profile', slot: 'profile', offer: 'profile', stored: 'profile', connection: 'manage', run: 'run', runs: 'run', command: 'run', diff: 'run' };
+export const keeperId = 'server', syncVersion = 5;
+const needs = { push: 'profile', changes: 'profile', erase: 'profile', slot: 'profile', offer: 'profile', stored: 'profile', connection: 'manage', run: 'run', runs: 'run', command: 'run', diff: 'run', repository: 'run' };
 
 // One profile, kept on this device for the others that may open it. The device's front door decides who gets here and
 // says what they may do; this only knows its own profile.
@@ -45,6 +45,15 @@ export class ProfileKeeper {
     return { yours: this.slotOwner.get(key).device === device.id };
   }
 
+  // A repository of the profile someone puts on this device. Its commands may run here at once only when the device that
+  // asked manages this one, because it can already change everything here.
+  repository(device, { action, remote, name, place, allow }) {
+    if (this.sync.limit === 'off') throw new InputError(`${this.sync.device.name} does not run chats for others. Turn that on in its settings, under Devices.`, 409);
+    if (action === 'offered') return this.sync.library.hosts.list();
+    if (typeof remote !== 'string' || typeof name !== 'string' || !name.trim() || name.length > 100) throw new InputError('Unsupported repository. Update dispatch on both sides.');
+    return this.sync.library.receive({ remote, name, place, allow: device.access.includes('manage') ? allow : null });
+  }
+
   async perform(device, action, data) {
     const need = needs[action];
     if (need && !device.access.includes(need)) throw new InputError('This device has not been allowed to do that.', 403);
@@ -52,7 +61,7 @@ export class ProfileKeeper {
     const actions = {
       stored: () => this.identity.ensure(), offer: () => this.identity.adopt(data), describe: () => this.details.read(), connection: () => this.details.setConnection(data),
       push: () => this.push(device, data), changes: () => this.changes(data), erase: () => ({ erased: this.records.eraseDevice(device.id) }), slot: () => this.slot(device, data),
-      run: () => this.runs.accept(device, data), runs: () => this.runs.list(device, data).then(chats => ({ chats })), command: () => this.runs.command(device, data), diff: () => this.runs.diff(device, data),
+      run: () => this.runs.accept(device, data), runs: () => this.runs.list(device, data).then(chats => ({ chats })), command: () => this.runs.command(device, data), diff: () => this.runs.diff(device, data), repository: () => this.repository(device, data),
       forget: () => { this.runs.forgetDevice(device.id); return { forgotten: true }; },
     };
     if (!Object.hasOwn(actions, action)) throw new InputError('Not found', 404);

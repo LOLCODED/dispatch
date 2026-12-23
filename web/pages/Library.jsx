@@ -1,0 +1,60 @@
+import { useRef, useState } from 'react';
+import { History, Monitor, Search, TriangleAlert } from 'lucide-react';
+import { SearchInput } from '@/components/ListControls';
+import { AddRepository } from '@/components/library/AddRepository';
+import { RepositoryRow } from '@/components/library/RepositoryRow';
+import { Button } from '@/components/ui/button';
+import { Notice, NoticeAction, Problem } from '@/components/ui/notice';
+import { libraryView, needOf } from '@/lib/library.mjs';
+import { useLibrary } from '@/lib/use-library';
+import './library.css';
+
+function Filter({ icon: Icon, label, count, on, onChoose }) {
+  return <Button variant="ghost" size="sm" aria-pressed={on} aria-label={count === undefined ? label : `${label}, ${count}`} title={label} onClick={onChoose}><Icon aria-hidden="true"/>{count}</Button>;
+}
+
+function Filters({ data, value, onChange }) {
+  const { items, home } = data, needs = items.filter(needOf).length;
+  return <div className="library-filters" role="group" aria-label="Show">
+    <Filter icon={History} label="Recent" on={value === 'recent'} onChoose={() => onChange('recent')}/>
+    {home && !home.here && <Filter icon={Monitor} label="On this computer" count={items.filter(item => item.project).length} on={value === 'here'} onChoose={() => onChange('here')}/>}
+    <Filter icon={TriangleAlert} label="Needs you" count={needs} on={value === 'needs'} onChoose={() => onChange('needs')}/>
+  </div>;
+}
+
+const headings = { recent: [History, 'Recent'], here: [Monitor, 'On this computer'], found: [Search, 'Found'] };
+function Section({ kind, urgent, rows, ...shared }) {
+  if (!rows.length) return null;
+  const [Icon, label] = urgent ? [TriangleAlert, 'Needs you'] : headings[kind];
+  return <section aria-label={label}><h2 data-urgent={urgent || undefined}><Icon size={14} aria-hidden="true"/>{label}</h2>
+    <ul className="library-grid" data-urgent={urgent || undefined}>{rows.map(item => <RepositoryRow key={item.id} item={item} urgent={urgent} {...shared}/>)}</ul></section>;
+}
+
+const emptyText = (query, filter) => query ? `Nothing called “${query}”.` : filter === 'needs' ? 'Nothing needs you.' : 'No repositories yet. Add the first one with the plus button.';
+
+// Says what became of the folder, because taking a repository off a device sounds like deleting it.
+function TakenOff({ item, onUndo, onDismiss }) {
+  return <Notice kind="note" title={`${item.name} is off this computer.`} onDismiss={onDismiss} actions={item.remote && <NoticeAction kind="note" secondary onClick={onUndo}>Undo</NoticeAction>}>Its folder is still in {item.folder}.</Notice>;
+}
+
+export function Library() {
+  const { data, error, busy, act, clearError } = useLibrary(), [query, setQuery] = useState(''), [filter, choose] = useState('recent'), [taken, setTaken] = useState(null), bar = useRef(null);
+  if (!data) return <main className="library-page"><h1>Library</h1>{error ? <Problem>{error}</Problem> : <p className="muted" role="status">Looking at your repositories…</p>}</main>;
+  const { needs, rows, more } = libraryView(data.items, { query, filter }), kind = query.trim() ? 'found' : filter;
+  const perform = async (action, id, input) => {
+    const item = data.items.find(entry => entry.id === id), done = await act(action, id, input);
+    setTaken(done && action === 'remove' ? item : null);
+  };
+  const shared = { data, busy: Boolean(busy), act: perform };
+  return <main className="library-page"><div className="library-box">
+    <header ref={bar}><h1>Library <small>{data.items.length}</small></h1>
+      <SearchInput value={query} onChange={setQuery} label="Find a repository" placeholder="Find a repository"/>
+      <Filters data={data} value={filter} onChange={choose}/><AddRepository items={data.items} home={data.home} busy={Boolean(busy)} onAdd={address => perform('add', null, { address })}/></header>
+    {error && <Problem onDismiss={clearError}>{error}</Problem>}
+    {taken && <TakenOff item={taken} onUndo={() => perform('bring', taken.id)} onDismiss={() => setTaken(null)}/>}
+    <Section urgent rows={needs} {...shared}/>
+    <Section kind={kind} rows={rows} {...shared}/>
+    {!needs.length && !rows.length && <p className="library-empty">{emptyText(query.trim(), filter)}</p>}
+    {more > 0 && <Button variant="ghost" className="library-more" onClick={() => bar.current.querySelector('input').focus()}><Search aria-hidden="true"/>{query.trim() ? `${more} more, keep typing` : `Search ${more} more`}</Button>}
+  </div></main>;
+}

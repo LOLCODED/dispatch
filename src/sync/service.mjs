@@ -11,6 +11,7 @@ import { RepositoryRemotes, shareable, signature, turnBody } from './collect.mjs
 import { keeperId } from './keeper.mjs';
 import { ProfileIdentity } from './identity.mjs';
 import { ProfileRecords } from './profile.mjs';
+import { LibraryRecords } from '../library/records.mjs';
 import { RecordStore, validRecord } from './records.mjs';
 import { SyncRemote } from './remote.mjs';
 import { buildThreads, transcript } from './threads.mjs';
@@ -38,6 +39,7 @@ export class SyncService {
     this.identity = new ProfileIdentity(engine.store.db);
     this.details = new DeviceDetails(live, this.remotes);
     this.profile = new ProfileRecords({ live, sync: this, remotes: this.remotes });
+    this.repositories = new LibraryRecords({ live, sync: this });
     live.workflowLimit = policy => this.profile.limitFor(policy);
   }
 
@@ -76,9 +78,9 @@ export class SyncService {
     const { config } = this;
     try {
       await this.collect();
-      if (this.settled) await this.profile.collect();
+      if (this.settled) { await this.profile.collect(); await this.repositories.level(); }
       if (config) { await this.meet(); await this.push(); await this.pull(); }
-      if (this.active) await this.profile.apply();
+      if (this.active) { await this.profile.apply(); await this.repositories.level(); }
       if (config && !this.settled) this.remember({ settled: true });
       this.workflows = this.active ? await this.profile.list() : [];
       Object.assign(this, { problem: null, syncedAt: new Date().toISOString(), delay: this.everyMs });

@@ -29,6 +29,7 @@ import { providerStates, withUserPrograms } from './provider-setup.mjs';
 import { hostSetup } from './devices/host-setup.mjs';
 import { Door, DoorLink } from './devices/door.mjs';
 import { LocalCopies } from './devices/local-copies.mjs';
+import { Library, libraryRoute } from './library/library.mjs';
 import { LocalServices } from './devices/local-services.mjs';
 import { contentsOf, removalReport } from './devices/removal.mjs';
 import { firstServerProfile, firstStart } from './devices/opening.mjs';
@@ -284,6 +285,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         const away = front || req.headers['x-dispatch-away'] === '1';
         if (away && (path === '/api/desktop/quit' || path === '/api/folders/pick' || /^\/api\/runs\/[a-f0-9-]+\/open$/.test(path))) throw new InputError('Do this on the device itself. Use the folder browser to select a path on it.', 403);
         if (path === '/api/shared' || path.startsWith('/api/shared/')) { const result = await sharedRoute({ sync, live }, req, path, jsonBody); if (result) return json(res, ...result); }
+        const shelf = await libraryRoute(devices.library, req, path, jsonBody);
+        if (shelf) return json(res, ...shelf);
         const device = await devicesRoute(devices, req, path, jsonBody, runBodyLimit);
         if (device) return json(res, ...device);
         const reply = path.match(/^\/api\/director\/messages\/([a-f0-9-]+)$/);
@@ -574,7 +577,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         return json(res, 200, engine.cancel(cancel[1]));
       }
       if (await evidenceRoute({ live, engine, viewRun, traceViewer }, req, res, url, path)) return;
-      const clientRoute = (desktop && /^\/(?:director|sessions|activity|workflows|chats|(?:projects|shared)\/[a-f0-9-]+)$/.test(path)) || /^\/(?:welcome|setup(?:\/keyboard|\/integrations|\/profiles|\/devices)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
+      const clientRoute = (desktop && /^\/(?:director|library|sessions|activity|workflows|chats|(?:projects|shared)\/[a-f0-9-]+)$/.test(path)) || /^\/(?:welcome|setup(?:\/keyboard|\/integrations|\/profiles|\/devices)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
       const clientAsset = /^\/assets\/[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(path);
       if (req.method === 'GET' && (clientRoute || clientAsset)) {
         const name = clientRoute ? 'index.html' : path, content = appAssets.get(name);
@@ -610,9 +613,9 @@ function connectDevices({ engine, live, sync, thisDevice, terminals, headless, r
   const runs = new HostRuns({ live, thisDevice, projectOf: remote => sync.projectOf(remote), remotes: sync.remotes, storedProfile: () => sync.identity.current, clone: options.clone });
   const keeper = new ProfileKeeper({ db: engine.store.db, records: sync.records, identity: sync.identity, runs, details: sync.details, sync });
   const door = thisDevice.root === engine.dataDir ? new Door({ device: thisDevice, profiles, keeper, send, headless }) : null;
-  const copies = new LocalCopies({ live, sync, clone: options.clone });
-  Object.assign(sync, { servers, keeper });
-  return { engine, live, sync, copies, device: thisDevice, profiles, terminals, servers, joining, keeper, door, headless, send, network: { nearby: [], suggested: null }, link: new DoorLink({ device: thisDevice, profiles, door }) };
+  const copies = new LocalCopies({ live, sync, clone: options.clone }), library = new Library({ live, sync, copies, servers });
+  Object.assign(sync, { servers, keeper, library });
+  return { engine, live, sync, copies, library, device: thisDevice, profiles, terminals, servers, joining, keeper, door, headless, send, network: { nearby: [], suggested: null }, link: new DoorLink({ device: thisDevice, profiles, door }) };
 }
 
 // A server's profiles all run from the start, so their workflows keep their times. On a computer, the app starts them.

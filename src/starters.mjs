@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { delivers } from './connectors/contract.mjs';
 import { active, permitted } from './connectors/settings.mjs';
 import { commitIdentity } from './commit-identity.mjs';
 import { InputError } from './engine.mjs';
 import { localPath } from './folders.mjs';
+import { withHost } from './library/hosts.mjs';
 import { git } from './local-tools.mjs';
 import { insideRepository } from './new-repository.mjs';
 
@@ -43,7 +43,7 @@ export class Starters {
 
   // The code host and its settings come from a repository that already uses one, the latest of the same kind first.
   hostFor(connector) {
-    for (const project of [...this.using(connector).reverse(), ...[...this.live.projects].reverse()]) {
+    for (const project of [...(connector ? this.using(connector).reverse() : []), ...[...this.live.projects].reverse()]) {
       const found = this.live.registry.withHook('repository.create').find(({ connector: host }) => active(project, host));
       if (found) return { ...found, project };
     }
@@ -107,9 +107,8 @@ export class Starters {
   async publish({ connector, project: like }, project) {
     const path = project.repositoryPath, origin = await git(path, ['remote', 'get-url', 'origin']).catch(() => null);
     const made = await this.service.invoke(like, connector.id, 'repository.create', [{ workspace: path, name: basename(path), remote: origin }]);
-    const others = Object.fromEntries(Object.entries(project.connectors).filter(([id, { enabled }]) => enabled && id !== connector.id && delivers(this.live.registry.get(id) ?? { actions: {} })).map(([id]) => [id, { enabled: false }]));
     const { actions, settings } = like.connectors[connector.id];
-    this.live.setConnector(project.id, { ...others, [connector.id]: { enabled: true, actions, settings: { ...settings, ...made?.settings } } });
+    this.live.setConnector(project.id, withHost(this.live.registry, project.connectors, connector.id, { enabled: true, actions, settings: { ...settings, ...made?.settings } }));
     if (!origin) await git(path, ['remote', 'add', 'origin', made.url]);
     try { await git(path, ['push', '-u', 'origin', project.baseBranch], { timeoutMs: pushTimeoutMs }); }
     catch (error) { throw new Error(`The private repository was made, but the first push did not go through: ${(error.result?.output ?? error.message).trim().slice(-400)}`); }

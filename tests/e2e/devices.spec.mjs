@@ -381,8 +381,7 @@ test('A chat about to run without a connection says so once, and offers to turn 
   await opened(page);
   const { calls } = await openDevices(page, request);
   await page.goto('/');
-  await page.getByRole('button', { name: /^Runs on This computer/ }).click();
-  await page.getByRole('menuitem', { name: /Shed/ }).click();
+  await expect(page.getByRole('button', { name: /^Runs on Shed/ })).toBeVisible();
   const notice = composer(page).getByRole('status').filter({ hasText: 'GitHub is turned off on Shed' });
   await expect(notice).toContainText('A chat there cannot use it');
   await notice.getByRole('button', { name: 'Turn on' }).click();

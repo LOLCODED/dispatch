@@ -19,11 +19,13 @@ export class ProfileRecords {
     const { db } = live.engine.store;
     db.exec('CREATE TABLE IF NOT EXISTS profile_agreed (kind TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, local TEXT, mark TEXT, PRIMARY KEY (kind, id))');
     this.every = db.prepare('SELECT * FROM profile_agreed WHERE kind=?');
+    this.one = db.prepare('SELECT * FROM profile_agreed WHERE kind=? AND id=?');
     this.write = db.prepare('REPLACE INTO profile_agreed VALUES (?,?,?,?,?)');
     this.empty = db.prepare('DELETE FROM profile_agreed');
   }
   get state() { return this.live.engine.store.state; }
   agreed(kind) { return new Map(this.every.all(kind).map(row => [row.id, read(row)])); }
+  agreedOne(kind, id) { const row = this.one.get(kind, id); return row ? read(row) : null; }
   agree(kind, id, body, { local = null, mark = null } = {}) { this.write.run(kind, id, JSON.stringify(body), local, mark); }
   forget() { this.empty.run(); this.problems.clear(); }
 

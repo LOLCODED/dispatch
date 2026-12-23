@@ -30,7 +30,7 @@ import { CommandTextarea } from '@/components/CommandTextarea';
 import { widgetCommand } from '../../src/widget-layout.mjs';
 import { useReducedMotionConfig } from 'motion/react';
 import { DeviceNote, DevicePicker } from '@/components/devices/DevicePicker';
-import { useDevices } from '@/lib/devices';
+import { useDevices, usualDevice } from '@/lib/devices';
 import { openStarter } from '@/lib/starters';
 import { onCompose, useHomeWidgets } from '@/lib/widgets';
 const starterPrefix = 'new:';
@@ -48,7 +48,9 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
     [access, setAccess] = useState(''),
     [model, setModel] = useState(() => savedModel?.model ? savedModel : null);
   const pendingModel = useRef(null);
-  const devices = useDevices(), [device, setDevice] = useState(''), server = devices.usable.find(item => item.origin === device);
+  const devices = useDevices(), [device, setDevice] = useState(''), server = devices.usable.find(item => item.origin === device), placed = useRef(false);
+  const chooseDevice = value => { placed.current = true; setDevice(value); setModel(value ? null : savedModel?.model ? savedModel : null); fail(''); }, usual = usualDevice(devices, projectId);
+  useEffect(() => { if (usual && !placed.current) chooseDevice(usual); }, [usual]);
   const [busy, setBusy] = useState(false),
     [error, fail] = useState(''),
     [topic, setReply] = useState(null);
@@ -280,7 +282,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         {mode !== 'search' && <AttachButton attachments={attachments} disabled={busy}/>}
         {reply && current && <RunModel key={current.id} run={current} disabled={busy || waiting}
           flushRef={pendingModel} onError={fail} onUpdate={refresh}/>}
-        {!reply && mode !== 'search' && <DevicePicker value={device} disabled={busy} onChange={value => { setDevice(value); setModel(value ? null : savedModel?.model ? savedModel : null); fail(''); }}/>}
+        {!reply && mode !== 'search' && <DevicePicker value={device} disabled={busy} onChange={chooseDevice}/>}
         {!reply && <Popover.Root open={advanced} onOpenChange={options}>
           <Popover.Trigger type="button" aria-label="Options" title={mode === 'search' ? 'Search history' : details + ' · Options'}>
             <SlidersHorizontal size={16}/>

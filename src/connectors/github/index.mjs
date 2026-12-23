@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setup } from './setup.mjs';
 
-const PUSH_TIMEOUT_MS = 120_000, GH_TIMEOUT_MS = 30_000;
+const PUSH_TIMEOUT_MS = 120_000, GH_TIMEOUT_MS = 30_000, REPOSITORY_PAGES = 5;
 const transientPush = /could not read from remote|unable to access|connection (?:reset|refused|timed out)|early eof|remote end hung up/i;
 const pullRequestFields = 'number,url,state,headRefOid,baseRefName,reviewDecision,mergeable,latestReviews';
 const failed = result => result.exitCode !== 0 || result.timedOut || result.cancelled;
@@ -83,6 +83,17 @@ export function createGithub({ runProcess, localEnvironment, git, describeChange
     return name;
   };
   const options = (change, ctx) => ({ cwd: change.workspace, signal: ctx.signal });
+
+  // The newest ones first, a page at a time, from every account and organization this login can reach.
+  const listRepositories = async ctx => {
+    const rows = [], fields = 'map({ name: .full_name, url: .clone_url, private, updatedAt: .pushed_at })';
+    for (let page = 1; page <= REPOSITORY_PAGES; page++) {
+      const found = parseJson(await ghText('repositories', ['api', `user/repos?per_page=100&sort=pushed&page=${page}`, '--jq', fields], { signal: ctx.signal }), 'GitHub returned an invalid list of repositories.');
+      rows.push(...found);
+      if (found.length < 100) break;
+    }
+    return rows;
+  };
 
   const commitUrl = async (change, remote, ctx) => {
     const name = (await git(change.workspace, ['remote', 'get-url', remote], { signal: ctx.signal, timeoutMs: GH_TIMEOUT_MS }).catch(() => '')).trim().match(/github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/)?.[1];
@@ -170,6 +181,7 @@ export function createGithub({ runProcess, localEnvironment, git, describeChange
       openPullRequest: { label: 'Open pull requests', description: 'Open a pull request for the pushed branch and keep its description up to date. Never merges.', access: 'write', hooks: { 'delivery.openPullRequest': openPullRequest, 'delivery.describe': describe } },
       readPullRequests: { label: 'Read pull requests', description: 'Find the branch’s pull request, its state and review comments.', access: 'read', hooks: { 'delivery.findPullRequest': findPullRequest, 'delivery.reviews': reviews, 'workflow.inbox': inbox } },
       readChecks: { label: 'Read CI checks', description: 'Read check runs and failing logs for the pushed commit.', access: 'read', hooks: { 'delivery.checks': checks, 'delivery.checkLogs': checkLogs } },
+      listRepositories: { label: 'List repositories', description: 'Show the repositories your GitHub login can reach when you add one to the Library.', access: 'read', hooks: { 'repository.list': listRepositories } },
     },
   };
 }
