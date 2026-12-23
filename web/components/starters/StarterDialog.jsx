@@ -1,20 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Checkbox } from '@/components/Checkbox';
+import { TurnOn } from '@/components/TurnOn';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
-import { Notice, NoticeAction, Problem } from '@/components/ui/notice';
+import { Notice, Problem } from '@/components/ui/notice';
 import { Textarea } from '@/components/ui/textarea';
 import { draftChat, onOpenStarter } from '@/lib/starters';
 import { useAction } from '@/lib/use-action';
 import { api, useWorkspace } from '@/lib/workspace';
 
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
-
-function TurnOn({ connector, action, label, busy, perform }) {
-  const allow = () => perform(async () => { await api('/api/connectors', { id: connector, actions: { [action]: true } }); refresh(); });
-  return <Notice kind="caution" title={`${label} is turned off`} actions={<NoticeAction kind="caution" disabled={busy} onClick={allow}>Turn on</NoticeAction>}/>;
-}
 
 function HostChoice({ host, checked, busy, onChange }) {
   return <div className="starter-host"><Checkbox checked={checked} disabled={busy} onChange={onChange}>Also create the private repository</Checkbox><small className="muted">On {host.name}, set up like {host.like}</small></div>;

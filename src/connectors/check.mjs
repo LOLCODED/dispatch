@@ -3,6 +3,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { runProcess } from '../process.mjs';
 import { connectorApi } from './api.mjs';
 import { connectorEntry, loadConnector } from './plugins.mjs';
+import { readStorage } from './storage.mjs';
 
 const statusTimeoutMs = 10_000, testTimeoutMs = 300_000;
 const skipped = new Set(['node_modules', '.git', 'dist']);
@@ -74,6 +75,16 @@ export async function reviewStatus(connector, timeoutMs = statusTimeoutMs) {
   } catch (error) { return [problem(`status() must answer when its tool or service is missing, but ${error.message}.`)]; }
 }
 
+// A failure is fine here, since its tool is missing; an answer dispatch cannot show is not.
+export async function reviewStorage(connector, timeoutMs = statusTimeoutMs) {
+  const list = Object.values(connector.actions).map(action => action.hooks?.['storage.list']).find(Boolean);
+  if (!list) return [];
+  const settings = Object.fromEntries(Object.entries(connector.settings ?? {}).map(([key, spec]) => [key, spec.default]));
+  const answer = await withoutNetwork(() => Promise.race([Promise.resolve().then(() => list({ settings, memory: {}, remember: () => {} })), expired(timeoutMs)])).then(value => ({ value }), error => ({ error }));
+  if (answer.error) return answer.error.message?.trim() ? [] : [problem('storage.list fails without saying why.')];
+  try { readStorage(answer.value); return []; } catch (error) { return [problem(`storage.list answers something dispatch cannot show: ${error.message}.`)]; }
+}
+
 async function reviewTests(folder, execute) {
   const manifest = JSON.parse(await readFile(join(folder, 'package.json'), 'utf8').catch(() => '{}'));
   if (!(await sources(folder)).some(file => /\.test\.m?js$/.test(file))) return [problem('It has no tests. Add test/<name>.test.mjs.')];
@@ -91,7 +102,7 @@ export async function checkConnector(path, { execute = runProcess } = {}) {
   const findings = [
     ...await outsideImports(folder), ...(!readme ? [problem('There is no README.md saying what it does and what each switch allows.')] : []),
     ...reviewActions(connector, readme), ...reviewSettings(connector), ...reviewViews(connector),
-    ...await reviewStatus(connector), ...await reviewTests(folder, execute),
+    ...await reviewStatus(connector), ...await reviewStorage(connector), ...await reviewTests(folder, execute),
   ];
   return { name: connector.name, findings };
 }

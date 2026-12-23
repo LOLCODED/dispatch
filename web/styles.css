@@ -890,6 +890,8 @@ button.answer-option:hover { background:var(--secondary); }
 .panel>h2 { font-size:14px; font-weight:600; margin-bottom:12px; }
 .setting-row { display:flex; justify-content:space-between; align-items:center; gap:24px; padding:14px 0; border-top:1px solid var(--border); }
 .setting-row:first-child, .panel>h2+.setting-row { border-top:0; padding-top:0; }
+.connector-storage { display:flex; flex-direction:column; }
+.launch>.disk-alert { margin-bottom:24px; }
 .storage-size { display:flex; align-items:center; gap:8px; min-height:36px; font-variant-numeric:tabular-nums; }
 .confirm-actions { display:inline-flex; gap:2px; flex:none; }
 .shortcut-list { list-style:none; margin:0; padding:0; }

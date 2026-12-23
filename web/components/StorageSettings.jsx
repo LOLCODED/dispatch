@@ -4,6 +4,7 @@ import { Check, RefreshCw, Trash2, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { ListControls, Pager, useFittedPageSize, useListControls, usePage } from '@/components/ListControls';
 import { Select } from '@/components/Select';
+import { ConnectorStorage } from '@/components/storage/ConnectorStorage';
 import { StatusIcon } from '@/components/StatusIcon';
 import { useAction } from '@/lib/use-action';
 import { byText, descending, filterSort, textMatches, timeOf } from '@/lib/list-view.mjs';
@@ -92,6 +93,7 @@ export function StorageSettings() {
   const tasks = usage?.tasks ?? [];
   return <>
     <Usage usage={usage} busy={busy} onMeasure={measure} onClearBrowser={() => act('/api/storage/browser-profiles/clear', {}, () => 'Browser profiles cleared.')}/>
+    <ConnectorStorage onRemoved={measure}/>
     <Purge tasks={tasks} busy={busy || !usage} onPurge={input => act('/api/storage/purge', input, result => `Removed ${plural(result.removed, 'task')}.${result.failed.length ? ` ${result.failed.length} could not be removed: ${result.failed.map(item => `${item.title} (${item.message})`).join('; ')}` : ''}`)}/>
     <TaskList usage={usage} busy={busy} onDelete={id => act(`/api/storage/tasks/${id}/delete`, {}, () => 'Task deleted.')}/>
     {notice && <p className="muted" role="status">{notice}</p>}

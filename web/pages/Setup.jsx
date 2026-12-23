@@ -63,7 +63,7 @@ function Home() {
 const alertSettings = [
   { kind: 'usage', label: 'Plan usage', subject: 'when a provider plan limit is almost used up' },
   { kind: 'review', label: 'Review backlog', subject: 'when more than five tasks wait for review' },
-  { kind: 'storage', label: 'Storage', subject: 'when old completed tasks pile up' },
+  { kind: 'storage', label: 'Storage', subject: 'when this device runs low on space or old completed tasks pile up' },
   { kind: 'folders', label: 'Folder suggestions', subject: 'when unfiled tasks have a suggested folder' },
   { kind: 'update', label: 'Updates', subject: 'when a newer dispatch release is available' },
 ];

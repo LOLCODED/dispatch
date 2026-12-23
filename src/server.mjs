@@ -23,6 +23,7 @@ import { analytics, runInsights } from './analytics.mjs';
 import { Tasks } from './tasks.mjs';
 import { Board } from './board.mjs';
 import { Storage } from './storage.mjs';
+import { ConnectorStorage } from './connectors/storage.mjs';
 import { connectionStates, setupStep } from './connectors/setup.mjs';
 import { providerStates, withUserPrograms } from './provider-setup.mjs';
 import { hostSetup } from './devices/host-setup.mjs';
@@ -149,8 +150,16 @@ async function brainRoute(live, req, path, url) {
   const input = await jsonBody(req);
   return [200, entry[2] ? live.removeBrainEntry(entry[1]) : live.updateBrainEntry(entry[1], input)];
 }
-async function storageRoute(storage, req, path) {
+async function connectorStorageRoute(kept, req, path) {
+  if (req.method === 'GET' && path === '/api/storage/connectors') return [200, kept.sources()];
+  const listed = path.match(/^\/api\/storage\/connectors\/([a-z0-9]+)$/);
+  if (req.method === 'GET' && listed) return [200, await kept.list(listed[1])];
+  if (req.method === 'POST' && path === '/api/storage/connectors/remove') return [200, await kept.remove(await jsonBody(req))];
+}
+async function storageRoute(storage, kept, req, path) {
+  if (path.startsWith('/api/storage/connectors')) return connectorStorageRoute(kept, req, path);
   if (req.method === 'GET' && path === '/api/storage') return [200, await storage.usage()];
+  if (req.method === 'GET' && path === '/api/storage/disk') return [200, await storage.disk()];
   if (req.method !== 'POST') return;
   if (path === '/api/storage/purge') return [200, await storage.purge(await jsonBody(req))];
   if (path === '/api/storage/browser-profiles/clear') { await jsonBody(req); return [200, await storage.clearBrowserProfiles()]; }
@@ -205,7 +214,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
     }, Math.max(100, due - Date.now()));
     wakeTimer.unref();
   }
-  const tasks = new Tasks(live), board = new Board(live), storage = new Storage(live), appAssets = snapshotAppAssets(assetRoot), traceViewer = snapshotTraceViewer();
+  const tasks = new Tasks(live), board = new Board(live), storage = new Storage(live), keptByConnectors = new ConnectorStorage(live), appAssets = snapshotAppAssets(assetRoot), traceViewer = snapshotTraceViewer();
   const viewRun = run => ({ ...run, ...(run.mode === 'live' ? { insights: runInsights(run), ...handoffView(run, live), repositories: repositoriesView(run), linkOffer: live.router.offerFor(run), walkthroughAvailable: walkthroughAvailable(run), ...(run.usageLimit && { usageRecoveryProviders: live.usageRecoveryProviders(run) }) } : {}) });
   const answer = async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -484,7 +493,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
         return json(res, 200, live.addInstruction(instructionPath[1], await body(req)));
       }
-      if (path.startsWith('/api/storage')) { const result = await storageRoute(storage, req, path); if (result) return json(res, ...result); }
+      if (path.startsWith('/api/storage')) { const result = await storageRoute(storage, keptByConnectors, req, path); if (result) return json(res, ...result); }
       if (path.startsWith('/api/brain')) { const result = await brainRoute(live, req, path, url); if (result) return json(res, ...result); }
       const connectorPath = path.match(/^\/api\/projects\/([a-f0-9-]+)\/connectors$/);
       if (req.method === 'POST' && connectorPath) return json(res, 200, live.setConnector(connectorPath[1], await jsonBody(req)));

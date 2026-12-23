@@ -8,6 +8,9 @@ export function purgeTargets(tasks, { scope, olderThanDays = 0 }, now = Date.now
   return tasks.filter(task => task.finished && (Date.parse(task.lastActivityAt) || 0) <= cutoff && (scope === 'tasks' || task.worktree));
 }
 
+const lowDiskShare = 0.1, lowDiskBytes = 20e9;
+export const diskIsLow = ({ freeBytes, totalBytes }) => freeBytes < Math.min(totalBytes * lowDiskShare, lowDiskBytes);
+
 export function formatBytes(bytes) {
   if (!Number.isFinite(bytes)) return 'unknown';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];

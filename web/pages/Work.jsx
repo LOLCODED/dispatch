@@ -5,6 +5,7 @@ import { Composer } from '@/components/work/Composer';
 import { EditComposer } from '@/components/work/EditComposer';
 import { TaskBoard } from '@/components/work/TaskBoard';
 import { StorageAlert } from '@/components/work/StorageAlert';
+import { DiskAlert, useLowDisk } from '@/components/work/DiskAlert';
 import { UpdateAlert } from '@/components/work/UpdateAlert';
 import { ReviewAlert } from '@/components/work/ReviewAlert';
 import { FolderAlert } from '@/components/work/FolderAlert';
@@ -74,7 +75,7 @@ export function Work() {
   const openHistory = () => { if (!showHistory) { setHistoryLeaving(false); setShowHistory(true); } };
   const closeHistory = () => { if (showHistory) { setHistoryLeaving(true); setShowHistory(false); } };
   useScrollIntent({ onDown: openHistory, onUp: closeHistory });
-  const runs = state.runs.filter(run => run.mode === 'live'), savedTasks = (state.tasks ?? []).filter(task => !task.runId);
+  const lowDisk = useLowDisk(alerts.storage), runs = state.runs.filter(run => run.mode === 'live'), savedTasks = (state.tasks ?? []).filter(task => !task.runId);
   const view = boardView({ runs, tasks: savedTasks, board: state.board });
   const total = Object.entries(view).reduce((sum, [group, rows]) => group === 'archived' ? sum : sum + rows.length, 0);
   const hints = <span className="hints"><Keys combo={keybinds.focusComposer}/> focus · <Keys combo={keybinds.send}/> dispatch</span>;
@@ -83,7 +84,8 @@ export function Work() {
       {alerts.update && <UpdateAlert/>}
       {alerts.usage && <UsageAlert/>}
       {alerts.review && <ReviewAlert count={view.review.length}/>}
-      {alerts.storage && <StorageAlert count={oldCompletedCount(view)}/>}
+      <DiskAlert disk={lowDisk}/>
+      {alerts.storage && !lowDisk && <StorageAlert count={oldCompletedCount(view)}/>}
       {alerts.folders && <FolderAlert suggestions={unfiledSuggestions(Object.values(view).flat(), state.board?.folders)}/>}
       <Intro/>
       {editing ? <><EditComposer key={editing.id} target={editing} taskRef={taskRef} onDone={() => setEditing(null)}/><motion.div layout="position" className="composer-note">{hints}</motion.div></> : <Composer taskRef={taskRef} hints={hints}/>}

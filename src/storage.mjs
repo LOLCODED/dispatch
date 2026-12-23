@@ -6,7 +6,7 @@ import { terminal } from './catalog.mjs';
 import { conversationTree } from './conversations.mjs';
 import { conversationKey } from './board-state.mjs';
 import { alive } from './live.mjs';
-import { purgeAges, purgeScopes, purgeTargets } from './storage-plan.mjs';
+import { diskIsLow, purgeAges, purgeScopes, purgeTargets } from './storage-plan.mjs';
 
 const areas = { 'live-workspaces': 'worktrees', 'live-artifacts': 'evidence', 'task-images': 'evidence', 'live-logs': 'logs', 'live-steps': 'logs', 'browser-profiles': 'browser', shadow: 'snapshots', memory: 'records', 'task-databases': 'records', 'state.json': 'records', 'server.lock': 'records' };
 const areaLabels = { worktrees: 'Worktrees', evidence: 'Images and evidence', logs: 'Logs', browser: 'Browser profiles', snapshots: 'Folder snapshots', records: 'Task records and memory', other: 'Other' };
@@ -32,6 +32,10 @@ function removeWhere(list, predicate) {
 // Measures and frees dispatch's data directory. Repository memory and saved repositories are never removed here.
 export class Storage {
   constructor(live) { this.live = live; this.engine = live.engine; this.dataDir = resolve(this.engine.dataDir); this.scanning = null; }
+  async disk() {
+    const disk = await statfs(this.dataDir), size = { freeBytes: disk.bavail * disk.bsize, totalBytes: disk.blocks * disk.bsize };
+    return { ...size, low: diskIsLow(size) };
+  }
   usage() {
     this.scanning ??= this.measure().finally(() => { this.scanning = null; });
     return this.scanning;
