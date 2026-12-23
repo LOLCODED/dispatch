@@ -67,7 +67,7 @@ const latestIn = chain => [...chain].reverse().flatMap(run => [run.id, run.share
 
 export function sharedHome(project, groups) {
   if (!project) return looseId;
-  const same = groups.find(group => project.ticket ? group.ticket === project.ticket : group.name.toLowerCase() === project.name.toLowerCase());
+  const same = groups.find(group => group.id === project.id) ?? groups.find(group => project.ticket ? group.ticket === project.ticket : group.name.toLowerCase() === project.name.toLowerCase());
   return same?.id ?? `shared:${project.name}`;
 }
 

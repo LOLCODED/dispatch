@@ -15,11 +15,15 @@ const styles = `:root{color-scheme:light dark;--bg:#f1f2eb;--fg:#202718;--muted:
 
 const nameField = value => `<label>Name of this device<input name="name" required maxlength="60" autocomplete="off" placeholder="My phone" value="${escape(value ?? '')}"></label>`;
 
-const codeForm = (name, open) => `<details${open ? ' open' : ''}><summary>Use a code or link instead</summary><form method="post" action="/pair">
-  ${nameField(name)}<label>Code<input name="code" type="password" autocomplete="one-time-code" required maxlength="64" spellcheck="false"></label>
-  <button class="quiet">Connect with a code</button><small>Get one under Settings, Devices, Add a device on a device you already use.</small></form></details>`;
+const codeFields = (name, hint) => `<form method="post" action="/pair" id="with-code">${nameField(name)}<label>Code<input name="code" type="password" autocomplete="one-time-code" required maxlength="64" spellcheck="false"></label>
+  <button class="quiet">Connect with a code</button><small>${hint}</small></form>`;
+const codeForm = (name, open) => `<details${open ? ' open' : ''}><summary>Use a code or link instead</summary>${codeFields(name, 'Get one under Settings, Devices, Add a device on a device you already use.')}</details>`;
 
-const askForm = ({ problem, name, code }) => `<h1>Open this device</h1>
+const firstDevice = ({ problem, name }) => `<h1>Connect your first device</h1>
+  <p>Nothing is connected to this server yet, so nobody could approve you. Get a one-time code in its own terminal, with its <strong>pair</strong> command.</p>
+  ${problem ? `<p role="alert">${escape(problem)}</p>` : ''}${codeFields(name, 'This gives the device full access: chats, repositories, settings and terminals.')}`;
+
+const askForm = ({ problem, name, code, unattended }) => unattended ? firstDevice({ problem, name }) : `<h1>Open this device</h1>
   <p>This is a private dispatch. Approve this device on one you already use, and you are in.</p>
   ${problem ? `<p role="alert">${escape(problem)}</p>` : ''}
   <form method="post" action="/pair/ask">${nameField(name)}<button>Ask to join</button><small>Joining here gives this device full access: chats, repositories, settings and terminals.</small></form>
@@ -33,10 +37,10 @@ const waiting = ({ number, name }) => `<h1>Approve ${escape(name)}</h1>
 
 // The part of a link after # never reaches a server log, so a one-time link carries its code there. A link one of the
 // owner's computers got for itself is already approved, so it needs no click.
-const fillFromLink = `const link=new URLSearchParams(location.hash.slice(1)),code=link.get('code');if(code){history.replaceState(null,'',location.pathname);const form=document.querySelector('details form');
-  document.querySelector('details').open=true;form.elements.code.value=code;if(link.get('name'))form.elements.name.value=link.get('name');if(link.get('open'))form.requestSubmit();else form.elements.name.focus()}`;
+const fillFromLink = `const link=new URLSearchParams(location.hash.slice(1)),code=link.get('code');if(code){history.replaceState(null,'',location.pathname);const form=document.getElementById('with-code'),more=form.closest('details');
+  if(more)more.open=true;form.elements.code.value=code;if(link.get('name'))form.elements.name.value=link.get('name');if(link.get('open'))form.requestSubmit();else form.elements.name.focus()}`;
 
-export function pairPage(res, { number, problem, name, code = false, cookies = [] } = {}) {
+export function pairPage(res, { number, problem, name, code = false, cookies = [], unattended = false } = {}) {
   const nonce = randomBytes(16).toString('base64'), logo = readFileSync(new URL('../../docs/assets/dispatch-logo.svg', import.meta.url), 'utf8');
   if (cookies.length) res.setHeader('Set-Cookie', cookies);
   res.writeHead(problem ? 403 : 200, {
@@ -47,6 +51,6 @@ export function pairPage(res, { number, problem, name, code = false, cookies = [
   });
   res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   ${number ? '<meta http-equiv="refresh" content="3;url=/pair">' : ''}<title>${number ? 'Waiting for approval' : 'Open this device'} · dispatch</title><style>${styles}</style>
-  <main><header>${logo}dispatch<span>.</span></header>${number ? waiting({ number, name }) : askForm({ problem, name, code })}</main>
+  <main><header>${logo}dispatch<span>.</span></header>${number ? waiting({ number, name }) : askForm({ problem, name, code, unattended })}</main>
   ${number ? '' : `<script nonce="${nonce}">${fillFromLink}</script>`}</html>`);
 }

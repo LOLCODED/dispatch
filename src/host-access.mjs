@@ -48,6 +48,8 @@ export class HostAccess {
     db.prepare('DELETE FROM devices WHERE expires<=?').run(Date.now());
   }
 
+  get unattended() { return Boolean(this.sync?.unattended); }
+  get attended() { return this.list.all(this.origin.origin, Date.now()).length > 0; }
   newToken() { return randomBytes(32).toString('base64url'); }
   addBrowser(name, tokenDigest, owner = null) { this.save.run(randomBytes(8).toString('hex'), this.origin.origin, name, tokenDigest, Date.now() + lifetime * 1000, owner); }
   browser(token) { return token && this.find.get(digest(token), this.origin.origin, Date.now()); }
@@ -116,7 +118,7 @@ export class HostAccess {
 
   async pairWithCode(req, res) {
     const form = await formBody(req), found = this.codes.redeem(form.get('code') ?? '', form.get('name') ?? '', opensBrowser);
-    if (!found) return pairPage(res, { problem: 'That code is invalid or expired. Check the name, or get a new code.', name: form.get('name'), code: true });
+    if (!found) return pairPage(res, { problem: 'That code is invalid or expired. Check the name, or get a new code.', name: form.get('name'), code: true, unattended: this.unattended });
     const token = this.newToken();
     this.addBrowser(found.name, digest(token), found.owner);
     this.signIn(res, token);
@@ -136,7 +138,7 @@ export class HostAccess {
   // The browser holds only its own secret. Once an owner approves, that same secret becomes its sign-in.
   waitingPage(req, res) {
     const secret = readCookie(req, askCookie);
-    if (!secret) return pairPage(res);
+    if (!secret) return pairPage(res, { unattended: this.unattended });
     if (this.browser(secret)) return this.signIn(res, secret);
     const request = this.requests.find(digest(secret));
     if (request?.state === 'waiting') return pairPage(res, { number: request.number, name: request.name });

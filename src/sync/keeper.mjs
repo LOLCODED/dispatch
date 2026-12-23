@@ -3,7 +3,7 @@ import { InputError } from '../engine.mjs';
 import { validRecord } from './records.mjs';
 
 const pageSize = 200, maxAheadMs = 300_000;
-export const keeperId = 'server', syncVersion = 3;
+export const keeperId = 'server', syncVersion = 4;
 const needs = { push: 'profile', changes: 'profile', erase: 'profile', slot: 'profile', offer: 'profile', stored: 'profile', run: 'run', runs: 'run', command: 'run' };
 
 // One profile, kept on this device for the others that may open it. The device's front door decides who gets here and

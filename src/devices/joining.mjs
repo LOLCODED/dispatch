@@ -18,15 +18,17 @@ export class Joining {
     let address;
     try { address = hostOrigin(String(origin ?? '').trim()).origin; } catch (error) { throw new InputError(error.message); }
     if (address === this.device.address) throw new InputError('That is this computer.');
-    this.cancel();
+    const before = this.current?.origin === address ? this.current : null;
     if (await this.already(address)) return this.connected(address);
+    if (!code) this.cancel();
     const token = randomBytes(32).toString('base64url'), target = { origin: address, name: label, token };
     if (code) {
-      const paired = await this.remote({ origin: address }).call('pair', { code: String(code).trim(), name: label });
+      const paired = await this.remote({ origin: address }).call('pair', { code: String(code).trim(), name: label, ...(before?.token && { instead: digest(before.token) }) });
+      this.stop();
       return this.accepted({ ...target, ...paired });
     }
-    const { number, expires, device } = await this.remote({ origin: address }).call('ask', { name: label, tokenDigest: digest(token) }).catch(error => { throw error.unsupported || error.revoked ? new InputError('That device runs an older dispatch. Update it first.', 409) : error; });
-    this.current = { ...target, state: 'waiting', number, expires, device };
+    const { number, expires, device, unattended = false } = await this.remote({ origin: address }).call('ask', { name: label, tokenDigest: digest(token) }).catch(error => { throw error.unsupported || error.revoked ? new InputError('That device runs an older dispatch. Update it first.', 409) : error; });
+    this.current = { ...target, state: 'waiting', number, expires, device, unattended };
     this.poll();
     return this.status();
   }
@@ -65,8 +67,8 @@ export class Joining {
 
   status() {
     if (!this.current) return { joining: null };
-    const { state, origin, name, number, expires, device } = this.current;
-    if (state !== 'connected') return { joining: { state, origin, name, device, number, expires } };
+    const { state, origin, name, number, expires, device, unattended } = this.current;
+    if (state !== 'connected') return { joining: { state, origin, name, device, number, expires, unattended } };
     const server = this.servers.overview().find(item => item.origin === origin);
     return { joining: server ? { state, origin, device: server } : null };
   }

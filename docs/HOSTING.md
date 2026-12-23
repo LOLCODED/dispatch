@@ -23,7 +23,7 @@ dispatch itself listens on loopback only. A private proxy in front of it provide
 
 On the device you are using, choose **Settings → Devices → Connect a device**. With [Tailscale](https://tailscale.com/) running, dispatch asks each online device on your network whether it runs dispatch too and lists the ones that do. It looks only while this window is open. For any other address, choose **Enter an address instead**.
 
-Both devices then show the same number. Approve it on the other one, or decline if the numbers differ. If nobody is at the other device, use a one-time code from it instead. Requests expire after a few minutes, work once and are limited in number. Until you approve, a device learns only the other one's name and whether it stays on.
+Both devices then show the same number. Approve it on the other one, or decline if the numbers differ. If nobody is at the other device, use a one-time code from it instead: enter the code while you wait, or paste its whole link as the address. A server nothing is connected to yet asks for the code right away. Requests expire after a few minutes, work once and are limited in number. Until you approve, a device learns only the other one's name and whether it stays on.
 
 When you approve a computer, you choose what it gets:
 
@@ -86,7 +86,7 @@ The profile list at the bottom of the sidebar shows the profiles kept here and, 
 
 **Settings → Profiles → Kept on** moves the open profile to another device that you may manage, or back. Moving copies everything first, and the old device then opens it from the new one.
 
-- **What travels:** every chat with its requests, final answers, project and repository names, changed file names, branches, commits and pull request links. Also widgets, the Home layout and workflows. Common token formats are removed first, but treat the copy as readable by anyone who can read that device's disk.
+- **What travels:** every chat with its requests, final answers, project and repository names, changed file names, branches, commits and pull request links. Also projects, widgets, the Home layout and workflows. A project lists the repositories a device has, and picks up the others once they are added there; a repository without an `origin` address stays with its device. Common token formats are removed first, but treat the copy as readable by anyone who can read that device's disk.
 - **What stays:** terminals, tool output, file contents, settings and sign-ins. What a widget may read is approved on each device.
 - Work done offline follows later. If two devices reply to the same message, the later reply becomes a linked chat. A device whose clock is more than five minutes ahead is refused.
 - A workflow **runs on** exactly one device, and only while that device is on. A workflow whose device does not come along is paused.

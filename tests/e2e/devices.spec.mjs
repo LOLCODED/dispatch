@@ -72,6 +72,27 @@ test('One approval covers profiles and running chats, and a browser says it gets
   expect(calls).toEqual([]);
 });
 
+test('An answered request leaves at once', { tag: '@ui' }, async ({ page, request }) => {
+  await openConnect(page, request, { self: shedSelf, server: { name: 'Shed', origin: shedOrigin }, servers: [], chats: [], asks: [asking] });
+  await page.goto('/');
+  const sent = page.waitForRequest('**/api/devices/manage');
+  await page.getByRole('button', { name: 'Decline' }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ action: 'decline', id: asking.id });
+  await expect(page.locator('.join-requests')).toHaveCount(0, { timeout: 500 });
+});
+
+test('A code or a whole link works from the waiting screen', { tag: '@ui' }, async ({ page, request }) => {
+  const { state: shown, calls } = await openConnect(page, request, { servers: [], chats: [], profiles: [onPc] });
+  shown.devices.joining = { state: 'waiting', origin: shedOrigin, device: 'Shed', name: 'Home PC', number: '835', unattended: true };
+  await visit(page, '/setup/devices');
+  await page.getByRole('button', { name: 'Connect a device' }).click();
+  const modal = page.getByRole('dialog', { name: 'Connect to Shed' });
+  await expect(modal).toContainText('nobody could approve this');
+  await modal.getByLabel('One-time code').fill(`${shedOrigin}/pair#code=example-code`);
+  await modal.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect.poll(() => calls.find(([path]) => path === '/api/devices/join')?.[1]).toEqual({ origin: shedOrigin, code: 'example-code' });
+});
+
 test('Connecting picks a found device, shows a number, then offers its profiles', { tag: '@ui' }, async ({ page, request }) => {
   const { state: shown, calls } = await openConnect(page, request, { servers: [], chats: [], profiles: [onPc] });
   await visit(page, '/setup/devices');
@@ -95,7 +116,7 @@ test('An address and a one-time code work without a found device', { tag: '@ui' 
   const modal = page.getByRole('dialog');
   await expect(modal).toContainText('No other dispatch found');
   await modal.getByRole('button', { name: 'Enter an address instead' }).click();
-  await modal.getByLabel('Address').fill(shedOrigin);
+  await modal.getByLabel('Address or one-time link').fill('shed.example.test');
   await modal.getByRole('button', { name: 'I have a one-time code' }).click();
   await modal.getByLabel('One-time code').fill('example-code');
   await modal.getByRole('button', { name: 'Connect', exact: true }).click();

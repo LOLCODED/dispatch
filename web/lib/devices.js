@@ -14,6 +14,14 @@ export const runLimits = { off: 'Off', worktrees: 'In separate worktrees', home:
 export async function openProfile(origin, id) {
   showProfile((await api('/api/devices/open', { origin, id })).id);
 }
+// Takes an address with or without https://, or a whole one-time link, which carries its code after the #.
+export function readAddress(text) {
+  const typed = text.trim(), full = /^[a-z]+:\/\//i.test(typed) ? typed : `https://${typed}`;
+  try {
+    const url = new URL(full), code = new URLSearchParams(url.hash.slice(1)).get('code');
+    return { origin: code || !url.hash && url.pathname === '/' ? url.origin : typed, ...(code && { code }) };
+  } catch { return { origin: typed }; }
+}
 export const hostOf = origin => new URL(origin).host;
 export const readyProviders = device => (device.providers ?? []).filter(provider => provider.ready).map(provider => provider.name);
 export const accountText = device => [readyProviders(device).join(', ') || 'No agent signed in', device.account].filter(Boolean).join(' · ');

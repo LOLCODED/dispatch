@@ -17,6 +17,7 @@ import { buildThreads, transcript } from './threads.mjs';
 
 const intervalMs = 5000, slowestMs = 60_000, batch = 50;
 const thisComputer = { id: 'here', name: 'This computer' };
+const projectReference = ({ id, name, ticket, title }) => ({ id, name, ticket: ticket ?? null, title: title ?? null });
 const excerpt = (value, limit) => String(value ?? '').slice(0, limit);
 
 // Keeps this computer's copy of a profile level with the device that keeps it, or gathers what others need when this one
@@ -113,7 +114,7 @@ export class SyncService {
     const byRun = new Map();
     for (const entry of boardEntries({ runs, board: this.engine.store.state.board }).filter(item => item.latest)) {
       const group = groups.find(item => item.id === chatHome(entry, context));
-      for (const run of entry.chain) byRun.set(run.id, group ? { name: group.name, ticket: group.ticket ?? null, title: group.title ?? null } : null);
+      for (const run of entry.chain) byRun.set(run.id, group ? projectReference(group) : null);
     }
     return byRun;
   }
@@ -262,7 +263,7 @@ export class SyncService {
     const groups = this.live.settingsRegistry.get('desktop.workspaces') ?? [], group = groups.find(candidate => candidate.id === item.home);
     const values = {
       title: () => item.title ?? null, pinned: () => Boolean(item.pinned), settled: () => item.done ? thread.latest.id : null,
-      home: () => group ? { name: group.name, ticket: group.ticket ?? null, title: group.title ?? null } : null,
+      home: () => group ? projectReference(group) : null,
     };
     const change = Object.fromEntries(changed.map(field => [field === 'home' ? 'project' : field, values[field]()]));
     this.change(thread.id, change);
@@ -333,7 +334,7 @@ export class SyncService {
   }
   groupFor(workspaceId) {
     const group = this.profile.portable.groups.find(item => item.id === workspaceId);
-    return group ? { name: group.name, ticket: group.ticket ?? null, title: group.title ?? null } : null;
+    return group ? projectReference(group) : null;
   }
   async repositoryFor(projectId, threadId) {
     const project = projectId && projectId !== 'auto' && this.live.projects.find(item => item.id === projectId);

@@ -24,6 +24,18 @@ export class Portable {
     return Promise.all(reads.map(async ({ source, label, args, repository }) => ({ source, label, ...(args && { args }), ...(repository !== undefined && { projectId: (await this.project(repository?.remote))?.id ?? null, repository }) })));
   }
 
+  // A repository without a remote address means nothing elsewhere, so it stays with this device and is not sent.
+  async group({ name, ticket, title, projectIds }, before) {
+    const here = (await Promise.all(projectIds.map(id => this.repository(id)))).filter(item => item?.remote), missing = [];
+    for (const item of before?.repositories ?? []) if (!await this.project(item.remote)) missing.push(item);
+    return { name, ticket: ticket ?? null, title: title ?? null, repositories: [...here, ...missing] };
+  }
+  async localGroup(id, { name, ticket, title, repositories = [] }, existing) {
+    const found = (await Promise.all(repositories.map(item => this.project(item.remote)))).filter(Boolean).map(project => project.id), own = [];
+    for (const projectId of existing?.projectIds ?? []) if (!(await this.repository(projectId))?.remote) own.push(projectId);
+    return { id, name, projectIds: [...new Set([...found, ...own])], ...(ticket && { ticket }), ...(title && { title }) };
+  }
+
   async scope({ workspaceId, projectId }) {
     if (workspaceId === 'all') return { all: true };
     if (!workspaceId) return { repository: await this.repository(projectId) };

@@ -25,7 +25,7 @@ import { Storage } from './storage.mjs';
 import { providerStates, withUserPrograms } from './provider-setup.mjs';
 import { hostSetup } from './devices/host-setup.mjs';
 import { Door, DoorLink } from './devices/door.mjs';
-import { LocalServices, quitServices } from './devices/local-services.mjs';
+import { LocalServices } from './devices/local-services.mjs';
 import { contentsOf, removalReport } from './devices/removal.mjs';
 import { firstServerProfile, firstStart } from './devices/opening.mjs';
 import { aboutPath } from './devices/app-profiles.mjs';
@@ -558,7 +558,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
     server.once('close', stop);
     server.stopDesktop = () => { stop(); sync.stop(); devices.servers.stop(); devices.joining.stop(); door?.stop(); terminals.close(); };
     server.devices = devices;
-    server.stopProfiles = () => headless ? quitServices(devices.profiles.running(devices.profiles.list().map(({ id }) => id).filter(id => id !== primaryId)), () => true) : null;
+    server.stopProfiles = () => headless ? devices.profiles.close(devices.profiles.list().map(({ id }) => id).filter(id => id !== primaryId)) : null;
   }
   return server;
 }

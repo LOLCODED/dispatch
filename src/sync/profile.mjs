@@ -6,11 +6,11 @@ import { workflowKey } from '../workflow-definition.mjs';
 import { keeperId } from './keeper.mjs';
 import { Portable } from './portable.mjs';
 
-const kinds = ['widget', 'home', 'workflow'], homeId = '0', deleted = { deleted: true };
+const kinds = ['widget', 'home', 'project', 'workflow'], homeId = '0', deleted = { deleted: true };
 const read = row => ({ ...row, body: JSON.parse(row.body) });
 const widgetMark = ({ title, html, reads }) => JSON.stringify([title, html, reads]);
 
-// Keeps widgets, the Home layout and workflows level wherever a stored profile is open. It remembers what each side last
+// Keeps widgets, the Home layout, projects and workflows level wherever a stored profile is open. It remembers what each side last
 // agreed on, so a change, a removal and something this computer has not seen yet are never mistaken for each other.
 export class ProfileRecords {
   problems = new Map();
@@ -31,6 +31,7 @@ export class ProfileRecords {
   local(kind) {
     if (kind === 'widget') return this.live.widgets.items.map(item => ({ id: item.id, mark: widgetMark(item), body: () => this.portable.widget(item) }));
     if (kind === 'home') return Object.hasOwn(this.state.preferences ?? {}, 'desktop.home') ? [{ id: homeId, mark: JSON.stringify(this.live.widgets.home), body: () => ({ items: this.live.widgets.home }) }] : [];
+    if (kind === 'project') return this.portable.groups.map(group => ({ id: group.id, mark: JSON.stringify(group), body: before => this.portable.group(group, before) }));
     const known = new Map([...this.agreed('workflow').values()].filter(row => row.local).map(row => [row.local, row.id]));
     return (this.state.workflows ?? []).map(policy => {
       const local = workflowKey(policy);
@@ -41,7 +42,7 @@ export class ProfileRecords {
   async collect() {
     for (const kind of kinds) {
       const items = this.local(kind), agreed = this.agreed(kind), present = new Set(items.map(item => item.id));
-      for (const { id, body, ...held } of items) if (agreed.get(id)?.mark !== held.mark) this.share(kind, id, await body(), held);
+      for (const { id, body, ...held } of items) if (agreed.get(id)?.mark !== held.mark) this.share(kind, id, await body(agreed.get(id)?.body), held);
       for (const [id, row] of agreed) if (row.mark && kind !== 'home' && !present.has(id)) this.share(kind, id, deleted);
     }
   }
@@ -60,11 +61,13 @@ export class ProfileRecords {
       }
     }
     await this.findRepositories();
+    await this.findProjectRepositories();
   }
 
   async take(kind, record, before) {
     if (kind === 'widget') await this.takeWidget(record);
     if (kind === 'home') await this.takeHome(record);
+    if (kind === 'project') await this.takeProject(record);
     if (kind === 'workflow') await this.takeWorkflow(record, before);
   }
 
@@ -72,6 +75,23 @@ export class ProfileRecords {
     if (!validHome(body.items)) return;
     await this.live.settingsRegistry.set('desktop.home', body.items);
     this.agree('home', id, body, { mark: JSON.stringify(this.live.widgets.home) });
+  }
+
+  // One this device cannot hold, such as one too many, is left out rather than stopping everything else.
+  async takeProject({ id, body }) {
+    const { groups } = this.portable, existing = groups.find(group => group.id === id), group = body.deleted ? null : await this.portable.localGroup(id, body, existing);
+    const next = !group ? groups.filter(item => item !== existing) : existing ? groups.map(item => item === existing ? group : item) : [...groups, group];
+    try { if (existing || group) await this.live.settingsRegistry.set('desktop.workspaces', next); } catch (error) { console.error(`Project ${body.name}:`, error.message); return this.agree('project', id, body); }
+    this.agree('project', id, body, group ? { mark: JSON.stringify(group) } : {});
+  }
+  // A repository added here later joins the projects that already name it.
+  async findProjectRepositories() {
+    const agreed = this.agreed('project');
+    for (const group of this.portable.groups) {
+      const row = agreed.get(group.id);
+      if (row?.mark !== JSON.stringify(group) || JSON.stringify(await this.portable.localGroup(group.id, row.body, group)) === row.mark) continue;
+      await this.takeProject({ id: group.id, body: row.body });
+    }
   }
 
   async takeWidget({ id, body }) {

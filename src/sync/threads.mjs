@@ -22,22 +22,24 @@ function placeTurns(turns) {
 
 const settledBy = (meta, latest) => meta?.settled === undefined ? latest.pr?.state === 'MERGED' : meta.settled === latest.id;
 
-function describe(id, forkOf, turns, meta) {
+function describe(id, forkOf, turns, meta, removed) {
   const latest = turns.at(-1), first = turns[0], fork = forkOf ? `${first.title} (${first.deviceName})` : first.title;
+  const project = meta?.project === undefined ? latest.project ?? null : meta.project;
   return {
     id, chat: first.chat, forkOf, named: Boolean(meta?.title), filed: meta?.project !== undefined, decided: meta?.settled !== undefined, title: meta?.title || fork, pinned: Boolean(meta?.pinned), settled: settledBy(meta, latest),
-    project: meta?.project === undefined ? latest.project ?? null : meta.project, repositories: [...new Set(turns.flatMap(turn => turn.repositories ?? []).map(item => item.name))],
+    project: removed.has(project?.id) ? null : project, repositories: [...new Set(turns.flatMap(turn => turn.repositories ?? []).map(item => item.name))],
     latest: { id: latest.id, device: latest.device, deviceName: latest.deviceName, status: latest.status, finishedAt: latest.finishedAt }, turnIds: turns.map(turn => turn.id),
   };
 }
 
 export function buildThreads(records) {
   const meta = new Map(records.filter(record => record.kind === 'chat').map(record => [record.id, record.body])), threads = new Map();
+  const removed = new Set(records.filter(record => record.kind === 'project' && record.body.deleted).map(record => record.id));
   for (const { turn, thread, forkOf } of placeTurns(turnsOf(records)).values()) {
     if (!threads.has(thread)) threads.set(thread, { forkOf, turns: [] });
     threads.get(thread).turns.push(turn);
   }
-  return [...threads].map(([id, { forkOf, turns }]) => describe(id, forkOf, turns.sort(byTime), meta.get(id)));
+  return [...threads].map(([id, { forkOf, turns }]) => describe(id, forkOf, turns.sort(byTime), meta.get(id), removed));
 }
 
 // Everything said up to a thread's last turn, including what came before it forked.

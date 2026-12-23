@@ -13,7 +13,7 @@ test('a private HTTPS proxy pairs a phone, restores its session and supports sig
   const dir = mkdtempSync(join(tmpdir(), 'dispatch-proxy-'));
   const key = join(dir, 'key.pem'), cert = join(dir, 'cert.pem');
   const engine = new Engine({ dataDir: dir, desktop: true });
-  let local, proxy, context;
+  let local, proxy, context, tablet;
   try {
     execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert,
       '-days', '1', '-subj', '/CN=localhost'], { stdio: 'ignore' });
@@ -39,9 +39,22 @@ test('a private HTTPS proxy pairs a phone, restores its session and supports sig
     context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 820 }, colorScheme: 'light' });
     const page = await context.newPage();
     await page.goto(origin);
+    await expect(page.getByRole('heading', { name: 'Connect your first device' })).toBeVisible();
+    await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390);
+    await page.screenshot({ path: info.outputPath('pair-first.png') });
+    tablet = await browser.newContext({ ignoreHTTPSErrors: true });
+    const first = await tablet.newPage();
+    await first.goto(`${origin}/pair#code=wrong&name=Tablet`);
+    await first.getByRole('button', { name: 'Connect with a code' }).click();
+    await expect(first.getByRole('alert')).toContainText('invalid or expired');
+    await first.goto('about:blank');
+    await first.goto(`${origin}/pair#code=${(await control('pair')).code}&name=Tablet&open=1`);
+    await expect(first.getByRole('link', { name: 'CLI' })).toBeVisible();
+    const phones = async () => (await control('devices')).filter(device => device.name === 'Phone');
+    await page.reload();
     const pair = async () => {
       if (!await page.getByLabel('Code', { exact: true }).isVisible()) await page.getByText('Use a code or link instead').click();
-      const form = page.locator('details form');
+      const form = page.locator('#with-code');
       await form.getByLabel('Name of this device').fill('Phone');
       await form.getByLabel('Code', { exact: true }).fill((await control('pair')).code);
       await form.getByRole('button', { name: 'Connect with a code' }).click();
@@ -58,7 +71,7 @@ test('a private HTTPS proxy pairs a phone, restores its session and supports sig
     await page.screenshot({ path: info.outputPath('pair-waiting.png') });
     await control('approve', asked.id, { access: 'full' });
     await expect(page.getByRole('link', { name: 'CLI' })).toBeVisible();
-    const [approved] = await control('devices');
+    const [approved] = await phones();
     await control('revoke', approved.id);
     await expect(joinPage).toBeVisible();
     await pair();
@@ -71,15 +84,15 @@ test('a private HTTPS proxy pairs a phone, restores its session and supports sig
     await expect(page.getByRole('button', { name: 'Choose folder in the system dialog' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Sign out this device' }).click();
     await expect(joinPage).toBeVisible();
-    expect(await control('devices')).toEqual([]);
+    expect(await phones()).toEqual([]);
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.screenshot({ path: info.outputPath('pair-dark.png') });
     await pair();
-    const [device] = await control('devices');
+    const [device] = await phones();
     await control('revoke', device.id);
     await expect(joinPage).toBeVisible();
   } finally {
-    await context?.close();
+    await context?.close(); await tablet?.close();
     proxy?.close(); proxy?.closeAllConnections();
     local?.stopDesktop(); local?.close(); local?.closeAllConnections();
     await engine.shutdown(); engine.store.db.close();

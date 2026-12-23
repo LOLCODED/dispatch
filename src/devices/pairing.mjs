@@ -45,6 +45,7 @@ export class PairRequests {
     if (!request) throw new InputError('This request expired or was already answered.', 409);
     return request;
   }
+  withdraw(tokenDigest) { const request = this.find(tokenDigest); if (request) this.requests.delete(request.id); }
   decline(id) { this.take(id).state = 'declined'; }
   approve(id) { const request = this.take(id); this.requests.delete(id); return request; }
 }

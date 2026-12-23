@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Notice, Problem } from '@/components/ui/notice';
 import { DeviceIcon } from './DeviceIcon';
-import { accountText, hostOf, openProfile, refresh, runLimits, useDevices } from '@/lib/devices';
+import { accountText, hostOf, openProfile, readAddress, refresh, runLimits, useDevices } from '@/lib/devices';
 import { useAction } from '@/lib/use-action';
 import { api } from '@/lib/workspace';
 
@@ -19,23 +19,30 @@ function Nearby({ items, looking, busy, onChoose }) {
 function Choose({ busy, typing, type, onChoose }) {
   const { nearby } = useDevices(), [withCode, useCode] = useState(false), [looking, look] = useState(true);
   useEffect(() => { api('/api/devices/nearby', {}).then(refresh, () => {}).finally(() => look(false)); }, []);
-  const submit = event => { event.preventDefault(); const { address, code } = Object.fromEntries(new FormData(event.currentTarget)); onChoose({ origin: address.trim(), ...(code && { code: code.trim() }) }); };
+  const submit = event => { event.preventDefault(); const { address, code } = Object.fromEntries(new FormData(event.currentTarget)); onChoose({ ...readAddress(address), ...(code && { code: code.trim() }) }); };
   return <>
     <p>Pick another computer running dispatch. Connecting copies nothing and runs nothing by itself.</p>
     <Nearby items={nearby} looking={looking} busy={busy} onChoose={onChoose}/>
     {!typing ? <Button variant="ghost" size="sm" className="self-start" onClick={() => type(true)}>Enter an address instead</Button>
       : <form id="connect-address" className="device-form" onSubmit={submit}>
-        <label>Address<Input name="address" type="url" required autoFocus placeholder="https://your-private-host" autoComplete="off" spellCheck={false}/></label>
+        <label>Address or one-time link<Input name="address" inputMode="url" required autoFocus placeholder="https://your-private-host" autoComplete="off" spellCheck={false}/></label>
         {withCode ? <label>One-time code<Input name="code" type="password" required maxLength={64} autoComplete="one-time-code" spellCheck={false}/></label>
           : <Button variant="ghost" size="sm" type="button" className="justify-self-start" onClick={() => useCode(true)}>I have a one-time code</Button>}
       </form>}
   </>;
 }
 
-const Waiting = ({ joining }) => <div className="join-waiting">
+function CodeForm({ joining, onConnect }) {
+  const submit = event => { event.preventDefault(); const { code } = readAddress(new FormData(event.currentTarget).get('code')), typed = new FormData(event.currentTarget).get('code').trim(); onConnect({ origin: joining.origin, code: code ?? typed }); };
+  return <form id="connect-code" className="device-form" onSubmit={submit}><label>One-time code<Input name="code" type="password" required autoFocus maxLength={300} autoComplete="one-time-code" spellCheck={false}/></label></form>;
+}
+
+const Waiting = ({ joining, withCode, useCode, onConnect }) => joining.unattended ? <>
+  <p>Nothing is connected to <strong>{joining.device}</strong> yet, so nobody could approve this. Run its <strong>pair</strong> command in its own terminal and enter the code it prints.</p><CodeForm joining={joining} onConnect={onConnect}/></> : <div className="join-waiting">
   <p><strong>{joining.device}</strong> now shows a request from <strong>{joining.name}</strong>, and so does every device that manages it. Approve it there if it has this number.</p>
   <output className="join-number" aria-label="Matching number">{joining.number}</output>
   <p className="muted" role="status">Waiting. This window continues by itself.</p>
+  {withCode ? <CodeForm joining={joining} onConnect={onConnect}/> : <Button variant="ghost" size="sm" onClick={() => useCode(true)}>I have a one-time code</Button>}
 </div>;
 
 function Offer({ device, onOpen }) {
@@ -50,18 +57,19 @@ function Offer({ device, onOpen }) {
 
 const ended = { declined: 'The request was declined.', expired: 'The request expired.' };
 
-export function ConnectDevice({ onClose, onOpened }) {
-  const { joining } = useDevices(), { busy, error, perform } = useAction(), seen = useRef(false), state = joining?.state, [typing, type] = useState(false);
+export function ConnectDevice({ onClose, onOpened, onConnected }) {
+  const { joining } = useDevices(), { busy, error, perform } = useAction(), seen = useRef(false), state = joining?.state, [typing, type] = useState(false), [withCode, useCode] = useState(false), ending = useRef(false);
   const act = action => perform(async () => { await api('/api/devices/joining', { action }); refresh(); });
   const connect = target => perform(async () => { await api('/api/devices/join', target); refresh(); });
-  const finish = () => { onClose(); if (joining) act('done'); };
-  const open = profile => perform(async () => { await openProfile(joining.device.origin, profile.id); finish(); onOpened?.(); });
-  useEffect(() => { if (joining) seen.current = true; else if (seen.current) onClose(); }, [joining]);
-  const footer = state === 'waiting' ? <Button variant="ghost" onClick={() => act('cancel')}>Cancel request</Button> : state === 'connected' ? <Button onClick={finish}>Done</Button>
+  const end = after => { ending.current = true; act('done'); after(); };
+  const finish = () => end(onConnected ?? onClose), coded = state === 'waiting' && (withCode || joining.unattended);
+  const open = profile => perform(async () => { await openProfile(joining.device.origin, profile.id); end(onOpened ?? onClose); });
+  useEffect(() => { if (joining) seen.current = true; else if (seen.current && !ending.current) onClose(); }, [joining]);
+  const footer = state === 'waiting' ? <><Button variant="ghost" onClick={() => act('cancel')}>Cancel request</Button>{coded && <Button type="submit" form="connect-code" disabled={busy}>Connect</Button>}</> : state === 'connected' ? <Button onClick={finish}>Done</Button>
     : <><Button variant="ghost" onClick={onClose}>Cancel</Button>{typing && <Button type="submit" form="connect-address" disabled={busy}>Connect</Button>}</>;
-  return <Modal title={state === 'waiting' ? `Approve on ${joining.device}` : state === 'connected' ? `Connected to ${joining.device.name}` : 'Connect a device'} onClose={state === 'connected' ? finish : onClose} footer={footer}>
+  return <Modal title={state === 'waiting' ? joining.unattended ? `Connect to ${joining.device}` : `Approve on ${joining.device}` : state === 'connected' ? `Connected to ${joining.device.name}` : 'Connect a device'} onClose={state === 'connected' ? finish : onClose} footer={footer}>
     {ended[state] && <Problem>{ended[state]} You can ask again.</Problem>}
-    {state === 'waiting' ? <Waiting joining={joining}/> : state === 'connected' ? <Offer device={joining.device} onOpen={open}/> : <Choose busy={busy} typing={typing} type={type} onChoose={connect}/>}
+    {state === 'waiting' ? <Waiting joining={joining} withCode={withCode} useCode={useCode} onConnect={connect}/> : state === 'connected' ? <Offer device={joining.device} onOpen={open}/> : <Choose busy={busy} typing={typing} type={type} onChoose={connect}/>}
     <Problem>{error}</Problem>
   </Modal>;
 }

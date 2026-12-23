@@ -73,6 +73,8 @@ export async function quitServices(endpoints, confirm) {
 
 // The services of this computer's profiles, one for each, found or started when something needs them.
 export class LocalServices {
+  starting = new Map();
+  leaving = new Set();
   constructor({ dataDir, resources, node = process.execPath, root = appRoot }) { Object.assign(this, { root: deviceRoot(dataDir), options: { resources, node, root } }); }
   get catalog() { return readCatalog(this.root); }
   list() { return localProfiles(this.catalog); }
@@ -80,7 +82,25 @@ export class LocalServices {
   running(ids = [primaryId, ...this.list().map(({ id }) => id)]) { return [...new Set(ids)].map(id => runningEndpoint(this.folder(id))).filter(Boolean); }
   ensure(id) {
     if (id !== primaryId && !this.list().some(profile => profile.id === id)) throw new InputError('This profile is no longer kept here.', 404);
-    return connectService({ ...this.options, directory: this.folder(id) });
+    if (this.closed) throw new InputError('This service is stopping.', 503);
+    if (this.leaving.has(id)) throw new InputError('This profile is moving. Try again in a moment.', 409);
+    if (!this.starting.has(id)) this.starting.set(id, connectService({ ...this.options, directory: this.folder(id) }).finally(() => this.starting.delete(id)));
+    return this.starting.get(id);
+  }
+  // Nothing may start the profile again between its stop and what follows, or it would run on in a folder that has moved.
+  async stopFor(id, then) {
+    this.leaving.add(id);
+    try {
+      await Promise.allSettled([this.starting.get(id)]);
+      if (await quitServices(this.running([id]), () => false) !== 'stopped') throw new InputError('Something in this profile is still running.', 409);
+      return then();
+    } finally { this.leaving.delete(id); }
+  }
+  // A service that is still starting is not listed as running yet, so it is waited for and stopped as well.
+  async close(ids) {
+    this.closed = true;
+    await Promise.allSettled(this.starting.values());
+    return quitServices(this.running(ids), () => true);
   }
 
   // Only another service of this computer presents the token itself. A page never can.

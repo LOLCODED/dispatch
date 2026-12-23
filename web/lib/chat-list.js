@@ -35,11 +35,10 @@ export function deleteProject(id) {
   return saveGroups(preferenceNow('desktop.workspaces').filter(group => group.id !== id));
 }
 
-// Another device knows a project by its name or ticket, not by this device's id for it.
 export function sharedChange({ home, ...change }) {
   if (home === undefined) return change;
   const group = preferenceNow('desktop.workspaces').find(item => item.id === home);
-  return { ...change, project: group ? { name: group.name, ticket: group.ticket, title: group.title } : null };
+  return { ...change, project: group ? { id: group.id, name: group.name, ticket: group.ticket, title: group.title } : null };
 }
 
 const groupingKeys = { ticket: 'desktop.groupTickets', repositories: 'desktop.groupRepositories' };

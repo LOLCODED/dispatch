@@ -16,26 +16,34 @@ function Permissions({ ask, chosen, setChosen, disabled }) {
 }
 
 // Managing starts off, so approving in a hurry never hands over the device itself.
-function Approve({ ask, onClose }) {
-  const [chosen, setChosen] = useState([...(ask.profiles ?? []).map(profile => profile.id), 'run']), { busy, error, perform } = useAction(), browser = ask.kind === 'browser';
-  const answer = (action, more) => perform(async () => { await manage(ask, action, more); refresh(); onClose(); });
-  return <Modal title={`Approve ${ask.name}?`} onClose={onClose} footer={<><Button variant="ghost" disabled={busy} onClick={() => answer('decline')}>Decline</Button><Button disabled={busy || !browser && !chosen.length} onClick={() => answer('approve', { access: browser ? 'full' : chosen })}>Approve</Button></>}>
+function Approve({ ask, onClose, onAnswered }) {
+  const [chosen, setChosen] = useState([...(ask.profiles ?? []).map(profile => profile.id), 'run']), { busy, error, perform } = useAction(), browser = ask.kind === 'browser', [answering, setAnswering] = useState('');
+  const answer = (action, more) => perform(async () => { setAnswering(action); await manage(ask, action, more); onAnswered(); });
+  return <Modal title={`Approve ${ask.name}?`} onClose={onClose} footer={<><Button variant="ghost" disabled={busy} onClick={() => answer('decline')}>{busy && answering === 'decline' ? 'Declining…' : 'Decline'}</Button><Button disabled={busy || !browser && !chosen.length} onClick={() => answer('approve', { access: browser ? 'full' : chosen })}>{busy && answering === 'approve' ? 'Approving…' : 'Approve'}</Button></>}>
     <div className="join-waiting"><p>It must show this same number right now. If it does not, decline.</p><output className="join-number" aria-label="Matching number">{ask.number}</output></div>
     <Permissions ask={ask} chosen={chosen} setChosen={setChosen} disabled={busy}/>
     <Problem>{error}</Problem>
   </Modal>;
 }
 
+// An answered request leaves at once, not when the next reading of the list no longer has it.
+function Request({ ask, onReview, onAnswered }) {
+  const { busy, error, perform } = useAction();
+  const decline = () => perform(async () => { await manage(ask, 'decline'); onAnswered(); });
+  return <><Notice kind="decision" title={`${ask.name} asks to ${wished(ask)}.`} actions={<>
+    <NoticeAction kind="decision" secondary disabled={busy} onClick={decline}>{busy ? 'Declining…' : 'Decline'}</NoticeAction>
+    <NoticeAction kind="decision" disabled={busy} onClick={onReview}>Review</NoticeAction></>}>Its number is <strong className="join-inline">{ask.number}</strong>. Check that it shows the same.</Notice>
+    <Problem>{error}</Problem></>;
+}
+
 export function JoinRequests() {
-  const { servers, self, asks } = useDevices(), [open, setOpen] = useState(null), { error, perform } = useAction();
-  const waiting = [...asks.map(ask => ({ ...ask, server: self.name, profiles: self.profiles })), ...servers.flatMap(item => item.asks.map(ask => ({ ...ask, origin: item.origin, server: item.name, profiles: item.profiles })))];
-  const current = waiting.find(ask => ask.id === open);
+  const { servers, self, asks } = useDevices(), [open, setOpen] = useState(null), [answered, setAnswered] = useState([]);
+  const all = [...asks.map(ask => ({ ...ask, server: self.name, profiles: self.profiles })), ...servers.flatMap(item => item.asks.map(ask => ({ ...ask, origin: item.origin, server: item.name, profiles: item.profiles })))];
+  const waiting = all.filter(ask => !answered.includes(ask.id)), current = waiting.find(ask => ask.id === open);
+  const done = id => { setAnswered(ids => [...ids, id]); setOpen(null); refresh(); };
   if (!waiting.length) return null;
   return <div className="join-requests">
-    {waiting.map(ask => <Notice key={ask.id} kind="decision" title={`${ask.name} asks to ${wished(ask)}.`} actions={<>
-      <NoticeAction kind="decision" secondary onClick={() => perform(async () => { await manage(ask, 'decline'); refresh(); })}>Decline</NoticeAction>
-      <NoticeAction kind="decision" onClick={() => setOpen(ask.id)}>Review</NoticeAction></>}>Its number is <strong className="join-inline">{ask.number}</strong>. Check that it shows the same.</Notice>)}
-    <Problem>{error}</Problem>
-    {current && <Approve key={current.id} ask={current} onClose={() => setOpen(null)}/>}
+    {waiting.map(ask => <Request key={ask.id} ask={ask} onReview={() => setOpen(ask.id)} onAnswered={() => done(ask.id)}/>)}
+    {current && <Approve key={current.id} ask={current} onClose={() => setOpen(null)} onAnswered={() => done(current.id)}/>}
   </div>;
 }

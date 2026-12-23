@@ -27,6 +27,6 @@ export function Start({ onFinish }) {
         <Choice icon={Laptop} title="No, start here" onClick={() => go('agents')}>Makes a new profile on this computer.</Choice>
         <Choice icon={Link2} title="Yes, connect to it" onClick={() => go('connect')}>Opens your profiles from it, and can run chats on it.</Choice></>}
     <Problem>{error}</Problem>
-    {step === 'connect' && <ConnectDevice onClose={() => go('choose')} onOpened={leave}/>}
+    {step === 'connect' && <ConnectDevice onClose={() => go('choose')} onOpened={leave} onConnected={finish}/>}
   </motion.div></main>;
 }

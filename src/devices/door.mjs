@@ -8,7 +8,6 @@ import { syncVersion } from '../sync/keeper.mjs';
 import { appProfiles } from './app-profiles.mjs';
 import { addProfile, dropProfile, freeName, primaryId, saveCatalog } from './catalog.mjs';
 import { deviceName, digest, Grants, permissions } from './grants.mjs';
-import { quitServices } from './local-services.mjs';
 import { whoami } from './network.mjs';
 
 const onlineMs = 30_000, checkMs = 20_000, chosenCookie = '__Host-dispatch-profile';
@@ -68,15 +67,18 @@ export class Door {
   }
 
   // A code from this device's own terminal names no access: whoever reads it there already owns the device.
-  pair({ code, name }) {
+  pair({ code, name, instead }) {
     const found = this.access.codes.redeem(code, name, access => access !== 'full');
     if (!found) throw new InputError('That code is invalid or expired. Get a new one on the other device.', 403);
+    this.access.requests.withdraw(instead);
     const token = this.access.newToken(), access = found.access === 'any' ? [...this.kept().map(({ id }) => id), 'run', 'manage'] : found.access;
     return { id: this.grants.add({ name: found.name, tokenDigest: digest(token), access }).id, token };
   }
+  // A server nobody is connected to yet: no one could approve a request, so only a code from its terminal helps.
+  get unattended() { return this.headless && !this.access.attended && !this.grants.list().some(device => device.access.includes('manage')); }
   ask({ name, tokenDigest }) {
     const { number, expires } = this.access.requests.ask({ name, tokenDigest, kind: 'computer' });
-    return { number, expires, device: this.device.name };
+    return { number, expires, device: this.device.name, unattended: this.unattended };
   }
   admit({ name, tokenDigest }, access) { return this.grants.add({ name, tokenDigest, access }); }
 
@@ -154,8 +156,7 @@ export class Door {
     const { running, terminals, unsaved } = await this.profiles.call(id, '/api/keeper/report', {});
     if (running.length || terminals.length) throw new InputError(`Something in this profile is still running on ${this.device.name}. Stop it first.`, 409);
     if (unsaved.length) throw new InputError(`${this.device.name} has work in this profile that was not pushed: ${unsaved.map(item => item.branch ?? item.repository).slice(0, 5).join(', ')}. Push or remove it first.`, 409);
-    if (await quitServices(this.profiles.running([id]), () => false) !== 'stopped') throw new InputError('Something in this profile is still running.', 409);
-    this.setApart(id);
+    await this.profiles.stopFor(id, () => this.setApart(id));
     return { released: true };
   }
   setApart(id) {
@@ -262,11 +263,14 @@ export class DoorLink {
   known = { asks: [], openOn: {}, problem: null };
   readAt = 0;
   constructor({ device, profiles, door }) { Object.assign(this, { device, profiles, door }); }
-  async call(action, data = {}) { return this.door ? this.door.control(action, data) : this.profiles.call(primaryId, `/api/door/${action}`, data); }
+  async call(action, data = {}) {
+    if (this.door) return this.door.control(action, data);
+    try { return await this.profiles.call(primaryId, `/api/door/${action}`, data); } finally { if (action !== 'status') this.readAt = 0; }
+  }
   async status() {
     if (!this.device.reachable) return { asks: [], openOn: {}, problem: null };
     if (this.door) return this.door.status();
-    if (Date.now() - this.readAt > 2000) {
+    if (Date.now() - this.readAt > 500) {
       this.readAt = Date.now();
       this.known = await this.call('status').catch(error => ({ ...this.known, problem: error.message }));
     }

@@ -12,7 +12,7 @@ function manage({ link, servers }, { origin, ...input }) {
   if (!origin) return link.call('manage', input);
   const server = servers.find(origin);
   if (!server) throw new InputError('Choose one of your devices.', 404);
-  return servers.remote(server).call('devices', input);
+  return servers.remote(server).call('devices', input).finally(() => servers.schedule(0));
 }
 
 async function runHere({ servers, live }, id) {
