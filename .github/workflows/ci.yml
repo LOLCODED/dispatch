@@ -56,6 +56,8 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: xvfb-run --auto-servernum npm run desktop:smoke
   mac-app:
+    # GitHub has few Mac machines, and a job that waits too long for one fails.
+    if: github.event_name == 'pull_request' || github.ref_name == 'main' || github.ref_name == 'v2'
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
