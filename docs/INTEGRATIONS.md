@@ -197,10 +197,12 @@ A connector that keeps large files can show them in **Settings › Storage** and
 
 | Hook | Returns |
 |---|---|
-| `storage.list(ctx)` | `{ items, path? }`, from a read action. An item is `{ id, name, detail?, bytes, options? }`; an option is `{ id, label, bytes, note?, blocked? }`. `path` is the folder that holds most of it, so dispatch can say which drive the free space is on. `blocked` is the reason an option cannot be deleted right now |
+| `storage.list(ctx)` | `{ items, path?, measuring? }`, from a read action. An item is `{ id, name, detail?, bytes, options?, measuring? }`; an option is `{ id, label, bytes, note?, blocked? }`. `path` is the folder that holds most of it, so dispatch can say which drive the free space is on. `blocked` is the reason an option cannot be deleted right now |
 | `storage.remove({ item, option }, ctx)` | Deletes that option of that item and returns `{ bytes?, finished? }`. Return `finished: false` when it goes on after the answer |
 
-`storage.remove` needs a write action of its own, without tools, so no agent switch turns it on and no agent can call it. dispatch calls it only after the owner chose an option and confirmed the item, the option and the size, and only with ids from the last list. Check them again all the same: refuse what is in use, and never delete outside your own folders. Both hooks have 60 seconds; for longer deletes, start the work and return `finished: false`. Up to 200 items are listed, largest first, with up to 6 options each; all of them count towards the total. `ctx.settings` holds the defaults, because no repository is involved. When the list cannot be read, throw a message the owner can act on: the page shows it with **Try again**, and the rest of the page keeps working.
+`storage.remove` needs a write action of its own, without tools, so no agent switch turns it on and no agent can call it. dispatch calls it only after the owner chose an option and confirmed the item, the option and the size, and only with ids from the last list. Check them again all the same: refuse what is in use, and never delete outside your own folders. Both hooks have 60 seconds; for longer deletes, start the work and return `finished: false`. If measuring can take longer than a few seconds, do it in the background: answer at once with what is known and `measuring: true`, on the answer or on the items that are not finished. While the page is open dispatch asks again every few seconds and fills in the rest; an item that is still measuring shows no size and cannot be freed yet.
+
+Up to 200 items are listed, largest first, with up to 6 options each; all of them count towards the total. `ctx.settings` holds the defaults, because no repository is involved. When the list cannot be read, throw a message the owner can act on: the page shows it with **Try again**, and the rest of the page keeps working.
 
 #### Run events
 

@@ -42,6 +42,23 @@ test('a connector that cannot measure says why and leaves the rest of the page w
   await expect(page.getByText('Field Recorder uses')).toBeVisible();
 });
 
+test('a slow connector shows what it knows and fills in the rest by itself', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await turn(request, { free: true });
+  let asked = 0;
+  await page.route('/api/storage/connectors/recorder', async route => {
+    const found = await (await route.fetch()).json(), early = asked++ === 0;
+    await route.fulfill({ json: early ? { ...found, measuring: true, bytes: found.items[1].bytes, items: found.items.map(item => item.id === 'harbour' ? { ...item, measuring: true, options: [] } : item) } : found });
+  });
+  await page.goto('/setup#storage');
+  const panel = page.locator('#storage-recorder'), row = panel.locator('.history-row', { hasText: 'Harbour at night' });
+  await expect(panel.getByText('Still measuring. The rest fills in by itself.')).toBeVisible();
+  await expect(row).toContainText('Measuring…'); await expect(row.getByRole('button')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('storage-measuring.png') });
+  await expect(row).toContainText('GB'); await expect(row.getByRole('button')).toBeEnabled();
+  await expect(panel.getByText('Still measuring')).toHaveCount(0);
+  await page.waitForTimeout(3500); expect(asked).toBe(2);
+});
+
 test('a nearly full disk is announced on both homes, leads to Storage and can wait a day', { tag: '@ui' }, async ({ page }, testInfo) => {
   await low(page);
   await page.goto('/');

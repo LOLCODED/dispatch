@@ -65,6 +65,16 @@ test('an answer is checked and capped', () => {
   for (const answer of [null, {}, { items: {} }, { items: [], path: 'here' }, { items: [item('a', -1)] }, { items: [item('a', '5')] }, { items: [item('a', 1), item('a', 2)] }, { items: [item('a', 1, { options: [option, option] })] }, { items: [item('a', 1, { options: Array(7).fill(option) })] }, { items: [item('a', 1, { options: {} })] }]) assert.throws(() => readStorage(answer), JSON.stringify(answer));
 });
 
+test('a list that is still measuring says so, and what is not measured yet cannot be deleted', async t => {
+  const behave = { answer: { items: [{ id: 'harbour', name: 'Harbour', bytes: 5, measuring: true, options: [{ id: 'clips', label: 'Clips', bytes: 5 }] }, { id: 'forest', name: 'Forest', bytes: 9 }] } }, { kept } = await fixture(t, behave);
+  const early = await kept.list('recorder');
+  assert.equal(early.measuring, true); assert.deepEqual(early.items.map(({ id, measuring, options }) => [id, measuring, options.length]), [['forest', undefined, 0], ['harbour', true, 0]]);
+  await assert.rejects(kept.remove(clips), /out of date/);
+  assert.equal(readStorage({ items: [], measuring: true }).measuring, true); assert.equal(readStorage({ items: [] }).measuring, false);
+  assert.throws(() => readStorage({ items: [], measuring: 'yes' }), /measuring must be/);
+  delete behave.answer; assert.equal((await kept.list('recorder')).measuring, false); assert.equal((await kept.remove(clips)).finished, true);
+});
+
 test('storage hooks need a read action, and a write action no agent can use', () => {
   const list = { label: 'Look', access: 'read', hooks: { 'storage.list': () => {} } }, remove = { label: 'Free', access: 'write', hooks: { 'storage.remove': () => {} } };
   const make = actions => validateConnector({ id: 'acme', name: 'Acme', actions });

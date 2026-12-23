@@ -9,6 +9,11 @@ const size = value => Number.isFinite(value) && value >= 0;
 const key = value => typeof value === 'string' && Boolean(value) && value.length <= 1000;
 const unique = list => new Set(list.map(({ id }) => id)).size === list.length;
 
+function flag(value) {
+  if (![undefined, true, false].includes(value)) throw new Error('measuring must be true or false');
+  return value === true;
+}
+
 function readOption(option) {
   if (!key(option?.id) || !text(option.label, 60) || !size(option.bytes)) throw new Error('an option needs an id, a label and its bytes');
   return { id: option.id, label: text(option.label, 60), bytes: option.bytes, note: text(option.note, 200), blocked: text(option.blocked, 200) };
@@ -20,16 +25,18 @@ function readItem(item) {
   if (!Array.isArray(options) || options.length > maxOptions) throw new Error(`an item takes at most ${maxOptions} options`);
   const read = options.map(readOption);
   if (!unique(read)) throw new Error('two options share an id');
-  return { id: item.id, name: text(item.name, 120), detail: text(item.detail, 200), bytes: item.bytes, options: read };
+  const known = { id: item.id, name: text(item.name, 120), detail: text(item.detail, 200), bytes: item.bytes };
+  return flag(item.measuring) ? { ...known, measuring: true, options: [] } : { ...known, options: read };
 }
 
+// An item still being measured has no choices yet, since nobody can confirm a size that is not known.
 // What storage.list answers, in the one shape the screen shows. Everything counts towards the total; the largest are listed.
 export function readStorage(answer) {
   if (!Array.isArray(answer?.items)) throw new Error('it needs an items list');
   if (answer.path !== undefined && !(typeof answer.path === 'string' && isAbsolute(answer.path))) throw new Error('path must be an absolute folder');
   const items = answer.items.map(readItem).sort((a, b) => b.bytes - a.bytes);
   if (!unique(items)) throw new Error('two items share an id');
-  return { path: answer.path ?? null, bytes: items.reduce((sum, item) => sum + item.bytes, 0), items: items.slice(0, maxItems), hidden: Math.max(0, items.length - maxItems) };
+  return { path: answer.path ?? null, measuring: flag(answer.measuring) || items.some(({ measuring }) => measuring), bytes: items.reduce((sum, item) => sum + item.bytes, 0), items: items.slice(0, maxItems), hidden: Math.max(0, items.length - maxItems) };
 }
 
 // Some file systems give one disk several device numbers, so equal sizes also mean the same disk.
