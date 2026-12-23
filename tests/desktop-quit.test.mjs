@@ -52,7 +52,9 @@ test('native quit stops the service, releases the store and requires confirmatio
     const viewer = connect(port, '127.0.0.1');
     await once(viewer, 'connect');
     viewer.write('GET / HTTP/1.1\r\nHost: 127.0.0.1:' + port + '\r\n');
-    const closed = once(viewer, 'close');
+    // A forced close can reach the viewer as a reset, which is still a close.
+    viewer.on('error', () => {});
+    const closed = new Promise(resolve => viewer.once('close', resolve));
     assert.equal((await quit(withTerminal)).status, 200);
     await closed;
     assert.deepEqual(await exited, [0, null]);
