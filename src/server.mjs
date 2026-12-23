@@ -50,6 +50,7 @@ import { Engine, InputError } from './engine.mjs';
 import { labels, maxConcurrency } from './catalog.mjs';
 import { evidenceRoute, snapshotTraceViewer } from './server-routes.mjs';
 import { ExtensionUI } from './extension-ui.mjs';
+import { RunStreams } from './run-stream.mjs';
 import { walkthroughAvailable } from './walkthrough.mjs';
 import { contextImageLimits } from './context-images.mjs';
 import { contextFileLimits } from './context-files.mjs';
@@ -180,7 +181,7 @@ async function connectorPluginRoute(live, req, path) {
 const emptyStyle = "'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='";
 export function createServer(engine, { desktop, assetRoot = root, devFraming = false, updates = new Updates({ root, version: appVersion, installed: false }) } = {}) {
   const live = engine.live ?? new LiveService(engine);
-  const extensions = new ExtensionUI(live);
+  const extensions = new ExtensionUI(live), runStreams = new RunStreams({ clients: live.clients });
   const director = desktop && new Director(engine);
   const staged = desktop && !desktop.origin ? stagedSchedules(engine.dataDir) : null;
   const headless = Boolean(desktop?.origin), thisDevice = desktop && new ThisDevice(engine.dataDir);
@@ -341,6 +342,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (extension && req.method === 'POST') {
         const input = await jsonBody(req);
         if (input.kind === 'media') { sendMedia(res, await extensions.media(extension[1], extension[2], input)); return; }
+        if (input.kind === 'stream') { const { offered, allowed } = await extensions.stream(extension[1], extension[2], input); await runStreams.send(res, offered, allowed); return; }
         return json(res, 200, await extensions.request(extension[1], extension[2], input));
       }
       if (extension && req.method === 'GET') {

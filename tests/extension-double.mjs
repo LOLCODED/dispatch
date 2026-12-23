@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { exampleTracker, issueUrl } from './tracker-double.mjs';
 
 const frame = (markup, script) => `<!doctype html>${markup}<script>
@@ -35,7 +36,9 @@ export function boardDouble() {
     board: ({ sprint }) => ({ sprint, state }),
     task: (_, { run }) => run?.ticket?.id,
     place: (_, { workspace }) => ({ workspace }),
-    media: ({ file, type = 'video/mp4' }) => ({ file, type }),
+    media: ({ file, type = 'video/mp4', root }) => ({ file, type, root }),
+    ticks: () => { let count = 0; const stream = new Readable({ read() {} }), timer = setInterval(() => stream.push(String(count++ % 10)), 20); stream.once('close', () => { clearInterval(timer); tracker.connector.closed = (tracker.connector.closed ?? 0) + 1; }); return { stream, type: 'text/plain' }; },
+    closed: () => tracker.connector.closed ?? 0,
   };
   tracker.connector.actions.state.ui = { move: ({ destination }) => { state = destination; return state; } };
   tracker.connector.ui = {
@@ -78,7 +81,7 @@ export function boardDouble() {
         update();
       `) },
     tile: { kind: 'run', title: 'Sample ticket', icon: 'M4 4h16v16H4z', requires: 'read', actions: ['read'],
-      html: frame('<style>body{margin:0;height:100vh}</style><p id="ticket"></p><button id="refer">Mention</button><button id="flood">Mention too much</button><button id="show">Mention a picture</button><button id="read">Read media</button><p role="status" id="answer"></p>', "const answer = text => document.getElementById('answer').textContent = text; const refer = (text, image) => call({kind: 'reference', text, image}).then(() => 'added', error => error.message).then(answer); document.getElementById('refer').onclick = () => refer('Look at ticket 701\\u0000'); document.getElementById('show').onclick = () => { const canvas = document.createElement('canvas'); refer('At the marked spot', canvas.toDataURL('image/png')); }; document.getElementById('read').onclick = async () => { let refused = ''; addEventListener('securitypolicyviolation', event => refused = event.violatedDirective); const {bytes, type, start, size} = await call({kind: 'media', action: 'read', operation: 'media', args: {file: '.git'}, start: 2}); const video = document.createElement('video'); video.onerror = () => setTimeout(() => answer([type, bytes.byteLength === size - 2, start, refused || 'opened'].join(' ')), 50); video.src = URL.createObjectURL(new Blob([bytes], {type})); }; document.getElementById('flood').onclick = () => refer('x'.repeat(2001)); call({kind: 'action', action: 'read', operation: 'task'}).then(id => document.getElementById('ticket').textContent = 'Ticket ' + id);") },
+      html: frame('<style>body{margin:0;height:100vh}</style><p id="ticket"></p><button id="refer">Mention</button><button id="flood">Mention too much</button><button id="show">Mention a picture</button><button id="read">Read media</button><button id="follow">Follow</button><p role="status" id="answer"></p>', "const answer = text => document.getElementById('answer').textContent = text; const refer = (text, image) => call({kind: 'reference', text, image}).then(() => 'added', error => error.message).then(answer); document.getElementById('refer').onclick = () => refer('Look at ticket 701\\u0000'); document.getElementById('show').onclick = () => { const canvas = document.createElement('canvas'); refer('At the marked spot', canvas.toDataURL('image/png')); }; document.getElementById('read').onclick = async () => { let refused = ''; addEventListener('securitypolicyviolation', event => refused = event.violatedDirective); const {bytes, type, start, size} = await call({kind: 'media', action: 'read', operation: 'media', args: {file: '.git'}, start: 2}); const video = document.createElement('video'); video.onerror = () => setTimeout(() => answer([type, bytes.byteLength === size - 2, start, refused || 'opened'].join(' ')), 50); video.src = URL.createObjectURL(new Blob([bytes], {type})); }; document.getElementById('follow').onclick = () => { const id = 'live'; let text = ''; const receive = async ({ data }) => { if (data.dispatch !== 'stream' || data.id !== id || text.length >= 5) return; text += new TextDecoder().decode(data.bytes); if (text.length < 5) return; parent.postMessage({ dispatch: 'stream-stop', id }, '*'); removeEventListener('message', receive); let closed = 0; while (!closed) closed = await call({kind: 'action', action: 'read', operation: 'closed'}); answer(text.slice(0, 5) + ' closed ' + closed); }; addEventListener('message', receive); parent.postMessage({ dispatch: 'request', id, payload: { kind: 'stream', action: 'read', operation: 'ticks' } }, '*'); }; document.getElementById('flood').onclick = () => refer('x'.repeat(2001)); call({kind: 'action', action: 'read', operation: 'task'}).then(id => document.getElementById('ticket').textContent = 'Ticket ' + id);") },
   };
   return tracker.connector;
 }

@@ -64,6 +64,8 @@ test('a run tile reads media in parts, only from inside its own run folder', asy
   await assert.rejects(read({ file: 'clip.mp4', type: 'text/html' }), { status: 502 });
   writeFileSync(join(outside, 'secret.mp4'), 'secret'); symlinkSync(join(outside, 'secret.mp4'), join(run.workspace, 'link.mp4'));
   for (const file of ['link.mp4', '../clip.mp4', join(outside, 'secret.mp4'), 'missing.mp4', '.']) await assert.rejects(read({ file }), { status: 404 }, file);
+  assert.equal(String((await read({ file: 'secret.mp4', root: outside })).bytes), 'secret');
+  for (const [file, root, status] of [['../secret.mp4', outside, 404], [join(run.workspace, 'clip.mp4'), outside, 404], ['secret.mp4', 'relative', 502]]) await assert.rejects(read({ file, root }), { status }, file);
   live.setConnector(project.id, { sample: { enabled: false } });
   await assert.rejects(read({ file: 'clip.mp4' }), { status: 403 });
   await assert.rejects(readMedia(null, { file: 'clip.mp4', type: 'video/mp4' }), { status: 404 });

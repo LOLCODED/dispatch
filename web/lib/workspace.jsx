@@ -15,6 +15,12 @@ export async function apiMedia(path, data) {
   const header = name => response.headers.get(`X-Media-${name}`);
   return { bytes: await response.arrayBuffer(), type: header('Type'), start: Number(header('Start')), size: Number(header('Size')) };
 }
+export async function apiStream(path, data, signal, onBytes) {
+  const response = await send(path, data, signal);
+  if (!response.ok) throw new Error((await response.json()).error ?? 'Request failed');
+  const reader = response.body.getReader();
+  for (let part = await reader.read(); !part.done; part = await reader.read()) onBytes(part.value);
+}
 export function preference(key, fallback = '') { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } }
 export function savePreference(key, value) { try { localStorage.setItem(key, value); } catch { /* Storage can be disabled. */ } }
 // Keep existing run links usable in the browser and conversation links stable across desktop turns.

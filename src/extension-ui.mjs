@@ -39,7 +39,7 @@ export class ExtensionUI {
   async request(connectorId, id, input) {
     const { connector, view, project, run } = this.resolve(connectorId, id, input);
     if (input.kind === 'context') {
-      return { actions: view.actions.filter(action => this.live.connectors.allowsUI(project, connector, action)), ...(run && { run: { id: run.id, status: run.status }, reference: !run.supersededBy, media: true }) };
+      return { actions: view.actions.filter(action => this.live.connectors.allowsUI(project, connector, action)), ...(run && { run: { id: run.id, status: run.status }, reference: !run.supersededBy, media: true, stream: true }) };
     }
     if (input.kind === 'intake' && view.intake) return this.intake(connector, project, input);
     if (input.kind !== 'action') throw new InputError('Unknown extension operation.', 404);
@@ -50,6 +50,14 @@ export class ExtensionUI {
     const scope = this.resolve(connectorId, id, input);
     if (!scope.run) throw new InputError('Only a run tile can read files.');
     return readMedia(workspaceOf(scope.run), await this.operate(connectorId, scope, input), input);
+  }
+
+  // The scope is read again while the stream runs, so turning a connector off or removing the run ends it.
+  async stream(connectorId, id, input) {
+    const scope = this.resolve(connectorId, id, input);
+    if (!scope.run) throw new InputError('Only a run tile can open a stream.');
+    const allowed = () => { const { connector, project } = this.resolve(connectorId, id, input); if (!this.live.connectors.allowsUI(project, connector, input.action)) throw new InputError('This connector is off.', 403); };
+    return { offered: await this.operate(connectorId, scope, input), allowed };
   }
 
   async operate(connectorId, { connector, view, project, run }, { action, operation, args }) {

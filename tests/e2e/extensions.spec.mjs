@@ -93,6 +93,8 @@ test('a contributed board queues one verified change and opens its run tile', { 
     expect(sent).toBe(0);
     await tile.getByRole('button', { name: 'Read media' }).click();
     await expect(tile.getByRole('status')).toHaveText('video/mp4 true 2 opened');
+    await tile.getByRole('button', { name: 'Follow' }).click();
+    await expect(tile.getByRole('status')).toHaveText('01234 closed 1');
     await dragsAcross(page, 'Sample ticket');
     await page.route('/api/workspace', async route => route.fulfill({ json: { ...await (await route.fetch()).json(), desktop: true } }));
     await page.reload();
