@@ -16,7 +16,7 @@ async function drawMark(animate) {
 }
 
 async function dockMark(scope, animate) {
-  const target = document.querySelector('.masthead .brand-mark svg')?.getBoundingClientRect();
+  const target = document.querySelector('.masthead .brand-mark svg, .rail .brand svg')?.getBoundingClientRect();
   const mark = scope.querySelector('.reveal-mark'), logo = scope.querySelector('.reveal-logo');
   const fade = animate('.reveal-bg', { opacity: 0 }, { duration: 0.62, delay: 0.12, ease: 'easeOut' });
   if (!target) return animate(scope, { opacity: 0 }, { duration: 0.3 });

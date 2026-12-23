@@ -2,7 +2,7 @@ import { InputError } from '../engine.mjs';
 import { appProfiles, contentsText, switcherProfiles } from './app-profiles.mjs';
 import { doorPort } from './this-device.mjs';
 import { freePort, nearbyDevices, ownAddress, tailscaleStatus } from './network.mjs';
-import { openProfile } from './opening.mjs';
+import { nameProfile, openProfile } from './opening.mjs';
 import { contentsOf, removalReport } from './removal.mjs';
 
 const manageActions = new Set(['pair', 'devices', 'requests', 'approve', 'decline', 'revoke', 'rename', 'access']);
@@ -58,7 +58,7 @@ async function keepOn({ sync, servers }, { keepOn: origin }) {
 }
 
 const actions = {
-  manage, share: ({ link }, input) => link.call('share', { on: input.on === true, address: input.address }), nearby: lookAround, profile: keepOn, open: openProfile,
+  manage, share: ({ link }, input) => link.call('share', { on: input.on === true, address: input.address }), nearby: lookAround, profile: keepOn, open: openProfile, name: nameProfile,
   join: ({ joining }, input) => joining.join(input), joining: ({ joining }) => joining.cancel(), forget: ({ servers }, { origin }) => servers.forget(origin), screen: screenAddress,
 };
 

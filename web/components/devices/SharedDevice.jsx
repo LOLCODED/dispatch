@@ -13,7 +13,7 @@ import { api } from '@/lib/workspace';
 
 const save = async (key, value) => { await api('/api/settings', { key, value }); refresh(); };
 
-function Reach({ self, form }) {
+export function Reach({ self, form }) {
   if (!self.command) return <label>Private address<Input name="address" type="url" required form={form} placeholder="https://your-private-host" autoComplete="off" spellCheck={false}/></label>;
   return <><p>Tailscale is running here, so only devices on your own Tailscale network will find this computer. Run this once in a terminal:</p>
     <div className="device-command"><pre className="install-command">{self.command}</pre><IconButton label="Copy the command" icon={Copy} onClick={() => navigator.clipboard.writeText(self.command)}/></div>

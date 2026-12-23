@@ -49,6 +49,8 @@ test('a private HTTPS proxy pairs a phone, restores its session and supports sig
     await expect(first.getByRole('alert')).toContainText('invalid or expired');
     await first.goto('about:blank');
     await first.goto(`${origin}/pair#code=${(await control('pair')).code}&name=Tablet&open=1`);
+    await expect(first.getByRole('heading', { name: 'What should we call these?' })).toBeVisible();
+    await first.getByRole('button', { name: 'Skip setup' }).click();
     await expect(first.getByRole('link', { name: 'CLI' })).toBeVisible();
     const phones = async () => (await control('devices')).filter(device => device.name === 'Phone');
     await page.reload();

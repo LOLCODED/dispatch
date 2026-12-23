@@ -158,7 +158,10 @@ async function start() {
   const asked = await until(async () => { for (const { page, panel: isPanel } of await pages()) if (!isPanel && await page.getByRole('button', { name: /No, start here/ }).count()) return page; }, 'the first question');
   await shot(asked, 'welcome');
   await asked.getByRole('button', { name: /No, start here/ }).click();
-  await asked.getByRole('button', { name: 'Start using dispatch' }).click();
+  await asked.getByLabel('Profile', { exact: true }).fill('Personal');
+  await asked.getByRole('button', { name: 'Continue' }).click();
+  await asked.getByRole('heading', { name: 'Which agents should run here?' }).waitFor();
+  await asked.getByRole('button', { name: 'Skip setup' }).click();
   const first = await workspace('Personal');
   assert.ok(service(data), 'the local service is running');
   await shot(first, 'home');

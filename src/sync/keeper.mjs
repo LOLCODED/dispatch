@@ -22,6 +22,7 @@ export class ProfileKeeper {
     const latest = Date.now() + maxAheadMs;
     if (records.some(record => record.at > latest)) throw new InputError('This device’s clock is ahead. Correct its time, then sync again.');
     const kept = records.filter(record => this.mayWrite(device, record)).filter(({ kind, id, at, body, by }) => this.records.put({ kind, id, at, body, device: device.id, deviceName: deviceName(by) ?? device.name }));
+    if (kept.length) this.sync?.schedule(0);
     return { kept: kept.length };
   }
   // A schedule that runs here is work on this device, so it needs that permission too.

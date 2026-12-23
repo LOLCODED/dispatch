@@ -46,7 +46,7 @@ function route(path, finishSetup, desktop) {
   if (path === '/sessions') return <Sessions/>;
   if (path === '/workflows' || path === '/activity') return <Workflows/>;
   if (path === '/') return <Work/>;
-  if (desktop && path === '/welcome') return <Start onFinish={finishSetup.quietly}/>;
+  if (desktop && path === '/welcome') return <Start onFinish={finishSetup}/>;
   if (path === '/welcome') return <Welcome onFinish={finishSetup}/>;
   if (path === '/setup') return <Setup/>;
   if (path === '/setup/keyboard') return <Keyboard/>;
@@ -68,9 +68,8 @@ function route(path, finishSetup, desktop) {
 
 function useFirstRun(path) {
   const { state, loaded } = useWorkspace(), [finished, setFinished] = useState(false), [revealing, setRevealing] = useState(false);
-  useEffect(() => { if (loaded && state.setupNeeded && !state.hosted && !finished && path === '/') navigate('/welcome', { replace: true }); }, [loaded, state.setupNeeded, finished, path]);
-  const quietly = () => setFinished(true);
-  return { revealing, finish: Object.assign(() => { quietly(); setRevealing(true); }, { quietly }), revealed: () => setRevealing(false) };
+  useEffect(() => { if (loaded && state.setupNeeded && !finished && path === '/') navigate('/welcome', { replace: true }); }, [loaded, state.setupNeeded, finished, path]);
+  return { revealing, finish: () => { setFinished(true); setRevealing(true); }, revealed: () => setRevealing(false) };
 }
 
 const movedSettingsTabs = { providers: 'providers', connectors: 'connectors', models: 'models', 'local-models': 'models' };
@@ -86,10 +85,13 @@ function App() {
   const path = usePath(), firstRun = useFirstRun(path);
   useAttention();
   if (!loaded && (path.startsWith('/chat/') || ['/', '/sessions', '/director', '/workflows', '/activity'].includes(path))) return <main className="desk-empty" role="status">Connecting to dispatch…</main>;
-  if (state.desktop && path !== '/welcome') return <div className="desktop-shell">
-    <DesktopNav path={path}/>{route(path, firstRun.finish, true)}<JoinRequests/><WhatsNew/>
-  </div>;
-  return <>{path !== '/welcome' && <AppHeader path={path}/>}{route(path, firstRun.finish, state.desktop)}<WhatsNew/>{firstRun.revealing && <SetupReveal onDone={firstRun.revealed}/>}</>;
+  if (state.desktop && path === '/welcome' && !loaded) return <main className="desk-empty" role="status">Connecting to dispatch…</main>;
+  const page = route(path, firstRun.finish, state.desktop), welcoming = path === '/welcome';
+  return <>
+    {state.desktop && !welcoming ? <div className="desktop-shell"><DesktopNav path={path}/>{page}<JoinRequests/><WhatsNew/></div>
+      : <>{!welcoming && <AppHeader path={path}/>}{page}{state.desktop && <JoinRequests/>}<WhatsNew/></>}
+    {firstRun.revealing && <SetupReveal onDone={firstRun.revealed}/>}
+  </>;
 }
 
 redirectMovedSettings();

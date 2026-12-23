@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.mjs';
-import { asking, joiningDone, onPc, openConnect, pcOn, phoneAsking, shedSelf } from './connect-state.mjs';
+import { asking, joiningDone, onPc, openConnect, pcOn, phoneAsking, server, shedSelf } from './connect-state.mjs';
 import { clientDevices, ids, needsClone, offlineShed, openDevices, running, shedOrigin, visit, waiting } from './devices-state.mjs';
 
 const composer = page => page.locator('.desk-compose');
@@ -153,19 +153,70 @@ test('This computer opens itself to others from its own card', { tag: '@ui' }, a
   await expect(page.getByRole('dialog')).toContainText('You rarely need this');
 });
 
-test('A new install asks one question', { tag: '@ui' }, async ({ page, request }) => {
-  await openConnect(page, request, { servers: [], chats: [], profiles: [onPc] }, { desktop: { setupNeeded: true } });
+const setupTitle = (page, name) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+const onward = page => page.getByRole('button', { name: 'Continue' }).click();
+const setupMap = page => page.getByRole('complementary', { name: 'Your setup so far' });
+async function beginSetup(page, request, devices) {
+  const opened = await openConnect(page, request, { servers: [], chats: [], ...devices }, { desktop: { setupNeeded: true } });
+  const saved = [], keep = path => page.route(path, route => { saved.push([new URL(route.request().url()).pathname, route.request().postDataJSON()]); return route.fulfill({ json: {} }); });
+  for (const path of ['**/api/settings', '**/api/devices/name', '**/api/setup/complete']) await keep(path);
   await page.goto('/');
   await expect(page).toHaveURL(/\/welcome$/);
-  await page.getByRole('button', { name: /Yes, connect to it/ }).click();
-  await expect(page.getByRole('dialog', { name: 'Connect a device' })).toContainText('Shed');
-  await page.keyboard.press('Escape');
+  return { ...opened, saved };
+}
+
+test('Setup on a first computer names things, and finishes in the app', { tag: '@ui' }, async ({ page, request }) => {
+  const { saved } = await beginSetup(page, request, { profiles: [onPc] });
+  await setupTitle(page, 'Do you already use dispatch elsewhere?');
   await page.getByRole('button', { name: /No, start here/ }).click();
-  await expect(page.getByRole('heading', { name: 'Agents on this computer' })).toBeVisible();
-  await page.route('**/api/setup/complete', route => route.fulfill({ json: {} }));
-  await page.getByRole('button', { name: 'Start using dispatch' }).click();
-  await expect(page.getByLabel('Request', { exact: true })).toBeVisible();
+  await page.getByLabel('Profile', { exact: true }).fill('');
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  await page.getByLabel('Profile', { exact: true }).fill('Side work');
+  await page.getByLabel('This computer').fill('Tower');
+  await expect(setupMap(page)).toContainText('Side work');
+  await onward(page);
+  await setupTitle(page, 'Which agents should run here?');
+  expect(saved).toEqual([['/api/devices/name', { name: 'Side work' }], ['/api/settings', { key: 'devices.name', value: 'Tower' }]]);
+  await page.keyboard.press('Enter');
+  await setupTitle(page, 'How should a chat look?');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await setupTitle(page, 'Which agents should run here?');
+  await page.getByRole('button', { name: 'Skip setup' }).click();
   await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('.reveal')).toHaveCount(0);
+  await expect(page.getByLabel('Request', { exact: true })).toBeVisible();
+  expect(saved.at(-1)).toEqual(['/api/setup/complete', {}]);
+});
+
+test('Setup that joins another device opens a profile from it without a dead end', { tag: '@ui' }, async ({ page, request }) => {
+  const { state: shown, calls } = await beginSetup(page, request, { profiles: [onPc] }), again = () => page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
+  await page.getByRole('button', { name: /Yes, connect to it/ }).click();
+  await page.getByRole('button', { name: /Shed/ }).click();
+  await expect(page.getByLabel('Matching number')).toHaveText('835');
+  shown.devices.servers = [server];
+  shown.devices.joining = joiningDone;
+  await again();
+  await setupTitle(page, 'What do you want to work on here?');
+  await page.route('**/api/devices/open', route => { calls.push(['/api/devices/open', route.request().postDataJSON()]); return route.fulfill({ json: { id: onPc.id } }); });
+  await page.getByRole('button', { name: /Side projects/ }).click();
+  await setupTitle(page, 'What should we call this computer?');
+  expect(calls.find(([path]) => path === '/api/devices/open')[1]).toEqual({ origin: shedOrigin, id: 'p-side' });
+  await expect(page.getByLabel('Profile', { exact: true })).toHaveCount(0);
+  await expect(setupMap(page)).toContainText('Side projects');
+  await expect(setupMap(page)).toContainText('opened on');
+});
+
+test('Setup on a server asks what it may run and gives a code for a computer', { tag: '@ui' }, async ({ page, request }) => {
+  const { saved } = await beginSetup(page, request, { self: { ...shedSelf, runs: 'off' }, server: { name: 'Shed', origin: shedOrigin }, asks: [], profiles: [onPc] });
+  await setupTitle(page, 'What should we call these?');
+  await onward(page);
+  await onward(page);
+  await page.getByRole('button', { name: /In separate worktrees/ }).click();
+  await expect.poll(() => saved.at(-1)).toEqual(['/api/settings', { key: 'devices.runs', value: 'worktrees' }]);
+  await onward(page);
+  const sent = page.waitForRequest('**/api/devices/manage');
+  await page.getByRole('button', { name: /A computer/ }).click();
+  expect((await sent).postDataJSON()).toEqual({ action: 'pair', access: ['p-home', 'p-side', 'run', 'manage'] });
 });
 
 test('An agent is installed, turned on and signed in from one window', { tag: '@ui' }, async ({ page, request }, info) => {

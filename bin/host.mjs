@@ -9,8 +9,8 @@ import { startServer } from '../src/server.mjs';
 import { installProvider, printLink, providerTable, setup } from './host-setup.mjs';
 
 const usage = `npm run host -- start --origin https://your-private-host [--port 4318]
-npm run host -- setup                      agents, access and your first device, step by step
-npm run host -- pair                       a one-time link and code for another device
+npm run host -- pair                       a one-time link and code; the first browser is guided through setup
+npm run host -- setup                      the same setup in this terminal
 npm run host -- providers                  which agents are installed and signed in
 npm run host -- providers install <name>   install one with its own installer
 npm run host -- devices
@@ -23,7 +23,7 @@ function start(values, dataDir) {
   const resources = join(root, '.dispatch-build/target/release');
   if (!existsSync(join(resources, 'dispatch-terminal')) || !existsSync(join(root, 'dist/client/index.html')))
     throw new Error('Run npm run host:build before starting the host.');
-  console.log(`Private HTTPS origin: ${origin}\nForward this origin to the loopback listener. No network routes are enabled automatically.\nThen run npm run host -- setup in another terminal.`);
+  console.log(`Private HTTPS origin: ${origin}\nForward this origin to the loopback listener. No network routes are enabled automatically.\nThen run npm run host -- pair in another terminal, and open its link.`);
   return startServer({ dataDir, origin, resources, port: Number(values.port ?? 4318) });
 }
 

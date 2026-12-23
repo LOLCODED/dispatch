@@ -42,6 +42,11 @@ At most one filled button is visible in a view. Labels say what happens: "Group"
 - Page: work you return to or link to, such as a chat or settings.
 - Popover or menu: a choice that takes effect at once.
 
+## Setup
+
+- `SetupFrame` in `components/setup/` is the only first-run screen: one question, its accent word, one line of help, then the choices. Add a question as a step there, never as a separate window. A computer, a computer that joins another, and a server share the steps and see only the ones that concern them.
+- `SetupMap` beside it shows what the answers add up to: a profile, the device it is kept on, and what is connected.
+
 ## Search and choices
 
 - `SearchInput` is the only search field. `ListControls` adds sorting and `Pager` adds pages.
@@ -60,7 +65,7 @@ At most one filled button is visible in a view. Labels say what happens: "Group"
 
 ## Tokens
 
-- Text: `--text-caption`, `--text-small`, `--text-body`, `--text-reading`, `--text-heading`, `--text-composer`, `--text-title`.
+- Text: `--text-caption`, `--text-small`, `--text-body`, `--text-reading`, `--text-heading`, `--text-composer`, `--text-title`, and `--text-display` for the one number a person has to compare.
 - Corners: `--radius-control` for buttons and fields, `--radius-box` for rows and notices, `--radius-panel` for modals and cards, `--radius-round` for pills.
 - Colour: `--attention` needs the owner, `--danger` failed, `--success` done, `--active` running. Everything else is neutral.
 

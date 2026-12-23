@@ -330,7 +330,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
           projects:live.projects.filter(p=>live.connectors.active(p,connector.id) && live.connectors.allows(p,connector.id,'workflow.scan')).map(p=>p.id)
-        }))}), extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets }) => ({ id, name, delivers, tickets })), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: setupNeeded(engine.store.state) && (!devices || firstStart(devices)), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
+        }))}), extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets }) => ({ id, name, delivers, tickets })), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: isAway(req, front) ? Boolean(thisDevice?.staysOn && !thisDevice.setUp) : setupNeeded(engine.store.state) && (!devices || firstStart(devices)), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
       if (path.startsWith('/api/board/')) { const result = await boardRoute(board, req, path); if (result) { sync?.boardChanged(result[1]); return json(res, ...result); } }
       const respondPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/respond$/);
       if (respondPath && req.method === 'POST') {
@@ -392,13 +392,15 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         return json(res, 200, live.setGlobalConnector(await body(req)));
       }
       if (path.startsWith('/api/connectors/plugins')) { const result = await connectorPluginRoute(live, req, path); if (result) return json(res, ...result); }
-      if (req.method === 'POST' && path === '/api/setup/complete') { await jsonBody(req); return json(res, 200, completeSetup(engine.store)); }
+      if (req.method === 'POST' && path === '/api/setup/complete') { await jsonBody(req); if (isAway(req, front)) thisDevice?.update({ setUp: true }); return json(res, 200, completeSetup(engine.store)); }
       if (req.method === 'GET' && path === '/api/settings') { const repository = url.searchParams.get('repository'); return json(res, 200, live.settingsRegistry.describe(repository ? { repository } : {})); }
       if (req.method === 'POST' && path === '/api/settings') {
         const input = await jsonBody(req, 600000);
         if (input.key === 'director.workflows' && input.previous && JSON.stringify(input.previous) !== JSON.stringify(engine.store.state.workflows ?? []))
           throw new InputError('Workflows changed. Refresh before saving.', 409);
-        return json(res, 200, await live.settingsRegistry.set(input.key, input.value, input.repository ? { repository: input.repository } : {}));
+        const saved = await live.settingsRegistry.set(input.key, input.value, input.repository ? { repository: input.repository } : {});
+        sync?.schedule(0);
+        return json(res, 200, saved);
       }
       if (req.method === 'POST' && path === '/api/access') {
         if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);

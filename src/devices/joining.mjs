@@ -4,7 +4,7 @@ import { hostOrigin } from '../host-access.mjs';
 import { SyncRemote } from '../sync/remote.mjs';
 import { deviceName, digest } from './grants.mjs';
 
-const pollMs = 2000;
+const pollMs = 1000;
 
 // Connecting this computer to another device: it shows a number, someone approves it there, and one connection then
 // serves every use. Connecting copies nothing and runs nothing.

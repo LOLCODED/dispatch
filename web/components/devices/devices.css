@@ -89,16 +89,6 @@
 .profile-home { margin-top:14px; }
 .profile-home+.muted { line-height:1.55; }
 
-.start-page { flex:1; min-width:0; display:grid; place-items:center; padding:32px 20px; overflow:auto; }
-.start-page>div { width:min(560px,100%); display:grid; gap:12px; }
-.start-page h1 { font-size:var(--text-title); font-weight:620; line-height:1.25; }
-.start-page .lead { margin-bottom:10px; }
-.start-page footer { display:flex; justify-content:space-between; margin-top:12px; }
-.start-choice { width:100%; height:auto; justify-content:flex-start; gap:14px; padding:16px 18px; border-radius:var(--radius-panel); text-align:left; }
-.start-choice>svg { flex:none; width:20px; height:20px; }
-.start-choice>span { flex:1; min-width:0; display:grid; gap:3px; white-space:normal; }
-.start-choice strong { font-size:var(--text-heading); font-weight:600; }
-.start-choice small { font-size:var(--text-body); font-weight:400; color:var(--muted-foreground); }
 
 @media (max-width:640px) {
   .invite { grid-template-columns:1fr; }

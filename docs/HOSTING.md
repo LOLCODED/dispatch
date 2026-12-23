@@ -47,7 +47,7 @@ Turning it on gives nobody access: you still approve each device. Chats from oth
 
 ```sh
 ORIGIN=https://your-private-host docker compose -f deploy/container/compose.yaml up -d --build
-ORIGIN=https://your-private-host docker compose -f deploy/container/compose.yaml exec dispatch node bin/host.mjs setup
+ORIGIN=https://your-private-host docker compose -f deploy/container/compose.yaml exec dispatch node bin/host.mjs pair
 ```
 
 **Without one**, on Linux or macOS, install Node.js 24 or later, Git and a Rust toolchain. Then, as a dedicated unprivileged account:
@@ -56,17 +56,21 @@ ORIGIN=https://your-private-host docker compose -f deploy/container/compose.yaml
 npm ci
 npm run host:build
 npm run host -- start --origin https://your-private-host
-npm run host -- setup
+npm run host -- pair
 ```
 
 Use the exact HTTPS address of your proxy, without a subpath. It forwards to `http://127.0.0.1:4318`. `--port` changes that.
 
-`setup` runs in a second terminal and asks four things:
+`pair` runs in a second terminal and prints a one-time link and QR code for a browser, and a code for the app. Either gives full access. Whoever can use this terminal owns the server, so this proves it is yours.
 
-1. **Agents.** It shows what is installed and signed in. If you choose one to install, it prints the agent's own installer command and runs it only after you agree, as your user. You sign in yourself, with the command it prints.
-2. **Name and accounts**, such as "Shed" and "personal". You see both wherever you choose where a chat runs.
+The first browser that opens the server is asked four things:
+
+1. **Names**: the first profile, the server, and whose accounts are signed in on it, such as "personal". You see these wherever you choose where a chat runs.
+2. **Agents**: what is installed and signed in. Installing shows the agent's own installer command and runs it only after you agree. You sign in yourself, in a terminal on the page.
 3. **May your computers run chats here?** The answer is no until you change it, and it sets the most access any of them gets.
-4. **Your first device.** It prints a one-time code for the app, and a link and QR code for a browser. Either gives full access. Whoever can use this terminal owns the server, so this proves it is yours.
+4. **What to connect**: a code for a computer, or a link and QR code for a phone.
+
+Each step can be skipped and changed later. Without a browser, `npm run host -- setup` asks the same in the terminal.
 
 After the first device you no longer need the terminal: everything is on the server's own screen under **Settings → Devices**. `npm run host -- devices` and `npm run host -- revoke <id>` list and remove devices from a terminal. Data is in `~/.dispatch-host`. To use another directory, add `--data-dir` to every command.
 

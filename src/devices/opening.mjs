@@ -10,6 +10,14 @@ const untouched = ({ sync, engine }) => !sync.active && !engine.runs.length && !
 // Only a new install asks how to begin: not a second profile, and not a device that is already connected to another.
 export const firstStart = ({ sync, engine, servers }) => !sync.active && !servers.list().length && appProfiles(engine.dataDir).length === 1;
 
+// The profile on this screen gets the name typed during setup. One kept on another device keeps the name it has there.
+export function nameProfile({ sync, engine, device }, { name }) {
+  const current = appProfiles(engine.dataDir).find(profile => profile.current);
+  if (sync.config || !current) throw new InputError('This profile is kept on another device. Rename it there.', 409);
+  try { saveCatalog(device.root, renameProfile(readCatalog(device.root), current.id, name)); } catch (error) { throw new InputError(error.message); }
+  return { name: name.trim() };
+}
+
 // The first profile of a new install is still empty, so it becomes the one being opened instead of staying behind unused.
 function becomeIt({ sync, engine, device }, origin, { id, name }) {
   const catalog = readCatalog(device.root), current = appProfiles(engine.dataDir).find(profile => profile.current), others = { ...catalog, profiles: catalog.profiles.filter(profile => profile.id !== current.id) }, called = freeName(others, name);

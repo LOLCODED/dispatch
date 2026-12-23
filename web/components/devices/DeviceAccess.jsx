@@ -24,12 +24,12 @@ export function PermissionSwitches({ profiles, chosen, setChosen, disabled }) {
   return <div className="permission-list">{rows.map(([id, label, description]) => <SwitchRow key={id} label={label} description={description} checked={chosen.includes(id)} disabled={disabled} onChange={toggle(id)}/>)}</div>;
 }
 
-function Invite({ invite }) {
+export function Invite({ invite }) {
   const until = new Date(invite.expires).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return <div className="invite">
     {invite.link && <Qr text={invite.link} label="One-time link as a QR code"/>}
     <div className="invite-text">
-      {invite.link ? <p>Scan this with the phone, or open the link on the device. It gives full access, so use it only for your own.</p> : <p>On the other computer, choose Connect a device, then Enter an address. Use this address and code.</p>}
+      {invite.link ? <p>Scan this with the phone, or open the link on the device. It gives full access, so use it only for your own.</p> : <p>On the other computer, open dispatch and connect to this address with this code. During its setup, choose “Yes, connect to it”. Later, it is in Settings, Devices.</p>}
       <dl><dt>{invite.link ? 'Link' : 'Address'}</dt><dd><code>{invite.link ?? invite.origin}</code></dd><dt>Code</dt><dd><code>{invite.code}</code></dd></dl>
       <small className="muted">Works once, until {until}. A new one replaces it.</small>
     </div>

@@ -34,5 +34,7 @@ export class ThisDevice {
   get reachable() { return this.data.reach === 'on' && Boolean(this.data.address); }
   get address() { return this.data.address ?? null; }
   get port() { return this.data.port ?? doorPort; }
+  // A server asks its owner once, in the first browser that opens it.
+  get setUp() { return this.data.setUp === true; }
   get staysOn() { return this.data.staysOn === true; }
 }

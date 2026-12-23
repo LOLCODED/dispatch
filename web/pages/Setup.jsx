@@ -21,9 +21,10 @@ import { playPing } from '@/lib/ping';
 import { version } from '../../package.json';
 
 function About() {
-  const [notes, setNotes] = useState(false);
+  const [notes, setNotes] = useState(false), { state } = useWorkspace();
   return <section className="panel" id="about"><h2>About dispatch</h2>
     <div className="setting-row"><span>Version</span><span className="setting-value">{version}<IconButton label="Release notes" icon={ScrollText} onClick={() => setNotes(true)}/></span></div>
+    {state.desktop && <div className="setting-row"><span>Guided setup</span><Button asChild variant="outline" size="sm"><Link href="/welcome">Go through it again</Link></Button></div>}
     {notes && <ChangelogDialog all onClose={() => setNotes(false)}/>}
   </section>;
 }

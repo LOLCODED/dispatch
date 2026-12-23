@@ -20,8 +20,8 @@ function AgentAction({ agent, onInstall, onSignIn, act }) {
 }
 
 // Agents on the machine this page belongs to.
-export function AgentSetup({ place }) {
-  const [agents, setAgents] = useState(null), [chosen, choose] = useState(null), { error, perform } = useAction(), load = async () => setAgents(await api('/api/providers/setup'));
+export function AgentSetup({ place, onAgents }) {
+  const [agents, setAgents] = useState(null), [chosen, choose] = useState(null), { error, perform } = useAction(), load = async () => { const found = await api('/api/providers/setup'); setAgents(found); onAgents?.(found); };
   useEffect(() => { perform(load); }, []);
   const act = action => perform(async () => { await action(); refresh(); await load(); });
   return <section className="panel" aria-label={`Agents on ${place}`}><h2>Agents on {place}</h2>
