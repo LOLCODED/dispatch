@@ -33,6 +33,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
                 if key == "n" { item.target = self }
             }
         }
+        try? ProfileFiles(root: directory).restore()
         do { catalog = try ProfileCatalog.read(in: directory) }
         catch { fail("Could not read the profile list. Your saved work has not been changed."); return }
         installProfiles(menu)
@@ -93,7 +94,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         alert.informativeText = message
         alert.runModal()
         if windows.isEmpty && endpoints.isEmpty {
-            if profile != nil && profile?.id != Profile.primary.id { connect(catalog.profiles[0]) }
+            if profile != nil && profile?.id != Profile.primary.id { connect(catalog.selected) }
             else { NSApp.terminate(nil) }
         }
     }
@@ -198,6 +199,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
             config.userContentController.addScriptMessageHandler(dictation, contentWorld: .page, name: "dictation")
         }
         config.userContentController.add(self, name: "profiles")
+        if profile.origin == nil { config.userContentController.add(self, name: "device") }
         config.userContentController.addUserScript(WKUserScript(source: profileScript(profile.name), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let web = makeWebView(config, profile, replacing: window)
         web.load(URLRequest(url: url))

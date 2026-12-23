@@ -77,10 +77,10 @@ export class ProfileRecords {
   async takeWidget({ id, body }) {
     const { widgets } = this.live, existing = widgets.items.find(item => item.id === id);
     if (body.deleted) { if (existing) await widgets.delete(id); return this.agree('widget', id, body); }
-    const widget = existing ?? { id, runs: [], approved: null };
-    if (!existing) widgets.items.push(widget);
+    const reads = await this.portable.reads(body.reads), widget = existing ?? { id, runs: [], approved: null };
     Object.assign(widget, { title: body.title, html: body.html, createdAt: body.createdAt, updatedAt: body.updatedAt });
-    this.setReads(widget, await this.portable.reads(body.reads));
+    if (!existing) widgets.items.push(widget);
+    this.setReads(widget, reads);
     this.agree('widget', id, body, { mark: widgetMark(widget) });
   }
   // What a widget reads is approved on each computer. One that reads nothing has nothing to approve.

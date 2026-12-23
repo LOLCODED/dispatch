@@ -102,7 +102,7 @@ test('Devices show accounts, access and who may use a server, and removing one i
   await expect(page.getByRole('dialog')).toContainText('This profile stays stored on Shed');
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
   await expect(card).toHaveCount(0);
-  expect(calls.at(-1)).toEqual(['/api/devices/forget', { origin: shedOrigin }]);
+  expect(calls).toContainEqual(['/api/devices/forget', { origin: shedOrigin }]);
 });
 
 test('A server opened before as a profile is listed as a device and can be connected', { tag: '@ui' }, async ({ page, request }) => {

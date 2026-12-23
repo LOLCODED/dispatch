@@ -6,6 +6,8 @@ struct Profile: Codable {
     let id: UUID
     var name: String
     let origin: URL?
+    var hidden: Bool? = nil
+    var listed: Bool { origin == nil && hidden != true }
 
     func directory(in root: URL) -> URL {
         id == Profile.primary.id ? root : root.appendingPathComponent("Profiles/" + id.uuidString)
@@ -21,7 +23,8 @@ struct Profile: Codable {
 struct ProfileCatalog: Codable {
     var profiles = [Profile.primary]
     var current = Profile.primary.id
-    var selected: Profile { profiles.first { $0.id == current } ?? profiles[0] }
+    var local: [Profile] { profiles.filter(\.listed) }
+    var selected: Profile { local.first { $0.id == current } ?? local.first ?? profiles[0] }
 
     func save(in directory: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -84,30 +87,29 @@ extension Desktop: WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSMe
             item.target = self
             return item
         }
-        for profile in catalog.profiles {
+        for profile in catalog.local {
             let item = action(profile.name, #selector(selectProfile(_:)))
             item.representedObject = profile.id
-            item.image = NSImage(systemSymbolName: profile.origin == nil ? "laptopcomputer" : "server.rack", accessibilityDescription: profile.origin?.host ?? "Local")
-            item.toolTip = profile.origin?.absoluteString ?? "Local on this Mac"
+            item.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil)
+            item.toolTip = place(profile)
             item.state = profile.id == current.id ? .on : .off
         }
         menu.addItem(.separator())
-        _ = action("New Local Profile…", #selector(addLocal))
-        _ = action("Connect to Server…", #selector(addServer))
-        _ = action("Rename Profile…", #selector(renameProfile))
-        if current.origin != nil {
+        _ = action("New Profile…", #selector(addLocal))
+        _ = action("Rename or Delete Profiles…", #selector(manageProfiles))
+        if let window = NSApp.keyWindow, let view = window.workspaceView, profile(view)?.origin != nil {
             menu.addItem(.separator())
-            _ = action("Sign Out This Device", #selector(signOut))
-            _ = action("Forget Server…", #selector(forgetServer))
+            _ = action("Sign Out of This Device", #selector(signOut))
         }
     }
 
     // A workspace may only ask to show the switcher. All privileged messages
     // come from the separate, bundled panel, even when a remote server is open.
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, message.body as? String == "show", let view = message.webView,
+        guard message.frameInfo.isMainFrame, let view = message.webView,
               let window = view.window, window.isKeyWindow, let url = view.url, allowed(url, in: view) else { return }
-        showPanel(in: window)
+        if message.name == "profiles", message.body as? String == "show" { showPanel(in: window) }
+        if message.name == "device", profile(view)?.origin == nil, let data = message.body as? [String:Any] { device(data, in: window) }
     }
     func closePanel(_ window: NSWindow) {
         guard let panel = panels.removeValue(forKey: window) else { return }
@@ -120,10 +122,10 @@ extension Desktop: WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSMe
     func dismissPanel(_ window: NSWindow) {
         closePanel(window)
         if let owner = window.workspaceView, profile(owner)?.origin != nil, owner.url?.host == nil {
-            activate(catalog.profiles[0], in: window)
+            activate(catalog.selected, in: window)
         }
     }
-    func showPanel(in window: NSWindow, screen: String = "list", problem: String = "") {
+    func showPanel(in window: NSWindow, screen: String = "list", problem: String = "", target: Profile? = nil) {
         guard let owner = window.workspaceView, let profile = profile(owner) else { return }
         closePanel(window)
         let folder = resources.appendingPathComponent("Panel")
@@ -145,13 +147,22 @@ extension Desktop: WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSMe
         owner.evaluateJavaScript("document.documentElement.dataset.theme") { [weak self, weak window] value, _ in
             guard let self, let window, self.panels[window] === panel else { return }
             let dark = (value as? String).map { $0 == "dark" } ?? (window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+            struct Row: Encodable {
+                let id: UUID
+                let name, place: String
+            }
+            struct Device: Encodable { let name, host: String }
             struct State: Encodable {
-                let profiles: [Profile]
+                let profiles: [Row]
                 let current: UUID
                 let screen, problem: String
                 let dark: Bool
+                let target: Row?
+                let onDevice: Device?
             }
-            let state = State(profiles: self.catalog.profiles, current: profile.id, screen: screen, problem: problem, dark: dark)
+            let row = { (item: Profile) in Row(id: item.id, name: item.name, place: self.place(item)) }
+            let state = State(profiles: self.catalog.local.map(row), current: profile.id, screen: screen, problem: problem, dark: dark,
+                              target: target.map(row), onDevice: profile.origin.map { Device(name: profile.name, host: $0.host ?? "") })
             let json = String(decoding: try! JSONEncoder().encode(state), as: UTF8.self)
             panel.web.configuration.userContentController.addUserScript(WKUserScript(source: "window.panelState = " + json, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             panel.web.navigationDelegate = self
@@ -181,9 +192,7 @@ extension Desktop: WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSMe
         switch action {
         case "close": reply(true, nil); dismissPanel(window)
         case "select":
-            guard let selected = catalog.profiles.first(where: { $0.id.uuidString == data["id"] as? String }) else {
-                reply(nil, "Reopen Profiles and try again."); return
-            }
+            guard let selected = chosen(data) else { reply(nil, "Reopen Profiles and try again."); return }
             finish()
             activate(selected, in: window)
         case "retry":
@@ -192,33 +201,39 @@ extension Desktop: WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSMe
         case "signout":
             finish()
             signOut()
-        case "forget":
-            guard current.origin != nil else { reply(nil, "Choose a server."); return }
+        case "settings":
             finish()
-            removeServer(current, in: window)
-        case "local", "server", "rename":
-            let label = (data["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let rename = action == "rename"
-            guard (1...50).contains(label.count), !catalog.profiles.contains(where: {
-                (!rename || $0.id != current.id) && $0.name.caseInsensitiveCompare(label) == .orderedSame
-            }) else { reply(nil, "Choose a unique profile name up to 50 characters."); return }
-            let origin = action == "server" ? Profile.server(data["address"] as? String ?? "") : nil
-            if action == "server" && origin == nil {
-                reply(nil, "Enter an HTTPS address without a path, credentials or query."); return
+            if current.origin == nil, let address = origin(current) { owner.load(URLRequest(url: address.appendingPathComponent("setup/profiles"))) }
+        case "report":
+            guard let item = chosen(data) else { reply(nil, "Reopen Profiles and try again."); return }
+            Task { @MainActor in
+                do { reply(try JSONSerialization.jsonObject(with: await removalReport(item)), nil) }
+                catch { reply(nil, error.localizedDescription) }
             }
+        case "delete":
+            guard let item = chosen(data) else { reply(nil, "Reopen Profiles and try again."); return }
+            finish()
+            delete(item, in: window, erase: data["erase"] as? Bool == true, permanent: data["permanent"] as? Bool == true)
+        case "local", "rename":
+            let label = (data["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let rename = action == "rename", renamed = chosen(data) ?? current
+            guard !rename || renamed.listed else { reply(nil, "Reopen Profiles and try again."); return }
+            guard (1...50).contains(label.count), !catalog.local.contains(where: {
+                (!rename || $0.id != renamed.id) && $0.name.caseInsensitiveCompare(label) == .orderedSame
+            }) else { reply(nil, "Choose a unique profile name up to 50 characters."); return }
             var next = catalog
-            if rename, let index = next.profiles.firstIndex(where: { $0.id == current.id }) {
+            if rename, let index = next.profiles.firstIndex(where: { $0.id == renamed.id }) {
                 next.profiles[index].name = label
             } else {
-                next.profiles.append(Profile(id: UUID(), name: label, origin: origin))
+                next.profiles.append(Profile(id: UUID(), name: label, origin: nil))
             }
             do { try next.save(in: directory); catalog = next }
             catch { reply(nil, error.localizedDescription); return }
             finish()
             if rename {
                 for (window, id) in windows {
-                    if id == current.id { window.title = "Dispatch · " + label }
-                    let page = id == current.id ? window.workspaceView : hiddenViews[window]?[current.id]
+                    if id == renamed.id { window.title = "Dispatch · " + label }
+                    let page = id == renamed.id ? window.workspaceView : hiddenViews[window]?[renamed.id]
                     if let page {
                         let scripts = page.configuration.userContentController
                         scripts.removeAllUserScripts()
@@ -243,7 +258,7 @@ extension Desktop: WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSMe
         rememberProfile(id)
     }
     func rememberProfile(_ id: UUID) {
-        guard catalog.current != id else { return }
+        guard catalog.current != id, catalog.local.contains(where: { $0.id == id }) else { return }
         var next = catalog
         next.current = id
         _ = saveProfiles(next)
@@ -266,24 +281,52 @@ extension Desktop: WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSMe
         else { connect(catalog.selected) }
     }
     @objc func addLocal() { editProfile("local") }
-    @objc func addServer() { editProfile("server") }
-    @objc func renameProfile() { editProfile("rename") }
-    @objc func forgetServer() { editProfile("forget") }
+    @objc func manageProfiles() { editProfile("list") }
     @objc func signOut() {
-        guard let origin = catalog.selected.origin, let view = NSApp.keyWindow?.workspaceView,
+        guard let view = NSApp.keyWindow?.workspaceView, let origin = profile(view)?.origin,
               let url = view.url, allowed(url, in: view), url.host == origin.host else { return }
         view.evaluateJavaScript("(() => { const form = document.createElement('form'); form.method = 'post'; form.action = '/disconnect'; document.body.append(form); form.submit(); })()")
     }
-    func removeServer(_ profile: Profile, in window: NSWindow) {
-        var next = catalog
-        next.profiles.removeAll { $0.id == profile.id }
-        next.current = Profile.primary.id
-        guard saveProfiles(next) else { return }
-        for other in windows.filter({ $0.value == profile.id && $0.key != window }).keys { other.close() }
-        for key in windows.keys { hiddenViews[key]?.removeValue(forKey: profile.id) }
-        if let store = dataStores.removeValue(forKey: profile.id) {
-            store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
+    func chosen(_ data: [String:Any]) -> Profile? { catalog.local.first { $0.id.uuidString == data["id"] as? String } }
+
+    // Where a profile's chats are kept, in the words the Profiles settings use.
+    func place(_ profile: Profile) -> String {
+        struct Stored: Decodable { let origin: URL }
+        struct Server: Decodable { let origin: URL; let server: String? }
+        func read<T: Decodable>(_ type: T.Type, _ file: URL) -> T? { (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(type, from: $0) } }
+        guard let stored = read(Stored.self, profile.directory(in: directory).appendingPathComponent("sync.json")) else { return "Only on this computer" }
+        let servers = read([Server].self, directory.appendingPathComponent("servers.json")) ?? []
+        return "On " + (servers.first { $0.origin == stored.origin }?.server ?? stored.origin.host ?? "a server")
+    }
+
+    // Opens or forgets a server's own screen. It keeps its sign-in in an entry with an address, which is never listed as a profile.
+    func device(_ data: [String:Any], in window: NSWindow) {
+        if let address = data["forget"] as? String {
+            guard let screen = catalog.profiles.first(where: { $0.origin?.host == URL(string: address)?.host && $0.origin?.port == URL(string: address)?.port && $0.origin != nil }) else { return }
+            forgetScreen(screen)
+            return
         }
-        activate(catalog.selected, in: window)
+        guard let address = Profile.server(data["origin"] as? String ?? ""), let url = URL(string: data["url"] as? String ?? ""),
+              url.scheme == "https", url.host == address.host, url.port == address.port, url.user == nil, url.password == nil else { return }
+        let known = catalog.profiles.first { $0.origin?.host == address.host && $0.origin?.port == address.port }
+        let screen = known ?? Profile(id: UUID(), name: String((data["name"] as? String ?? address.host ?? "Server").prefix(50)), origin: address)
+        if known == nil {
+            var next = catalog
+            next.profiles.append(screen)
+            guard saveProfiles(next) else { return }
+        }
+        activate(screen, in: window)
+        if let view = window.workspaceView, known == nil { view.load(URLRequest(url: url)) }
+    }
+    func forgetScreen(_ screen: Profile) {
+        var next = catalog
+        next.profiles.removeAll { $0.id == screen.id }
+        if saveProfiles(next) { closePages(of: screen) }
+    }
+    func closePages(of profile: Profile) {
+        for other in windows.filter({ $0.value == profile.id }).keys { other.close() }
+        for key in windows.keys { hiddenViews[key]?.removeValue(forKey: profile.id) }
+        dictations.removeValue(forKey: profile.id)
+        dataStores.removeValue(forKey: profile.id)?.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
     }
 }

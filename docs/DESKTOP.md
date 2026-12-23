@@ -29,9 +29,11 @@ Install dependencies, then run `npm run desktop`. It needs Cargo and downloads E
 
 ## Profiles
 
-Click the profile name in the sidebar, or use **Profiles** in the macOS menu bar or the Linux tray menu. **This Mac**, or **This PC** on Linux, keeps your existing local data. Choose **Rename Profile…** to give it a name such as Work. **New Local Profile…** starts a separate store with its own repositories, tasks, preferences, CLI panels and workflows. Switching profiles keeps the current window and restores the previous view when you switch back. Press Command-N and select another profile in the new window to work side by side. Dispatch reopens the last selected profile on launch.
+A profile keeps its own chats, projects, widgets, Home and workflows. Click the profile name at the bottom of the sidebar, or use **Profiles** in the macOS menu bar or the Linux tray menu. **This Mac**, or **This PC** on Linux, keeps your existing data. The list says where each profile is stored, and can add, rename and delete them.
 
-Local profiles share the same macOS account, files and command-line credentials. For separate provider sign-ins, choose **Connect to Server…** and [pair a private host](HOSTING.md), or use separate operating system accounts. Additional profiles use separate persistent website storage on macOS 14 and later. On earlier systems that storage lasts until quit, so a server profile needs a fresh pairing on relaunch.
+Deleting shows what goes, including uncommitted and unpushed work in dispatch's own worktrees, and moves the profile's data to the system trash. Your repositories are not touched. Stop its chats and terminals first. The last profile cannot be deleted.
+
+Where a chat runs is a separate choice. All profiles on this computer use the same devices, files and agent sign-ins. For separate sign-ins, [add a server](HOSTING.md) or use another operating system account. Each profile has its own service and data folder.
 
 ## Home
 
@@ -64,9 +66,9 @@ Use Command-K to find tasks, terminal sessions, plugins and settings across work
 
 ### Dictate a draft
 
-In a local Mac profile, click the microphone on Home or in Chat. On first use, macOS requests speech recognition and microphone access. Choose **Stop dictation** to append the transcript to the current draft. **Cancel dictation** or Escape discards the recording. You still decide when to send. Recording stops after 55 seconds or when the window loses focus. Opening the profile switcher or leaving the page cancels the attempt.
+On this Mac, click the microphone on Home or in Chat. On first use, macOS requests speech recognition and microphone access. Choose **Stop dictation** to append the transcript to the current draft. **Cancel dictation** or Escape discards the recording. You still decide when to send. Recording stops after 55 seconds or when the window loses focus. Opening the profile switcher or leaving the page cancels the attempt.
 
-If the microphone is crossed out, open a local profile in the Mac app. Remote profiles and browser windows have no speech bridge. For permission errors, check Dispatch under **System Settings → Privacy & Security → Speech Recognition** and **Microphone**. Choose a working input under **Sound → Input**. On-device recognition needs a supported language and downloaded speech files. Check **Keyboard → Dictation**. If the permission sheet took focus, click the window and retry. The development build signs the app locally. A rebuild may require fresh approval.
+If the microphone is crossed out, open one of your profiles in the Mac app. A server's own screen and browser windows have no speech bridge. For permission errors, check Dispatch under **System Settings → Privacy & Security → Speech Recognition** and **Microphone**. Choose a working input under **Sound → Input**. On-device recognition needs a supported language and downloaded speech files. Check **Keyboard → Dictation**. If the permission sheet took focus, click the window and retry. The development build signs the app locally. A rebuild may require fresh approval.
 
 ### Open a terminal in Chat
 

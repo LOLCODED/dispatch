@@ -85,7 +85,7 @@ export class Servers {
 
   async round() {
     const servers = this.list();
-    this.others = [];
+    this.others = this.others.filter(item => servers.some(server => server.origin === item.origin));
     await Promise.all(servers.map(server => this.meet(server)));
     const busy = this.rows().length > 0 || this.others.length > 0, reached = servers.some(server => this.known.get(server.origin)?.online);
     this.delay = busy && reached ? Math.min(activeMs, this.everyMs) : reached ? this.everyMs : Math.min(this.delay * 2, slowestMs);
@@ -129,15 +129,17 @@ export class Servers {
 
   async follow(server) {
     const { origin } = server, mine = this.rows().filter(row => row.origin === origin && row.state !== 'waiting');
-    if (!mine.length && !this.sync.sharesWith(origin)) return;
+    if (!mine.length && !this.sync.sharesWith(origin)) return this.seeOthers(origin, []);
     const { chats } = await this.remote(server).call('runs', { profile: this.sync.identity.ensure().id, ids: mine.map(row => row.id) }), found = new Map(chats.map(view => [view.id, view]));
     for (const row of mine) {
       if (row.state === 'stopping' && !await this.stopOn(row)) continue;
       if (found.has(row.id)) this.update(this.row(row.id), found.get(row.id));
     }
     const ids = new Set(mine.map(row => row.id));
-    this.others.push(...chats.filter(view => !ids.has(view.id) && !over(view.phase)).map(view => ({ ...view, origin })));
+    this.seeOthers(origin, chats.filter(view => !ids.has(view.id) && !over(view.phase)));
   }
+  // Replaced in one step, so a chat another computer sent never blinks out of view while it is being read again.
+  seeOthers(origin, views) { this.others = [...this.others.filter(item => item.origin !== origin), ...views.map(view => ({ ...view, origin }))]; }
 
   // A server that never heard of it has nothing to stop.
   async stopOn(row) {
@@ -225,7 +227,7 @@ export class Servers {
   chats() {
     const own = this.recentRows.all(Date.now() - 7 * 86_400_000).map(read).map(row => ({ id: row.id, origin: row.origin, device: this.nameOf(row.origin), online: Boolean(this.known.get(row.origin)?.online), state: row.state, uncertain: row.uncertain,
       chat: row.thread, title: row.body.title, input: row.body.input, createdAt: row.createdAt, progress: row.progress, repository: row.body.repository?.name ?? null, project: row.body.project, mine: true }));
-    const elsewhere = this.others.map(({ origin, chat, title, input, createdAt, from, ...progress }) => ({ id: progress.id, origin, device: this.nameOf(origin), online: true, state: 'sent', uncertain: false, chat, title, input, createdAt, from, progress, mine: false }));
+    const elsewhere = this.others.map(({ origin, chat, title, input, createdAt, from, ...progress }) => ({ id: progress.id, origin, device: this.nameOf(origin), online: Boolean(this.known.get(origin)?.online), state: 'sent', uncertain: false, chat, title, input, createdAt, from, progress, mine: false }));
     return [...own, ...elsewhere];
   }
 

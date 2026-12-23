@@ -32,22 +32,35 @@ test('a private HTTPS proxy pairs a phone, restores its session and supports sig
     local = createServer(engine, { desktop: { resources: dir, token: 'operator', origin } });
     local.listen(0, '127.0.0.1');
     await once(local, 'listening');
-    const control = async (action, id) => (await fetch('http://127.0.0.1:' + local.address().port + '/api/host/devices', {
+    const control = async (action, id, more) => (await fetch('http://127.0.0.1:' + local.address().port + '/api/host/devices', {
       method: 'POST', headers: { authorization: 'Bearer operator', 'content-type': 'application/json' },
-      body: JSON.stringify({ action, id }),
+      body: JSON.stringify({ action, id, ...more }),
     })).json();
     context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 820 }, colorScheme: 'light' });
     const page = await context.newPage();
     await page.goto(origin);
     const pair = async () => {
-      await page.getByLabel('Device name').fill('Phone');
-      await page.getByLabel('Pairing code').fill((await control('pair')).code);
-      await page.getByRole('button', { name: 'Pair device' }).click();
+      if (!await page.getByLabel('Code', { exact: true }).isVisible()) await page.getByText('Use a code or link instead').click();
+      const form = page.locator('details form');
+      await form.getByLabel('Name of this device').fill('Phone');
+      await form.getByLabel('Code', { exact: true }).fill((await control('pair')).code);
+      await form.getByRole('button', { name: 'Connect with a code' }).click();
       await expect(page.getByRole('link', { name: 'CLI' })).toBeVisible();
     };
-    await expect(page.getByRole('heading', { name: 'Pair this device' })).toBeVisible();
+    const joinPage = page.getByRole('heading', { name: 'Open this server' });
+    await expect(joinPage).toBeVisible();
     await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390);
     await page.screenshot({ path: info.outputPath('pair-light.png') });
+    await page.locator('form[action="/pair/ask"]').getByLabel('Name of this device').fill('Phone');
+    await page.getByRole('button', { name: 'Ask to join' }).click();
+    const [asked] = await control('requests');
+    await expect(page.getByLabel('Matching number')).toHaveText(asked.number);
+    await page.screenshot({ path: info.outputPath('pair-waiting.png') });
+    await control('approve', asked.id, { access: 'full' });
+    await expect(page.getByRole('link', { name: 'CLI' })).toBeVisible();
+    const [approved] = await control('devices');
+    await control('revoke', approved.id);
+    await expect(joinPage).toBeVisible();
     await pair();
     await page.reload();
     await expect(page.getByRole('link', { name: 'CLI' })).toBeVisible();
@@ -57,14 +70,14 @@ test('a private HTTPS proxy pairs a phone, restores its session and supports sig
     await expect(page.getByRole('button', { name: 'Browse folders' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Choose folder in the system dialog' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Sign out this device' }).click();
-    await expect(page.getByLabel('Pairing code')).toBeVisible();
+    await expect(joinPage).toBeVisible();
     expect(await control('devices')).toEqual([]);
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.screenshot({ path: info.outputPath('pair-dark.png') });
     await pair();
     const [device] = await control('devices');
     await control('revoke', device.id);
-    await expect(page.getByLabel('Pairing code')).toBeVisible();
+    await expect(joinPage).toBeVisible();
   } finally {
     await context?.close();
     proxy?.close(); proxy?.closeAllConnections();

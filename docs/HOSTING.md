@@ -1,60 +1,105 @@
-# Connect to a private Dispatch server
+# Profiles, devices and your own server
 
-Use a server profile when the repositories, tools and provider logins belong on another machine. Closing the Mac app leaves that machine running. To keep all work on the Mac, use [local profiles](DESKTOP.md#profiles) instead.
+## Profiles and devices
 
-## Before you start
+- A **profile** is what you are working on: its chats, projects, widgets, Home and workflows. It is stored only on this computer, or on a server so that several of your devices can open it.
+- A **device** is where a chat runs, and whose agent sign-ins it uses. It is either **this computer** or **a server**: another computer that runs dispatch and stays on.
 
-This mode is for one owner on a private network. **Every paired device can run shell commands with the host account’s permissions.** Use a dedicated unprivileged operating system account, trusted devices and a private HTTPS address restricted to you. A terminal can read that account’s files and credentials. Keep work and personal credentials on separate hosts or under separate operating system accounts.
+They are two separate choices. One server can do both jobs, but adding a server as a device never shares a profile, and storing a profile on a server never lets it run your chats. Each has its own page in **Settings**: **Profiles** and **Devices**.
 
-Use a dedicated hostname with no other services on it. Never publish the service to the internet. The host listens on loopback only. Your private reverse proxy must terminate HTTPS, preserve the public-facing Host and Origin headers, path and cookies, and stream responses without buffering. Use a certificate trusted by the client. Do not log request bodies or cookies.
+| | Profile | Device |
+|---|---|---|
+| Holds | Chats, projects, widgets, Home, workflows | Agent sign-ins, repositories, terminals |
+| Where you choose it | The bottom of the sidebar | Beside the message box |
+| Leaves this computer when | You store it on a server | You run a chat on a server: only that chat is sent |
 
-## Run on the server
+## Before you start a server
 
-On Linux or macOS, install Node.js 24 or later, Git, a Rust toolchain with Cargo, and the command-line providers you use. Open a trusted checkout of the v2 branch. Run these commands as the account that will own the work.
+A server is for one owner on a private network. **A device with full access can run shell commands as the server's account.** Use a dedicated unprivileged account, devices you own and a private HTTPS address only you can reach. Keep work and personal sign-ins on separate servers or under separate accounts.
+
+Use a dedicated hostname and never publish it to the internet. The server listens on loopback only. Your private proxy must terminate HTTPS, keep the public-facing Host and Origin headers, path and cookies, and stream responses without buffering. Use a certificate your devices trust. Do not log request bodies or cookies.
+
+## Set up a server
+
+**In a container.** In a checkout, run:
+
+```sh
+ORIGIN=https://your-private-host docker compose -f deploy/container/compose.yaml up -d --build
+ORIGIN=https://your-private-host docker compose -f deploy/container/compose.yaml exec dispatch node bin/host.mjs setup
+```
+
+**Without one**, on Linux or macOS, install Node.js 24 or later, Git and a Rust toolchain. Then, as the account that will own the work:
 
 ```sh
 npm ci
 npm run host:build
 npm run host -- start --origin https://your-private-host
+npm run host -- setup
 ```
 
-Replace the example with the exact HTTPS address of your proxy, including any nonstandard HTTPS port. Use the root address without a subpath. The local target defaults to `http://127.0.0.1:4318`. To change it, pass `--port` to start and update the proxy target.
+Use the exact HTTPS address of your proxy, without a subpath. It forwards to `http://127.0.0.1:4318`. `--port` changes that. On a private tailnet, [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) can be the proxy: check `tailscale serve status` first, then run `tailscale serve 4318`.
 
-If you already use a private tailnet, an option on a dedicated machine is [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve). Check `tailscale serve status` and your network access rules first. With a free HTTPS endpoint, run `tailscale serve 4318` in a separate terminal. Use the HTTPS address it prints for `--origin`. Leave any existing routes alone. Do not enable public forwarding.
+`setup` runs in a second terminal and asks four things:
 
-Keep the host and proxy running. Dispatch creates no startup jobs, proxy rules, provider logins or external subscriptions. The default data directory is `~/.dispatch-host`. To change it, append `--data-dir /path/to/private-directory` to **every** host command. Use a separate directory and private hostname for each environment. Keep its contents private, including `desktop.json`, which holds the local control token.
+1. **Agents.** It shows what is installed and signed in. If you choose one to install, it prints the agent's own installer command and runs it only after you agree, as your user. You sign in yourself, with the command it prints.
+2. **Name and accounts**, such as "Shed" and "personal". You see both wherever you choose where a chat runs.
+3. **May your computers run chats here?** The answer is no until you change it, and it sets the most access any of them gets.
+4. **Your first device.** It prints a one-time link, the same link as a QR code, and a code. Whoever can use this terminal owns the server, so this proves it is yours.
 
-## Pair your Mac or phone
+You can change all of this later on the server's own screen, under **Settings → Devices**. Data is in `~/.dispatch-host`. To use another directory, add `--data-dir` to every command.
 
-1. In another terminal on the host, run `npm run host -- pair`.
-2. On the Mac, choose **Profiles → Connect to Server…**, name the profile and enter the same HTTPS address. On a phone, open that address in the browser on your private network.
-3. Give this device a recognizable name and enter the code. A code works once, expires in ten minutes and is replaced when you request another. Ten failed attempts invalidate it.
-4. Configure repositories and integrations on the host. Use the host account’s own CLI sign-ins. Pairing leaves the Mac’s existing accounts and data in place.
+## Add a device
 
-The device receives a secure, HTTP-only cookie valid for 30 days. Each browser or app profile pairs separately. The server stores only a digest of the device token. Browser storage can retain drafts and preferences, so use only your own devices. If the server is unavailable, you can still switch profiles from the Mac menu.
+After the first device you no longer need the terminal.
 
-## Continue chats on your other devices
+- **A phone or browser:** open the server's address and choose **Ask to join**.
+- **A computer with the app:** choose **Settings → Devices → Add a server** and enter the address.
 
-A server profile above is a remote screen: everything runs on the server. A **shared** profile is the other way round. Each device keeps its own agents, terminals, files and logins, and the server keeps a copy of the conversation, so any device can continue it with its own account.
+Both show a two-digit number. A device that already manages the server shows the same number and asks you to approve. Decline it if the numbers differ. Requests expire after a few minutes, work once and are limited in number. A device learns nothing about the server until you approve it.
 
-Profiles are local until you share them, and a local profile sends nothing. To share one, run `npm run host -- pair` on the server, then open **Settings → Sharing** in the profile, or on Linux **Share with my devices** in the profile menu, and enter the address, a device name and the code. Chats from other devices then appear in the sidebar with a device icon.
+A browser always gets full access. A computer gets only what you leave on, starting with the first thing it asked for:
 
-- **What is copied:** every chat in the profile, including earlier ones. That is requests, final answers, project names, repository names and remote addresses, changed file names, branches, commits, pull request links, models and device names. Common token formats are removed first, but that is a safety net: treat chats as readable by anyone who can read the server's disk.
-- **What stays:** terminals, tool output, file contents, attachments, settings and credentials.
-- **Continue here** starts a new session with the first request, recent turns and the state of the work. Native provider sessions are not copied. Changes that were not pushed stay on the device that made them, and the chat says so.
-- Finished turns sync within seconds, and work done offline follows later. A turn in progress appears once it finishes.
-- If two devices reply to the same message, the later reply becomes a separate, linked chat. Names, pins and projects go to the latest change. Keep the clocks right: the server refuses a device that is more than five minutes ahead.
-- Repositories match by their `origin` address, so paths can differ. A chat about a repository you lack here still works and offers to add it.
-- **Stop sharing** removes other devices' chats from this one, and can delete what this device sent from the server. Copies on your other devices stay. `npm run host -- revoke <device-id>` stops a lost device.
+| Permission | Allows |
+|---|---|
+| Open the stored profile | Reading and adding to it |
+| Run chats on this server | Using its agent sign-ins, within the server's own limit |
+| Manage its devices | Approving, changing and removing devices. Treat it like full access |
 
-Use a separate server instance, with its own address and `--data-dir`, for each profile that must stay apart, such as work and personal. Before you share a work profile, check that your employer allows its content on your server.
+**Add a device** in the same list makes a one-time link, QR code or code instead. The list shows each device's access and when it was last seen, and can rename or remove it. `npm run host -- devices` and `npm run host -- revoke <id>` do the same from a terminal.
 
-Sync is tested with simulated providers and local servers.
+## Run a chat on a server
 
-## Disconnect and recover
+Choose the server beside the message box. The choice shows whose accounts it uses, and stays hidden while you have only this computer.
 
-- Choose **Profiles → Sign Out This Device** or the sign-out icon in the browser to revoke that device. **Forget Server…** removes the Mac connection. Sign out first or revoke it on the host.
-- For a lost device, run `npm run host -- devices`, then `npm run host -- revoke <device-id>` using its ID. Revocation closes the device’s live streams and blocks future requests. Work already started on the host continues.
-- To update, finish active work and stop the foreground host with Control-C. Rebuild and start it again with the same data directory and HTTPS origin. Paired devices and saved layouts persist. Live terminal processes end when their host service stops.
+- The chat keeps running when your computer is off. Progress, questions and approvals appear in the same chat, and any of your devices with the profile open can answer or stop it.
+- If this profile is not stored on that server, only this chat is sent: your message, attachments, and for a reply the first request and recent turns.
+- A chat starts at most once. If the server is off, the chat waits, and you can cancel it or run it here. If the connection dropped while sending, it cannot move until the server answers, because it may already have started.
+- Repositories match by their `origin` address. If the server lacks one, it offers to clone it with the server's own Git sign-in. Changes stay on the server until they are pushed.
+- Terminals stay on the device they run on. **Open this device** shows the server's own screen, which is also what a phone sees.
 
-On-device dictation requires the local Mac app. Use the in-app folder browser in repository settings to select one or several server paths. A loopback preview URL refers to the viewing device, so use captured evidence when a preview is available only on the server.
+Personal computers never accept work from other devices.
+
+## Store a profile on a server
+
+Choose **Settings → Profiles → Store this profile on a server**.
+
+- **Copied:** every chat, including earlier ones, with its requests, final answers, project and repository names, changed file names, branches, commits and pull request links. Also widgets, the Home layout and workflows. Common token formats are removed first, but treat the copy as readable by anyone who can read the server's disk.
+- **Not copied:** terminals, tool output, file contents, settings and sign-ins. What a widget may read is approved on each device.
+- Work done offline follows later. If two devices reply to the same message, the later reply becomes a linked chat. The server refuses a device whose clock is more than five minutes ahead.
+- A workflow of a stored profile **runs on** exactly one place: a computer, only while it is on, or the server.
+- **Stop storing it there** removes other devices' chats from this computer and can delete what this one sent.
+
+A server stores one profile. If it already has another, dispatch asks before combining them. For work and personal, use two servers.
+
+## Remove and recover
+
+- **Remove a server** under **Settings → Devices**. A profile stored there stays stored.
+- **Delete a profile** from the profile list at the bottom of the sidebar. dispatch lists uncommitted and unpushed work first, moves the profile to the system trash, and leaves your own repositories and other devices' copies alone. Stop its chats and terminals first.
+- **A lost device:** remove it under **Settings → Devices** from another one, or with `revoke`.
+- **Update a server:** finish active work, stop it, rebuild and start it with the same data directory and address. Devices stay connected.
+
+Earlier versions listed a server among your profiles. Such an entry is now under **Settings → Devices**, with its sign-in. If the server also stores your current profile, it is connected already and you can ask it to run chats. Otherwise choose **Connect**.
+
+## What has been verified
+
+Running, resuming, approving, storing and removing are tested with local servers in separate processes and simulated agents. The macOS app's part of this has not been compiled or run yet.

@@ -47,6 +47,13 @@ At most one filled button is visible in a view. Labels say what happens: "Group"
 - `SearchInput` is the only search field. `ListControls` adds sorting and `Pager` adds pages.
 - `Select` for a short list, `SearchSelect` for a long one or several choices, `Switch` for on or off.
 
+## Profiles and devices
+
+- A profile is what you are working on. It uses the round person icon and sits at the bottom of the sidebar.
+- A device is where a chat runs. It uses the laptop or server icon and sits beside the message box, as the only pill-shaped control there.
+- Never use one word for the other. Say "this computer" and the server's name, not "local", "remote" or "shared".
+- `Qr` in `components/ui/qr.jsx` draws one-time links, always dark on white.
+
 ## Widgets
 
 - `Widget` in `components/widgets/` is the only card on Home: a title, one short note and a body. Its actions float on the card's top edge on hover, and Remove asks in a `Modal`. Content uses rows with a status dot. Widgets people make run in `WidgetFrame`, which gives them the same colours.

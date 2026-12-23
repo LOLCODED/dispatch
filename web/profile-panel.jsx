@@ -63,9 +63,9 @@ function DeleteProfile({ profile, submit, back, busy, permanent }) {
   useEffect(() => { send({ action: 'report', id: profile.id }).then(setReport, problem => fail(problem.message)); }, []);
   if (error) return <><Problem>{error}</Problem><footer><Button variant="ghost" onClick={back}>Cancel</Button></footer></>;
   if (!report) return <p role="status">Checking what is in it…</p>;
-  const blocked = refusal(report);
+  const blocked = refusal(report), contents = [[report.chats, 'chat'], [report.projects, 'project'], [report.widgets, 'widget'], [report.workflows, 'workflow']].filter(([count]) => count).map(item => several(...item)).join(', ');
   return <>
-    <p>This {permanent ? 'deletes for good' : 'moves to the trash'}: {several(report.chats, 'chat')}, {several(report.projects, 'project')}, {several(report.widgets, 'widget')}, {several(report.workflows, 'workflow')} and its saved terminals on this computer. Code in your own repositories is not touched.</p>
+    <p>This {permanent ? 'deletes for good' : 'moves to the trash'}: {contents && `${contents}, `}its Home, settings and saved terminals on this computer. Code in your own repositories is not touched.</p>
     {blocked && <Notice kind="problem" title="It is still working.">{blocked} first.</Notice>}
     {!blocked && report.unsaved.length > 0 && <Unsaved items={report.unsaved}/>}
     {report.stored && <><p>It is also stored on {new URL(report.stored.origin).host}. That copy stays, and your other devices keep it.</p>
