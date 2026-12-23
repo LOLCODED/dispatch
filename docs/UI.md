@@ -63,6 +63,7 @@ A notice that waits for something measurable holds `NoticeProgress`.
 ## Search and choices
 
 - `SearchInput` is the only search field. `ListControls` adds sorting and `Pager` adds pages.
+- `OptionList` when each choice needs its own explanation or size, such as what to delete.
 - `Select` for a short list, `SearchSelect` for a long one or several choices, `Switch` for on or off.
 
 ## Profiles and devices

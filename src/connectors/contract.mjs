@@ -8,7 +8,7 @@ export const hookNames = new Set([
   'workflow.inbox', 'workflow.merge', 'workflow.scan', 'ticket.detect', 'ticket.read', 'chat.match', 'chat.preview', 'ticket.revision', 'ticket.comment', 'ticket.states', 'ticket.setState',
   'database.url', 'database.connect', 'database.disconnect', 'database.query', 'database.provision', 'database.release', 'database.snapshot', 'database.changes',
   'delivery.push', 'delivery.findPullRequest', 'delivery.openPullRequest', 'delivery.describe', 'delivery.checks', 'delivery.checkLogs', 'delivery.reviews',
-  'project.create', 'repository.create',
+  'project.create', 'repository.create', 'storage.list', 'storage.remove',
   ...runEvents,
 ]);
 
@@ -66,6 +66,15 @@ function validateStarter(connector, hooks) {
   if (!Array.isArray(starter.actions) || starter.actions.some(id => !Object.hasOwn(connector.actions, id))) fail(connector, 'starter.actions must list action ids to turn on in the new repository.');
 }
 
+// An agent must never delete through the switch that lets the owner do it.
+function validateStorage(connector, hooks) {
+  const actionOf = hook => Object.values(connector.actions).find(action => action.hooks?.[hook]), remove = actionOf('storage.remove');
+  if (hooks.has('storage.list') && actionOf('storage.list').access !== 'read') fail(connector, 'storage.list needs a read action.');
+  if (!remove) return;
+  if (!hooks.has('storage.list')) fail(connector, 'storage.remove needs storage.list.');
+  if (remove.access !== 'write' || Object.keys(remove.tools ?? {}).length) fail(connector, 'storage.remove needs a write action of its own, without tools.');
+}
+
 function validateAction(connector, id, action, seen, tools) {
   if (!actionId.test(id) || !isRecord(action)) fail(connector, `action ${id} must be an object with a letter-and-digit id.`);
   if (typeof action.label !== 'string' || !action.label.trim()) fail(connector, `action ${id} needs a label.`);
@@ -121,6 +130,7 @@ export function validateConnector(connector) {
   if (hooks.has('delivery.openPullRequest') && !hooks.has('delivery.push')) fail(connector, 'delivery.openPullRequest needs delivery.push.');
   for (const hook of ['project.create', 'repository.create']) if (Object.values(connector.actions).some(action => action.hooks?.[hook] && action.access !== 'write')) fail(connector, `${hook} needs a write action.`);
   validateStarter(connector, hooks);
+  validateStorage(connector, hooks);
   validateSetup(connector, connector.setup);
   validateSuggestions(connector, connector.suggests);
   validateViews(connector, hooks);

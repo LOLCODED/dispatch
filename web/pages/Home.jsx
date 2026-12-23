@@ -24,6 +24,7 @@ import { boardView } from '@/lib/board.mjs';
 import { desktopBrief } from '../../src/briefing.mjs';
 import { sentWork } from '../../src/chat-projects.mjs';
 import { WidgetGrid } from '@/components/widgets/WidgetGrid';
+import { DiskAlert, useLowDisk } from '@/components/work/DiskAlert';
 import { ComposerTips } from '@/components/work/ComposerTips';
 import { CommandTextarea } from '@/components/CommandTextarea';
 import { widgetCommand } from '../../src/widget-layout.mjs';
@@ -462,7 +463,7 @@ export function Home() {
   const [route, change] = useState(() => location.search + location.hash);
   const [chat, restart] = useState(0);
   const board = ['#tasks', '#attention'].includes(location.hash);
-  const taskRef = useRef(null), widgets = useHomeWidgets();
+  const taskRef = useRef(null), widgets = useHomeWidgets(), lowDisk = useLowDisk(usePreferences().alerts.storage);
   useEffect(() => {
     const reveal = () => change(location.search + location.hash);
     const focus = event => {
@@ -486,6 +487,7 @@ export function Home() {
     {(scope || board) && <div className="desk-tools home-scope"><WorkspacePicker workspace={workspace}/></div>}
     {board ? <WorkList key={route + scope?.id} state={state} view={view} attention={location.hash === '#attention'} taskRef={taskRef}/> :
       <div className="home-center" data-widgets={widgets.length > 0 || undefined}>
+        <DiskAlert disk={lowDisk}/>
         <Composer key={`${scope?.id ?? 'all'}:${chat}`} state={state} workspace={workspace} taskRef={taskRef} quiet={!brief.decisions.length && !widgets.length}>
           <Briefing brief={brief} connected={connected} listed={widgets.some(item => item.id === 'needs')} elsewhere={sentWork(state.devices?.chats).asking.length}/>
         </Composer>
