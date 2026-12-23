@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { qrText, providerTable } from '../bin/host-setup.mjs';
+import { DeviceDetails } from '../src/devices/details.mjs';
 import { appProfiles } from '../src/devices/app-profiles.mjs';
 import { removalReport } from '../src/devices/removal.mjs';
 import { Servers } from '../src/devices/servers.mjs';
@@ -97,4 +98,14 @@ test('a one-time link fits a QR code, and an oversized one is refused', () => {
   for (const [x, y] of [[0, 0], [side - 7, 0], [0, side - 7]]) assert.equal(grid.slice(y, y + 7).map(row => row.slice(x, x + 7).map(Number).join('')).join(), '1111111,1000001,1011101,1011101,1011101,1000001,1111111');
   assert.equal(qrText('x').split('\n').length, 13);
   assert.throws(() => qrCode('a'.repeat(300)), /too long/);
+});
+
+test('a device lists the models of an agent that was just signed in', async () => {
+  const models = [], live = { providers: { enabledIds: () => ['claude'], adapter: () => ({ capabilities: async () => ({ available: true, authenticated: true }) }) }, settingsRegistry: { get: () => 'personal' }, projects: [],
+    get modelCatalog() { return { models, allModels: models }; }, refreshed: 0, async refreshModels() { this.refreshed++; models.push({ provider: 'claude', model: 'haiku', displayName: 'Haiku' }); } };
+  const details = new DeviceDetails(live, null);
+  assert.deepEqual((await details.read()).models.map(({ model }) => model), ['haiku']);
+  details.checkedAt = 0;
+  await details.read();
+  assert.equal(live.refreshed, 1);
 });

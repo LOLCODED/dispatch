@@ -241,3 +241,12 @@ test('each scheduled time is handed to one computer, however often it is asked f
   assert.equal(server.push({ id: 'laptop', name: 'Laptop', access: ['profile'] }, { records: [workflow] }).kept, 0);
   assert.equal(server.push({ id: 'laptop', name: 'Laptop', access: ['profile', 'run'] }, { records: [workflow] }).kept, 1);
 });
+
+test('a model the server does not have is refused, never replaced by another account’s', slow, async t => {
+  const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop');
+  await laptop.join(['run']);
+  const { id } = await laptop.send('Say hello', { execution: { provider: 'claude', model: 'not-there' } });
+  await laptop.until(async () => (await laptop.chat(id))?.state === 'failed', 'it is refused');
+  assert.match((await laptop.chat(id)).progress.blocked.message, /not-there is not available on Shed/);
+  assert.equal((await server.runs()).length, 0);
+});

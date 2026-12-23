@@ -102,4 +102,6 @@ Earlier versions listed a server among your profiles. Such an entry is now under
 
 ## What has been verified
 
-Running, resuming, approving, storing and removing are tested with local servers in separate processes and simulated agents. The macOS app's part of this has not been compiled or run yet.
+Two dispatch services on one Linux computer, with separate data and a private HTTPS proxy between them, were run with Claude Code (Haiku): approving by number, a chat that finished while the asking computer's dispatch was stopped, a reply in the same session, and a code change that was checked and committed on the server. The container and `setup` were run too, including the Claude Code installer.
+
+Tested only with simulated agents: other providers, questions and approvals on a server, cloning, stored profiles and workflows. The macOS app's part has not been compiled or run yet.

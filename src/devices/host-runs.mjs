@@ -3,6 +3,7 @@ import { labels, terminal } from '../catalog.mjs';
 import { intent } from '../director-control.mjs';
 import { InputError } from '../engine.mjs';
 import { shareable, turnBody } from '../sync/collect.mjs';
+import { providerName } from '../providers.mjs';
 import { widgetRequest } from '../widget-layout.mjs';
 import { cloneRepository, defaultBranch, validPlace } from './repositories.mjs';
 
@@ -120,7 +121,7 @@ export class HostRuns {
       await this.live.followup(last.id, { input, files, images }, { remote });
       return true;
     } catch (error) {
-      if (error.status && !this.run(remote.id)) return false;
+      if (error.status && !error.refused && !this.run(remote.id)) return false;
       throw error;
     }
   }
@@ -129,8 +130,11 @@ export class HostRuns {
   continues(last, { profile, stored }) { return last.remote ? last.remote.profile === profile : stored; }
 
   execution(value) {
-    const known = value?.provider && this.live.modelCatalog?.models?.some(item => item.provider === value.provider && item.model === value.model);
-    return known ? { provider: value.provider, model: value.model, ...(value.effort && { effort: value.effort }) } : 'auto';
+    if (!value?.provider) return 'auto';
+    const known = this.live.modelCatalog?.models?.some(item => item.provider === value.provider && item.model === value.model);
+    // Another agent would mean another account, so a choice that is not available here is refused, never replaced.
+    if (!known) throw Object.assign(new InputError(`${providerName(value.provider)} with ${value.model ?? 'its default model'} is not available on ${this.live.settingsRegistry.get('devices.name')}. Choose another model and send it again.`, 409), { refused: true });
+    return { provider: value.provider, model: value.model, ...(value.effort && { effort: value.effort }) };
   }
 
   async projectFor({ projectId, repository }) {

@@ -56,6 +56,9 @@ function locate(names, path) {
   }
 }
 
+// A CLI may print a notice before its JSON.
+const statusReport = output => JSON.parse(output.slice(output.indexOf('{'), output.lastIndexOf('}') + 1));
+
 async function check(profile, command, execute) {
   const run = args => execute(command, args, { cwd: homedir(), inheritEnv: false, env: localEnvironment(), timeoutMs: 4000, maxOutput: 32000 });
   if (profile === 'grok' || profile === 'cursor') {
@@ -68,7 +71,7 @@ async function check(profile, command, execute) {
     if (profile !== 'cursor' || !/Cursor Agent/i.test(help.output) || !/^\s*status(?:\|whoami)?\s/m.test(help.output)) return { state: 'error' };
     const status = await run(['status', '--format', 'json']);
     if (status.timedOut || status.cancelled) return { state: 'error' };
-    const report = JSON.parse(status.output);
+    const report = statusReport(status.output);
     if (report?.isAuthenticated === false) return { state: 'login' };
     return { state: status.exitCode === 0 && report?.isAuthenticated === true ? 'ready' : 'error' };
   }
@@ -76,7 +79,7 @@ async function check(profile, command, execute) {
   const status = await run(profile === 'codex' ? ['login', 'status'] : ['auth', 'status']);
   if (status.timedOut || status.cancelled) return { state: 'error' };
   if (profile === 'claude') {
-    const report = JSON.parse(status.output);
+    const report = statusReport(status.output);
     if (report?.loggedIn === false) return { state: 'login' };
     return { state: status.exitCode === 0 && report?.loggedIn === true ? 'ready' : 'error' };
   }

@@ -15,11 +15,16 @@ export class DeviceDetails {
     Object.assign(this, { key, checkedAt: Date.now() });
     const known = providerCatalog.filter(({ id }) => enabled.includes(id));
     this.providers = await Promise.all(known.map(async ({ id, name }) => ({ id, name, ready: await this.ready(id) })));
+    await this.listModels();
+  }
+  // An agent that was just added or signed in has no models listed yet, and nobody opens the model settings on a server.
+  async listModels() {
+    const listed = this.live.modelCatalog?.allModels ?? [];
+    if (this.providers.some(({ id, ready }) => ready && !listed.some(model => model.provider === id))) await this.live.refreshModels().catch(() => {});
   }
   async ready(id) {
     try { const { available, authenticated } = await this.live.providers.adapter(id).capabilities(); return Boolean(available && authenticated); } catch { return false; }
   }
-  recheck() { this.checkedAt = 0; }
 
   async read() {
     await this.refreshProviders();
