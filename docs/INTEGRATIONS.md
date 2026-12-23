@@ -23,7 +23,7 @@ Nothing a connector can do runs until you allow it (see [Permissions](#permissio
 
 ### GitHub
 
-Uses your `gh` login (`gh auth login`). Its actions are **Push task branches** and **Open pull requests** (writes, off by default) and **Read pull requests** and **Read CI checks** (reads, on by default). Per repository it has a **Git remote** (default `origin`) and **Open as draft** (default on). After `ready`, a repository that uses GitHub with pushing on gets `HEAD:refs/heads/<branch>` pushed (never forced, never the base branch), the branch's pull request reused or a new one opened, and check runs read for the exact pushed SHA. Delivery errors are recorded on the run; the status stays `ready`. Tested with doubles and `node src/connectors/github/smoke.mjs` (local bare remote, `gh` shim); not yet run against GitHub. See [its README](../src/connectors/github/README.md).
+Uses your `gh` login (`gh auth login`). In the desktop app and on a server, **Settings › Devices** installs `gh` in your user folder and signs it in, which also lets Git clone and push private repositories there. Its actions are **Push task branches** and **Open pull requests** (writes, off by default) and **Read pull requests** and **Read CI checks** (reads, on by default). Per repository it has a **Git remote** (default `origin`) and **Open as draft** (default on). After `ready`, a repository that uses GitHub with pushing on gets `HEAD:refs/heads/<branch>` pushed (never forced, never the base branch), the branch's pull request reused or a new one opened, and check runs read for the exact pushed SHA. Delivery errors are recorded on the run; the status stays `ready`. Tested with doubles and `node src/connectors/github/smoke.mjs` (local bare remote, `gh` shim); not yet run against GitHub. See [its README](../src/connectors/github/README.md).
 
 ## dispatch tools over MCP
 
@@ -69,6 +69,11 @@ export default function createConnector(dispatch) {
     description: 'Shown in Settings and repository settings.',      // optional
     icon: 'M12 2 2 22h20z',     // optional: SVG path data for a 24 × 24 view box, filled with the accent colour
     status: async () => ({ available: true, authenticated: true, detail: 'Logged in.', version: '1.2' }), // optional
+    setup: {                    // optional, needs status(): lets a person install and sign in from Settings › Devices
+      tool: 'Acme CLI', guide: 'https://acme.example/cli', folder: '~/.local/bin',
+      install: { linux: 'curl …', darwin: 'curl …' },               // one shell command per platform, shown before it runs
+      signIn: 'acme login', signInHelp: 'Enter the code on the page.', // runs in a terminal the person watches
+    },
     settings: {                 // optional, per repository
       site: { label: 'Site', description: 'Your Acme address.', type: 'string', default: 'acme.example', pattern: '^[a-z.]+$' },
     },

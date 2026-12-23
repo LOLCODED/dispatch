@@ -337,7 +337,8 @@ extension Desktop: WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSMe
             guard saveProfiles(next) else { return }
         }
         activate(screen, in: window)
-        if let view = window.workspaceView, known == nil { view.load(URLRequest(url: url)) }
+        let named = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "show" } ?? false
+        if let view = window.workspaceView, known == nil || named { view.load(URLRequest(url: url)) }
     }
     // The copies move to the trash. The device has the originals.
     @MainActor func forgetCopies(of origin: URL, in window: NSWindow) async {

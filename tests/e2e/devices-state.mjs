@@ -5,6 +5,7 @@ const model = (provider, id, displayName) => ({ provider, model: id, displayName
 
 export const shed = {
   origin: shedOrigin, name: 'Shed', online: true, seen: now, problem: null, revoked: false, access: ['run', 'manage'], staysOn: true, runs: 'worktrees', asks: [], platform: 'linux', account: 'personal',
+  connections: [{ id: 'github', name: 'GitHub', on: false, state: 'off' }],
   providers: [{ id: 'claude', name: 'Claude', ready: true }, { id: 'codex', name: 'Codex', ready: false }], models: [model('claude', 'opus', 'Opus')], repositories: ['example.com/team/billing', 'example.com/team/web'], profiles: [{ id: 'p1', name: 'Work', detail: '42 chats · 3 projects', open: true }],
 };
 export const offlineShed = { ...shed, online: false, seen: now - 3 * 60 * minute };
@@ -18,6 +19,7 @@ export const agents = [
   { id: 'codex', name: 'Codex', state: 'login', command: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh', guide: 'https://developers.openai.com/codex/cli', folder: '~/.local/bin' },
   { id: 'opencode', name: 'OpenCode', state: 'missing', command: 'curl -fsSL https://opencode.ai/v2/install | bash', guide: 'https://opencode.ai/docs', folder: '~/.opencode/bin' },
 ];
+export const connection = { id: 'github', name: 'GitHub', icon: null, state: 'missing', command: 'set -eu\ncurl -fL -O "https://github.com/cli/cli/releases/download/v2.0.0/gh.tar.gz"', tool: 'GitHub CLI', guide: 'https://cli.github.com', folder: '~/.local/bin', signInHelp: 'Copy the one-time code shown below, press Enter there, then enter the code on GitHub’s page.' };
 export const profiles = [{ id: 'p1', name: 'Work', current: true, keptOn: shedOrigin, remote: 'p1', contents: '42 chats', openOn: [{ name: 'Work laptop', here: true }] }, { id: 'p2', name: 'Personal', current: false, keptOn: null, detail: '6 chats' }];
 
 const turn = (id, fields) => ({ id, chat: id, previous: null, device: 'server', deviceName: 'Shed', status: 'ready', provider: 'claude', model: 'opus', files: [], branch: null, commit: null, pushed: false, pr: null, repositories: [{ name: 'billing', remote: 'example.com/team/billing' }], ...fields });
@@ -35,11 +37,11 @@ export const workflows = [
 ];
 export const sharedProfile = { state: 'connected', origin: shedOrigin, name: 'Work laptop', syncedAt: ago(0), waiting: 0, problem: null, stored: 'Work', device: 'd1', workflows, threads: [threadOf(storedTurns), threadOf([laptopTurn], { latest: { id: laptopTurn.id, device: 'd1', deviceName: 'Work laptop', status: 'ready', finishedAt: laptopTurn.finishedAt, here: true } })],
   openOn: [{ id: 'd1', name: 'Work laptop', online: true, seen: now }, { id: 'd2', name: 'Home PC', online: false, seen: now - 26 * 60 * minute }] };
-export const clientDevices = extra => ({ self: { name: 'Work laptop', account: 'work', staysOn: false, reach: 'off', runs: 'off', profiles: [] }, nearby: [], servers: [shed], chats: [running], profiles, joining: null, asks: [], ...extra });
+export const clientDevices = extra => ({ self: { name: 'Work laptop', account: 'work', staysOn: false, reach: 'off', runs: 'off', connections: [{ id: 'github', name: 'GitHub', icon: null, on: true }], profiles: [] }, nearby: [], servers: [shed], chats: [running], profiles, joining: null, asks: [], ...extra });
 
 const signInPage = 'https://claude.ai/oauth/authorize?state=' + 'example-'.repeat(9);
 const terminalFrame = id => {
-  const lines = id.startsWith('login') ? ['If the browser didn’t open, visit:', signInPage.slice(0, 80), signInPage.slice(80), 'Paste code here if prompted >'] : ['Setting up OpenCode…', 'Downloading version 2.0.4', '########################        62%'];
+  const lines = id === 'login-github' ? ['! First copy your one-time code: 4F2A-91CD', 'Press Enter to open https://github.com/login/device in your browser...'] : id.startsWith('login') ? ['If the browser didn’t open, visit:', signInPage.slice(0, 80), signInPage.slice(80), 'Paste code here if prompted >'] : ['Setting up OpenCode…', 'Downloading version 2.0.4', '########################        62%'];
   return { spans: lines.map((text, row) => [row, 0, text.padEnd(80), null, null, false, false, false, false, false]), cursor: [lines.length - 1, lines.at(-1).length + 1], hidden: false, scroll: 0, rows: 16, cols: 80 };
 };
 // Serves this state to a page, and records what the page sends.
@@ -53,7 +55,13 @@ export async function openDevices(page, request, { devices = clientDevices(), sh
   });
   await page.route('/api/workspace', route => route.fulfill({ json: state }));
   await reply('/api/devices/manage', input => input.action === 'devices' ? accessList : input.action === 'pair' ? { origin: shedOrigin, code: 'example-code-4711', expires: now + 10 * minute, link: input.access === 'full' ? `${shedOrigin}/pair#code=example-code-4711` : undefined } : {});
-  const offered = structuredClone(agents);
+  const offered = structuredClone(agents), linked = [structuredClone(connection)];
+  await reply('/api/connectors/setup', input => input ? startTerminal(`${input.step}-${input.id}`, 'GitHub') : linked);
+  await reply('/api/connectors', input => { if (!input) return [{ id: 'github', name: 'GitHub', description: 'Pushes branches and opens pull requests.', icon: null, setup: true, enabled: true, actions: [], settings: [] }]; linked[0].state = 'login'; });
+  await reply('/api/connections', () => ({ connectors: { github: { enabled: true, available: true, authenticated: true, detail: 'GitHub CLI installed and logged in.' } } }));
+  await reply('/api/connectors/plugins', () => []);
+  await reply('/api/devices/connection', ({ origin, id, on }) => Object.assign(state.devices.servers.find(server => server.origin === origin).connections.find(item => item.id === id), { on, state: on ? 'missing' : 'off' }));
+  await reply('/api/devices/screen', ({ origin, show }) => ({ url: `${origin}/pair${show ? `?show=${show}` : ''}#code=example` }));
   await reply('/api/providers/setup', () => offered);
   await reply('/api/providers', ({ id }) => { offered.find(agent => agent.id === id).state = 'login'; });
   const startTerminal = (id, name) => { const session = { id, name, profile: 'shell', status: 'running', activity: 'Running', createdAt: new Date().toISOString() }; state.sessions = [...state.sessions, session]; return session; };
@@ -66,7 +74,7 @@ export async function openDevices(page, request, { devices = clientDevices(), sh
     if (input.close) state.sessions = state.sessions.filter(session => session.id !== id);
     return route.fulfill({ json: { ok: true } });
   });
-  const endTerminal = (id, exitCode, became) => { Object.assign(state.sessions.find(session => session.id === id), { status: 'exited', exitCode, result: `Exited with status ${exitCode}` }); if (became) offered.find(agent => id.endsWith(agent.id)).state = became; };
+  const endTerminal = (id, exitCode, became) => { Object.assign(state.sessions.find(session => session.id === id), { status: 'exited', exitCode, result: `Exited with status ${exitCode}` }); if (became) [...offered, ...linked].find(agent => id.endsWith(agent.id)).state = became; };
   await reply('/api/devices/chats', () => ({ id: ids.fresh, chat: ids.fresh }));
   await reply('/api/devices/chats/*', () => ({ id: ids.fresh }));
   await reply('/api/devices/join', input => { state.devices.joining = { state: 'waiting', origin: input.origin, device: 'Shed', name: state.devices.self.name, number: '835', expires: now + 5 * minute }; return { joining: state.devices.joining }; });

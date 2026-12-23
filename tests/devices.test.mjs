@@ -189,6 +189,21 @@ const signIn = (server, form) => new Promise((resolve, reject) => {
   req.on('error', reject); req.end(form);
 });
 
+test('a connection is switched on for another device only by one that manages it, and each says what it has', slow, async t => {
+  const server = await serverProcess(t), owner = await computer(t, server, 'Owner'), guest = await computer(t, server, 'Guest');
+  await owner.join([home, 'run', 'manage']); await guest.join([home, 'run']);
+  const forge = async device => (await device.devices()).servers[0].connections?.find(({ id }) => id === 'forge');
+  const listed = await owner.until(() => forge(owner), 'connections'); assert.deepEqual([listed.on, listed.state], [false, 'off']);
+  const refused = await guest.call('/api/devices/connection', { origin, id: 'forge', on: true }); assert.equal(refused.status, 403);
+  const { status, body } = await owner.call('/api/devices/connection', { origin, id: 'forge', on: true });
+  assert.deepEqual([status, body.on], [200, true]); assert.equal(body.state, 'missing');
+  await guest.until(async () => (await forge(guest))?.on, 'the switch on the guest');
+  assert.equal((await owner.devices()).self.connections.find(({ id }) => id === 'forge').on, false);
+  const { body: { url } } = await owner.call('/api/devices/screen', { origin, show: 'devices' }), link = new URL(url);
+  assert.equal(link.searchParams.get('show'), 'devices');
+  const { body: other } = await owner.call('/api/devices/screen', { origin, show: '//elsewhere.test' }); assert.equal(new URL(other.url).search, '');
+});
+
 test('a computer opens the other device’s screen with its own approval, and loses both together', slow, async t => {
   const server = await serverProcess(t), owner = await computer(t, server, 'Owner'), send = sendTo(server);
   await owner.join(['manage']);

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bot, ChevronDown, Code, Folder, FolderPlus, MousePointer2, Sparkles, Terminal, Ticket, Trash2, X } from 'lucide-react';
-import { ConnectionRow } from '@/components/ConnectionRow';
+import { ConnectionRow, connectionStatus } from '@/components/ConnectionRow';
+import { ConnectionDevices } from '@/components/devices/Connections';
 import { connectorIcon } from '@/components/ConnectorIcon';
 import { IconButton } from '@/components/IconButton';
 import { FolderBrowser } from '@/components/FolderBrowser';
 import { SwitchRow } from '@/components/Switch';
+import { useDevices } from '@/lib/devices';
 import { providers } from '@/lib/providers.mjs';
 import { api, useWorkspace } from '@/lib/workspace';
 
@@ -86,11 +88,12 @@ function TicketConnection({ id }) {
 }
 
 function ConnectorRow({ connector, connection, busy, onToggle, onAction }) {
-  const [open, setOpen] = useState(false), icon = useMemo(() => connectorIcon(connector.icon, Ticket), [connector.icon]);
+  const [open, setOpen] = useState(false), icon = useMemo(() => connectorIcon(connector.icon, Ticket), [connector.icon]), perDevice = useDevices().servers.length > 0 && connector.setup;
   return <>
-    <ConnectionRow icon={icon} name={connector.name} setup={connector.description ?? `${connector.name} connector.`} enabled={connection?.enabled ?? connector.enabled} checked={connector.enabled} connection={connection} busy={busy} onToggle={onToggle}>
+    <ConnectionRow perDevice={perDevice} icon={icon} name={connector.name} setup={connector.description ?? `${connector.name} connector.`} enabled={connection?.enabled ?? connector.enabled} checked={connector.enabled} connection={connection} busy={busy} onToggle={onToggle}>
       {onAction && <IconButton label={open ? `Hide what ${connector.name} can do` : `Show what ${connector.name} can do`} icon={ChevronDown} aria-expanded={open} className="disclosure" data-open={open || undefined} onClick={() => setOpen(!open)}/>}
     </ConnectionRow>
+    {perDevice && <li><ConnectionDevices connector={connector} here={connectionStatus(connection?.enabled ?? connector.enabled, connection)} busy={busy} onToggle={onToggle}/></li>}
     {open && <li><TicketConnection id={connector.id}/><ConnectorActions connector={connector} busy={busy} onAction={onAction}/><p className="muted">These are the defaults for every repository; a repository can switch an action off or on for itself under Extras.</p></li>}
   </>;
 }

@@ -341,3 +341,54 @@ test('The logo plays once when the app opens, waits for the service, and any key
   await expect(reveal).toHaveCount(0, { timeout: 300 });
   await expect(page.getByLabel('Request', { exact: true })).toBeVisible();
 });
+
+const opened = page => page.addInitScript(() => { window.opened = []; window.open = url => { window.opened.push(url); }; });
+
+test('Each device has its own switch for a connection, and the missing part is set up on that device', { tag: '@ui' }, async ({ page, request }) => {
+  await opened(page);
+  const { calls } = await openDevices(page, request);
+  await visit(page, '/setup/integrations#connectors');
+  const list = page.getByRole('list', { name: 'Devices with GitHub' }), shed = list.getByRole('listitem').filter({ hasText: 'Shed' });
+  await expect(list.getByRole('listitem').first()).toContainText('Work laptopConnected');
+  await expect(shed).toContainText('Off');
+  await shed.getByRole('switch', { name: 'GitHub on Shed' }).click();
+  await expect.poll(() => calls.at(-1)).toEqual(['/api/devices/connection', { origin: shedOrigin, id: 'github', on: true }]);
+  await expect(shed).toContainText('Not installed');
+  await shed.getByRole('button', { name: 'Set up' }).click();
+  await expect.poll(() => page.evaluate(() => window.opened)).toEqual([`${shedOrigin}/pair?show=devices#code=example`]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await fits(page)).toBe(true);
+});
+
+test('A chat about to run without a connection says so once, and offers to turn it on there', { tag: '@ui' }, async ({ page, request }) => {
+  await opened(page);
+  const { calls } = await openDevices(page, request);
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Runs on This computer/ }).click();
+  await page.getByRole('menuitem', { name: /Shed/ }).click();
+  const notice = composer(page).getByRole('status').filter({ hasText: 'GitHub is turned off on Shed' });
+  await expect(notice).toContainText('A chat there cannot use it');
+  await notice.getByRole('button', { name: 'Turn on' }).click();
+  await expect.poll(() => calls.at(-1)).toEqual(['/api/devices/screen', { origin: shedOrigin, show: 'devices' }]);
+  await expect(composer(page)).toContainText('GitHub is not installed on Shed');
+  await composer(page).getByRole('button', { name: 'Dismiss' }).click();
+  await expect(composer(page)).not.toContainText('GitHub is not installed');
+});
+
+test('A connection is installed and signed in from the device’s own page', { tag: '@ui' }, async ({ page, request }) => {
+  const { calls, endTerminal } = await openDevices(page, request);
+  await visit(page, '/setup/devices');
+  const panel = page.getByRole('region', { name: 'Connections on Work laptop' });
+  await panel.getByRole('button', { name: 'Install' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('downloads GitHub CLI from its publisher and installs it on Work laptop');
+  await expect(dialog).toContainText('releases/download');
+  await dialog.getByRole('button', { name: 'Install' }).click();
+  await expect.poll(() => calls.at(-1)).toEqual(['/api/connectors/setup', { id: 'github', step: 'install' }]);
+  endTerminal('install-github', 0, 'login');
+  await dialog.getByRole('button', { name: 'Sign in' }).click();
+  await expect(dialog).toContainText('Copy the one-time code shown below');
+  await expect(dialog.getByRole('link', { name: 'Open github.com' })).toHaveAttribute('href', 'https://github.com/login/device');
+  endTerminal('login-github', 0, 'ready');
+  await expect(dialog).toContainText('GitHub is ready on Work laptop.');
+});

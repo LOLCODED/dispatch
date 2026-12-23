@@ -1,6 +1,10 @@
 import { useId } from 'react';
 import { Switch as Primitive } from 'radix-ui';
 
+export function Switch({ label, checked, onChange, disabled }) {
+  return <Primitive.Root className="switch" aria-label={label} checked={checked} onCheckedChange={onChange} disabled={disabled}><Primitive.Thumb className="switch-thumb"/></Primitive.Root>;
+}
+
 export function SwitchRow({ label, description, checked, onChange, disabled, children }) {
   const id = useId();
   return <div className="switch-row" data-disabled={disabled || undefined}>

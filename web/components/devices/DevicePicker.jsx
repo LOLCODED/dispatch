@@ -1,6 +1,7 @@
 import { Check, ChevronDown, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { MissingConnection } from './Connections';
 import { DeviceIcon } from './DeviceIcon';
 import { accountText, lastSeen, useDevices } from '@/lib/devices';
 import { navigate } from '@/lib/workspace';
@@ -33,9 +34,9 @@ export function DevicePicker({ value, onChange, disabled }) {
   </DropdownMenu>;
 }
 
-// Said before anything is sent: what leaves this computer when the chosen server does not store this profile.
+// Said before anything is sent: what leaves this computer when the chosen server does not store this profile, and what is missing there.
 export function DeviceNote({ value }) {
   const { usable, shared } = useDevices(), server = usable.find(item => item.origin === value);
-  if (!server || shared.origin === value) return null;
-  return <p className="device-note" role="status">Only this chat is sent to {server.name}. The rest of this profile stays where it is.</p>;
+  if (!server) return null;
+  return <>{shared.origin !== value && <p className="device-note" role="status">Only this chat is sent to {server.name}. The rest of this profile stays where it is.</p>}<MissingConnection server={server}/></>;
 }

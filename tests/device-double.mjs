@@ -15,6 +15,9 @@ import { liveFixture, settle, temporaryRepository, unitCheck, workerDouble } fro
 
 export const home = '00000000-0000-4000-8000-000000000001';
 export const origin = 'https://server.example.test', remote = 'https://example.com/team/player.git';
+// A code host that needs a tool and a sign-in, and has neither.
+const codeHost = { id: 'forge', name: 'Forge', status: async () => ({ available: false }), setup: { tool: 'Forge CLI', guide: 'https://forge.example.test', folder: '~/.local/bin', install: { linux: 'true' }, signIn: 'true' },
+  actions: { read: { label: 'Read', access: 'read', hooks: { 'delivery.checks': async () => [] } } } };
 const host = new URL(origin).host, operator = 'Bearer test', desktop = { authorization: 'Basic ' + Buffer.from('desktop:test').toString('base64') };
 
 export function sendTo(server, state = {}) {
@@ -68,7 +71,7 @@ export async function serverProcess(t, { repository = true, runs = 'home' } = {}
 }
 
 export async function computer(t, server, name) {
-  const network = {}, setup = await liveFixture(t, { desktop: true, project: { name: 'player' }, behavior: async () => ({ sessionId: `${name}-session`, outcome: 'completed', summary: `${name} answered` }) });
+  const network = {}, setup = await liveFixture(t, { desktop: true, services: { connectors: [codeHost] }, project: { name: 'player' }, behavior: async () => ({ sessionId: `${name}-session`, outcome: 'completed', summary: `${name} answered` }) });
   await git(setup.project.repositoryPath, ['remote', 'add', 'origin', remote]);
   const { server: http, port, close } = await listen(setup.engine, { sync: { send: sendTo(server, network), everyMs: 40 } });
   t.after(close);
@@ -84,7 +87,7 @@ export async function computer(t, server, name) {
 
 async function serve(dir, repo) {
   mkdirSync(join(dir, 'data'), { recursive: true });
-  const engine = new Engine({ dataDir: join(dir, 'data'), desktop: true }), live = new LiveService(engine, { adapter: workerDouble(answering('server', dir)) });
+  const engine = new Engine({ dataDir: join(dir, 'data'), desktop: true }), live = new LiveService(engine, { adapter: workerDouble(answering('server', dir)), connectors: [codeHost] });
   if (repo && !live.projects.length) await live.saveProject({ repositoryPath: repo, baseBranch: 'main', confirmed: true, validation: [unitCheck], name: 'player' });
   const { port } = await listen(engine, { origin });
   process.on('message', async message => {

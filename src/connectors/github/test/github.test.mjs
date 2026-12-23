@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import createConnector from '../index.mjs';
 
@@ -155,4 +156,16 @@ test('review catch-up reads only personal open PR metadata against the selected 
   assert.deepEqual(items, [{ url: pr.url, head: item.headRefOid, state: 'Changes requested', updated: item.updatedAt }]);
   assert.equal(calls.length, 1);
   assert.ok(has(calls[0].args, 'pr', 'list', '--base', 'main', '--state', 'open', 'involves:@me sort:updated-desc'));
+});
+
+test('its installer needs no administrator, checks the download and writes to the user folder', () => {
+  const { setup } = github().connector;
+  for (const [platform, sum] of [['linux', 'sha256sum -c'], ['darwin', 'shasum -a 256 -c']]) {
+    const command = setup.install[platform];
+    assert.ok(command.includes(sum)); assert.doesNotMatch(command, /sudo|undefined/);
+    assert.ok(command.indexOf(sum) < command.indexOf('install -m 755'));
+    assert.match(command, /install -m 755 .* "\$HOME\/\.local\/bin\/gh"/);
+    execFileSync('/bin/sh', ['-n', '-c', command]);
+  }
+  assert.match(setup.signIn, /^gh auth login .*--web && gh auth setup-git/);
 });

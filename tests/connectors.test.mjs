@@ -15,6 +15,7 @@ import { builtinFolders } from '../src/connectors/builtin.mjs';
 
 const storeDouble = (state = {}) => ({ state, saves: 0, save() { this.saves++; } });
 const minimal = (id, extra = {}) => ({ id, name: `Folder ${id}`, actions: { read: { label: 'Read', access: 'read', hooks: { 'ticket.detect': () => null, 'ticket.read': async ref => ref } } }, ...extra });
+const setup = { tool: 'Tool', guide: 'https://example.test', folder: '~/bin', install: { linux: 'get tool' }, signIn: 'tool login' };
 const service = (connectors, state = {}) => new ConnectorService({ registry: new ConnectorRegistry(connectors), store: storeDouble(state) });
 function folder(t, files) {
   const dir = mkdtempSync(join(tmpdir(), 'dispatch-connector-'));
@@ -26,6 +27,7 @@ const source = id => `export default dispatch => ({ id: '${id}', name: 'Folder $
 
 test('the contract validates ids, actions, hooks and settings', () => {
   assert.equal(validateConnector(minimal('plain')).id, 'plain');
+  assert.equal(describeConnector(validateConnector(minimal('ready', { status: () => {}, setup }))).setup, true);
   const bad = [null, minimal('text'), minimal('Bad-Id'), { ...minimal('ok'), name: '' }, { ...minimal('ok'), actions: {} },
     minimal('ok', { actions: { read: { label: 'Read', access: 'admin', hooks: { 'ticket.read': () => {} } } } }),
     minimal('ok', { actions: { read: { label: 'Read', access: 'read', hooks: { 'ticket.unknown': () => {} } } } }),
@@ -34,6 +36,7 @@ test('the contract validates ids, actions, hooks and settings', () => {
     minimal('ok', { actions: { a: { label: 'A', access: 'read', hooks: { 'run.ready': () => {} } }, b: { label: 'B', access: 'write', hooks: { 'run.ready': () => {} } } } }),
     minimal('ok', { actions: { push: { label: 'PR', access: 'write', hooks: { 'delivery.openPullRequest': () => {} } } } }),
     minimal('ok', { actions: { changes: { label: 'Changes', access: 'read', hooks: { 'database.snapshot': () => {} } } } }),
+    ...[{}, { ...setup, guide: 'http://x' }, { ...setup, install: { linux: 7 } }, { ...setup, signIn: '' }].map(broken => minimal('ok', { status: () => {}, setup: broken })), minimal('ok', { setup }),
     minimal('ok', { settings: { remote: { label: 'Remote', type: 'number' } } }), minimal('ok', { settings: { remote: { label: 'Remote', type: 'string', pattern: '(' } } })];
   for (const connector of bad) assert.throws(() => validateConnector(connector));
   assert.deepEqual(describeConnector(exampleTracker().connector).actions.map(action => [action.id, action.access]), [['read', 'read'], ['comment', 'write'], ['state', 'write'], ['notify', 'write']]);

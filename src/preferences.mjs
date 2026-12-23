@@ -58,7 +58,7 @@ export const preferenceSpecs = {
         new Set(g.projectIds).size === g.projectIds.length),
   },
   'desktop.projectOrder': { type: 'json', default: [], cache: 'dispatch-project-order', description: 'Project IDs in sidebar order; repo:<id> stands for a repository outside every project.', valid: idList },
-  'desktop.dismissedOffers': { type: 'json', default: [], cache: 'dispatch-dismissed-offers', description: 'Project suggestions you declined, by ticket or repositories.', valid: idList },
+  'desktop.dismissedOffers': { type: 'json', default: [], cache: 'dispatch-dismissed-offers', description: 'Suggestions and reminders you closed: projects by ticket or repositories, and connections a device lacks.', valid: idList },
   'desktop.groupTickets': enumOf(['ask', 'always', 'never'], 'dispatch-group-tickets', 'When two open chats mention one ticket: suggest a group, group them, or do nothing.'),
   'desktop.groupRepositories': enumOf(['ask', 'always', 'never'], 'dispatch-group-repositories', 'When a chat changes several repositories: suggest a project, make one, or do nothing.'),
   'desktop.groupRefusals': { type: 'json', default: {}, cache: 'dispatch-group-refusals', description: 'Suggestions declined in a row, by kind. Two in a row stop that kind.', valid: value => record(value) && Object.entries(value).every(([kind, count]) => ['ticket', 'repositories'].includes(kind) && Number.isInteger(count) && count >= 0) },

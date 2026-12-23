@@ -1,4 +1,4 @@
-import { showProfile } from '@/lib/shell.mjs';
+import { openDevice, showProfile } from '@/lib/shell.mjs';
 import { api, useWorkspace } from '@/lib/workspace';
 
 export const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
@@ -24,6 +24,15 @@ export function readAddress(text) {
 }
 export const hostOf = origin => new URL(origin).host;
 export const readyProviders = device => (device.providers ?? []).filter(provider => provider.ready).map(provider => provider.name);
+export const connectionOn = (server, id) => server.connections?.find(connection => connection.id === id);
+export const switchConnection = (origin, id, on) => api('/api/devices/connection', { origin, id, on });
+const connectionStates = { off: 'Off', missing: 'Not installed', login: 'Not signed in', ready: 'Connected' };
+export function connectionText(server, connection) {
+  if (!connection) return server.online ? 'Update dispatch there' : 'Offline';
+  return connectionStates[connection.state] ?? 'Off';
+}
+// That device's own screen, on its first page or a named one.
+export const openScreen = async ({ origin, name }, show) => openDevice(origin, (await api('/api/devices/screen', { origin, show })).url, name);
 export const accountText = device => [readyProviders(device).join(', ') || 'No agent signed in', device.account].filter(Boolean).join(' · ');
 
 export function lastSeen(at) {

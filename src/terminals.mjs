@@ -67,6 +67,9 @@ export class Terminals {
     if (!command) throw new InputError(`Install it by hand: ${guide}`);
     return this.#launch(homedir(), ['/bin/sh', '-c', command], { profile: 'shell', access: 'standard', name: `Install ${providerName(id)}` }, true, id);
   }
+  connection({ command, name }) {
+    return this.#launch(homedir(), ['/bin/sh', '-c', command], { profile: 'shell', access: 'standard', name });
+  }
   shells(runId) {
     const directories = shellDirectories(this.engine, this.engine.get(runId));
     const ids = new Set(directories.filter(d => !d.error).map(d => d.id));

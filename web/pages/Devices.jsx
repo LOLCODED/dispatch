@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Ellipsis, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
-import { AgentSetup } from '@/components/devices/AgentSetup';
+import { AgentSetup, ConnectionSetup } from '@/components/devices/AgentSetup';
 import { ConnectDevice } from '@/components/devices/ConnectDevice';
 import { DeviceIcon } from '@/components/devices/DeviceIcon';
 import { SharedDevice } from '@/components/devices/SharedDevice';
@@ -11,13 +11,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Notice, Problem } from '@/components/ui/notice';
-import { deviceMeaning, hostOf, lastSeen, readyProviders, refresh, useDevices } from '@/lib/devices';
-import { forgetDevice, openDevice } from '@/lib/shell.mjs';
+import { connectionText, deviceMeaning, hostOf, lastSeen, openScreen, readyProviders, refresh, useDevices } from '@/lib/devices';
+import { forgetDevice } from '@/lib/shell.mjs';
 import { useAction } from '@/lib/use-action';
 import { api } from '@/lib/workspace';
 import '@/components/devices/devices.css';
-
-const openScreen = async ({ origin, name }) => openDevice(origin, (await api('/api/devices/screen', { origin })).url, name);
 
 function RemoveDevice({ device, onClose }) {
   const { busy, error, perform } = useAction(), kept = device.profiles.filter(profile => profile.open).map(profile => profile.name);
@@ -41,6 +39,7 @@ function ConnectedDevice({ device }) {
     <dl className="device-facts">
       <dt>Runs your chats</dt><dd>{runsText(device)}</dd>
       <dt>Signed in</dt><dd>{[readyProviders(device).join(', ') || 'No agent yet', device.account].filter(Boolean).join(' · ')}</dd>
+      {device.connections?.some(({ on }) => on) && <><dt>Connections</dt><dd>{device.connections.filter(({ on }) => on).map(connection => connection.state === 'ready' ? connection.name : `${connection.name} (${connectionText(device, connection).toLowerCase()})`).join(', ')}</dd></>}
       <dt>Profiles on it</dt><dd>{device.profiles.map(profile => `${profile.name}${profile.open ? ' (open here)' : ''}`).join(', ') || 'None shared with you'}</dd>
     </dl>
     <Problem>{error}</Problem>
@@ -61,7 +60,7 @@ function EditSelf({ self, onClose }) {
 function ThisDevice({ self, away }) {
   const [editing, edit] = useState(false), about = [!away && 'This computer', self.account && `${self.account} accounts`, self.staysOn ? 'Stays on' : 'Its chats stop when you turn it off'].filter(Boolean).join(' · ');
   return <section className="device-card" aria-label="This device"><header><DeviceIcon device={self}/><div><h2>{self.name}</h2><small>{about}</small></div><IconButton label="Name and accounts" icon={Pencil} size="icon-sm" onClick={() => edit(true)}/></header>
-    <AgentSetup place={self.name}/><SharedDevice/>{editing && <EditSelf self={self} onClose={() => edit(false)}/>}</section>;
+    <AgentSetup place={self.name}/><ConnectionSetup place={self.name}/><SharedDevice/>{editing && <EditSelf self={self} onClose={() => edit(false)}/>}</section>;
 }
 
 export function Devices() {

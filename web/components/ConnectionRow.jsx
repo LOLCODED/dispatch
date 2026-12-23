@@ -8,7 +8,8 @@ export function connectionStatus(enabled, connection) {
   return connection.authenticated ? 'Connected' : 'Not signed in';
 }
 
-export function ConnectionRow({ icon: Icon, name, label = name, setup, enabled, checked = enabled, connection, busy, onToggle, children }) {
+export function ConnectionRow({ icon: Icon, name, label = name, setup, enabled, checked = enabled, connection, busy, onToggle, perDevice = false, children }) {
+  if (perDevice) return <li className="connection-row" data-on={checked || undefined}><div className="switch-row"><div className="switch-text"><span className="connection-name"><Icon aria-hidden="true"/>{label}</span><small>{setup}</small></div>{children}</div></li>;
   return <li className="connection-row" data-on={checked || undefined}>
     <SwitchRow label={<span className="connection-name"><Icon aria-hidden="true"/>{label}</span>} description={enabled && connection?.detail ? connection.detail : setup} checked={checked} disabled={busy} onChange={onToggle}>
       <Badge variant="outline">{connectionStatus(enabled, connection)}</Badge>

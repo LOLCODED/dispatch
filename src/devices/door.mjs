@@ -178,10 +178,11 @@ export class Door {
   perform(device, action, data, profile) {
     if (forProfile.has(action)) return this.service(this.mayOpen(device, profile)).perform({ ...device, access: ['profile', ...device.access.filter(item => item === 'run')] }, action, data);
     if (forRuns.has(action)) { const { id, as } = this.runner(device, profile); return this.service(id).perform(as, action, data); }
+    if (action === 'connection') { this.need(device, 'manage'); const { id, as } = this.runner(device, profile); return this.service(id).perform({ ...as, access: [...as.access, 'manage'] }, action, data); }
     const actions = {
       hello: () => this.hello(device), meet: () => this.meet(device, profile), rename: () => this.rename(device, data), leave: () => ({ left: this.revoke(device.id) }),
       take: () => this.take(device, data), release: () => this.release(device, profile),
-      devices: () => { this.need(device, 'manage'); return data.action === 'screen' ? this.access.screenFor(device) : this.access.control(data); },
+      devices: () => { this.need(device, 'manage'); return data.action === 'screen' ? this.access.screenFor(device, data.show) : this.access.control(data); },
     };
     if (!Object.hasOwn(actions, action)) throw new InputError('Not found', 404);
     return actions[action]();

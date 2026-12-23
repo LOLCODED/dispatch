@@ -22,6 +22,7 @@ import { analytics, runInsights } from './analytics.mjs';
 import { Tasks } from './tasks.mjs';
 import { Board } from './board.mjs';
 import { Storage } from './storage.mjs';
+import { connectionStates, setupStep } from './connectors/setup.mjs';
 import { providerStates, withUserPrograms } from './provider-setup.mjs';
 import { hostSetup } from './devices/host-setup.mjs';
 import { Door, DoorLink } from './devices/door.mjs';
@@ -141,6 +142,12 @@ async function storageRoute(storage, req, path) {
   const task = path.match(/^\/api\/storage\/tasks\/([a-f0-9-]+)\/delete$/);
   if (task) { await jsonBody(req); return [200, await storage.deleteTask(task[1])]; }
 }
+async function connectionSetupRoute(live, terminals, req) {
+  if (req.method === 'GET') return [200, await connectionStates(live.connectors)];
+  if (req.method !== 'POST') throw new InputError('Not found', 404);
+  const { id, step } = await jsonBody(req);
+  return [201, terminals.connection(setupStep(live.connectors, id, step))];
+}
 async function connectorPluginRoute(live, req, path) {
   if (req.method === 'GET' && path === '/api/connectors/plugins') return [200, live.connectorPlugins.list()];
   if (req.method === 'POST' && path === '/api/connectors/plugins') {
@@ -164,7 +171,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const staged = desktop && !desktop.origin ? stagedSchedules(engine.dataDir) : null;
   const headless = Boolean(desktop?.origin), thisDevice = desktop && new ThisDevice(engine.dataDir);
   if (headless) thisDevice.update({ reach: 'on', address: new URL(desktop.origin).origin, staysOn: true });
-  if (desktop) live.providers.device = thisDevice;
+  if (desktop) live.providers.device = live.connectors.device = thisDevice;
   engine.hosted = Boolean(thisDevice?.staysOn);
   const terminals = desktop && new Terminals(engine, desktop.resources);
   const sync = desktop && new SyncService({ engine, live, thisDevice, summaries: () => engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)), ...desktop.sync });
@@ -311,6 +318,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (path === '/api/terminals/profiles' && req.method === 'POST') return json(res, 200, await terminals.profiles.list(await jsonBody(req)));
         if (req.method==='GET' && path==='/api/providers/setup') return json(res, 200, await providerStates(terminals));
         if (req.method==='POST' && path==='/api/providers/install') return json(res,201,terminals.install((await jsonBody(req)).id));
+        if (path === '/api/connectors/setup') return json(res, ...await connectionSetupRoute(live, terminals, req));
         if (req.method==='POST' && path==='/api/terminals') return json(res,201,await terminals.start(await jsonBody(req)));
         const session=path.match(/^\/api\/terminals\/([a-f0-9-]+)$/);
         if (session && req.method==='POST') return json(res,200,terminals.control(session[1],await body(req,100000)));

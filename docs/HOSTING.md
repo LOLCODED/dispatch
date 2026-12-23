@@ -7,7 +7,7 @@ Every copy of dispatch can do the same things. A **server** is not a special kin
 
 | | Profile | Device |
 |---|---|---|
-| Holds | Chats, projects, widgets, Home, workflows | Agent sign-ins, repositories, terminals |
+| Holds | Chats, projects, widgets, Home, workflows | Agent and GitHub sign-ins, repositories, terminals |
 | Where you choose it | The bottom of the sidebar | Beside the message box |
 | Where you manage it | **Settings → Profiles** | **Settings → Devices** |
 
@@ -82,6 +82,7 @@ Choose the device beside the message box. The choice shows whose accounts it use
 - The chat keeps running when your computer is off. Progress, questions and approvals appear in the same chat, and any of your devices with the profile open can answer or stop it.
 - If this profile is not kept on that device, only this chat is sent: your message, attachments, and for a reply the first request and recent turns.
 - A chat starts at most once. If the device is off, the chat waits, and you can cancel it or run it here. If the connection dropped while sending, it cannot move until the device answers, because it may already have started.
+- A connection such as GitHub also belongs to a device. **Settings → Integrations → Connectors** has a switch for each one. **Set up** opens that device's own page, where you install its tool and sign in yourself. Agents there can then use that account within what you allow it. A chat about to run on a device without a connection you have on here says so first.
 - Repositories match by their `origin` address. If the device lacks one, it offers to clone it with its own Git sign-in. Changes stay there until they are pushed.
 - Terminals stay on the device they run on. If you may manage a device, its menu opens its own screen, which is also what a phone sees.
 

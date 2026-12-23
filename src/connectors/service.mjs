@@ -1,5 +1,5 @@
 import { delivers, runEvents } from './contract.mjs';
-import { active, connectorSetting, globalConnectorSettings, permitted, projectConnectors, updateGlobal } from './settings.mjs';
+import { active, connectorSetting, globalConnectorSettings, permitted, projectConnectors, updateGlobal, withDevice } from './settings.mjs';
 import { textTicket } from '../local-tools.mjs';
 
 const hookTimeoutMs = 60_000, statusTimeoutMs = 15_000;
@@ -25,7 +25,8 @@ export class ConnectorService {
   constructor({ registry, store, save = () => store.save(), log = () => {}, timeoutMs = hookTimeoutMs, projects = () => [] }) {
     this.registry = registry; this.store = store; this.save = save; this.log = log; this.timeoutMs = timeoutMs; this.projects = projects;
   }
-  get global() { return globalConnectorSettings(this.store.state.connectorSettings); }
+  get onDevice() { return this.device?.data.connectors ?? {}; }
+  get global() { return withDevice(globalConnectorSettings(this.store.state.connectorSettings), this.onDevice); }
   describe() {
     const global = this.global;
     return this.registry.describe().map(connector => ({ ...connector, enabled: global[connector.id]?.enabled === true, actions: connector.actions.map(action => ({ ...action, enabled: permitted(null, global, this.registry.get(connector.id), action.id) })) }));
@@ -33,7 +34,9 @@ export class ConnectorService {
   normalize(value) { return projectConnectors(value, this.registry); }
   setGlobal(id, input) {
     this.store.state.connectorSettings = updateGlobal(this.global, this.registry.get(id), input ?? {});
-    this.save(); return this.describe().find(connector => connector.id === id);
+    this.save();
+    if (typeof input?.enabled === 'boolean') this.device?.update({ connectors: { ...this.onDevice, [id]: input.enabled } });
+    return this.describe().find(connector => connector.id === id);
   }
   // Runs carry a snapshot of their repository. Consent, connector settings and memory always come from the saved
   // repository, so switching an action on or off in settings applies to tasks already running.

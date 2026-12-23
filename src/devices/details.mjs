@@ -1,11 +1,15 @@
+import { InputError } from '../engine.mjs';
+import { connectionSwitches, describeConnections } from '../connectors/setup.mjs';
 import { providerCatalog } from '../providers.mjs';
 
-const checkEveryMs = 300_000;
+const checkEveryMs = 300_000, settlingMs = 20_000;
 const modelFields = ({ provider, model, displayName, isDefault, defaultReasoningEffort, supportedReasoningEfforts }) => ({ provider, model, displayName, isDefault, defaultReasoningEffort, supportedReasoningEfforts });
 
 // What someone choosing where to run a chat sees of a device: enough to choose it, and nothing that signs in anywhere.
 export class DeviceDetails {
   providers = [];
+  connections = [];
+  connectionsCheckedAt = 0;
   checkedAt = 0;
   constructor(live, remotes) { this.live = live; this.remotes = remotes; }
 
@@ -17,6 +21,21 @@ export class DeviceDetails {
     this.providers = await Promise.all(known.map(async ({ id, name }) => ({ id, name, ready: await this.ready(id) })));
     await this.listModels();
   }
+  // Someone may be signing in there right now, so one that is on but not ready is looked at more often.
+  async refreshConnections({ now = false } = {}) {
+    const { connectors } = this.live, key = connectionSwitches(connectors).map(({ id, on }) => `${id}:${on}`).join();
+    const everyMs = this.connections.some(({ on, state }) => on && state !== 'ready') ? settlingMs : checkEveryMs;
+    if (!now && this.connectionsKey === key && Date.now() - this.connectionsCheckedAt < everyMs) return;
+    Object.assign(this, { connectionsKey: key, connectionsCheckedAt: Date.now() });
+    this.connections = await describeConnections(connectors);
+  }
+  async setConnection({ id, on }) {
+    if (typeof on !== 'boolean') throw new InputError('Choose on or off.');
+    if (!connectionSwitches(this.live.connectors).some(connection => connection.id === id)) throw new InputError('That device does not have this connection. Update dispatch on both sides.');
+    this.live.setGlobalConnector({ id, enabled: on });
+    await this.refreshConnections({ now: true });
+    return this.connections.find(connection => connection.id === id);
+  }
   // An agent that was just added or signed in has no models listed yet, and nobody opens the model settings on a server.
   async listModels() {
     const listed = this.live.modelCatalog?.allModels ?? [];
@@ -27,10 +46,10 @@ export class DeviceDetails {
   }
 
   async read() {
-    await this.refreshProviders();
+    await Promise.all([this.refreshProviders(), this.refreshConnections()]);
     const { modelCatalog, projects } = this.live, remotes = await Promise.all(projects.map(project => this.remotes.of(project.repositoryPath)));
     return {
-      platform: process.platform, providers: this.providers,
+      platform: process.platform, providers: this.providers, connections: this.connections,
       models: (modelCatalog?.models ?? []).slice(0, 200).map(modelFields), repositories: [...new Set(remotes.filter(Boolean))].slice(0, 500),
     };
   }

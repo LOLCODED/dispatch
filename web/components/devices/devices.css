@@ -13,6 +13,7 @@
 .device-option span { display:grid; gap:2px; min-width:0; }
 .device-option strong { font-weight:560; }
 .device-option small { color:var(--muted-foreground); font-size:var(--text-small); line-height:1.4; }
+.desk-compose .notice, .shared-composer .notice { margin-top:12px; }
 .device-note { margin:8px 4px 0; font-size:var(--text-small); line-height:1.5; color:var(--muted-foreground); }
 
 .device-form { display:grid; gap:14px; }
@@ -49,7 +50,7 @@
 .device-card header small { color:var(--muted-foreground); font-size:var(--text-small); }
 .device-status[data-state=online] { color:var(--success); }
 .device-status[data-state=problem] { color:var(--danger); }
-:is(.device-card, .device-list, .device-heading, .page-actions) button[data-slot=button] { font-size:var(--text-body); }
+:is(.device-card, .device-list, .device-connections, .device-heading, .page-actions) button[data-slot=button] { font-size:var(--text-body); }
 .device-facts { display:grid; grid-template-columns:max-content 1fr; gap:7px 18px; margin:14px 0 0; font-size:var(--text-body); }
 .device-facts dt { color:var(--muted-foreground); }
 .device-facts dd { margin:0; min-width:0; overflow-wrap:anywhere; }
@@ -103,3 +104,10 @@
   .desk .desk-actions button.device-picker { max-width:190px; }
   .device-picker small { display:none; }
 }
+.device-connections { list-style:none; margin:0 0 10px; padding:0 0 0 24px; }
+.device-connection { display:flex; flex-wrap:wrap; align-items:center; gap:12px; min-height:46px; padding:6px 0; border-top:1px solid var(--border); }
+.device-connection>svg { flex:none; width:16px; height:16px; color:var(--muted-foreground); }
+.device-connection>span:not([data-slot]) { flex:1; min-width:0; display:grid; gap:2px; }
+.device-connection strong { font-size:var(--text-body); font-weight:560; overflow-wrap:anywhere; }
+.device-connection small { font-size:var(--text-small); color:var(--muted-foreground); }
+.device-connection>.notice { flex-basis:100%; }

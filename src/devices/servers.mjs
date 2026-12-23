@@ -98,8 +98,8 @@ export class Servers {
   }
 
   // What was last known, so a server that is off is still named and offered after a restart here.
-  rememberServer(origin, { me, server: { name, runs, account, providers, staysOn }, profiles }) {
-    const last = { access: me.access, runs, account, providers, staysOn, profiles }, saved = this.find(origin);
+  rememberServer(origin, { me, server: { name, runs, account, providers, connections, staysOn }, profiles }) {
+    const last = { access: me.access, runs, account, providers, connections, staysOn, profiles }, saved = this.find(origin);
     if (saved && (saved.server !== name || JSON.stringify(saved.last) !== JSON.stringify(last))) this.save(this.list().map(item => item.origin === origin ? { ...item, server: name, last } : item));
   }
 

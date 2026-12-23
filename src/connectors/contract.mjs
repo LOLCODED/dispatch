@@ -38,6 +38,16 @@ function validateTool(connector, name, tool, seen) {
   seen.add(name);
 }
 
+const setupTexts = ['tool', 'guide', 'folder', 'signIn'];
+function validateSetup(connector, setup) {
+  if (setup === undefined) return;
+  const text = value => typeof value === 'string' && Boolean(value.trim()) && value.length <= 4000;
+  if (!isRecord(setup) || !setupTexts.every(key => text(setup[key])) || !/^https:\/\//.test(setup.guide)) fail(connector, `setup needs ${setupTexts.join(', ')}, with an https guide.`);
+  if (!isRecord(setup.install) || !Object.values(setup.install).every(text)) fail(connector, 'setup.install must map a platform to its command.');
+  if (setup.signInHelp !== undefined && !text(setup.signInHelp)) fail(connector, 'setup.signInHelp must be text.');
+  if (typeof connector.status !== 'function') fail(connector, 'setup needs a status function.');
+}
+
 function validateAction(connector, id, action, seen, tools) {
   if (!actionId.test(id) || !isRecord(action)) fail(connector, `action ${id} must be an object with a letter-and-digit id.`);
   if (typeof action.label !== 'string' || !action.label.trim()) fail(connector, `action ${id} needs a label.`);
@@ -89,6 +99,7 @@ export function validateConnector(connector) {
   if (hooks.has('ticket.setState') !== hooks.has('ticket.states')) fail(connector, 'ticket.states and ticket.setState come together.');
   if (hooks.has('database.snapshot') !== hooks.has('database.changes')) fail(connector, 'database.snapshot and database.changes come together.');
   if (hooks.has('delivery.openPullRequest') && !hooks.has('delivery.push')) fail(connector, 'delivery.openPullRequest needs delivery.push.');
+  validateSetup(connector, connector.setup);
   validateViews(connector, hooks);
   return connector;
 }
@@ -98,7 +109,7 @@ export const delivers = connector => hooksOf(connector).includes('delivery.push'
 
 export function describeConnector(connector, { builtIn = false } = {}) {
   return {
-    id: connector.id, name: connector.name, description: connector.description ?? null, icon: connector.icon ?? null, builtIn, delivers: delivers(connector), tickets: hooksOf(connector).includes('ticket.read'), databases: ['database.url', 'database.connect'].some(hook => hooksOf(connector).includes(hook)), databaseOptions: Object.entries(connector.databaseOptions ?? {}).map(([key, spec]) => ({ key, label: spec.label, description: spec.description ?? null, type: spec.type, default: spec.default ?? (spec.type === 'boolean' ? false : ''), pattern: spec.pattern ?? null })), queries: hooksOf(connector).includes('database.query'), provisions: hooksOf(connector).includes('database.provision'), changes: hooksOf(connector).includes('database.changes'),
+    id: connector.id, name: connector.name, description: connector.description ?? null, icon: connector.icon ?? null, builtIn, setup: Boolean(connector.setup), delivers: delivers(connector), tickets: hooksOf(connector).includes('ticket.read'), databases: ['database.url', 'database.connect'].some(hook => hooksOf(connector).includes(hook)), databaseOptions: Object.entries(connector.databaseOptions ?? {}).map(([key, spec]) => ({ key, label: spec.label, description: spec.description ?? null, type: spec.type, default: spec.default ?? (spec.type === 'boolean' ? false : ''), pattern: spec.pattern ?? null })), queries: hooksOf(connector).includes('database.query'), provisions: hooksOf(connector).includes('database.provision'), changes: hooksOf(connector).includes('database.changes'),
     actions: Object.entries(connector.actions).map(([id, action]) => ({ id, label: action.label, description: action.description ?? null, access: action.access, hooks: Object.keys(action.hooks ?? {}), tools: Object.keys(action.tools ?? {}).map(name => exposedToolName(connector, name)) })),
     settings: Object.entries(connector.settings ?? {}).map(([key, spec]) => ({ key, label: spec.label, description: spec.description ?? null, type: spec.type, default: spec.secret ? '' : spec.default ?? (spec.type === 'boolean' ? false : ''), pattern: spec.pattern ?? null, secret: spec.secret === true })),
   };

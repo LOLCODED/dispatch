@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { qrText, providerTable } from '../bin/host-setup.mjs';
+import { ConnectorRegistry } from '../src/connectors/registry.mjs';
+import { ConnectorService } from '../src/connectors/service.mjs';
+import { connectionStates, setupStep } from '../src/connectors/setup.mjs';
 import { DeviceDetails } from '../src/devices/details.mjs';
 import { appProfiles, switcherProfiles } from '../src/devices/app-profiles.mjs';
 import { nearbyDevices, tailscaleStatus } from '../src/devices/network.mjs';
@@ -23,6 +26,14 @@ function folder(t) {
   return path;
 }
 const entry = (name, origin, n) => ({ id: `00000000-0000-4000-8000-00000000001${n}`, name, origin });
+function connections({ state = 'missing', device } = {}) {
+  const probes = { count: 0, state }, setup = { tool: 'Forge CLI', guide: 'https://forge.example.test', folder: '~/.local/bin', install: { linux: 'get-forge' }, signIn: 'forge login' };
+  const status = async () => { probes.count++; return { available: probes.state !== 'missing', authenticated: probes.state === 'ready' }; };
+  const actions = { read: { label: 'Read', access: 'read', hooks: { 'delivery.checks': async () => [] } } };
+  const service = new ConnectorService({ registry: new ConnectorRegistry([{ id: 'forge', name: 'Forge', status, setup, actions }, { id: 'plain', name: 'Plain', actions }]), store: { state: {}, save() {} } });
+  service.device = device;
+  return { service, probes };
+}
 const list = (root, profiles) => writeFileSync(join(root, 'profiles.json'), JSON.stringify({ current: primary, profiles }));
 function servers(t, dataDir, config = null) {
   const db = new DatabaseSync(':memory:');
@@ -111,11 +122,47 @@ test('a one-time link fits a QR code, and an oversized one is refused', () => {
 });
 
 test('a device lists the models of an agent that was just signed in', async () => {
-  const models = [], live = { providers: { enabledIds: () => ['claude'], adapter: () => ({ capabilities: async () => ({ available: true, authenticated: true }) }) }, settingsRegistry: { get: () => 'personal' }, projects: [],
+  const models = [], live = { providers: { enabledIds: () => ['claude'], adapter: () => ({ capabilities: async () => ({ available: true, authenticated: true }) }) }, settingsRegistry: { get: () => 'personal' }, projects: [], connectors: connections().service,
     get modelCatalog() { return { models, allModels: models }; }, refreshed: 0, async refreshModels() { this.refreshed++; models.push({ provider: 'claude', model: 'haiku', displayName: 'Haiku' }); } };
   const details = new DeviceDetails(live, null);
   assert.deepEqual((await details.read()).models.map(({ model }) => model), ['haiku']);
   details.checkedAt = 0;
   await details.read();
   assert.equal(live.refreshed, 1);
+});
+
+test('a connection turned on in one profile is on in the others on this device, unless one of them turned it off', t => {
+  const device = new ThisDevice(folder(t)), first = connections({ device }).service, other = connections({ device }).service;
+  first.setGlobal('forge', { enabled: true });
+  assert.equal(other.global.forge.enabled, true);
+  other.setGlobal('forge', { actions: { read: false } });
+  assert.deepEqual([other.global.forge.enabled, first.global.forge.actions], [true, {}]);
+  other.setGlobal('forge', { enabled: false });
+  assert.deepEqual([other.global.forge.enabled, first.global.forge.enabled], [false, true]);
+});
+
+test('setup says what a connection still needs, and runs only the steps its connector declares', async () => {
+  const { service, probes } = connections(), states = async () => (await connectionStates(service, 'linux')).map(({ id, state, command }) => [id, state, command]);
+  assert.deepEqual(await states(), [['forge', 'missing', 'get-forge']]);
+  probes.state = 'login'; assert.equal((await states())[0][1], 'login');
+  probes.state = 'ready'; assert.equal((await states())[0][1], 'connect');
+  service.setGlobal('forge', { enabled: true }); assert.equal((await states())[0][1], 'ready');
+  assert.deepEqual(setupStep(service, 'forge', 'install', 'linux'), { command: 'get-forge', name: 'Install Forge CLI' });
+  assert.equal(setupStep(service, 'forge', 'login', 'linux').command, 'forge login');
+  assert.throws(() => setupStep(service, 'forge', 'install', 'win32'), /by hand/);
+  for (const [id, step] of [['plain', 'install'], ['forge', 'rm'], ['nope', 'login']]) assert.throws(() => setupStep(service, id, step, 'linux'), /Choose a/);
+});
+
+test('a device never checks a connection that is off, and looks again soon while one is being set up', async () => {
+  const { service, probes } = connections(), live = { connectors: service, setGlobalConnector: ({ id, enabled }) => service.setGlobal(id, { enabled }) }, details = new DeviceDetails(live, null);
+  await details.refreshConnections();
+  assert.deepEqual([details.connections.map(({ id, on, state }) => [id, on, state]), probes.count], [[['forge', false, 'off']], 0]);
+  assert.equal((await details.setConnection({ id: 'forge', on: true })).state, 'missing');
+  await details.refreshConnections(); assert.equal(probes.count, 1);
+  probes.state = 'ready'; details.connectionsCheckedAt -= 21_000;
+  await details.refreshConnections(); assert.deepEqual([details.connections[0].state, probes.count], ['ready', 2]);
+  details.connectionsCheckedAt -= 21_000;
+  await details.refreshConnections(); assert.equal(probes.count, 2);
+  await assert.rejects(details.setConnection({ id: 'plain', on: true }), /Update dispatch/);
+  await assert.rejects(details.setConnection({ id: 'forge', on: 'yes' }), /on or off/);
 });

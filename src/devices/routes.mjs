@@ -3,6 +3,7 @@ import { appProfiles, contentsText, switcherProfiles } from './app-profiles.mjs'
 import { doorPort } from './this-device.mjs';
 import { freePort, nearbyDevices, ownAddress, tailscaleStatus } from './network.mjs';
 import { nameProfile, openProfile } from './opening.mjs';
+import { connectionSwitches } from '../connectors/setup.mjs';
 import { contentsOf, removalReport } from './removal.mjs';
 
 const manageActions = new Set(['pair', 'devices', 'requests', 'approve', 'decline', 'revoke', 'rename', 'access']);
@@ -26,11 +27,21 @@ async function runHere({ servers, live }, id) {
 }
 
 // A one-time link signs that device's own screen in without a second approval, if this computer may manage it.
-async function screenAddress({ servers }, { origin }) {
+async function screenAddress({ servers }, { origin, show }) {
   const server = servers.find(origin);
   if (!server || !servers.known.get(origin)?.me?.access.includes('manage')) return { url: origin };
-  const { link } = await servers.remote(server).call('devices', { action: 'screen' });
+  const { link } = await servers.remote(server).call('devices', { action: 'screen', ...(show && { show }) });
   return { url: link };
+}
+
+// Turns a connection such as a code host on or off, on this device or a connected one.
+async function setConnection({ servers, sync }, { origin, id, on }) {
+  if (!origin) return sync.details.setConnection({ id, on });
+  const server = servers.find(origin);
+  if (!server) throw new InputError('Choose one of your devices.', 404);
+  const connection = await servers.remote(server).call('connection', { id, on });
+  servers.schedule(0);
+  return connection;
 }
 
 async function chatAction(devices, id, { action, origin, ...input }) {
@@ -58,7 +69,7 @@ async function keepOn({ sync, servers }, { keepOn: origin }) {
 }
 
 const actions = {
-  manage, share: ({ link }, input) => link.call('share', { on: input.on === true, address: input.address }), nearby: lookAround, profile: keepOn, open: openProfile, name: nameProfile,
+  manage, connection: setConnection, share: ({ link }, input) => link.call('share', { on: input.on === true, address: input.address }), nearby: lookAround, profile: keepOn, open: openProfile, name: nameProfile,
   join: ({ joining }, input) => joining.join(input), joining: ({ joining }) => joining.cancel(), forget: ({ servers }, { origin }) => servers.forget(origin), screen: screenAddress,
 };
 
@@ -76,9 +87,9 @@ export async function devicesRoute(devices, req, path, readBody, limit) {
   if (chat) return [201, await devices.servers.submit(input)];
 }
 
-function selfView({ device, network }, kept, problem) {
+function selfView({ device, network, live }, kept, problem) {
   const command = network.suggested && `tailscale serve --bg http://127.0.0.1:${device.port}`;
-  return { name: device.name, account: device.account, staysOn: device.staysOn, runs: device.runs, reach: device.reachable ? 'on' : command ? 'ready' : 'off', address: device.address, suggested: network.suggested ?? null, command: command ?? null, problem, profiles: kept.map(({ id, name, detail }) => ({ id, name, detail })) };
+  return { name: device.name, account: device.account, staysOn: device.staysOn, runs: device.runs, connections: connectionSwitches(live.connectors), reach: device.reachable ? 'on' : command ? 'ready' : 'off', address: device.address, suggested: network.suggested ?? null, command: command ?? null, problem, profiles: kept.map(({ id, name, detail }) => ({ id, name, detail })) };
 }
 
 function currentView(devices, profile, openOn) {

@@ -44,6 +44,12 @@ export function globalConnectorSettings(value = {}) {
   return Object.fromEntries(Object.entries(value).filter(([id]) => connectorId.test(id)).map(([id, entry]) => [id, typeof entry === 'boolean' ? { enabled: entry, actions: {} } : { enabled: entry?.enabled === true, ...(isRecord(entry?.queue) && { queue: entry.queue }), actions: isRecord(entry?.actions) ? Object.fromEntries(Object.entries(entry.actions).filter(([key, flag]) => actionKey.test(key) && typeof flag === 'boolean')) : {} }]));
 }
 
+// What one profile turned on is on in this device's other profiles too, unless one of them chose otherwise.
+export function withDevice(own, onDevice = {}) {
+  const rest = Object.entries(onDevice).filter(([id, enabled]) => connectorId.test(id) && enabled === true && !own[id]);
+  return { ...own, ...Object.fromEntries(rest.map(([id]) => [id, { enabled: true, actions: {} }])) };
+}
+
 export function updateGlobal(settings, connector, input) {
   if (!connector) throw new Error('Unknown connector.');
   if (input.enabled !== undefined && typeof input.enabled !== 'boolean') throw new Error('Enabled must be true or false.');

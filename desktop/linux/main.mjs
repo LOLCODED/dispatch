@@ -142,7 +142,8 @@ class Desktop {
     const { catalog, profile } = deviceScreen(this.catalog, { origin, name });
     if (catalog !== this.catalog) this.save(catalog);
     const signedIn = await profileSession(profile).cookies.get({ url: profile.origin, name: '__Host-dispatch' });
-    await this.open(profile, window, signedIn.length ? undefined : url);
+    const named = new URL(url).searchParams.has('show');
+    await this.open(profile, window, signedIn.length && !named ? undefined : url);
   }
 
   // Its own screen closes, and so do the copies of the profiles it keeps. They move to the trash; the device has the originals.

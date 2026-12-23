@@ -31,6 +31,10 @@ async function formBody(req) {
 }
 
 // Who may open this device's own screen, and the codes and requests with which any device joins it.
+// Where a link to this device's own screen may lead.
+const screenPages = Object.assign(Object.create(null), { devices: '/setup/devices' });
+const shownPage = req => new URL(req.url, 'http://dispatch.invalid').searchParams.get('show');
+
 export class HostAccess {
   streams = new Map();
   codes = new PairCode();
@@ -72,9 +76,9 @@ export class HostAccess {
 
   // A computer that manages this device opens its screen without a second approval. That sign-in belongs to the computer
   // and ends with it, so one computer is never listed twice.
-  screenFor({ id, name }) {
-    const { code } = this.codes.issue('full', id);
-    return { link: `${this.origin.origin}/pair#${new URLSearchParams({ code, name, open: 1 })}` };
+  screenFor({ id, name }, show) {
+    const { code } = this.codes.issue('full', id), page = Object.hasOwn(screenPages, show) ? `?show=${show}` : '';
+    return { link: `${this.origin.origin}/pair${page}#${new URLSearchParams({ code, name, open: 1 })}` };
   }
   closeScreens(owner) { for (const { id } of this.ownedBy.all(owner)) this.removeBrowser(id); }
 
@@ -116,12 +120,12 @@ export class HostAccess {
     return { changed: true };
   }
 
-  async pairWithCode(req, res) {
+  async pairWithCode(req, res, show) {
     const form = await formBody(req), found = this.codes.redeem(form.get('code') ?? '', form.get('name') ?? '', opensBrowser);
     if (!found) return pairPage(res, { problem: 'That code is invalid or expired. Check the name, or get a new code.', name: form.get('name'), code: true, unattended: this.unattended });
     const token = this.newToken();
     this.addBrowser(found.name, digest(token), found.owner);
-    this.signIn(res, token);
+    this.signIn(res, token, screenPages[show]);
   }
 
   async ask(req, res) {
@@ -146,7 +150,7 @@ export class HostAccess {
     pairPage(res, { problem, cookies: [cookieField(askCookie, '', 0)] });
   }
 
-  signIn(res, token) { this.redirect(res, [cookieField(cookie, token, lifetime), cookieField(askCookie, '', 0)]); }
+  signIn(res, token, page) { this.redirect(res, [cookieField(cookie, token, lifetime), cookieField(askCookie, '', 0)], page); }
   signOut(res) { this.redirect(res, [cookieField(cookie, '', 0)]); }
   redirect(res, cookies, location = '/') {
     res.writeHead(303, { Location: location, 'Set-Cookie': cookies });
@@ -154,7 +158,7 @@ export class HostAccess {
   }
 
   async pairing(req, res, path) {
-    if (path === '/pair') await this.pairWithCode(req, res);
+    if (path === '/pair') await this.pairWithCode(req, res, shownPage(req));
     else if (path === '/pair/ask') await this.ask(req, res);
     else this.redirect(res, [cookieField(askCookie, '', 0)], '/pair');
   }
@@ -172,7 +176,7 @@ export class HostAccess {
       res.setHeader('X-Dispatch-Pair', 'required');
       throw new InputError('Pair this device to connect.', 401);
     }
-    if (path === '/pair' && req.method === 'GET') { this.redirect(res, []); return false; }
+    if (path === '/pair' && req.method === 'GET') { this.redirect(res, [], screenPages[shownPage(req)]); return false; }
     if (path === '/disconnect' && req.method === 'POST') {
       this.revoke(device.id);
       this.signOut(res);
