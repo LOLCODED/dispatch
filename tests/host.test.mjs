@@ -94,7 +94,7 @@ test('host start checks its build and paired devices survive a service restart',
 });
 
 test('host commands pair, list and revoke in the selected environment', async t => {
-  const { dataDir, port, pair, control } = await setup(t);
+  const { dataDir, port, pair, control, send } = await setup(t);
   writeFileSync(join(dataDir, 'desktop.json'), JSON.stringify({ port, token: 'private-control', origin }), { mode: 0o600 });
   const run = async (...args) => (await promisify(execFile)(process.execPath,
     ['bin/host.mjs', ...args, '--data-dir', dataDir])).stdout;
@@ -106,6 +106,9 @@ test('host commands pair, list and revoke in the selected environment', async t 
   const list = await run('devices');
   assert.ok(list.includes(id) && list.includes('Phone'));
   assert.doesNotMatch(list, /private-control|digest/);
+  const { code } = await control('pair'), sharing = JSON.parse((await send('/api/sync/pair', { headers: { origin: '' }, data: { name: 'Laptop', code } })).text);
+  assert.match(await run('devices'), new RegExp(`${sharing.id}.*Laptop.*shares chats.*until revoked`));
+  assert.match(await run('revoke', sharing.id), /Device revoked/);
   assert.match(await run('revoke', id), /Device revoked/);
   assert.deepEqual(await control('devices'), []);
 });

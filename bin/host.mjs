@@ -40,7 +40,7 @@ async function main() {
   const result = await res.json();
   if (!res.ok) throw new Error(result.error ?? 'Host request failed.');
   if (action === 'pair') console.log(`${result.origin}\nPairing code: ${result.code}\nValid once for 10 minutes. Only share with your own device.`);
-  if (action === 'devices') console.table(result.map(device => ({ ...device, expires: new Date(device.expires).toISOString() })));
+  if (action === 'devices') console.table(result.map(({ id, name, sync, expires }) => ({ id, name, access: sync ? 'shares chats' : 'full', expires: expires ? new Date(expires).toISOString() : 'until revoked' })));
   if (action === 'revoke') console.log('Device revoked.');
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

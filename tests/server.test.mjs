@@ -50,6 +50,13 @@ test('data directory lock excludes another server and can be released', async t 
   try { assert.throws(() => acquireLock(dataDir), /in use/); } finally { unlock(); }
   acquireLock(dataDir)();
 });
+test('a lock left by a crash is replaced, even when a restarted container reuses its PID', async t => {
+  const { dataDir } = await setup(t), file = join(dataDir, 'server.lock');
+  for (const pid of [process.pid, 2 ** 30]) { writeFileSync(file, String(pid)); acquireLock(dataDir)(); }
+  writeFileSync(file, String(process.ppid));
+  assert.throws(() => acquireLock(dataDir), /in use/);
+  rmSync(file);
+});
 test('analytics starts empty and reads nothing from providers', async t => {
   const { base } = await setup(t);
   const analytics = await (await fetch(`${base}/api/analytics`)).json(); assert.equal(analytics.totalRuns, 0);

@@ -534,18 +534,23 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
 }
 function serverPort(res) { return res.socket.localPort; }
 
-// One local process owns each store. Crash recovery removes a stale PID lock.
+const held = new Set();
+function processAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (error) { if (error.code !== 'ESRCH') throw error; return false; }
+}
+// One local process owns each store. Crash recovery removes a stale PID lock, including our own PID, which a restarted container reuses.
 export function acquireLock(directory) {
   mkdirSync(directory, { recursive: true });
   const path = join(directory, 'server.lock');
   if (existsSync(path)) {
     const pid = Number(readFileSync(path, 'utf8'));
     if (!Number.isSafeInteger(pid) || pid < 1) throw new Error('Invalid server.lock; inspect it before removing it.');
-    try { process.kill(pid, 0); throw new Error(`dispatch data directory is in use by PID ${pid}`); }
-    catch (error) { if (error.code !== 'ESRCH') throw error; unlinkSync(path); }
+    if (held.has(path) || pid !== process.pid && processAlive(pid)) throw new Error(`dispatch data directory is in use by PID ${pid}`);
+    unlinkSync(path);
   }
   const fd = openSync(path, 'wx', 0o600); writeFileSync(fd, String(process.pid)); closeSync(fd);
-  return () => { if (existsSync(path) && readFileSync(path, 'utf8') === String(process.pid)) unlinkSync(path); };
+  held.add(path);
+  return () => { held.delete(path); if (existsSync(path) && readFileSync(path, 'utf8') === String(process.pid)) unlinkSync(path); };
 }
 export async function startServer({ dataDir = resolve(process.env.DISPATCH_DATA_DIR ?? join(root, '.dispatch')),
   resources = process.env.DISPATCH_DESKTOP, port = Number(process.env.PORT ?? 4317), origin } = {}) {
