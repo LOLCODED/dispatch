@@ -6,7 +6,7 @@ import { InputError } from './engine.mjs';
 import { pullRequestState, activeStatuses } from './board-state.mjs';
 import { briefing } from './director-control.mjs';
 import { workspaceOf } from './workspaces.mjs';
-import { weekdayTimes, workflowKey, workflowSources } from './workflow-definition.mjs';
+import { clockIn, validZone, weekdayTimes, workflowKey, workflowSources } from './workflow-definition.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
 export function slot(source, date, times, trigger, daily = false) {
@@ -82,6 +82,7 @@ export function policies(live, values) {
     const key = workflowKey(entry ?? {});
     if (entry?.daily !== undefined && (typeof entry.daily !== 'boolean' || source === 'reviews'))
       throw new InputError('Choose daily or weekday timing for a timed workflow.');
+    if (entry?.zone !== undefined && !validZone(entry.zone)) throw new InputError('Choose a known time zone.');
     if (entry?.paused !== undefined && typeof entry.paused !== 'boolean') throw new InputError('Invalid pause state.');
     if (entry?.notify !== undefined && !['attention', 'always', 'never'].includes(entry.notify))
       throw new InputError('Choose a notification preference.');
@@ -132,6 +133,7 @@ export function policies(live, values) {
       ...(times && { times: [...new Set(times)].sort() }),
       ...(!local && source !== 'reviews' && { connector }),
       ...(entry.daily && { daily: true }),
+      ...(entry.zone && { zone: entry.zone }),
       ...(entry.paused && { paused: true }),
       ...(entry.notify && { notify: entry.notify }),
       ...(custom && { id: entry.id, prompt: entry.prompt.trim(), success: entry.success.trim() }),
@@ -203,6 +205,13 @@ export class Director {
   claim(key) {
     return Boolean(this.db.prepare('INSERT OR IGNORE INTO claims(key,at) VALUES(?,?)').run(key, Date.now()).changes);
   }
+  claimed(key) { return Boolean(this.db.prepare('SELECT 1 FROM claims WHERE key=?').get(key)); }
+  // In a shared profile the server hands each scheduled time to one device. Until it answers, the time stays open.
+  async takeWindow(policy, window, key) {
+    if (this.claimed(key)) return false;
+    const yours = this.sharedSlot ? await this.sharedSlot(policy, window) : true;
+    return yours !== null && this.claim(key) && yours;
+  }
   watches(policy, run) {
     return policy.source === 'reviews' && (!run.watchKey || policy.workspaceId) && workflowProjects(this.live, policy).some(p => p.id === run.projectId) &&
       (!run.scope || !policy.workspaceId || policy.workspaceId === 'all' || run.scope.id === policy.workspaceId);
@@ -229,8 +238,9 @@ export class Director {
         const members = workflowProjects(this.live, policy);
         if (trigger === 'manual' && !manual) continue;
 
-        const window = !eventsOnly && trigger !== 'webhook' && slot(source, now, policy.times, trigger, policy.daily);
-        const scheduled = manual || (window && this.claim([owner, policy.id ?? source, mode, window].join(':')));
+        const clock = clockIn(policy.zone, now);
+        const window = !eventsOnly && trigger !== 'webhook' && slot(source, clock, policy.times, trigger, policy.daily);
+        const scheduled = manual || (window && await this.takeWindow(policy, window, [owner, policy.id ?? source, mode, window].join(':')));
         const notified = trigger !== 'schedule' && (source === 'reviews'
           ? pending.some(event => !event.run.startsWith('tickets:'))
           : source === 'tickets' && pending.some(event => event.run === 'tickets:' + workspaceId && event.sha === ticketBinding(policy)));
@@ -249,7 +259,7 @@ export class Director {
           } else if (source === 'reviews') {
             await this.review(policy, scheduled ? null : pending);
             if (scheduled && policy.catchup) {
-              const due = catchupSlot(policy.catchup, now);
+              const due = catchupSlot(policy.catchup, clock);
               for (const project of members) {
                 if (!this.workflows.includes(policy) || this.engine.stopping) break;
                 if (!manual && !(due && this.claim([project.id, 'inbox', due].join(':')))) continue;

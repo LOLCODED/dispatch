@@ -5,6 +5,9 @@ import { InputError } from './engine.mjs';
 
 export const accessModes = ['worktrees', 'home', 'full'];
 
+// The narrower of two access modes, so a limit can only ever take access away.
+export const lowerAccess = (a, b) => accessModes[Math.min(accessModes.indexOf(a), accessModes.indexOf(b))];
+
 export const accessMode = state => accessModes.includes(state.accessMode) ? state.accessMode : 'home';
 
 export function setAccessMode(store, mode) {

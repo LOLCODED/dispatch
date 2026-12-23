@@ -162,7 +162,7 @@ test('a paired host revokes the combined terminal viewer with the device', async
   });
   let cookie;
   await access.authorize(request, {
-    writeHead(status, headers) { assert.equal(status, 303); cookie = headers['Set-Cookie'].split(';')[0]; },
+    writeHead(status, headers) { assert.equal(status, 303); cookie = headers['Set-Cookie'][0].split(';')[0]; },
     end() {},
   }, '/pair');
   const viewer = new EventEmitter();

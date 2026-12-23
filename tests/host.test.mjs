@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Engine } from '../src/engine.mjs';
 import { createServer } from '../src/server.mjs';
+import { PairRequests } from '../src/devices/pairing.mjs';
 import { hostOrigin, HostAccess } from '../src/host-access.mjs';
 
 const origin = 'https://desk.example.test';
@@ -29,9 +30,9 @@ async function setup(t) {
     rmSync(dataDir, { recursive: true, force: true });
   });
   const port = server.address().port, send = client(port);
-  const control = async (action, id) => {
-    const response = await send('/api/host/devices', { headers: { host: '127.0.0.1:' + port, authorization: operator, origin: '' }, data: { action, id } });
-    assert.equal(response.status, 200);
+  const control = async (action, id, more) => {
+    const response = await send('/api/host/devices', { headers: { host: '127.0.0.1:' + port, authorization: operator, origin: '' }, data: { action, id, ...more } });
+    if (!more) assert.equal(response.status, 200);
     return JSON.parse(response.text);
   };
   const pair = code => send('/pair', { data: new URLSearchParams({ name: 'Phone', code }) });
@@ -107,7 +108,7 @@ test('host commands pair, list and revoke in the selected environment', async t 
   assert.ok(list.includes(id) && list.includes('Phone'));
   assert.doesNotMatch(list, /private-control|digest/);
   const { code } = await control('pair'), sharing = JSON.parse((await send('/api/sync/pair', { headers: { origin: '' }, data: { name: 'Laptop', code } })).text);
-  assert.match(await run('devices'), new RegExp(`${sharing.id}.*Laptop.*shares chats.*until revoked`));
+  assert.match(await run('devices'), new RegExp(`${sharing.id}.*Laptop.*opens the stored profile.*until revoked`));
   assert.match(await run('revoke', sharing.id), /Device revoked/);
   assert.match(await run('revoke', id), /Device revoked/);
   assert.deepEqual(await control('devices'), []);
@@ -122,7 +123,7 @@ test('host accepts only a single HTTPS origin, never a path or credentials', () 
 test('only a fresh, single-use code pairs a device and origin checks protect all writes', async t => {
   const { send, control, pair, engine } = await setup(t);
   const form = await send('/', { headers: { accept: 'text/html' } });
-  assert.match(form.text, /Pair this device/);
+  assert.match(form.text, /Open this server/);
   assert.doesNotMatch(form.text, /private-control/);
   assert.equal((await send('/api/workspace')).status, 401);
   assert.equal((await send('/api/workspace', { headers: { authorization: 'Basic ' + Buffer.from('desktop:private-control').toString('base64') } })).status, 401);
@@ -149,7 +150,7 @@ test('only a fresh, single-use code pairs a device and origin checks protect all
   }
   const devices = await control('devices');
   assert.equal(devices.length, 1);
-  assert.deepEqual(Object.keys(devices[0]).sort(), ['expires','id','name']);
+  assert.deepEqual(Object.keys(devices[0]).sort(), ['access','expires','id','kind','name','seen']);
   assert.equal(devices[0].name, 'Phone');
   const record = engine.store.db.prepare('SELECT digest FROM devices').get();
   assert.ok(!cookie.includes(record.digest));
@@ -181,13 +182,52 @@ test('pairing expires and failed attempts invalidate the outstanding code', asyn
     const form = new URLSearchParams({ name: 'Laptop', code });
     const req = Object.assign([form.toString()], { headers: { 'content-type': 'application/x-www-form-urlencoded' } });
     let status;
-    await host.pair(req, { writeHead(s) { status = s; }, end() {} });
+    await host.pairWithCode(req, { setHeader() {}, writeHead(s) { status = s; }, end() {} });
     return status;
   };
   const first = host.control({ action: 'pair' });
-  host.pending.expires = Date.now() - 1;
+  host.codes.pending.expires = Date.now() - 1;
   assert.equal(await attempt(first.code), 403);
   const second = host.control({ action: 'pair' });
   for (let i = 0; i < 10; i++) assert.equal(await attempt('wrong'), 403);
   assert.equal(await attempt(second.code), 403);
+});
+
+const cookieOf = (response, name) => response.headers['set-cookie']?.map(field => field.split(';')[0]).find(field => field.startsWith(`${name}=`));
+const page = { accept: 'text/html' };
+
+test('a browser joins when an owner approves its number, and only the browser that asked gets in', async t => {
+  const { send, control } = await setup(t);
+  const ask = name => send('/pair/ask', { data: new URLSearchParams({ name }) });
+  const phone = await ask('Phone'), other = await ask('Unknown'), secret = cookieOf(phone, '__Host-dispatch-ask'), number = /aria-label="Matching number">(\d+)</.exec(phone.text)[1];
+  assert.equal((await send('/api/workspace', { headers: { cookie: secret } })).status, 401);
+  assert.match((await send('/pair', { headers: { ...page, cookie: secret } })).text, new RegExp(number));
+  const requests = await control('requests'), mine = requests.find(item => item.name === 'Phone');
+  assert.deepEqual([requests.length, mine.number, mine.kind], [2, number, 'browser']);
+  assert.ok(!JSON.stringify(requests).includes('digest'));
+  assert.deepEqual(await control('devices'), []);
+  await control('decline', requests.find(item => item.name === 'Unknown').id);
+  assert.match((await send('/pair', { headers: { ...page, cookie: cookieOf(other, '__Host-dispatch-ask') } })).text, /declined/);
+  assert.match(JSON.stringify(await control('approve', mine.id, { access: 'run' })), /full access/);
+  assert.deepEqual(await control('approve', mine.id, { access: 'full' }), { approved: true });
+  assert.match((await send('/', { headers: { ...page, cookie: `${secret}x` } })).text, /Open this server/);
+  const entered = await send('/pair', { headers: { ...page, cookie: secret } });
+  assert.equal(entered.status, 303);
+  assert.equal((await send('/api/workspace', { headers: { cookie: cookieOf(entered, '__Host-dispatch') } })).status, 200);
+  assert.match(JSON.stringify(await control('approve', mine.id, { access: 'full' })), /expired or was already answered/);
+});
+
+test('requests to join are limited, expire and never reveal the server', async t => {
+  const { send, control } = await setup(t), ask = name => send('/pair/ask', { data: new URLSearchParams({ name }) });
+  for (let i = 0; i < 5; i++) assert.equal((await ask(`Phone ${i}`)).status, 200);
+  const refused = await ask('Phone 6');
+  assert.match(refused.text, /Too many devices/);
+  assert.equal(new Set((await control('requests')).map(item => item.number)).size, 5);
+  const first = await send('/', { headers: page });
+  assert.doesNotMatch(first.text, /Phone|npm|desk\.example/);
+  let now = 0;
+  const requests = new PairRequests(() => now), request = requests.ask({ name: 'Late', kind: 'browser', tokenDigest: 'a'.repeat(64) });
+  now += 600_001;
+  assert.throws(() => requests.approve(request.id), /expired/);
+  assert.equal(requests.find('a'.repeat(64)), null);
 });

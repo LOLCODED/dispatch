@@ -24,6 +24,10 @@ import { Board } from './board.mjs';
 import { Storage } from './storage.mjs';
 import { snapshotAppAssets, root } from './app-assets.mjs';
 import { HostAccess } from './host-access.mjs';
+import { HostRuns } from './devices/host-runs.mjs';
+import { Joining } from './devices/joining.mjs';
+import { devicesRoute, overview as devicesOverview } from './devices/routes.mjs';
+import { Servers } from './devices/servers.mjs';
 import { SyncHost } from './sync/host.mjs';
 import { sharedRoute } from './sync/routes.mjs';
 import { SyncService } from './sync/service.mjs';
@@ -151,8 +155,10 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const staged = desktop && !desktop.origin ? stagedSchedules(engine.dataDir) : null;
   const terminals = desktop && new Terminals(engine, desktop.resources);
   const host = desktop?.origin && new HostAccess(desktop.origin, engine.store.db);
+  engine.hosted = Boolean(host);
   const sync = desktop && new SyncService({ engine, live, host: Boolean(host), summaries: () => engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)), ...desktop.sync });
-  if (host) host.sync = new SyncHost(engine.store.db, sync.records, host);
+  const devices = desktop && connectDevices({ engine, live, sync, host, options: desktop.sync });
+  if (desktop) director.sharedSlot = (policy, window) => sync.slot(policy, window);
   let wakeTimer, stopped = false;
   function wakeOnEvent() {
     if (stopped || director.busy || engine.stopping || engine.store.state.directorPaused) return;
@@ -229,7 +235,9 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         } else if (req.headers.authorization !== 'Basic '+Buffer.from('desktop:'+desktop.token).toString('base64')) {
           res.writeHead(401,{'WWW-Authenticate':'Basic realm="Dispatch"'}); res.end(); return;
         }
-        if (path === '/api/shared' || path.startsWith('/api/shared/')) { const result = await sharedRoute({ sync, live }, req, path, jsonBody); if (result) return json(res, ...result); }
+        if (path === '/api/shared' || path.startsWith('/api/shared/')) { const result = await sharedRoute({ sync, live, joining: devices.joining }, req, path, jsonBody); if (result) return json(res, ...result); }
+        const device = await devicesRoute(devices, req, path, jsonBody, runBodyLimit);
+        if (device) return json(res, ...device);
         const reply = path.match(/^\/api\/director\/messages\/([a-f0-9-]+)$/);
         if (req.method === 'GET' && reply) {
           const run = engine.get(reply[1]);
@@ -299,7 +307,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.method === 'POST' && path === '/api/queue/hold') return json(res, 200, engine.holdQueue((await jsonBody(req)).seconds));
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
       if (req.method === 'GET' && path === '/api/workspace') { live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
-      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, widgets: live.widgets.catalog(), shared: sync.overview(), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
+      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, widgets: live.widgets.catalog(), shared: sync.overview(), devices: devicesOverview(devices), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list(), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
         ...(host && { hosted: true }), ticketSources:ticketCatalog(live), chatActions:hasChatActions(live), modelDefault: live.modelDefault,
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
@@ -525,12 +533,21 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   if (desktop) {
     const tick = () => director.tick().catch(error => console.error('Workflow tick:',error.message)).finally(wakeOnEvent);
     let timer;
-    server.once('listening', () => { timer=setInterval(tick,30000); tick(); sync.start(); });
+    server.once('listening', () => { timer=setInterval(tick,30000); tick(); sync.start(); if (!host) devices.servers.start(); });
     const stop = () => { stopped = true; clearInterval(timer); clearTimeout(wakeTimer); };
     server.once('close', stop);
-    server.stopDesktop = () => { stop(); sync.stop(); terminals.close(); };
+    server.stopDesktop = () => { stop(); sync.stop(); devices.servers.stop(); devices.joining.stop(); terminals.close(); };
   }
   return server;
+}
+function connectDevices({ engine, live, sync, host, options = {} }) {
+  const servers = new Servers({ engine, sync, send: options.send, everyMs: options.everyMs }), joining = new Joining({ sync, servers });
+  sync.servers = servers;
+  if (host) {
+    const runs = new HostRuns({ live, projectOf: remote => sync.projectOf(remote), remotes: sync.remotes, storedProfile: () => sync.identity.current, clone: options.clone });
+    host.sync = sync.server = new SyncHost({ db: engine.store.db, records: sync.records, access: host, identity: sync.identity, runs, details: sync.details, name: () => sync.device.name });
+  }
+  return { servers, joining, sync, host, live };
 }
 function serverPort(res) { return res.socket.localPort; }
 

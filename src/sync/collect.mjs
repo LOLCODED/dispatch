@@ -2,6 +2,7 @@ import { terminal } from '../catalog.mjs';
 import { rootOf } from '../conversations.mjs';
 import { git } from '../local-tools.mjs';
 import { redact } from '../redact.mjs';
+import { repositoryPlace } from '../devices/repositories.mjs';
 
 const limits = { request: 12_000, answer: 40_000, title: 200, files: 200 };
 const text = (value, limit) => redact(value ?? '').slice(0, limit);
@@ -20,6 +21,7 @@ export class RepositoryRemotes {
     if (!this.found.has(path)) this.found.set(path, await this.git(path, ['remote', 'get-url', 'origin'], { timeoutMs: 5000 }).then(normalizeRemote, () => null));
     return this.found.get(path);
   }
+  async place(path) { return path ? this.git(path, ['remote', 'get-url', 'origin'], { timeoutMs: 5000 }).then(repositoryPlace, () => null) : null; }
   forget() { this.found.clear(); }
 }
 

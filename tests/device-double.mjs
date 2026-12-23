@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { fork } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { Engine } from '../src/engine.mjs';
+import { LiveService } from '../src/live.mjs';
+import { git } from '../src/local-tools.mjs';
+import { createServer } from '../src/server.mjs';
+import { liveFixture, settle, temporaryRepository, unitCheck, workerDouble } from './live-double.mjs';
+
+export const origin = 'https://server.example.test', remote = 'https://example.com/team/player.git';
+const host = new URL(origin).host, operator = 'Bearer test', desktop = { authorization: 'Basic ' + Buffer.from('desktop:test').toString('base64') };
+
+export function sendTo(server, state = {}) {
+  return (address, { method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
+    if (state.offline || !server.port) return reject(Object.assign(new Error('offline'), { cause: { code: 'ECONNREFUSED' } }));
+    const url = new URL(address), req = request({ host: '127.0.0.1', port: server.port, path: url.pathname + url.search, method, headers: { ...headers, host } }, async res => {
+      let text = ''; for await (const chunk of res) text += chunk;
+      if (state.loseReply?.(url.pathname)) return reject(new Error('connection lost'));
+      resolve({ ok: res.statusCode < 300, status: res.statusCode, json: async () => JSON.parse(text) });
+    });
+    req.on('error', reject); req.end(body);
+  });
+}
+
+async function listen(engine, options) {
+  const server = createServer(engine, { desktop: { resources: '.', token: 'test', ...options } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  return { server, port: server.address().port, close: () => { server.stopDesktop(); server.closeAllConnections(); server.close(); } };
+}
+
+const caller = (port, headers) => async (path, data) => {
+  const response = await fetch(`http://127.0.0.1:${port()}${path}`, { method: data ? 'POST' : 'GET', headers: { ...headers, ...(data && { 'content-type': 'application/json' }) }, ...(data && { body: JSON.stringify(data) }) });
+  return { status: response.status, body: await response.json() };
+};
+
+// A chat whose words contain "hold" runs until the test writes the file "release" beside the server's data.
+const answering = (name, dir) => async ({ prompt, signal }) => {
+  const words = prompt.slice(-600);
+  for (; /\bhold\b/.test(words) && !signal.aborted && !existsSync(join(dir, 'release'));) await sleep(20);
+  return signal.aborted ? { outcome: 'cancelled' } : { sessionId: `${name}-session`, outcome: 'completed', summary: `${name} answered` };
+};
+
+// The server is its own process, so a test can kill it mid-run and start it again on the same data.
+export async function serverProcess(t, { repository = true, runs = 'home' } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'dispatch-server-')), state = { dir, port: null };
+  if (repository) { state.repo = await temporaryRepository(); await git(state.repo.repo, ['remote', 'add', 'origin', remote]); }
+  state.start = async () => {
+    state.child = fork(fileURLToPath(import.meta.url), [dir, state.repo?.repo ?? ''], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, DISPATCH_SERVER_DOUBLE: '1' } });
+    [{ port: state.port }] = await once(state.child, 'message');
+  };
+  state.kill = async () => { const gone = once(state.child, 'exit'); state.child.kill('SIGKILL'); await gone; state.port = null; };
+  state.release = () => writeFileSync(join(dir, 'release'), '');
+  state.control = async data => (await caller(() => state.port, { authorization: operator })('/api/host/devices', data)).body;
+  state.set = (key, value) => new Promise(resolve => { state.child.once('message', resolve); state.child.send({ key, value }); });
+  state.runs = () => new Promise(resolve => { state.child.once('message', ({ runs }) => resolve(runs)); state.child.send({ list: true }); });
+  t.after(async () => { if (state.port) await state.kill(); rmSync(dir, { recursive: true, force: true }); if (state.repo) rmSync(state.repo.dir, { recursive: true, force: true }); });
+  await state.start();
+  await state.set('devices.runs', runs);
+  await state.set('devices.name', 'Shed');
+  return state;
+}
+
+export async function computer(t, server, name) {
+  const network = {}, setup = await liveFixture(t, { desktop: true, project: { name: 'player' }, behavior: async () => ({ sessionId: `${name}-session`, outcome: 'completed', summary: `${name} answered` }) });
+  await git(setup.project.repositoryPath, ['remote', 'add', 'origin', remote]);
+  const { server: http, port, close } = await listen(setup.engine, { sync: { send: sendTo(server, network), everyMs: 40 } });
+  t.after(close);
+  const call = caller(() => port, desktop), devices = async () => (await call('/api/workspace')).body.devices, shared = async () => (await call('/api/workspace')).body.shared;
+  const until = async (check, what) => { for (let i = 0; i < 200; i++) { const value = await check(); if (value) return value; await sleep(40); } assert.fail(`${name}: ${what}\n${JSON.stringify({ devices: await devices(), shared: await shared() }, null, 1).slice(0, 4000)}`); };
+  const join_ = async access => { const { code } = await server.control({ action: 'pair', access }); return call('/api/devices/join', { origin, name, code, wants: access }); };
+  const chat = id => devices().then(({ chats }) => chats.find(item => item.id === id));
+  const send = (input, more) => call('/api/devices/chats', { origin, input, kind: 'answer', ...more }).then(({ body }) => body);
+  const ask = async input => { const run = await setup.live.create({ input, kind: 'answer' }, { director: true }); await settle(setup.engine, run); return run; };
+  return { ...setup, http, call, devices, shared, until, join: join_, chat, send, ask, network, name };
+}
+
+async function serve(dir, repo) {
+  mkdirSync(join(dir, 'data'), { recursive: true });
+  const engine = new Engine({ dataDir: join(dir, 'data'), desktop: true }), live = new LiveService(engine, { adapter: workerDouble(answering('server', dir)) });
+  if (repo && !live.projects.length) await live.saveProject({ repositoryPath: repo, baseBranch: 'main', confirmed: true, validation: [unitCheck], name: 'player' });
+  const { port } = await listen(engine, { origin });
+  process.on('message', async message => {
+    if (message.list) return process.send({ runs: engine.runs.map(({ id, status, access, input, sessionId }) => ({ id, status, access, input, sessionId })) });
+    await live.settingsRegistry.set(message.key, message.value);
+    process.send({ saved: true });
+  });
+  process.send({ port });
+}
+
+if (process.env.DISPATCH_SERVER_DOUBLE) await serve(process.argv[2], process.argv[3]);

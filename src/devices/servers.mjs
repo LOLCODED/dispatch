@@ -1,0 +1,217 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { InputError } from '../engine.mjs';
+import { SyncRemote } from '../sync/remote.mjs';
+
+const intervalMs = 5000, activeMs = 1500, slowestMs = 60_000;
+const read = row => row && { ...row, uncertain: Boolean(row.uncertain), body: JSON.parse(row.body), progress: row.progress ? JSON.parse(row.progress) : null };
+const over = phase => ['done', 'failed'].includes(phase);
+
+// Every profile on this computer uses the same servers, so they are kept beside the profiles rather than in one.
+export const serversPath = dataDir => join(basename(dirname(dataDir)) === 'Profiles' ? dirname(dirname(dataDir)) : dataDir, 'servers.json');
+
+// The servers this computer may run chats on, and the chats it sent there. A chat for a server it cannot reach waits here.
+export class Servers {
+  known = new Map();
+  others = [];
+  constructor({ engine, sync, send, everyMs = intervalMs, path = serversPath(engine.dataDir) }) {
+    Object.assign(this, { engine, sync, send, everyMs, path, delay: everyMs });
+    const { db } = engine.store;
+    db.exec(`CREATE TABLE IF NOT EXISTS sent_chats (id TEXT PRIMARY KEY, origin TEXT NOT NULL, state TEXT NOT NULL, uncertain INTEGER NOT NULL DEFAULT 0, thread TEXT, body TEXT NOT NULL,
+      progress TEXT, createdAt INTEGER NOT NULL)`);
+    this.one = db.prepare('SELECT * FROM sent_chats WHERE id=?');
+    this.openRows = db.prepare("SELECT * FROM sent_chats WHERE state IN ('waiting','sent','stopping') ORDER BY createdAt");
+    this.recentRows = db.prepare("SELECT * FROM sent_chats WHERE state IN ('waiting','sent','stopping') OR state='failed' AND createdAt>? ORDER BY createdAt");
+    this.insert = db.prepare("INSERT INTO sent_chats (id, origin, state, thread, body, createdAt) VALUES (?,?,'waiting',?,?,?)");
+    this.write = db.prepare('UPDATE sent_chats SET origin=?, state=?, uncertain=?, body=?, progress=? WHERE id=?');
+    this.allIds = db.prepare('SELECT id FROM sent_chats');
+    this.remove = db.prepare('DELETE FROM sent_chats WHERE id=?');
+  }
+
+  list() { return existsSync(this.path) ? JSON.parse(readFileSync(this.path, 'utf8')) : []; }
+  find(origin) { return this.list().find(server => server.origin === origin) ?? null; }
+  save(servers) {
+    mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
+    const temporary = `${this.path}.${process.pid}.tmp`;
+    writeFileSync(temporary, JSON.stringify(servers, null, 2), { mode: 0o600 });
+    renameSync(temporary, this.path);
+  }
+  add({ origin, token, id, name, server = null }) {
+    this.save([...this.list().filter(item => item.origin !== origin), { origin, token, id, name, server }]);
+    this.schedule(0);
+  }
+
+  // Stops using a server from every profile on this computer. A profile stored there stays stored.
+  async forget(origin) {
+    const server = this.find(origin);
+    if (!server) throw new InputError('Choose one of your servers.', 404);
+    if (this.rows().some(row => row.origin === origin)) throw new InputError('Stop or move the chats waiting for this server first.', 409);
+    this.save(this.list().filter(item => item.origin !== origin));
+    this.known.delete(origin);
+    const left = await this.remote(server).call('leave', { access: ['run', 'manage'] }).then(() => true, error => Boolean(error.revoked));
+    return { left };
+  }
+
+  remote(server) { return new SyncRemote(server, this.send); }
+  sentIds() { return this.allIds.all().map(row => row.id); }
+  rows() { return this.openRows.all().map(read); }
+  row(id) { return read(this.one.get(id)); }
+  put(row) { this.write.run(row.origin, row.state, row.uncertain ? 1 : 0, JSON.stringify(row.body), row.progress && JSON.stringify(row.progress), row.id); }
+
+  start() { this.schedule(0); }
+  stop() { this.stopped = true; clearTimeout(this.timer); }
+  schedule(after = this.delay) {
+    clearTimeout(this.timer);
+    if (this.stopped || !this.list().length) return;
+    this.timer = setTimeout(() => this.tick().finally(() => this.schedule()), after);
+    this.timer.unref();
+  }
+  tick() { return this.running ??= this.round().finally(() => { this.running = null; }); }
+
+  async round() {
+    const servers = this.list();
+    this.others = [];
+    await Promise.all(servers.map(server => this.meet(server)));
+    const busy = this.rows().length > 0 || this.others.length > 0, reached = servers.some(server => this.known.get(server.origin)?.online);
+    this.delay = busy && reached ? Math.min(activeMs, this.everyMs) : reached ? this.everyMs : Math.min(this.delay * 2, slowestMs);
+  }
+
+  async meet(server) {
+    const { origin } = server, before = this.known.get(origin);
+    try {
+      const answer = await this.remote(server).call('hello', {});
+      this.known.set(origin, { ...answer, online: true, seen: Date.now(), problem: null });
+      if (server.server !== answer.server.name) this.save(this.list().map(item => item.origin === origin ? { ...item, server: answer.server.name } : item));
+      if (!answer.me.access.includes('run')) return;
+      for (const row of this.rows().filter(item => item.origin === origin && item.state === 'waiting')) await this.deliver(server, row);
+      await this.follow(server);
+    } catch (error) {
+      if (!error.status) throw error;
+      this.known.set(origin, { ...before, online: false, problem: error.message, revoked: Boolean(error.revoked) });
+    }
+  }
+
+  // The same id every time, so a chat whose reply was lost on the way is found again on the server, never started twice.
+  async deliver(server, row) {
+    this.put({ ...row, uncertain: true });
+    try {
+      const view = await this.remote(server).call('run', { id: row.id, profile: this.sync.identity.ensure().id, body: row.body });
+      this.update(this.row(row.id), view);
+    } catch (error) {
+      if (!error.status) throw error;
+      const current = this.row(row.id);
+      if (error.unsent) { this.put({ ...current, uncertain: row.uncertain }); throw error; }
+      if (error.refused) return this.put({ ...current, state: 'failed', uncertain: false, progress: { phase: 'failed', blocked: { message: error.message } } });
+      throw error;
+    }
+  }
+
+  async follow(server) {
+    const { origin } = server, mine = this.rows().filter(row => row.origin === origin && row.state !== 'waiting');
+    if (!mine.length && !this.sync.sharesWith(origin)) return;
+    const { chats } = await this.remote(server).call('runs', { profile: this.sync.identity.ensure().id, ids: mine.map(row => row.id) }), found = new Map(chats.map(view => [view.id, view]));
+    for (const row of mine) {
+      if (row.state === 'stopping' && !await this.stopOn(row)) continue;
+      if (found.has(row.id)) this.update(this.row(row.id), found.get(row.id));
+    }
+    const ids = new Set(mine.map(row => row.id));
+    this.others.push(...chats.filter(view => !ids.has(view.id) && !over(view.phase)).map(view => ({ ...view, origin })));
+  }
+
+  // A server that never heard of it has nothing to stop.
+  async stopOn(row) {
+    try { await this.command(row, { kind: 'stop' }); return true; } catch (error) {
+      if (!error.unsupported) throw error;
+      this.remove.run(row.id);
+      return false;
+    }
+  }
+
+  update(row, view) {
+    const { turns = [], ...progress } = view;
+    if (!over(view.phase)) return this.put({ ...row, state: row.state === 'stopping' ? 'stopping' : 'sent', uncertain: false, progress });
+    for (const turn of turns) this.sync.keepTurn(turn, { origin: row.origin, name: this.nameOf(row.origin) });
+    this.put({ ...row, state: view.phase === 'done' ? 'finished' : 'failed', uncertain: false, body: { ...row.body, files: undefined, images: undefined, shared: undefined }, progress });
+  }
+
+  nameOf(origin) { return this.known.get(origin)?.server?.name ?? this.find(origin)?.server ?? new URL(origin).host; }
+
+  usable(origin) {
+    const server = this.find(origin), state = this.known.get(origin);
+    if (!server) throw new InputError('Choose one of your servers.', 404);
+    if (state?.online && !state.me.access.includes('run')) throw new InputError(`${this.nameOf(origin)} has not allowed this computer to run chats yet.`, 409);
+    return server;
+  }
+
+  // Only this one chat goes to the server: what you typed, and for a reply the first request and recent turns.
+  async submit({ id = randomUUID(), origin, input, chat, kind = 'auto', projectId, workspaceId, access, execution, files, images }) {
+    this.usable(origin);
+    if (typeof input !== 'string' || !input.trim() || input.length > 12_000) throw new InputError('Enter a request of up to 12,000 characters.');
+    if (!['auto', 'answer', 'change'].includes(kind)) throw new InputError('Task kind must be change or answer.');
+    if (this.row(id)) return { id, chat: this.row(id).thread ?? id };
+    const shared = chat ? await this.sync.contextFor(chat) : null, title = shared?.title ?? input.trim().split('\n')[0].slice(0, 96);
+    const body = { input: input.trim(), title, kind, chat: shared?.thread ?? null, ...(shared && { shared: shared.context }), repository: await this.sync.repositoryFor(projectId, shared?.thread), project: this.sync.groupFor(workspaceId), access, execution, files, images };
+    this.insert.run(id, origin, shared?.thread ?? null, JSON.stringify(body), Date.now());
+    this.schedule(0);
+    return { id, chat: shared?.thread ?? id };
+  }
+
+  // It can change device only while it is certain that the server never received it.
+  movable(id) {
+    const row = this.row(id);
+    if (row?.state !== 'waiting' || row.uncertain) throw new InputError(row?.uncertain ? `It may already have reached ${this.nameOf(row.origin)}. Wait until that server answers, or cancel it.` : 'It has already started, so it cannot move.', 409);
+    return row;
+  }
+  move(id, origin) {
+    const row = this.movable(id);
+    this.usable(origin);
+    this.put({ ...row, origin });
+    this.schedule(0);
+    return { id };
+  }
+  take(id) {
+    const row = this.movable(id);
+    this.remove.run(id);
+    return row;
+  }
+  restore(row) {
+    this.insert.run(row.id, row.origin, row.thread, JSON.stringify(row.body), row.createdAt);
+  }
+
+  // Before the server has it, cancelling is enough. Afterwards the server has to stop it, as soon as it can be reached.
+  async cancel(id) {
+    const row = this.row(id);
+    if (!row || row.state === 'finished') throw new InputError('This chat is already over.', 409);
+    if (row.state === 'failed' || row.state === 'waiting' && !row.uncertain) { this.remove.run(id); return { cancelled: true }; }
+    this.put({ ...row, state: 'stopping' });
+    this.schedule(0);
+    return { cancelled: false };
+  }
+
+  async command(row, input) {
+    const view = await this.remote(this.usable(row.origin)).call('command', { id: row.id, profile: this.sync.identity.ensure().id, ...input });
+    if (this.row(row.id)) this.update(this.row(row.id), view);
+    return view;
+  }
+  // Any chat of this profile on a server can be answered or stopped, including one another computer sent.
+  act(id, input) {
+    const row = this.row(id) ?? this.others.find(item => item.id === id);
+    if (!row) throw new InputError('This chat is no longer running on a server.', 409);
+    return this.command(row, input);
+  }
+
+  chats() {
+    const own = this.recentRows.all(Date.now() - 7 * 86_400_000).map(read).map(row => ({ id: row.id, origin: row.origin, device: this.nameOf(row.origin), online: Boolean(this.known.get(row.origin)?.online), state: row.state, uncertain: row.uncertain,
+      chat: row.thread, title: row.body.title, input: row.body.input, createdAt: row.createdAt, progress: row.progress, repository: row.body.repository?.name ?? null, mine: true }));
+    const elsewhere = this.others.map(({ origin, chat, title, input, createdAt, from, ...progress }) => ({ id: progress.id, origin, device: this.nameOf(origin), online: true, state: 'sent', uncertain: false, chat, title, input, createdAt, from, progress, mine: false }));
+    return [...own, ...elsewhere];
+  }
+
+  overview() {
+    return this.list().map(({ origin }) => {
+      const { online = false, seen = null, problem = null, revoked = false, me, asking = null, server = {}, asks = [] } = this.known.get(origin) ?? {};
+      return { origin, online, seen, problem, revoked, access: me?.access ?? [], asking, asks, ...server, name: this.nameOf(origin) };
+    });
+  }
+}

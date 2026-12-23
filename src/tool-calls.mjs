@@ -17,6 +17,9 @@ const taskDatabaseOf = (live, run) => { const name = live.taskDatabases?.saved(r
 const fitting = view => view && JSON.stringify(view).length <= limits.view ? view : null;
 const textContent = value => [{ type: 'text', text: (typeof value === 'string' ? value : JSON.stringify(value)).slice(0, limits.result) }];
 
+// A chat from another computer works with this server as its owner set it up. Changing that takes the server's own screen.
+const ownerOnly = { settings: false, repository: false };
+
 // One handler for every dispatch tool, whichever CLI transported the call.
 export class DispatchToolCalls {
   constructor(live) { this.live = live; this.requests = new WeakMap(); }
@@ -27,7 +30,7 @@ export class DispatchToolCalls {
     const connectors = readOnly && contract.readOnlyTools !== true ? [] : this.connectorTools(run, readOnly);
     const director = this.live.engine?.desktop && run.director && (!readOnly || contract.readOnlyTools === true);
     const discovery = mayRequestWorktrees(run) && (!readOnly || contract.readOnlyTools || contract.discovery) && this.live.router.saved.length;
-    return [...(director ? [directorTool] : []), ...(director && !readOnly ? [widgetsTool] : []), ...toolSet({ discovery, risk: !readOnly && riskEnabled(run.project), question: contract.questions === 'tool' && !readOnly && !this.live.afk, memory: run.project?.memory !== false && !readOnly, browser: browser && (!readOnly || contract.readOnlyTools === true), http: !readOnly && run.kind !== 'answer' && Boolean(this.live.httpCall) && httpApps(run).length > 0, sql: Boolean(this.live.databases?.available(run.project).length) && (!readOnly || contract.readOnlyTools === true), service: !readOnly && run.kind !== 'answer' && Boolean(this.live.services) && (browser || [run, ...(run.linked ?? [])].some(owner => owner.project?.services?.length)), ci: !readOnly && Boolean(this.live.ci?.available(run)), settings: !readOnly && Boolean(this.live.settingsTool), database: !readOnly && run.kind === 'change' && Boolean(this.live.taskDatabases) && Boolean(perTask(run.project)), review: !readOnly && run.kind !== 'answer', repository: !readOnly && run.kind === 'change' && Boolean(this.live.repositories), permission: !readOnly && contract.permissionPrompts === 'tool' && Boolean(this.live.sensitiveWrites) }), ...connectors];
+    return [...(director ? [directorTool] : []), ...(director && !readOnly && run.remote?.stored !== false ? [widgetsTool] : []), ...toolSet({ discovery, risk: !readOnly && riskEnabled(run.project), question: contract.questions === 'tool' && !readOnly && !this.live.afk, memory: run.project?.memory !== false && !readOnly, browser: browser && (!readOnly || contract.readOnlyTools === true), http: !readOnly && run.kind !== 'answer' && Boolean(this.live.httpCall) && httpApps(run).length > 0, sql: Boolean(this.live.databases?.available(run.project).length) && (!readOnly || contract.readOnlyTools === true), service: !readOnly && run.kind !== 'answer' && Boolean(this.live.services) && (browser || [run, ...(run.linked ?? [])].some(owner => owner.project?.services?.length)), ci: !readOnly && Boolean(this.live.ci?.available(run)), settings: !readOnly && Boolean(this.live.settingsTool), database: !readOnly && run.kind === 'change' && Boolean(this.live.taskDatabases) && Boolean(perTask(run.project)), review: !readOnly && run.kind !== 'answer', repository: !readOnly && run.kind === 'change' && Boolean(this.live.repositories), permission: !readOnly && contract.permissionPrompts === 'tool' && Boolean(this.live.sensitiveWrites), ...(run.remote && ownerOnly) }), ...connectors];
   }
   connectorTools(run, readOnly) {
     const service = this.live.connectors;

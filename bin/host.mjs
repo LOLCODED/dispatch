@@ -12,6 +12,8 @@ npm run host -- devices
 npm run host -- revoke <device-id>
 Add --data-dir <path> to any command to select another environment.`;
 
+const accessNames = { profile: 'opens the stored profile', run: 'runs chats here', manage: 'manages devices' };
+
 async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     origin: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, help: { type: 'boolean' },
@@ -39,8 +41,8 @@ async function main() {
   });
   const result = await res.json();
   if (!res.ok) throw new Error(result.error ?? 'Host request failed.');
-  if (action === 'pair') console.log(`${result.origin}\nPairing code: ${result.code}\nValid once for 10 minutes. Only share with your own device.`);
-  if (action === 'devices') console.table(result.map(({ id, name, sync, expires }) => ({ id, name, access: sync ? 'shares chats' : 'full', expires: expires ? new Date(expires).toISOString() : 'until revoked' })));
+  if (action === 'pair') console.log(`Open this link on the device you want to add, or enter the code at ${result.origin}\n${result.link}\nPairing code: ${result.code}\nValid once for 10 minutes. It gives full access, so use it only for your own device.`);
+  if (action === 'devices') console.table(result.map(({ id, name, access, seen, expires }) => ({ id, name, access: access === 'full' ? access : access.map(item => accessNames[item]).join(', '), seen: seen ? new Date(seen).toISOString() : 'never', expires: expires ? new Date(expires).toISOString() : 'until revoked' })));
   if (action === 'revoke') console.log('Device revoked.');
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

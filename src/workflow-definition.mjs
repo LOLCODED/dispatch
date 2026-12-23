@@ -46,3 +46,15 @@ export function suggestWorkflow(text) {
     ...(daily && { daily: true }),
     ...(time && source !== 'reviews' && { times: [String(hour).padStart(2, '0') + ':' + (time[2] || '00')] }) };
 }
+
+export const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+export function validZone(zone) {
+  try { new Intl.DateTimeFormat('en', { timeZone: zone }); return typeof zone === 'string'; } catch { return false; }
+}
+// A date whose local clock reads what the clock in that zone reads, so a schedule keeps its hours on a server elsewhere.
+export function clockIn(zone, now) {
+  if (!zone) return now;
+  const format = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+  const part = Object.fromEntries(format.formatToParts(now).map(({ type, value }) => [type, Number(value)]));
+  return new Date(part.year, part.month - 1, part.day, part.hour, part.minute);
+}

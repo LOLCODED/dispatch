@@ -67,10 +67,10 @@ export class SensitiveWrites {
     if (this.live.toolApprovals?.includes(name)) return allow(args.input);
     const { answers } = await this.live.interactions.request(run, { kind: 'question', source: 'tool', questions: [{ id: 'tool', header: 'Tool access',
       question: `Allow ${toolLabel(name)}? It runs outside the sandbox with your account.\n${JSON.stringify(args.input ?? {}).slice(0, 600)}`,
-      options: [{ label: once, description: 'Run this request only.' }, { label: always, description: 'Stop asking about this tool in every chat and task.' }, { label: refuse, description: 'Keep working without it.' }] }] }, signal);
+      options: [{ label: once, description: 'Run this request only.' }, ...(run.remote ? [] : [{ label: always, description: 'Stop asking about this tool in every chat and task.' }]), { label: refuse, description: 'Keep working without it.' }] }] }, signal);
     const answer = answers?.tool?.answers?.[0];
-    if (answer === always) this.live.setToolApprovals([...(this.live.toolApprovals ?? []), name]);
-    return answer === once || answer === always ? allow(args.input) : deny(`The operator did not allow ${toolLabel(name)}. Continue without it, or explain why it is needed.`);
+    if (answer === always && !run.remote) this.live.setToolApprovals([...(this.live.toolApprovals ?? []), name]);
+    return answer === once || answer === always && !run.remote ? allow(args.input) : deny(`The operator did not allow ${toolLabel(name)}. Continue without it, or explain why it is needed.`);
   }
 
   async approval(run, target, signal) {

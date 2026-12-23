@@ -69,7 +69,7 @@ import { excludePlaceholders, removeSandboxPlaceholders, sandboxPlaceholders } f
 import { pullRequestState } from './board-state.mjs';
 import { riskSettings, riskEnabled, riskPrompt } from './risk-policy.mjs';
 import { usageDelta } from './usage.mjs';
-import { accessMode, sandboxAccess, setAccessMode, setSwitch, setToolApprovals, switchOn, worktreeReads } from './access.mjs';
+import { accessMode, lowerAccess, sandboxAccess, setAccessMode, setSwitch, setToolApprovals, switchOn, worktreeReads } from './access.mjs';
 import { Widgets } from './widgets.mjs';
 import { widgetRequest } from './widget-layout.mjs';
 import { chatAccess, chatCheckouts, chatSandbox, changedCheckouts, checkoutStates, mayRequestWorktrees, readOnlyChat } from './chat-access.mjs';
@@ -524,7 +524,7 @@ export class LiveService {
     return next;
   }
 
-  async create(input, { taskId, extensionIntake, director, localTask, workflow, ticketReader, conversational, ownerAccess, shared } = {}) {
+  async create(input, { taskId, extensionIntake, director, localTask, workflow, ticketReader, conversational, ownerAccess, shared, remote } = {}) {
     if (this.engine.stopping) throw new InputError('Server is stopping', 503);
     if (typeof input.input !== 'string' || !input.input.trim() || input.input.length > 12000) throw new InputError('Enter ticket text or a tracker link (up to 12,000 characters).');
     if (input.kind !== undefined && !['change', 'answer'].includes(input.kind)) throw new InputError('Task kind must be change or answer.');
@@ -600,7 +600,7 @@ export class LiveService {
       delete ticket.remember;
       const learned = this.learnedModel(project.id), execution = this.selectExecution(input.execution, learned);
       this.exclude(ticket.key, [project.id, ...memberIds], this.excludeFolders(project, memberIds));
-      const run = this.newRun(project, ticket, input.input);
+      const run = this.newRun(project, ticket, input.input, remote?.id);
       if (scope) run.scope = scope;
       if (shared) run.shared = shared;
       if (conversational || discover) run.conversational = true;
@@ -619,6 +619,9 @@ export class LiveService {
         if (project.access === 'worktrees' && input.access !== 'worktrees') throw new InputError('This project requires worktree access.');
         run.access = input.access;
       }
+      if (remote) this.limitRemote(run, remote);
+      const workflowLimit = workflow && this.workflowLimit?.(workflow);
+      if (workflowLimit) run.access = lowerAccess(run.access, workflowLimit);
       if (branch && run.branch) run.branch = branchName(branch, { ticket, runId: run.id, baseBranch: project.baseBranch });
       if (input.kind === 'answer') { Object.assign(run, { kind: 'answer', ...chatAccess(this.engine.desktop ? ownerAccess : undefined, input.input) }); if (!neutral) run.workspace = project.repositoryPath; run.branch = null; }
       else run.linked = this.linked.snapshot(project, run.id, memberIds, { setup: choice.mode === 'agent' || repository.members ? 'deferred' : 'before' });
@@ -731,9 +734,14 @@ export class LiveService {
     if (busy) throw new InputError(`"${busy.title}" is still working in ${workspacesOf(busy).find(workspace => folders.includes(workspace))}. Wait for it to finish or continue that task.`, 409);
     return folders;
   }
-  newRun(project, ticket, input) {
-    const id = randomUUID();
+  newRun(project, ticket, input, id = randomUUID()) {
+    if (this.engine.runs.some(run => run.id === id)) throw new InputError('This request already ran.', 409);
     return { id, kind: 'change', interactions: [], mode: 'live', provider: 'codex', ...this.placement(project, ticket, id), ticket: structuredClone(ticket), ticketId: ticketIdFor(ticket, id), title: ticket.title, input, status: 'queued', createdAt: new Date().toISOString(), events: [], checks: [], artifacts: [], usage: { input: null, cachedInput: null, output: null, simulated: false }, usageReports: [], workerTurns: [], reviews: [], timings: {}, attempt: 0, sessionId: null, handoff: null, delivery: null };
+  }
+  // A chat another computer sent never gets more access than this server's own limit for it.
+  limitRemote(run, remote) {
+    run.remote = remote;
+    run.access = lowerAccess(run.access, remote.access);
   }
   placement(project, ticket, id) {
     if (this.engine.desktop && project.id === null) {
@@ -746,6 +754,7 @@ export class LiveService {
   retarget(run, project, reason) {
     delete run.scratch;
     Object.assign(run, this.placement(project, run.ticket, run.id));
+    if (run.remote) this.limitRemote(run, run.remote);
     if (run.kind === 'answer') Object.assign(run, { workspace: project.repositoryPath, branch: null });
     else run.linked = this.linked.snapshot(project, run.id, project.linked ?? []);
     run.repositorySelection = { ...run.repositorySelection, stage: 'model', confidence: 'guess', reason, projectIds: [project.id, ...(run.linked ?? []).map(member => member.projectId)] };
@@ -819,7 +828,7 @@ export class LiveService {
     if (scripts === null && run.scriptsAtBase && run.baselineScripts) scripts = run.baselineScripts;
     return digest({ setup: project.setup, checks: project.validation, scripts });
   }
-  async followup(id, input, { project, mergeIn, mergeInto, asIs, byLanding = false, usageExecution, attachments = decodeAttachments(input) } = {}) {
+  async followup(id, input, { project, mergeIn, mergeInto, asIs, byLanding = false, usageExecution, remote, attachments = decodeAttachments(input) } = {}) {
     const previous = this.engine.get(id);
     if (previous.mode !== 'live' || !terminal.has(previous.status)) throw new InputError('Wait for the live run to stop before continuing.', 409);
     if (!byLanding && previous.status === 'ready' && (this.openingPullRequests.has(previous.id) || this.landings.landingOf(previous))) throw new InputError('This task is being landed or opened as a pull request. Continue it after that finishes.', 409);
@@ -836,7 +845,7 @@ export class LiveService {
     if (previous.supersededBy) throw new InputError('Continue the most recent execution of this ticket.', 409);
     const joining = this.linked.joining(previous);
     this.exclude(previous.ticket.key, [...repositoriesOf(previous), ...joining.map(item => item.id)], [...workspacesOf(previous), ...inPlaceFolders(previous.project, joining)]);
-    const run = this.newRun(project ?? previous.project, previous.ticket, input.input.trim());
+    const run = this.newRun(project ?? previous.project, previous.ticket, input.input.trim(), remote?.id);
     Object.assign(run, { kind: previous.kind ?? 'change', provider: previous.execution?.provider ?? 'codex', execution: structuredClone(previous.execution ?? { provider: 'codex', model: null, effort: null, mode: 'auto', reason: 'Continuing the original CLI defaults.' }), repositorySelection: structuredClone(previous.repositorySelection ?? { mode: 'manual', reason: 'Continuing in the original repository.' }), previousRunId: previous.id, workspace: previous.workspace, shadow: previous.shadow ?? null, branch: previous.branch, baseSha: previous.baseSha, baseSource: previous.baseSource, baseFetchedAt: previous.baseFetchedAt, sessionId: previous.sessionId, commitSubject: previous.commitSubject ?? null, protectedDigest: previous.protectedDigest, setupComplete: previous.setupComplete, scriptsAtBase: previous.scriptsAtBase, baselineScripts: previous.baselineScripts, scriptsAccepted: previous.scriptsAccepted, baseChecks: structuredClone(previous.baseChecks ?? {}), linked: [...this.linked.continued(previous), ...this.linked.snapshot(previous.project, run.id, joining.map(item => item.id))] });
     if (run.kind === 'answer') Object.assign(run, chatAccess(previous.ownerAccess, input.input));
     if (this.engine.desktop && previous.kind === 'answer' && previous.conversational) {
@@ -867,6 +876,7 @@ export class LiveService {
       if (!run.sessionId) run.freshSession = true;
       delete previous.nextExecution;
     } else if (previous.nextExecution) { this.applyExecution(run, previous.nextExecution, 'switch'); delete previous.nextExecution; }
+    if (remote ?? previous.remote) this.limitRemote(run, remote ?? previous.remote);
     if (mergeIn) Object.assign(run, { mergeIn, ...(mergeInto ? { mergeInto } : {}) });
     if (asIs !== undefined) Object.assign(run, { asIs: true, summary: asIs });
     this.browserEvidence.attach(run, attachments, { check: 'Follow-up' });

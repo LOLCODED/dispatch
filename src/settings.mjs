@@ -1,6 +1,7 @@
 import { queueSetting, ticketSources } from './ticket-sources.mjs';
 import { savedPolicies } from './director.mjs';
 import { InputError } from './engine.mjs';
+import { hostname } from 'node:os';
 import { accessModes } from './access.mjs';
 import { branchModes } from './branch.mjs';
 import { localAgents } from './local-models.mjs';
@@ -55,6 +56,7 @@ export class SettingsRegistry {
             this.state.workflows = savedPolicies(live, values, this.state.workflows ?? []);
             engine.store.save();
           }}] : []),
+      ...(engine.hosted ? this.serverEntries() : []),
       { key: 'queue.concurrency', type: 'integer', description: 'How many tasks run at once.', get: () => engine.concurrency, set: value => engine.setConcurrency(value), stateKey: 'concurrency' },
       ...providerCatalog.map(({ id }) => ({ key: `providers.${id}.enabled`, ...boolean, description: `Use the ${id} agent CLI.`, get: () => live.providers.settings[id] === true, set: enabled => live.setProvider({ id, enabled }), stateKey: 'providerSettings' })),
       { key: 'models.hidden', ...json, description: 'Models turned off in pickers and Auto, as [{ provider, model }].', get: () => live.hiddenModels, set: value => this.setHiddenModels(value), stateKey: 'hiddenModels' },
@@ -63,6 +65,17 @@ export class SettingsRegistry {
       { key: 'localModels.agent', ...enumOf(localAgents), description: 'The agent CLI that drives local models.', get: () => live.localAgent, set: agent => live.setLocalAgent({ agent }), stateKey: 'localAgent' },
       ...this.connectorGlobals(),
       ...this.preferenceEntries(),
+    ];
+  }
+
+  // Only a server has these: it is the one kind of device that runs chats for other computers.
+  serverEntries() {
+    const save = (key, value) => { this.state[key] = value; this.live.engine.store.save(); };
+    const short = value => { if (value.length > 60) throw new InputError('Use up to 60 characters.'); return value.trim(); };
+    return [
+      { key: 'devices.runs', ...enumOf(['off', ...accessModes]), stateKey: 'serverRuns', description: 'Run chats that your connected computers send here: off, or on with at most this access. Off until you turn it on.', get: () => this.state.serverRuns ?? 'off', set: value => save('serverRuns', value) },
+      { key: 'devices.name', ...text, stateKey: 'serverName', description: 'What this server is called on your other devices.', get: () => this.state.serverName || hostname().slice(0, 60) || 'server', set: value => save('serverName', short(value)) },
+      { key: 'devices.account', ...text, stateKey: 'serverAccount', description: 'Whose provider accounts this server uses, such as personal. Shown wherever you choose where a chat runs.', get: () => this.state.serverAccount ?? '', set: value => save('serverAccount', short(value)) },
     ];
   }
 
