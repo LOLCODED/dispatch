@@ -9,7 +9,8 @@ const uuid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export const dataRoot = (env = process.env) => env.DISPATCH_DESKTOP_DATA || join(env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'dispatch-desktop');
 export const profileDirectory = (root, profile) => profile.id === primaryId ? root : join(root, 'Profiles', profile.id);
 export const emptyCatalog = () => ({ profiles: [{ id: primaryId, name: 'This PC' }], current: primaryId });
-export const selectedProfile = catalog => catalog.profiles.find(profile => profile.id === catalog.current) ?? catalog.profiles[0];
+export const localProfiles = catalog => catalog.profiles.filter(profile => !profile.origin && !profile.hidden);
+export const selectedProfile = catalog => localProfiles(catalog).find(profile => profile.id === catalog.current) ?? localProfiles(catalog)[0];
 
 export function serverOrigin(address) {
   let url;
@@ -41,26 +42,37 @@ export function saveCatalog(root, catalog) {
 
 function uniqueName(catalog, value, exceptId) {
   const name = typeof value === 'string' ? value.trim() : '';
-  const taken = catalog.profiles.some(profile => profile.id !== exceptId && profile.name.toLowerCase() === name.toLowerCase());
+  const taken = catalog.profiles.some(profile => profile.id !== exceptId && !profile.hidden && !profile.origin && profile.name.toLowerCase() === name.toLowerCase());
   if (!name || name.length > 50 || taken) throw new Error('Choose a unique profile name up to 50 characters.');
   return name;
 }
 
-export function addProfile(catalog, { name, address }) {
+export function addProfile(catalog, { name }) {
   const profile = { id: randomUUID(), name: uniqueName(catalog, name) };
-  if (address !== undefined) {
-    profile.origin = serverOrigin(address);
-    if (!profile.origin) throw new Error('Enter an HTTPS address without a path, credentials or query.');
-  }
   return { profile, catalog: { ...catalog, profiles: [...catalog.profiles, profile] } };
 }
 
 export function renameProfile(catalog, id, name) {
+  if (!localProfiles(catalog).some(profile => profile.id === id)) throw new Error('Reopen Profiles and try again.');
   const unique = uniqueName(catalog, name, id);
   return { ...catalog, profiles: catalog.profiles.map(profile => profile.id === id ? { ...profile, name: unique } : profile) };
 }
 
-export function forgetProfile(catalog, id) {
-  if (!catalog.profiles.find(profile => profile.id === id)?.origin) throw new Error('Choose a server.');
-  return { profiles: catalog.profiles.filter(profile => profile.id !== id), current: primaryId };
+// The first profile lives in the data folder itself, and older versions insist on finding it, so its entry stays, hidden.
+export function dropProfile(catalog, id) {
+  if (localProfiles(catalog).length < 2) throw new Error('This is your only profile. Add another one before deleting it.');
+  const profiles = id === primaryId ? catalog.profiles.map(profile => profile.id === id ? { ...profile, hidden: true } : profile) : catalog.profiles.filter(profile => profile.id !== id);
+  return { profiles, current: catalog.current === id ? localProfiles({ profiles })[0].id : catalog.current };
 }
+
+// A server's own screen keeps its sign-in under an entry with an address, as earlier versions did. It is never listed as a profile.
+export function deviceScreen(catalog, { origin: address, name }) {
+  const origin = serverOrigin(address);
+  if (!origin) throw new Error('Enter an HTTPS address without a path, credentials or query.');
+  const existing = catalog.profiles.find(profile => profile.origin && serverOrigin(profile.origin) === origin);
+  if (existing) return { profile: existing, catalog };
+  const profile = { id: randomUUID(), name: String(name || new URL(origin).host).slice(0, 50), origin };
+  return { profile, catalog: { ...catalog, profiles: [...catalog.profiles, profile] } };
+}
+
+export const forgetScreen = (catalog, id) => ({ ...catalog, profiles: catalog.profiles.filter(profile => profile.id !== id || !profile.origin) });

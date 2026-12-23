@@ -1,0 +1,40 @@
+import { Check, ChevronDown, Laptop, Plus, Server } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { accountText, lastSeen, useDevices } from '@/lib/devices';
+import { navigate } from '@/lib/workspace';
+import './devices.css';
+
+function Option({ icon: Icon, name, detail, chosen, onChoose }) {
+  return <DropdownMenuItem className="device-option" onSelect={onChoose} aria-current={chosen || undefined}>
+    <Icon aria-hidden="true"/><span><strong>{name}</strong><small>{detail}</small></span>{chosen && <Check aria-hidden="true"/>}
+  </DropdownMenuItem>;
+}
+
+const serverDetail = server => server.online ? accountText(server) : `${lastSeen(server.seen)}. A chat waits until it is back.`;
+
+// Where the next message runs. It stays hidden until there is more than one place to choose from.
+export function DevicePicker({ value, onChange, disabled }) {
+  const { usable } = useDevices(), server = usable.find(item => item.origin === value);
+  if (!usable.length) return null;
+  const Icon = server ? Server : Laptop, name = server?.name ?? 'This computer';
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm" className="device-picker" disabled={disabled} data-server={Boolean(server) || undefined} data-offline={server && !server.online || undefined} aria-label={`Runs on ${name}. Change device`} title={server ? `Runs on ${name} · ${serverDetail(server)}` : 'Runs on this computer'}>
+      <Icon aria-hidden="true"/><span>{name}{server && <small>{server.online ? accountText(server) : 'Offline'}</small>}</span><ChevronDown aria-hidden="true"/>
+    </Button></DropdownMenuTrigger>
+    <DropdownMenuContent align="start" className="device-menu">
+      <DropdownMenuLabel>Device · where this runs, with its own sign-ins</DropdownMenuLabel>
+      <Option icon={Laptop} name="This computer" detail="Stops when you turn this computer off" chosen={!server} onChoose={() => onChange('')}/>
+      {usable.map(item => <Option key={item.origin} icon={Server} name={item.name} detail={serverDetail(item)} chosen={item.origin === value} onChoose={() => onChange(item.origin)}/>)}
+      <DropdownMenuSeparator/>
+      <DropdownMenuItem onSelect={() => navigate('/setup/devices')}><Plus aria-hidden="true"/>Add a server</DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
+// Said before anything is sent: what leaves this computer when the chosen server does not store this profile.
+export function DeviceNote({ value }) {
+  const { usable, shared } = useDevices(), server = usable.find(item => item.origin === value);
+  if (!server || shared.origin === value) return null;
+  return <p className="device-note" role="status">Only this chat is sent to {server.name}. The rest of this profile stays where it is.</p>;
+}

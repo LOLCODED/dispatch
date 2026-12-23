@@ -35,7 +35,7 @@ for (const [size, viewport] of [['wide', { width: 1440, height: 1000 }], ['phone
     await expect(main.getByRole('heading', { name: 'Late banner on invoices' })).toBeVisible();
     await expect(main).toContainText('You · Work laptop');
     await expect(main).toContainText('Not pushed. The changes are only on Work laptop.');
-    await expect(main.getByRole('status')).toContainText('Not on this device: billing');
+    await expect(main.getByRole('status')).toContainText('Not on this computer: billing');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`shared-${size}.png`) });
     await expect(main.getByRole('button', { name: 'Continue' })).toBeDisabled();
@@ -54,24 +54,4 @@ test('A chat from another device can be pinned and renamed from the sidebar', { 
   await page.getByRole('menuitem', { name: 'Pin' }).click();
   await expect.poll(() => state.shared.threads[0].pinned).toBe(true);
   await expect(page.locator('.chat-list').getByRole('region', { name: 'Pinned' })).toContainText('Late banner');
-});
-
-test('Sharing starts from settings, says what leaves the device and can stop', { tag: '@ui' }, async ({ page, request }, testInfo) => {
-  const state = await seeded(page, request, { state: 'local' }), calls = [];
-  await page.route('/api/shared/connect', route => { calls.push(route.request().postDataJSON()); state.shared = structuredClone(connected); return route.fulfill({ json: {} }); });
-  await page.route('/api/shared/disconnect', route => { calls.push(route.request().postDataJSON()); state.shared = { state: 'local' }; return route.fulfill({ json: {} }); });
-  await page.goto('/setup#sharing');
-  const panel = page.locator('#sharing');
-  await expect(panel).toContainText('Nothing leaves this device');
-  await panel.getByLabel('Server address').fill('https://sync.example.test');
-  await panel.getByLabel('Name of this device').fill('Home PC');
-  await panel.getByLabel('Pairing code').fill('sample-code');
-  await page.screenshot({ path: testInfo.outputPath('sharing-connect.png') });
-  await panel.getByRole('button', { name: 'Share this profile' }).click();
-  await expect(panel.getByRole('status')).toHaveText('Up to date');
-  await page.screenshot({ path: testInfo.outputPath('sharing-connected.png') });
-  await panel.getByLabel('Also delete from the server').click();
-  await panel.getByRole('button', { name: 'Stop sharing' }).click();
-  await expect(panel).toContainText('Nothing leaves this device');
-  expect(calls).toEqual([{ origin: 'https://sync.example.test', name: 'Home PC', code: 'sample-code' }, { erase: true }]);
 });

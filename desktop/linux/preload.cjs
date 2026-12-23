@@ -9,5 +9,7 @@ contextBridge.exposeInMainWorld('dispatchShell', {
   profileName: () => name,
   onProfileName: listener => { listeners.add(listener); return () => listeners.delete(listener); },
   showProfiles: () => ipcRenderer.send('show-profiles'),
+  openDevice: (origin, url, name) => ipcRenderer.send('open-device', { origin, url, name }),
+  forgetDevice: origin => ipcRenderer.send('forget-device', origin),
   attention: status => ipcRenderer.send('attention', status),
 });

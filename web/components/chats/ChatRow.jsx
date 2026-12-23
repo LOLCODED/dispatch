@@ -57,11 +57,11 @@ export function ChatRow({ chat, projects, current, chips, update }) {
   const [renaming, rename] = useState(false);
   if (renaming) return <li className="chat-row"><NameField initial={chat.title} label="Chat name" onSave={title => update(chat, { title })} onClose={() => rename(false)}/></li>;
   return <li className="chat-row">
-    <Link href={chat.href} aria-current={current ? 'page' : undefined} title={chat.device ? `${chat.title} · last on ${chat.device}` : chat.title}>
+    <Link href={chat.href} aria-current={current ? 'page' : undefined} title={chat.device ? `${chat.title} · ${chat.working ? 'running on' : 'last on'} ${chat.device}` : chat.title}>
       <ChatMarker chat={chat}/><span className="chat-title">{chat.title}</span>
       {chat.device && <MonitorSmartphone className="chat-device" role="img" aria-label={`Last on ${chat.device}`}/>}
       {chips && chat.repositories.length > 0 && <small>{chat.repositories.slice(0, 3).join('  ')}{chat.repositories.length > 3 ? ` +${chat.repositories.length - 3}` : ''}</small>}
     </Link>
-    <ChatActions chat={chat} projects={projects} update={update} onRename={() => rename(true)}/>
+    {!chat.sent && <ChatActions chat={chat} projects={projects} update={update} onRename={() => rename(true)}/>}
   </li>;
 }

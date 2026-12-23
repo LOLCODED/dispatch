@@ -10,7 +10,7 @@ export function useChats() {
   const groups = usePreference('desktop.workspaces'), order = usePreference('desktop.projectOrder'), dismissed = usePreference('desktop.dismissedOffers');
   return useMemo(() => {
     const context = {
-      groups, order, dismissed, grouping: { ticket: tickets, repositories }, homeProjectId: state.homeProjectId, seenFrom: state.board?.seenFrom, threads: state.shared?.threads,
+      groups, order, dismissed, grouping: { ticket: tickets, repositories }, homeProjectId: state.homeProjectId, seenFrom: state.board?.seenFrom, threads: state.shared?.threads, sent: state.devices?.chats,
       projects: state.projects.filter(project => project.id !== state.homeProjectId),
     };
     return { context, ...chatSections(boardEntries({ runs: state.runs, board: state.board }), context) };

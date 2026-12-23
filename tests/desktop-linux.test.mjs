@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
@@ -9,7 +9,8 @@ import { once } from 'node:events';
 import { logoPng } from '../desktop/linux/icon.mjs';
 import { externalAddress, sameOrigin, shellShortcut } from '../desktop/linux/navigation.mjs';
 import { panelAction } from '../desktop/linux/panel-actions.mjs';
-import { addProfile, dataRoot, emptyCatalog, forgetProfile, primaryId, profileDirectory, readCatalog, renameProfile, saveCatalog, serverOrigin } from '../desktop/linux/profiles.mjs';
+import { addProfile, dataRoot, deviceScreen, dropProfile, emptyCatalog, forgetScreen, localProfiles, primaryId, profileDirectory, readCatalog, renameProfile, saveCatalog, selectedProfile, serverOrigin } from '../desktop/linux/profiles.mjs';
+import { discard, outcome, refusal, removalReport, restoreStaged, retire } from '../desktop/linux/profile-removal.mjs';
 import { connectService, quitServices, quitWarning, runningEndpoint } from '../desktop/linux/service.mjs';
 
 function folder(t) {
@@ -34,15 +35,73 @@ test('profiles are saved privately and a damaged list is refused', t => {
   assert.equal(dataRoot({ XDG_DATA_HOME: '/data' }), '/data/dispatch-desktop');
 });
 
-test('profile names are unique and servers need a bare HTTPS address', () => {
-  const { catalog, profile } = addProfile(emptyCatalog(), { name: 'Server', address: 'https://work.example.test/' });
-  assert.equal(profile.origin, 'https://work.example.test');
-  assert.throws(() => addProfile(catalog, { name: 'server' }), /unique/);
-  assert.throws(() => addProfile(catalog, { name: 'Other', address: 'http://work.example.test' }), /HTTPS/);
+test('profile names are unique, and a server is a device screen that is never listed as a profile', () => {
+  const { catalog, profile } = addProfile(emptyCatalog(), { name: 'Work' }), opened = deviceScreen(catalog, { origin: 'https://shed.example.test/', name: 'Shed' });
+  assert.throws(() => addProfile(catalog, { name: 'work' }), /unique/);
+  assert.throws(() => deviceScreen(catalog, { origin: 'http://shed.example.test' }), /HTTPS/);
   for (const address of ['https://a:b@c.test', 'https://c.test/path', 'https://c.test?q=1', 'https://c.test#x', 'nope']) assert.equal(serverOrigin(address), null);
-  assert.equal(renameProfile(catalog, profile.id, 'SERVER').profiles[1].name, 'SERVER');
-  assert.throws(() => forgetProfile(catalog, primaryId), /Choose a server/);
-  assert.deepEqual(forgetProfile({ ...catalog, current: profile.id }, profile.id), emptyCatalog());
+  assert.equal(renameProfile(catalog, profile.id, 'WORK').profiles[1].name, 'WORK');
+  assert.deepEqual(localProfiles(opened.catalog).map(item => item.name), ['This PC', 'Work']);
+  assert.equal(deviceScreen(opened.catalog, { origin: 'https://shed.example.test' }).catalog, opened.catalog);
+  assert.equal(selectedProfile({ ...opened.catalog, current: opened.profile.id }).id, primaryId);
+  assert.throws(() => renameProfile(opened.catalog, opened.profile.id, 'Other'), /Reopen/);
+  assert.deepEqual(forgetScreen(opened.catalog, opened.profile.id), catalog);
+  assert.deepEqual(forgetScreen(catalog, primaryId), catalog);
+});
+
+test('deleting keeps one profile and a list that older versions can read', t => {
+  const root = folder(t), { catalog, profile } = addProfile(emptyCatalog(), { name: 'Work' });
+  assert.throws(() => dropProfile(emptyCatalog(), primaryId), /only profile/);
+  assert.deepEqual(dropProfile({ ...catalog, current: profile.id }, profile.id), emptyCatalog());
+  const withoutFirst = dropProfile(catalog, primaryId);
+  assert.equal(withoutFirst.current, profile.id);
+  assert.deepEqual(localProfiles(withoutFirst).map(item => item.name), ['Work']);
+  assert.throws(() => dropProfile(withoutFirst, profile.id), /only profile/);
+  saveCatalog(root, withoutFirst);
+  assert.deepEqual(readCatalog(root), withoutFirst);
+  assert.equal(addProfile(withoutFirst, { name: 'This PC' }).profile.name, 'This PC');
+});
+
+function populated(root, profile) {
+  const directory = profileDirectory(root, profile);
+  mkdirSync(join(directory, 'live-workspaces'), { recursive: true });
+  writeFileSync(join(directory, 'dispatch.sqlite'), profile.name);
+  return directory;
+}
+
+test('the first profile leaves without the profiles beside it, and a failed or cut-off delete puts it back', async t => {
+  const root = folder(t), bin = join(folder(t), 'trashed'), { catalog, profile } = addProfile(emptyCatalog(), { name: 'Work' }), first = catalog.profiles[0];
+  saveCatalog(root, catalog);
+  writeFileSync(join(root, 'servers.json'), '[]');
+  populated(root, first); populated(root, profile);
+  const before = readdirSync(root).sort(), refuse = async () => { throw new Error('no trash'); };
+  await assert.rejects(discard(root, first, { trash: refuse }), /could not be moved to the trash/);
+  assert.deepEqual(readdirSync(root).sort(), before);
+  mkdirSync(join(root, 'dispatch profile, deleted'));
+  renameSync(join(root, 'dispatch.sqlite'), join(root, 'dispatch profile, deleted', 'dispatch.sqlite'));
+  restoreStaged(root);
+  assert.deepEqual(readdirSync(root).sort(), before);
+  await discard(root, first, { trash: async path => renameSync(path, bin) });
+  assert.deepEqual(readdirSync(root).sort(), ['Profiles', 'profiles.json', 'servers.json']);
+  assert.equal(readFileSync(join(bin, 'dispatch.sqlite'), 'utf8'), 'This PC');
+  assert.equal(readFileSync(join(root, 'Profiles', profile.id, 'dispatch.sqlite'), 'utf8'), 'Work');
+  await assert.rejects(discard(root, profile, { trash: refuse }), /trash/);
+  assert.ok(existsSync(join(root, 'Profiles', profile.id, 'dispatch.sqlite')));
+  await discard(root, profile, { trash: refuse, permanent: true });
+  assert.equal(existsSync(join(root, 'Profiles', profile.id)), false);
+});
+
+test('a profile is retired by its own service, and the result says what is left elsewhere', { timeout: 30000 }, async t => {
+  const directory = folder(t), endpoint = await connectService({ directory, resources: directory, node: process.execPath, root: process.cwd() });
+  t.after(() => { try { process.kill(endpoint.pid); } catch { /* already stopped */ } });
+  const report = await removalReport(endpoint);
+  assert.deepEqual({ chats: report.chats, running: report.running, terminals: report.terminals, unsaved: report.unsaved, stored: report.stored }, { chats: 0, running: [], terminals: [], unsaved: [], stored: null });
+  assert.match(refusal({ running: ['Fix login'], terminals: ['Shell'] }), /Stop “Fix login”\. Close the terminal Shell first/);
+  assert.deepEqual(await retire(endpoint, { erase: false }), { stored: null, left: true, erased: false });
+  assert.equal(runningEndpoint(directory), null);
+  const stored = { origin: 'https://shed.example.test' };
+  assert.match(outcome('Work', { stored, left: false, erased: false }, { permanent: false, erase: true }), /moved to the trash.*could not be reached.*is still there/);
+  assert.match(outcome('Work', { stored, left: true, erased: false }, { permanent: true, erase: false }), /deleted for good.*Its copy on shed/);
 });
 
 test('pages stay on their own origin and terminals keep plain Ctrl', () => {
@@ -56,16 +115,17 @@ test('pages stay on their own origin and terminals keep plain Ctrl', () => {
   assert.equal(shellShortcut({ ...press, key: 'C' }), null);
 });
 
-test('the profile panel reports problems and forgets a server', async () => {
-  const added = addProfile(emptyCatalog(), { name: 'Server', address: 'https://work.example.test' }), log = [];
-  const host = { catalog: added.catalog, save(catalog) { this.catalog = catalog; }, open: async profile => { log.push(`open ${profile.name}`); }, erase: async profile => { log.push(`erase ${profile.name}`); }, renamed: () => {} };
-  const window = { profile: added.profile, page: { failed: true }, closePanel: () => log.push('close') };
-  assert.equal(await panelAction(host, window, { action: 'constructor' }), 'Unknown profile action.');
-  assert.match(await panelAction(host, window, { action: 'local', name: 'this pc' }), /unique/);
-  assert.equal(await panelAction(host, window, { action: 'close' }), null);
-  assert.equal(await panelAction(host, window, { action: 'forget' }), null);
-  assert.deepEqual(log, ['close', 'open This PC', 'open This PC', 'erase Server']);
-  assert.deepEqual(host.catalog, emptyCatalog());
+test('the profile panel reports problems and never acts on a device screen as a profile', async () => {
+  const added = addProfile(emptyCatalog(), { name: 'Work' }), { catalog, profile: device } = deviceScreen(added.catalog, { origin: 'https://shed.example.test', name: 'Shed' }), log = [];
+  const host = { catalog, save(next) { this.catalog = next; }, open: async profile => { log.push(`open ${profile.name}`); }, renamed: () => {}, removal: async profile => ({ chats: 1, name: profile.name }), removeProfile: async (profile, _window, choices) => { log.push(['delete', profile.name, choices]); } };
+  const window = { profile: device, page: { failed: true }, closePanel: () => log.push('close') };
+  assert.deepEqual(await panelAction(host, window, { action: 'constructor' }), { problem: 'Unknown profile action.' });
+  assert.match((await panelAction(host, window, { action: 'local', name: 'this pc' })).problem, /unique/);
+  for (const action of ['select', 'rename', 'delete', 'report']) assert.match((await panelAction(host, window, { action, id: device.id, name: 'x' })).problem, /Reopen/);
+  assert.deepEqual(await panelAction(host, window, { action: 'report', id: added.profile.id }), { value: { chats: 1, name: 'Work' } });
+  assert.deepEqual(await panelAction(host, window, { action: 'close' }), { value: null });
+  await panelAction(host, window, { action: 'delete', id: added.profile.id });
+  assert.deepEqual(log, ['close', 'open This PC', ['delete', 'Work', { erase: false, permanent: false }]]);
 });
 
 test('the app starts one service, asks before ending work and then stops it', { timeout: 30000 }, async t => {

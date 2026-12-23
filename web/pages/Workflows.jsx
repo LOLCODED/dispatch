@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tooltip } from '@/components/IconButton';
 import { connections, WorkflowEditor, saveWorkflows } from '@/components/WorkflowEditor';
 import { needsAttention, timing, workflowAction, workflowKey, workflowSources } from '../../src/workflow-definition.mjs';
+import { PlacedWorkflows, useWorkflowPlaces } from '@/components/devices/PlacedWorkflows';
 import { api, Link, useWorkspace } from '@/lib/workspace';
 import { WorkspacePicker, useDesktopWorkspace } from '@/components/DesktopWorkspace';
 
@@ -63,7 +64,7 @@ function HistoryList({ owner, last }) {
 
 export function Workflows() {
   const workspace = useDesktopWorkspace(), { scope, groups } = workspace;
-  const { state } = useWorkspace();
+  const { state } = useWorkspace(), places = useWorkflowPlaces();
   const { workflows = [], webhooks = {}, workflowChecks = {} } = state;
   const [editor, edit] = useState(null), [busy, wait] = useState(false), [error, fail] = useState('');
   const [pending, confirm] = useState(null), [expanded, expand] = useState('');
@@ -119,7 +120,7 @@ export function Workflows() {
       else if (action === 'Resume') change(current, { ...current, paused: false });
       else scan(current ?? {});
     }}/>}
-    {!list.length && <section className="workflow-start">
+    {!list.length && !places.list.some(item => !item.here) && <section className="workflow-start">
       <h2>Start with a routine</h2>
       <p>Choose an example or describe a workflow on Home.</p>
       {Object.entries(workflowSources).map(([source, spec]) => {
@@ -146,7 +147,7 @@ export function Workflows() {
           <Icon size={19}/>
           <button className="workflow-description" aria-expanded={expanded === key} onClick={() => expand(expanded === key ? '' : key)}>
             <strong>{title(w)}</strong>
-            <small>{scopeName(w)} · {timing(w)}{connection && ' · ' + connection.label}</small>
+            <small>{scopeName(w)} · {timing(w)}{connection && ' · ' + connection.label}{places.server && ' · Runs on this computer'}</small>
           </button>
           <div className="workflow-state">
             <span data-status={status}>{status}{paused && w.mode === 'active' && ' · Active mode'}</span>
@@ -181,6 +182,7 @@ export function Workflows() {
       </section>;
     })}</div>
     <Pager paged={page}/>
+    <PlacedWorkflows onEdit={record => edit({ previous: record.policy, record })}/>
     <RecentChecks groups={groups} scope={scope}/>
     <details className="workflow-help">
       <summary>Connections and signed webhooks</summary>

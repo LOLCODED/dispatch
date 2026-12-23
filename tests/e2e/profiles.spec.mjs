@@ -9,11 +9,13 @@ test('the bundled profile panel switches by keyboard and edits settings without 
   await page.addStyleTag({content: files.find(file => file.fileName === 'panel.css').source});
   await page.evaluate(() => {
     window.panelState = { screen: 'list', dark: true, current: 'work', profiles: [
-      { id: 'work', name: 'Work' }, { id: 'home', name: 'Home', origin: 'https://home.example.test' },
+      { id: 'work', name: 'Work', place: 'On Shed', stored: true }, { id: 'home', name: 'Home', place: 'Only on this computer' },
     ] };
     window.actions = [];
+    window.report = { chats: 12, projects: 2, widgets: 1, workflows: 0, running: ['Fix login'], terminals: [], unsaved: [], stored: { origin: 'https://shed.example.test' } };
     window.webkit = { messageHandlers: { panel: { postMessage: async data => {
       if (data.action === 'resize') return;
+      if (data.action === 'report') return window.report;
       window.actions.push(data);
       throw Error('Try another name.');
     } } } };
@@ -21,33 +23,39 @@ test('the bundled profile panel switches by keyboard and edits settings without 
   await page.addScriptTag({content: files.find(file => file.fileName === 'panel.js').code});
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveAccessibleName('Profiles');
-  await expect(page.getByRole('button', {name: /Work Local/})).toBeFocused();
+  await expect(page.getByRole('button', {name: /^Work On Shed/})).toBeFocused();
   await page.screenshot({path: info.outputPath('profiles-dark.png')});
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toHaveText('Try another name.');
-  await page.getByRole('button',{name:'Rename profile'}).click();
+  await page.getByRole('button',{name:'Rename Work'}).click();
   await expect(page.getByLabel('Profile name')).toHaveValue('Work');
   await page.getByLabel('Profile name').fill('Projects');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.getByRole('button',{name:'New local profile'}).click();
+  await page.getByRole('button',{name:'New profile'}).click();
   await page.getByLabel('Profile name').fill('Local');
   await page.getByRole('button',{name:'Create'}).click();
   await expect(page.getByRole('alert')).toBeVisible();
   await page.getByRole('button',{name:'Cancel'}).click();
-  await page.getByRole('button',{name:'Connect to server'}).click();
-  await page.evaluate(() => document.documentElement.classList.remove('dark'));
-  await page.getByLabel('Profile name').fill('Private');
-  await page.getByLabel('Server URL').fill('https://private.example.test');
+  await page.getByRole('button',{name:'Delete Work'}).click();
+  await expect(page.getByText('Stop “Fix login” first.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Delete profile'})).toBeDisabled();
+  await page.getByRole('button',{name:'Cancel'}).click();
+  await page.evaluate(() => {
+    document.documentElement.classList.remove('dark');
+    Object.assign(window.report, { running: [], unsaved: [{ path: '/data/live-workspaces/1', repository: 'orders-api', branch: 'dispatch/fix-login', files: 3, commits: 2 }] });
+  });
+  await page.getByRole('button',{name:'Delete Work'}).click();
+  await expect(page.getByText('3 uncommitted files, 2 commits not pushed')).toBeVisible();
+  await expect(page.getByRole('switch',{name:/Also delete what this computer sent/})).not.toBeChecked();
   await expect(page.locator('body')).toHaveJSProperty('scrollWidth',360);
   await page.screenshot({path: info.outputPath('profiles-light.png')});
-  await page.getByRole('button',{name:'Connect',exact:true}).click();
+  await page.getByRole('button',{name:'Delete profile'}).click();
   await expect(page.getByRole('alert')).toBeVisible();
   expect(await page.evaluate(() => window.actions)).toEqual([
-    {action:'select', id:'home'}, {action:'rename',name:'Projects', address:''},
-    {action:'local',name:'Local',address:''}, {action:'server',name:'Private',address:'https://private.example.test'},
+    {action:'select', id:'home'}, {action:'rename', id:'work', name:'Projects'}, {action:'local',name:'Local'}, {action:'delete', id:'work', erase:false, permanent:false},
   ]);
   expect(page.context().pages()).toHaveLength(1);
 });

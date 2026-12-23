@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Dialog } from 'radix-ui';
-import { Bell, CalendarClock, Eye, Layers, Shield, Workflow, X } from 'lucide-react';
+import { Bell, CalendarClock, Eye, Laptop, Layers, Server, Shield, Workflow, X } from 'lucide-react';
 import { Select } from './Select';
 import { api, Link, useWorkspace } from '@/lib/workspace';
+import { useWorkflowPlaces } from '@/components/devices/PlacedWorkflows';
 import { suggestWorkflow, timing, weekdayTimes, workflowAction, workflowKey, workflowSources } from '../../src/workflow-definition.mjs';
 
 export function connections(state, source, scope) {
@@ -25,7 +26,8 @@ export async function saveWorkflows(previous, value) {
 export function WorkflowEditor({ workspace, initial, close, saved }) {
   const { state } = useWorkspace();
   const { groups, scope } = workspace;
-  const previous = initial.previous;
+  const previous = initial.previous, places = useWorkflowPlaces(), record = initial.record ?? (previous && places.list.find(item => item.here && item.key === workflowKey(previous)));
+  const [runsOn, runOn] = useState(() => record?.runsOn ?? places.here), choosesPlace = Boolean(places.server);
   const [original] = useState(state.workflows ?? []);
   const [id] = useState(() => previous?.id ?? crypto.randomUUID());
   const [draft, setDraft] = useState(() => ({
@@ -54,7 +56,8 @@ export function WorkflowEditor({ workspace, initial, close, saved }) {
     ...(source === 'reviews' && scheduled && catchup && { catchup }),
   };
   const others = original.filter(w => !previous || workflowKey(w) !== workflowKey(previous));
-  const duplicate = others.some(w => workflowKey(w) === workflowKey(policy));
+  const remote = choosesPlace && runsOn === places.server.id;
+  const duplicate = !remote && others.some(w => workflowKey(w) === workflowKey(policy));
   const issue = source === 'check' && draft.prompt.length > 2000 ? 'Shorten the investigation to 2,000 characters.'
     : duplicate ? 'This workspace already has that workflow. Edit it from the list.'
     : workspaceId !== 'all' && !selected ? 'Choose an available workspace.'
@@ -77,7 +80,9 @@ export function WorkflowEditor({ workspace, initial, close, saved }) {
     if (busy || issue) return;
     saving(true);
     try {
-      await saveWorkflows(original, [...others, policy]);
+      if (choosesPlace || record) await places.change(record?.id, { policy, runsOn });
+      else await saveWorkflows(original, [...others, policy]);
+      window.dispatchEvent(new Event('dispatch-refresh'));
       saved(policy);
     } catch (e) { fail(e.message); saving(false); }
   }
@@ -108,6 +113,10 @@ export function WorkflowEditor({ workspace, initial, close, saved }) {
             {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
           </Select></label>
         </div>
+        {choosesPlace && <label>Runs on<Select aria-label="Runs on" icon={remote ? Server : Laptop} value={runsOn} onChange={e => { runOn(e.target.value); fail(''); }}>
+          <option value={places.here}>This computer · only while it is on</option><option value={places.server.id}>{places.server.name} · always on</option>
+          {record && ![places.here, places.server.id].includes(record.runsOn) && <option value={record.runsOn}>{record.place}</option>}
+        </Select></label>}
         {scheduled && (source === 'reviews' ? <p>{timing(policy)}{catchup && ' · Includes scheduled inbox catch-up'}</p> :
           <div className="workflow-fields">
             <label>Repeat<Select aria-label="Repeat" value={draft.daily ? 'daily' : 'weekdays'} onChange={e => change({ daily: e.target.value === 'daily' })}>

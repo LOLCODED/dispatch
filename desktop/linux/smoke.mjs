@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -8,7 +8,7 @@ import { alive, runningEndpoint } from './service.mjs';
 
 const data = mkdtempSync(join(tmpdir(), 'dispatch-smoke-')), shots = process.argv[2];
 const app = await _electron.launch({ args: [import.meta.dirname], env: { ...process.env, DISPATCH_DESKTOP_DATA: data } });
-const electronProcess = app.process(), services = new Set(), limitMs = 45000;
+const electronProcess = app.process(), services = new Set(), limitMs = 60000;
 app.context().setDefaultTimeout(8000);
 
 async function until(read, what) {
@@ -34,7 +34,7 @@ async function switchProfiles(first) {
   await first.getByRole('button', { name: /Switch profile/ }).click();
   let dialog = await panel();
   await shot(dialog, 'panel');
-  await dialog.getByRole('button', { name: 'New local profile' }).click();
+  await dialog.getByRole('button', { name: 'New profile' }).click();
   await dialog.getByLabel('Profile name').fill('This PC');
   await dialog.getByRole('button', { name: 'Create' }).click();
   assert.match(await dialog.getByRole('alert').textContent(), /unique profile name/);
@@ -45,7 +45,7 @@ async function switchProfiles(first) {
   assert.ok(service(join(data, 'Profiles', catalog.profiles[1].id)), 'the new profile has its own service');
   await work.getByRole('button', { name: /Switch profile/ }).click();
   dialog = await panel();
-  await dialog.getByRole('button', { name: 'Rename profile' }).click();
+  await dialog.getByRole('button', { name: 'Rename Work' }).click();
   await dialog.getByLabel('Profile name').fill('Client');
   await dismiss(dialog.getByRole('button', { name: 'Save' }));
   await panelClosed();
@@ -53,16 +53,39 @@ async function switchProfiles(first) {
   assert.equal((await windows())[0].title, 'dispatch · Client');
 }
 
-async function offlineServer() {
-  await (await workspace('Client')).getByRole('button', { name: /Switch profile/ }).click();
-  let dialog = await panel();
-  await dialog.getByRole('button', { name: 'Connect to server' }).click();
-  await dialog.getByLabel('Profile name').fill('Away');
-  await dialog.getByLabel('Server URL').fill('https://127.0.0.1:49151');
-  await dismiss(dialog.getByRole('button', { name: 'Connect' }));
-  dialog = await until(async () => { const page = await panel(); return await page.getByRole('heading', { name: 'Server unavailable' }).count() && page; }, 'the offline panel');
+async function offlineDevice() {
+  await (await workspace('Client')).evaluate(() => window.dispatchShell.openDevice('https://127.0.0.1:49151', 'https://127.0.0.1:49151/pair#code=x', 'Away'));
+  const dialog = await until(async () => { const page = await panel(); return await page.getByRole('heading', { name: 'Device unavailable' }).count() && page; }, 'the offline panel');
   await shot(dialog, 'offline');
+  await dialog.getByRole('button', { name: 'Back to profiles' }).click();
+  assert.equal(await dialog.locator('.profile-item').count(), 2, 'a device is not listed as a profile');
   await dismiss(dialog.getByRole('button', { name: 'Close' }));
+  await until(async () => (await windows())[0].title === 'dispatch · Client', 'the last profile');
+}
+
+const askDelete = async (dialog, label) => { await dialog.getByRole('button', { name: 'Delete Client', exact: true }).click(); await dialog.getByText('Code in your own repositories').waitFor(); await shot(dialog, 'delete'); await dismiss(dialog.getByRole('button', { name: label })); };
+const result = heading => until(async () => { const page = await panel(); return await page.getByRole('heading', { name: heading }).count() && page; }, heading);
+
+// The trash of whoever runs this is left alone: its place is taken by a folder of the test.
+async function deleteProfile() {
+  const { id } = JSON.parse(readFileSync(join(data, 'profiles.json'), 'utf8')).profiles.find(profile => profile.name === 'Client'), directory = join(data, 'Profiles', id);
+  await app.evaluate(({ shell }) => { globalThis.trashed = []; shell.trashItem = async () => { throw new Error('no trash here'); }; });
+  await (await workspace('Client')).getByRole('button', { name: /Switch profile/ }).click();
+  await askDelete(await panel(), 'Delete profile');
+  const failed = await result('Client was not deleted');
+  assert.ok(existsSync(join(directory, 'dispatch.sqlite')) || existsSync(directory), 'a failed delete keeps the data');
+  await dismiss(failed.getByRole('button', { name: 'Close' }).last());
+  await panelClosed();
+  await app.evaluate(({ shell }, target) => { const { renameSync } = process.getBuiltinModule('node:fs'); shell.trashItem = async path => { globalThis.trashed.push(path); renameSync(path, target); }; }, join(data, 'Browser', 'trashed'));
+  await (await workspace('This PC')).getByRole('button', { name: /Switch profile/ }).click();
+  await askDelete(await panel(), 'Delete profile');
+  const done = await result('Profile deleted');
+  assert.match(await done.getByRole('status').textContent(), /Client was moved to the trash/);
+  await shot(done, 'deleted');
+  await dismiss(done.getByRole('button', { name: 'Done' }));
+  await panelClosed();
+  assert.deepEqual(await app.evaluate(() => globalThis.trashed), [directory]);
+  assert.equal(existsSync(directory), false);
   await until(async () => (await windows())[0].title === 'dispatch · This PC', 'the first profile');
 }
 
@@ -140,7 +163,7 @@ async function start() {
 
 async function smoke() {
   const first = await start();
-  for (const step of [switchProfiles, offlineServer, links, attention, terminal, closeToTray, quit]) {
+  for (const step of [switchProfiles, offlineDevice, deleteProfile, links, attention, terminal, closeToTray, quit]) {
     const began = Date.now();
     await step(first);
     console.log(`${step.name}: ${Date.now() - began} ms`);

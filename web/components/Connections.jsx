@@ -8,7 +8,7 @@ import { SwitchRow } from '@/components/Switch';
 import { providers } from '@/lib/providers.mjs';
 import { api, useWorkspace } from '@/lib/workspace';
 
-const providerIcons = { codex: Terminal, claude: Sparkles, cursor: MousePointer2, opencode: Code, pi: Bot };
+export const providerIcons = { codex: Terminal, claude: Sparkles, cursor: MousePointer2, opencode: Code, pi: Bot };
 export const agentProviders = providers.filter(provider => provider.id !== 'local-models');
 
 const refreshWorkspace = () => window.dispatchEvent(new Event('dispatch-refresh'));

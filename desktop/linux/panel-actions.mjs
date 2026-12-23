@@ -1,50 +1,45 @@
-import { addProfile, forgetProfile, renameProfile } from './profiles.mjs';
+import { addProfile, localProfiles, renameProfile, selectedProfile } from './profiles.mjs';
+
+function chosen(host, id) {
+  const profile = localProfiles(host.catalog).find(item => item.id === id);
+  if (!profile) throw new Error('Reopen Profiles and try again.');
+  return profile;
+}
 
 const actions = {
   resize: () => {},
   close: async (host, window) => {
     const failed = window.page?.failed && window.profile.origin;
     window.closePanel();
-    if (failed) await host.open(host.catalog.profiles[0], window);
+    if (failed) await host.open(selectedProfile(host.catalog), window);
   },
-  select: async (host, window, { id }) => {
-    const profile = host.catalog.profiles.find(item => item.id === id);
-    if (!profile) throw new Error('Reopen Profiles and try again.');
+  select: (host, window, { id }) => host.open(chosen(host, id), window),
+  retry: (host, window) => host.open(window.profile, window),
+  settings: (_host, window) => { window.closePanel(); return window.page.view.webContents.loadURL(`${window.page.origin}/setup/profiles`); },
+  signout: (_host, window) => { window.closePanel(); signOut(window); },
+  local: async (host, window, { name }) => {
+    const { catalog, profile } = addProfile(host.catalog, { name });
+    host.save(catalog);
     await host.open(profile, window);
   },
-  retry: (host, window) => host.open(window.profile, window),
-  sharing: (_host, window) => { window.closePanel(); return window.page.view.webContents.loadURL(`${window.page.origin}/setup#sharing`); },
-  signout: (_host, window) => { window.closePanel(); signOut(window); },
-  forget: async (host, window) => {
-    const { profile } = window;
-    host.save(forgetProfile(host.catalog, profile.id));
-    await host.open(host.catalog.profiles[0], window);
-    await host.erase(profile);
-  },
-  local: (host, window, { name }) => add(host, window, { name }),
-  server: (host, window, { name, address }) => add(host, window, { name, address: String(address ?? '') }),
-  rename: (host, window, { name }) => {
-    host.save(renameProfile(host.catalog, window.profile.id, name));
-    host.renamed(host.catalog.profiles.find(profile => profile.id === window.profile.id));
+  rename: (host, window, { id, name }) => {
+    host.save(renameProfile(host.catalog, chosen(host, id ?? window.profile.id).id, name));
+    host.renamed(host.catalog.profiles.find(profile => profile.id === (id ?? window.profile.id)));
     window.closePanel();
   },
+  report: (host, _window, { id }) => host.removal(chosen(host, id)),
+  delete: (host, window, { id, erase, permanent }) => host.removeProfile(chosen(host, id), window, { erase: erase === true, permanent: permanent === true }),
 };
-
-async function add(host, window, fields) {
-  const { catalog, profile } = addProfile(host.catalog, fields);
-  host.save(catalog);
-  await host.open(profile, window);
-}
 
 function signOut(window) {
   if (!window.profile.origin || window.page.failed) return;
   window.page.view.webContents.executeJavaScript("(() => { const form = document.createElement('form'); form.method = 'post'; form.action = '/disconnect'; document.body.append(form); form.submit(); })()").catch(() => {});
 }
 
-// Returns the problem to show, or null when the action worked.
+// Returns the problem to show, or what the panel asked for.
 export async function panelAction(host, window, data) {
   const action = Object.hasOwn(actions, data?.action) ? actions[data.action] : null;
-  if (!action) return 'Unknown profile action.';
-  try { await action(host, window, data); return null; }
-  catch (error) { return error.message; }
+  if (!action) return { problem: 'Unknown profile action.' };
+  try { return { value: await action(host, window, data) ?? null }; }
+  catch (error) { return { problem: error.message }; }
 }

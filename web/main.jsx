@@ -22,6 +22,9 @@ import { Home } from '@/pages/Home';
 import { Project } from '@/pages/Project';
 import { SharedChat } from '@/pages/SharedChat';
 import { ChatList } from '@/components/chats/ChatList';
+import { Profiles } from '@/pages/Profiles';
+import { Devices } from '@/pages/Devices';
+import { JoinRequests } from '@/components/devices/JoinRequests';
 import { Workflows } from '@/pages/Workflows';
 import { Sessions, DetachedPanel } from '@/pages/Sessions';
 import './styles.css';
@@ -46,6 +49,8 @@ function route(path, finishSetup, desktop) {
   if (path === '/setup') return <Setup/>;
   if (path === '/setup/keyboard') return <Keyboard/>;
   if (path === '/setup/integrations') return <Integrations/>;
+  if (desktop && path === '/setup/profiles') return <Profiles/>;
+  if (desktop && path === '/setup/devices') return <Devices/>;
   if (path === '/brain') return <Brain/>;
   if (run) {
     const panel = desktop && path.startsWith('/chat/') && new URLSearchParams(location.search).get('panel');
@@ -68,6 +73,7 @@ function useFirstRun(path) {
 const movedSettingsTabs = { providers: 'providers', connectors: 'connectors', models: 'models', 'local-models': 'models' };
 
 function redirectMovedSettings() {
+  if (location.pathname === '/setup' && location.hash === '#sharing') return history.replaceState(history.state, '', '/setup/profiles');
   const moved = location.pathname === '/setup' && movedSettingsTabs[location.hash.slice(1)];
   if (moved) history.replaceState(history.state, '', `/setup/integrations#${moved}`);
 }
@@ -78,7 +84,7 @@ function App() {
   useAttention();
   if (!loaded && (path.startsWith('/chat/') || ['/', '/sessions', '/director', '/workflows', '/activity'].includes(path))) return <main className="desk-empty" role="status">Connecting to Dispatch…</main>;
   if (state.desktop && path !== '/welcome') return <div className="desktop-shell">
-    <DesktopNav path={path}/>{route(path, firstRun.finish, true)}<WhatsNew/>
+    <DesktopNav path={path}/>{route(path, firstRun.finish, true)}<JoinRequests/><WhatsNew/>
   </div>;
   return <>{path !== '/welcome' && <AppHeader path={path}/>}{route(path, firstRun.finish, state.desktop)}<WhatsNew/>{firstRun.revealing && <SetupReveal onDone={firstRun.revealed}/>}</>;
 }

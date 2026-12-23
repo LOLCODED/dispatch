@@ -12,6 +12,13 @@ export function onProfileName(listener) {
 
 export const canSwitchProfiles = () => Boolean(electron() || webkit()?.profiles);
 export const showProfiles = () => electron() ? electron().showProfiles() : webkit()?.profiles.postMessage('show');
+// A server's own screen stays in this window where the app can come back from it, and opens in a browser otherwise.
+export function openDevice(origin, url, name) {
+  if (electron()?.openDevice) return electron().openDevice(origin, url, name);
+  if (webkit()?.device) return webkit().device.postMessage({ origin, url });
+  window.open(url, '_blank', 'noopener');
+}
+export const forgetDevice = origin => electron()?.forgetDevice?.(origin) ?? webkit()?.device?.postMessage({ forget: origin });
 export const lacksDictation = () => Boolean(electron());
 export const reportAttention = status => electron()?.attention(status);
 export const sendToPanelHost = data => window.dispatchPanel ? window.dispatchPanel.send(data) : webkit().panel.postMessage(data);

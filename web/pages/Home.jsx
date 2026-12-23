@@ -27,6 +27,8 @@ import { ComposerTips } from '@/components/work/ComposerTips';
 import { CommandTextarea } from '@/components/CommandTextarea';
 import { widgetCommand } from '../../src/widget-layout.mjs';
 import { useReducedMotionConfig } from 'motion/react';
+import { DeviceNote, DevicePicker } from '@/components/devices/DevicePicker';
+import { useDevices } from '@/lib/devices';
 import { onCompose, useHomeWidgets } from '@/lib/widgets';
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 function Composer({ state, workspace, taskRef, children, quiet }) {
@@ -42,6 +44,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
     [access, setAccess] = useState(''),
     [model, setModel] = useState(() => savedModel?.model ? savedModel : null);
   const pendingModel = useRef(null);
+  const devices = useDevices(), [device, setDevice] = useState(''), server = devices.usable.find(item => item.origin === device);
   const [busy, setBusy] = useState(false),
     [error, fail] = useState(''),
     [topic, setReply] = useState(null);
@@ -66,10 +69,10 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   const selected = state.projects.find((p) => p.id === projectId);
   const effectiveAccess = access || (['worktrees', 'full'].includes(selected?.access) ? selected.access : state.accessMode);
   const elevated = effectiveAccess === 'full' && !['answer', 'search'].includes(mode);
-  const models = state.modelCatalog?.models ?? [];
+  const models = (server ? server.models : state.modelCatalog?.models) ?? [];
   const learned = state.modelSuggestions?.[projectId];
   const fallback = learned?.mode === 'auto' ? learned : state.modelDefault;
-  const effectiveModel = model ?? fallback;
+  const effectiveModel = model ?? (server ? null : fallback);
   const displayModel = models.find(m => modelKey(m) === modelKey(effectiveModel))?.displayName || effectiveModel?.model;
   const source = learned?.mode === 'auto' ? 'Repository preference' : fallback?.source === 'tier' ? 'First tier' : 'Provider default';
   const origin = !model ? source : model === savedModel ? 'Composer default' : 'Selected here';
@@ -109,6 +112,14 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         const rows = await api('/api/director/search?q=' + encodeURIComponent(request.input));
         const matches = rows.filter(row => state.runs.some(run => run.id === row.id));
         show({ message: matches.length ? 'Matching work' : 'No matching work.', rows: matches });
+        return;
+      }
+      if (server && !reply) {
+        const sent = await api('/api/devices/chats', { origin: device, input: request.input, kind: mode === 'search' ? 'auto' : mode, projectId: request.projectId, workspaceId, access: request.access, execution: request.execution, ...attachments.payload() });
+        edit('');
+        attachments.clear();
+        refresh();
+        navigate('/shared/' + sent.chat);
         return;
       }
       let next;
@@ -265,10 +276,11 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         {mode !== 'search' && <AttachButton attachments={attachments} disabled={busy}/>}
         {reply && current && <RunModel key={current.id} run={current} disabled={busy || waiting}
           flushRef={pendingModel} onError={fail} onUpdate={refresh}/>}
+        {!reply && mode !== 'search' && <DevicePicker value={device} disabled={busy} onChange={value => { setDevice(value); setModel(value ? null : savedModel?.model ? savedModel : null); fail(''); }}/>}
         {!reply && <Popover.Root open={advanced} onOpenChange={options}>
           <Popover.Trigger type="button" aria-label="Options" title={mode === 'search' ? 'Search history' : details + ' · Options'}>
             <SlidersHorizontal size={16}/>
-            <span className="composer-model-name">{mode === 'auto' ? displayModel || 'Options' : mode === 'search' ? 'Search' : mode === 'answer' ? 'Read only' : 'Delegate'}</span>
+            <span className="composer-model-name">{mode === 'auto' ? displayModel || (server ? 'Default model' : 'Options') : mode === 'search' ? 'Search' : mode === 'answer' ? 'Read only' : 'Delegate'}</span>
             <ChevronDown size={13}/>
           </Popover.Trigger>
           <Popover.Portal><Popover.Content side="top" align="start" collisionPadding={10} sideOffset={10}
@@ -309,7 +321,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
                 ))}
               </SearchSelect>
               <ModelPicker label="Model" title={details} models={models} value={model} disabled={busy}
-                defaultLabel={[source, models.find(m => modelKey(m) === modelKey(fallback))?.displayName || fallback?.model || (fallback?.provider && providerName(fallback.provider))].filter(Boolean).join(' · ')}
+                defaultLabel={server ? `${server.name}’s own default` : [source, models.find(m => modelKey(m) === modelKey(fallback))?.displayName || fallback?.model || (fallback?.provider && providerName(fallback.provider))].filter(Boolean).join(' · ')}
                 onChange={value => { setModel(value); ask(null); }}/>
               <small className="col-span-full px-2.5 pb-1">
                 {model ? origin + '. ' : 'Auto follows saved preferences, regardless of task difficulty. '}
@@ -404,6 +416,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
           </div>
         </section>
       )}
+      {!reply && mode !== 'search' && <DeviceNote value={device}/>}
       <Problem>{speechError}</Problem>
       {error && (
         <p role="alert">

@@ -1,3 +1,4 @@
+import { hostname } from 'node:os';
 import { InputError } from '../engine.mjs';
 import { appProfiles } from './app-profiles.mjs';
 import { removalReport } from './removal.mjs';
@@ -58,7 +59,7 @@ export async function devicesRoute(devices, req, path, readBody, limit) {
   if (chat) return [201, await servers.submit(input)];
 }
 
-export function overview({ servers, joining, sync, host }) {
-  if (host) return { server: { name: sync.device.name, origin: host.origin.origin, runs: sync.limit }, asks: host.requests.list() };
-  return { servers: servers.overview(), screens: servers.screens(), chats: servers.chats(), profiles: appProfiles(sync.engine.dataDir).profiles, joining: joining.status().joining };
+export function overview({ servers, joining, sync, host, live }) {
+  if (host) return { server: { name: sync.device.name, origin: host.origin.origin, runs: sync.limit, account: live.settingsRegistry.get('devices.account') }, asks: host.requests.list() };
+  return { servers: servers.overview(), screens: servers.screens(), chats: servers.chats(), profiles: appProfiles(sync.engine.dataDir).profiles, joining: joining.status().joining, suggestedName: hostname().slice(0, 60) };
 }

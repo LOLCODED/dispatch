@@ -362,6 +362,7 @@ a.board-title:hover { text-decoration:underline; text-underline-offset:4px; text
 .menu-item[data-highlighted], .menu-item[data-state=open] { background:var(--secondary); }
 .menu-item[data-disabled] { color:var(--muted-foreground); cursor:default; }
 .menu-label { margin:0; padding:6px 10px 4px; font-size:10px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted-foreground); }
+.menu-label { padding:6px 9px 5px; font-size:var(--text-caption); color:var(--muted-foreground); }
 .menu-separator { height:1px; margin:4px 0; background:var(--border); }
 .menu-chevron { color:var(--muted-foreground); }
 

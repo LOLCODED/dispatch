@@ -1,8 +1,10 @@
-import { app, dialog, ipcMain, Menu, Notification } from 'electron';
+import { app, dialog, ipcMain, Menu, Notification, shell } from 'electron';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { panelAction } from './panel-actions.mjs';
-import { dataRoot, profileDirectory, readCatalog, saveCatalog, selectedProfile } from './profiles.mjs';
+import { discard, otherProfile, outcome, removalReport, restoreStaged, retire } from './profile-removal.mjs';
+import { dataRoot, deviceScreen, dropProfile, forgetScreen, profileDirectory, readCatalog, saveCatalog, selectedProfile } from './profiles.mjs';
+import { sameOrigin } from './navigation.mjs';
 import { connectService, quitServices, quitWarning, runningEndpoint } from './service.mjs';
 import { DesktopTray } from './tray.mjs';
 import { profileSession, WorkspaceWindow } from './workspace-window.mjs';
@@ -11,6 +13,7 @@ const root = resolve(import.meta.dirname, '../..'), resources = join(root, 'dist
 
 class Desktop {
   resources = resources;
+  data = data;
   windows = new Set();
   endpoints = new Map();
   waiting = new Map();
@@ -18,6 +21,7 @@ class Desktop {
   quitting = false;
 
   start() {
+    restoreStaged(data);
     this.catalog = readCatalog(data);
     this.node = readFileSync(join(resources, 'node-path'), 'utf8').trim();
     this.tray = new DesktopTray(this);
@@ -71,7 +75,7 @@ class Desktop {
     this.open(window?.profile ?? selectedProfile(this.catalog), window).catch(error => this.fail(error));
   }
 
-  remember(profile) { if (this.catalog.current !== profile.id) this.save({ ...this.catalog, current: profile.id }); }
+  remember(profile) { if (!profile.origin && this.catalog.current !== profile.id) this.save({ ...this.catalog, current: profile.id }); }
 
   focused(window) {
     this.last = window;
@@ -93,11 +97,48 @@ class Desktop {
 
   renamed(profile) { for (const window of this.windows) window.rename(profile); }
 
-  async erase(profile) {
+  async erase(profile, { data: clear = true } = {}) {
     for (const window of this.windows) window.profile?.id === profile.id ? window.window.destroy() : window.forget(profile.id);
     this.waiting.delete(profile.id);
     this.refreshTray();
-    await profileSession(profile).clearStorageData();
+    if (clear) await profileSession(profile).clearStorageData();
+  }
+
+  async removal(profile) {
+    const endpoint = await this.service(profile);
+    this.endpoints.set(profile.id, endpoint);
+    return removalReport(endpoint);
+  }
+
+  // The window moves to another profile first, so there is always one open, and it stays on this one if that fails.
+  async removeProfile(profile, window, choices) {
+    const catalog = dropProfile(this.catalog, profile.id), next = otherProfile(this.catalog, profile.id);
+    if (window.profile.id === profile.id) await this.open(next, window);
+    await window.openPanel('deleting', '', profile);
+    try {
+      const result = await retire(await this.service(profile), choices);
+      this.endpoints.delete(profile.id);
+      await this.erase(profile, { data: false });
+      await discard(data, profile, { trash: path => shell.trashItem(path), permanent: choices.permanent });
+      this.save(catalog);
+      await profileSession(profile).clearStorageData();
+      await window.openPanel('deleted', outcome(profile.name, result, choices), profile);
+    } catch (error) { await window.openPanel('not-deleted', error.message, profile); }
+  }
+
+  async openDevice(window, { origin, url, name }) {
+    if (window.profile.origin || !sameOrigin(url, origin)) return;
+    const { catalog, profile } = deviceScreen(this.catalog, { origin, name });
+    if (catalog !== this.catalog) this.save(catalog);
+    const signedIn = await profileSession(profile).cookies.get({ url: profile.origin, name: '__Host-dispatch' });
+    await this.open(profile, window, signedIn.length ? undefined : url);
+  }
+
+  async forgetDevice(window, origin) {
+    const screen = this.catalog.profiles.find(profile => profile.origin && sameOrigin(profile.origin, origin));
+    if (window.profile.origin || !screen) return;
+    this.save(forgetScreen(this.catalog, screen.id));
+    await this.erase(screen);
   }
 
   shortcut(action) {
@@ -149,11 +190,13 @@ function listen(desktop) {
   const windowOf = contents => [...desktop.windows].find(window => window.owns(contents)), panelOf = contents => [...desktop.windows].find(window => window.panel?.webContents === contents);
   const fromPage = event => event.senderFrame === event.sender.mainFrame && windowOf(event.sender);
   ipcMain.on('show-profiles', event => { if (fromPage(event)) windowOf(event.sender).openPanel(); });
+  ipcMain.on('open-device', (event, request) => { if (fromPage(event)) desktop.openDevice(windowOf(event.sender), request ?? {}).catch(error => desktop.fail(error)); });
+  ipcMain.on('forget-device', (event, origin) => { if (fromPage(event)) desktop.forgetDevice(windowOf(event.sender), origin).catch(error => desktop.fail(error)); });
   ipcMain.on('attention', (event, status) => { if (fromPage(event)) desktop.attention(event.sender, status ?? {}); });
   ipcMain.on('panel-state', event => { event.returnValue = panelOf(event.sender)?.panelState ?? null; });
   ipcMain.handle('panel', (event, request) => {
     const window = panelOf(event.sender);
-    return window ? panelAction(desktop, window, request) : 'Open Profiles to continue.';
+    return window ? panelAction(desktop, window, request) : { problem: 'Open Profiles to continue.' };
   });
   app.on('login', (event, contents, details, auth, reply) => {
     const token = desktop.credentials(contents, details, auth);

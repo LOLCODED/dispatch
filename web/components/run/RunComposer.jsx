@@ -11,6 +11,8 @@ import { useAction } from '@/lib/use-action';
 import { api, navigate, terminal } from '@/lib/workspace';
 import { acceptSuggestion, suggestedReply } from '@/lib/suggestion.mjs';
 import { ForgetCard } from '@/components/brain/ForgetCard';
+import { DeviceNote, DevicePicker } from '@/components/devices/DevicePicker';
+import { useDevices } from '@/lib/devices';
 import { parseCommand } from '@/lib/commands.mjs';
 import { useWorkspace } from '@/lib/workspace';
 import { submitOnShortcut } from '@/lib/keybinds.mjs';
@@ -53,10 +55,12 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
   const field = useId(), hint = field + '-hint';
   const [dictating, listen] = useState(false);
   const [forget, setForget] = useState(null), [savedTask, setSavedTask] = useState('');
+  const devices = useDevices(), [device, setDevice] = useState(''), server = devices.usable.find(item => item.origin === device);
   const { state } = useWorkspace(), { keybinds } = usePreferences(), command = question ? null : parseCommand(draft);
   const { busy, error, setError, perform, question: choice, setQuestion } = useAction(), drop = useReferenceDrop(setDraft);
   const attachments = useAttachments(`run:${run.id}`, setError), reading = attachments.documents.reading;
   const mode = composerMode(run), locked = mode === 'handoff', canSend = mode === 'followup' || mode === 'interrupt', suggestion = mode === 'followup' && !(state.desktop && run.kind === 'answer') ? suggestedReply(run) : null;
+  const movable = state.desktop && mode === 'followup' && !question;
   const conversation = state.desktop && run.kind === 'answer' && mode === 'followup';
   const [preview, setPreview] = useState(null), [lookup, setLookup] = useState(null);
   const [actionLabel, setActionLabel] = useState('');
@@ -91,6 +95,13 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
     if (command?.name === 'todo') { perform(async () => { if (!command.text) throw new Error('Describe the task after /todo.'); const task = await api('/api/tasks', { projectId: run.projectId, input: command.text, sourceRunId: run.id, ...savedTaskImages(attachments) }); setDraft(''); attachments.clear(); setSavedTask(task.title); window.dispatchEvent(new Event('dispatch-refresh')); }); return; }
     if (command) { if (!command.text) { navigate('/brain'); return; } perform(async () => { const result = await api('/api/brain/forget', { text: command.text, projectId: run.projectId }); setForget({ query: command.text, matches: result.matches }); }); return; }
     if (!canSend || !draft.trim() || reading) return;
+    if (server && movable) return perform(async () => {
+      const sent = await api('/api/devices/chats', { origin: device, input: draft, chat: run.id, kind: run.conversational || run.kind === 'answer' ? 'auto' : 'change', ...attachments.payload() });
+      setDraft('');
+      attachments.clear();
+      window.dispatchEvent(new Event('dispatch-refresh'));
+      navigate(`/shared/${sent.chat}`);
+    });
     perform(async () => {
       if (canPreview && !attachments.any && await checkAction(draft, undefined, true)) return;
       await pendingModel.current?.();
@@ -115,8 +126,9 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
       <button type="button" key={item.id} disabled={busy} onClick={() => perform(() => checkAction(lookup.input, item.id))}>{item.name}</button>)}</div>}
     <div className="composer-bar">
       <div className="composer-pickers">
-        {run.kind !== 'landing' && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError} flushRef={pendingModel}/>}
-        {conversation && <small className="muted" title={run.conversational
+        {movable && <DevicePicker value={device} onChange={setDevice} disabled={busy}/>}
+        {run.kind !== 'landing' && !server && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError} flushRef={pendingModel}/>}
+        {conversation && !server && <small className="muted" title={run.conversational
           ? 'This turn investigates with read-only access. A change request can acquire a worktree. Connected actions have their own permissions.'
           : 'This conversation was opened for read-only questions.'}>{run.conversational ? 'Read-only turn' : 'Read only'}</small>}
       </div>
@@ -135,6 +147,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
         <SubmitButton mode={mode} command={command} question={question} disabled={busy || dictating || locked || (command ? command.name === 'todo' && !command.text : !canSend || !draft.trim() || reading)}/>
       </div>
     </div>
+    {movable && <DeviceNote value={device}/>}
     {savedTask && <p className="muted" role="status">Saved to Todo: {savedTask}</p>}
     <Problem>{error}</Problem>
   </form></>;

@@ -1,5 +1,6 @@
 import { app, Menu, nativeImage, Tray } from 'electron';
 import { join } from 'node:path';
+import { localProfiles } from './profiles.mjs';
 
 export const needsYou = count => count === 1 ? '1 needs you' : `${count} need you`;
 
@@ -22,7 +23,7 @@ export class DesktopTray {
       { label: count > 0 ? `Open dispatch · ${needsYou(count)}` : 'Open dispatch', click: () => this.host.reveal() },
       { label: 'New window', click: () => this.host.shortcut('window') },
       { type: 'separator' },
-      ...catalog.profiles.map(profile => ({ label: profile.name, type: 'radio', checked: profile.id === catalog.current, click: () => this.host.openFromMenu(profile) })),
+      ...localProfiles(catalog).map(profile => ({ label: profile.name, type: 'radio', checked: profile.id === catalog.current, click: () => this.host.openFromMenu(profile) })),
       { type: 'separator' },
       { label: 'Quit dispatch', click: () => this.host.shortcut('quit') },
     ]));

@@ -36,8 +36,7 @@
     "web/pages/Home.jsx": 12,
     "web/pages/Integrations.jsx": 1,
     "web/pages/Sessions.jsx": 3,
-    "web/pages/Workflows.jsx": 6,
-    "web/profile-panel.jsx": 6
+    "web/pages/Workflows.jsx": 6
   },
   "own-dialog": {
     "web/components/ChangelogDialog.jsx": 1,

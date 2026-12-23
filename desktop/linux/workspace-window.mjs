@@ -1,5 +1,6 @@
 import { BaseWindow, nativeTheme, session, shell, WebContentsView } from 'electron';
 import { join } from 'node:path';
+import { appProfiles } from '../../src/devices/app-profiles.mjs';
 import { externalAddress, sameOrigin, shellShortcut } from './navigation.mjs';
 import { primaryId } from './profiles.mjs';
 
@@ -41,7 +42,7 @@ export class WorkspaceWindow {
     this.closePanel();
     let page = this.pages.get(profile.id);
     if (page?.view.webContents.isDestroyed()) { this.pages.delete(profile.id); page = null; }
-    const load = !page || page.origin !== origin || page.failed;
+    const load = !page || page.origin !== origin || page.failed || address !== origin;
     page ??= this.addPage(profile);
     if (this.page && this.page !== page) this.page.view.setVisible(false);
     Object.assign(page, { origin, failed: false });
@@ -107,14 +108,15 @@ export class WorkspaceWindow {
     });
   }
 
-  async openPanel(screen = 'list', problem = '') {
+  async openPanel(screen = 'list', problem = '', target = null) {
     this.closePanel();
     if (!this.page) return;
     const dark = await this.dark();
     if (this.window.isDestroyed() || this.panel) return;
     const panel = new WebContentsView({ webPreferences: { partition: 'profile-panel', preload: join(here, 'panel-preload.cjs') } });
     this.panel = panel;
-    this.panelState = { ...this.host.catalog, current: this.profile.id, screen, problem, dark, device: 'PC', canShare: true };
+    const listed = appProfiles(this.host.data).profiles, profiles = listed.length ? listed : this.host.catalog.profiles.map(profile => ({ ...profile, place: 'Only on this computer' })), device = this.profile.origin ? { name: this.profile.name, host: new URL(this.profile.origin).host } : null;
+    this.panelState = { profiles: profiles.map(({ id, name, place, stored }) => ({ id, name, place, stored: Boolean(stored) })), current: this.profile.id, screen, problem, target, dark, onDevice: device };
     panel.setBackgroundColor('#00000000');
     panel.webContents.on('will-navigate', event => event.preventDefault());
     panel.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

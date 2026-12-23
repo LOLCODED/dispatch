@@ -14,6 +14,7 @@ export function DropdownMenuItem({ className, ...props }) {
   return <Primitive.Item className={cn('menu-item', className)} {...props}/>;
 }
 
+export const DropdownMenuLabel = props => <Primitive.Label className="menu-label" {...props}/>;
 export function DropdownMenuSeparator() { return <Primitive.Separator className="menu-separator"/>; }
 
 export function DropdownMenuSubTrigger({ className, children, ...props }) {

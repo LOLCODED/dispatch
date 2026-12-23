@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Dialog } from 'radix-ui';
-import { MessageSquare, Plus, SquareTerminal, Workflow, Search, Settings, PanelLeft, Puzzle, X, Laptop, Server, ChevronsUpDown, LogOut } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useDevices } from '@/lib/devices';
+import { MessageSquare, Plus, SquareTerminal, Workflow, Search, Settings, PanelLeft, Puzzle, X, CircleUserRound, Server, Undo2, ChevronsUpDown, LogOut } from 'lucide-react';
 import { needsAttention, workflowKey } from '../../src/workflow-definition.mjs';
 import { Logo } from './Logo';
 import { extensionPath } from './ExtensionFrame';
@@ -161,12 +163,17 @@ export function DesktopNav({ path }) {
 function ProfileControl({ hosted }) {
   const [name, setName] = useState(profileName);
   useEffect(() => onProfileName(() => setName(profileName())), []);
+  const { server } = useDevices();
+  if (canSwitchProfiles() && hosted) {
+    const place = server?.name ?? location.host;
+    return <Button variant="ghost" className="profile-switch" aria-haspopup="dialog" title={`This is ${place}’s own screen. Go back to your profiles`} onClick={showProfiles}>
+      <Server size={18}/><span>On {place}</span><Undo2 size={14}/></Button>;
+  }
   if (canSwitchProfiles() && name) {
-    const Icon = hosted ? Server : Laptop;
     return <button className="profile-switch" aria-haspopup="dialog" aria-label={'Switch profile · ' + name}
-      title={name + (hosted ? ' · ' + location.host : ' · Local') + ' · Switch profile'}
+      title={`Profile: ${name}. Switch, rename or delete profiles`}
       onClick={showProfiles}>
-      <Icon size={18}/><span>{name}</span><ChevronsUpDown size={14}/>
+      <CircleUserRound size={18}/><span>{name}</span><ChevronsUpDown size={14}/>
     </button>;
   }
   if (!hosted) return null;

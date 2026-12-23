@@ -79,6 +79,30 @@ function remoteRow(thread, { groups }) {
   };
 }
 
+const isOver = progress => ['done', 'failed'].includes(progress?.phase);
+export const asksHere = ({ state, progress }) => state === 'failed' || progress?.phase === 'blocked' || Boolean(progress?.run?.question);
+
+// A chat on its way to a server, or running there, before its first turn is back.
+function sentRow(chat, { groups }) {
+  const { id, title, repository, device, createdAt } = chat, needs = asksHere(chat);
+  return {
+    key: `device-${id}`, sent: true, href: `/shared/${chat.chat ?? id}`, runId: id, title, repositories: [repository].filter(Boolean), home: sharedHome(chat.project ?? null, groups), pinned: false, settled: false, device,
+    needs, working: !needs && !isOver(chat.progress), fresh: false, entry: { chain: [{ id: chat.chat ?? id }, { id }], item: {}, latest: { id, finishedAt: new Date(createdAt).toISOString() } },
+  };
+}
+
+function withSent(rows, context) {
+  const chats = context.sent ?? [], find = row => chats.findLast(chat => row.entry.chain.some(run => run.id === chat.chat) || chat.chat && chat.chat === row.shared), taken = new Set();
+  const marked = rows.map(row => {
+    const chat = find(row);
+    if (!chat) return row;
+    taken.add(chat.id);
+    const { needs, working, href } = sentRow(chat, context);
+    return { ...row, needs, working, href, device: chat.device };
+  });
+  return [...marked, ...chats.filter(chat => !taken.has(chat.id)).map(chat => sentRow(chat, context))];
+}
+
 const withChoices = (row, thread, { groups }) => ({
   ...row, pinned: thread.pinned, settled: thread.decided ? thread.settled : row.settled, ...(thread.named && { title: thread.title }), ...(thread.filed && { home: sharedHome(thread.project, groups) }),
 });
@@ -105,7 +129,7 @@ function sharedSections(rows) {
 
 // The sidebar: pinned chats, projects in the order you put them, then chats that belong to none.
 export function chatSections(entries, context) {
-  const rows = mergeShared(entries.filter(entry => entry.latest && !isLanding(entry)).map(entry => chatRow(entry, context)), context.threads, context)
+  const rows = withSent(mergeShared(entries.filter(entry => entry.latest && !isLanding(entry)).map(entry => chatRow(entry, context)), context.threads, context), context)
     .sort((a, b) => activityAt(b.entry) - activityAt(a.entry));
   const listed = rows.filter(row => !row.settled), pinned = listed.filter(row => row.pinned), rest = listed.filter(row => !row.pinned);
   const saved = context.groups.map(group => ({ ...group, repositories: names(group.projectIds, context.projects), automatic: false }));

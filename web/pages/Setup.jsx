@@ -1,13 +1,12 @@
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
 import { Slider } from 'radix-ui';
-import { ArrowUpRight, Bell, BellOff, ChevronsDown, Code, Database, FolderLock, FolderOpen, GitBranch, MessageCircleQuestion, Sparkles, HardDrive, House, Info, LayoutGrid, ScrollText, ListOrdered, MonitorSmartphone, Palette, ShieldCheck, MousePointer2, MousePointerClick, PanelBottomOpen, Square, SquareDashed, Volume1, Volume2 } from 'lucide-react';
+import { ArrowUpRight, Bell, BellOff, ChevronsDown, Code, Database, FolderLock, FolderOpen, GitBranch, MessageCircleQuestion, Sparkles, HardDrive, House, Info, LayoutGrid, ScrollText, ListOrdered, Palette, ShieldCheck, MousePointer2, MousePointerClick, PanelBottomOpen, Square, SquareDashed, Volume1, Volume2 } from 'lucide-react';
 import { SettingsLayout } from '@/components/SettingsLayout';
 import { SettingsTabs } from '@/components/SettingsTabs';
 import { StorageSettings } from '@/components/StorageSettings';
 import { ChangelogDialog } from '@/components/ChangelogDialog';
 import { IconButton } from '@/components/IconButton';
-import { SharingSettings } from '@/components/SharingSettings';
 import { SwitchRow } from '@/components/Switch';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/Select';
@@ -190,7 +189,6 @@ export function Setup() {
     { value: 'access', label: 'Agent access', icon: ShieldCheck, content: <AgentAccess busy={busy} onChange={mode => perform(async () => { await api('/api/access', { mode }); window.dispatchEvent(new Event('dispatch-refresh')); })} onSwitch={(key, value) => perform(async () => { await api('/api/settings', { key, value }); window.dispatchEvent(new Event('dispatch-refresh')); })}/> },
     { value: 'branches', label: 'Branches', icon: GitBranch, content: <Branches busy={busy} onChange={mode => perform(async () => { await api('/api/branch-naming', { mode }); window.dispatchEvent(new Event('dispatch-refresh')); })}/> },
     { value: 'queue', label: 'Queue', icon: ListOrdered, content: <Queue busy={busy} onChange={concurrency => perform(async () => { await api('/api/concurrency', { concurrency }); window.dispatchEvent(new Event('dispatch-refresh')); })}/> },
-    ...(state.desktop ? [{ value: 'sharing', label: 'Sharing', icon: MonitorSmartphone, content: <SharingSettings/> }] : []),
     { value: 'storage', label: 'Storage', icon: Database, content: <StorageSettings/> },
     { value: 'about', label: 'About', icon: Info, content: <About/> },
   ];
