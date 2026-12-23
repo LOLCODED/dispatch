@@ -103,7 +103,7 @@ export class Landings {
     const items = tasks.map(task => ({ runId: task.id, ticketId: task.ticketId, title: task.title, branch: task.branch, workspace: task.workspace, message: commitMessage(task), status: 'pending' }));
     // A landing never touches a plain folder: its own workspace is a worktree path even when the primary repository is a folder, and only Git lanes move.
     Object.assign(run, { kind: 'landing', branch: null, baseBranch: target, landing: { target, strategy, items, ...(push && { push }) }, linked, workspace: join(this.live.workspaceRoot, run.id), shadow: null });
-    if (push) await this.pushing.remotes(run);
+    if (push) await this.pushing.allowed(run);
     this.engine.runs.unshift(run);
     const where = [...(target ? [target] : []), ...linked.map(lane => `${lane.name} on ${lane.baseBranch}`)];
     this.engine.event(run, 'queued', `${push ? 'Pushing' : 'Landing'} ${tasks.length} task${tasks.length === 1 ? '' : 's'} ${onto} ${where.join(', ')} by ${strategy}, oldest first.`);

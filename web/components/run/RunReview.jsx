@@ -15,7 +15,7 @@ function Verification({ run, onChecks }) {
   return <div className="run-review-verification">
     {counts.passed ? <CircleCheck size={15} aria-hidden="true" className="run-review-passed"/> : <FlaskConical size={15} aria-hidden="true"/>}
     {checks.length && onChecks ? <button type="button" onClick={onChecks} aria-label="View recorded checks">{summary}</button> : <span>{summary || 'No check results recorded'}</span>}
-    {run.headSha && <code title={run.headSha}>{run.headSha.slice(0, 8)}</code>}
+    {run.headSha && !run.landed?.pushed && <code title={run.headSha}>{run.headSha.slice(0, 8)}</code>}
   </div>;
 }
 

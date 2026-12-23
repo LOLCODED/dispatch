@@ -159,7 +159,7 @@ Delivery hooks receive `change`, the facts of one tested change: `id`, `title`, 
 
 | Hook | Returns |
 |---|---|
-| `delivery.push(change, ctx)` | `{ remote? }` after pushing `change.branch`. dispatch has already refused an untested head. `change.branch` is the task's own branch, or the base branch when the owner clicked **Push to** it in the desktop app; then `workspace` holds the tested commit on top of the remote's newest one. Push `HEAD` there and never force: dispatch reads the remote again afterwards and brings in what moved |
+| `delivery.push(change, ctx)` | `{ remote?, commitUrl? }` (the pushed commit's web page) after pushing `change.branch`. dispatch has already refused an untested head. `change.branch` is the task's own branch, or the base branch when the owner clicked **Push to** it in the desktop app; then `workspace` holds the tested commit on top of the remote's newest one. Push `HEAD` there and never force: dispatch reads the remote again afterwards and brings in what moved |
 | `delivery.findPullRequest(change, ctx)` | The branch's existing pull request, or `null` |
 | `delivery.openPullRequest(change, ctx)` | The new pull request |
 | `delivery.describe(change, ctx)` | Nothing; rewrites the open pull request's description (used to link related pull requests) |

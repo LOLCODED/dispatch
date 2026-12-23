@@ -24,6 +24,12 @@ test('a sound connector passes, and so does the built-in one', async t => {
   assert.deepEqual(await problems(fileURLToPath(new URL('../src/connectors/github', import.meta.url))), []);
 });
 
+test('a delivery suggestion passes when it is one dispatch knows', async t => {
+  const suggesting = delivery => good.replace("name: 'Acme',", `name: 'Acme', suggests: { delivery: '${delivery}' },`);
+  assert.deepEqual((await checkConnector(await folder(t, { 'index.mjs': suggesting('push') }))).findings, []);
+  assert.match((await problems(await folder(t, { 'index.mjs': suggesting('force') })))[0], /does not load: .*suggests supports delivery: pull-request or push/);
+});
+
 test('each broken rule is named', async t => {
   const cases = [
     [{ 'index.mjs': 'export default () => ({})' }, /does not load/],

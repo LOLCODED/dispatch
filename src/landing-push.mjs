@@ -1,16 +1,24 @@
 import { git } from './local-tools.mjs';
 import { BranchPush, isAncestor } from './branch-push.mjs';
-import { changedPaths, lanes, moveTarget, restore, short } from './landing-lanes.mjs';
+import { homePath } from './folders.mjs';
+import { changedPaths, checkoutConflicts, checkoutOf, lanes, listed, moveTarget, restore, short } from './landing-lanes.mjs';
 import { memberRecipe } from './linked-repositories.mjs';
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+function stayedBehind(error) {
+  const files = String(error.message).split('\n').filter(line => line.startsWith('\t')).map(line => line.trim());
+  return files.length ? `the push also adds ${listed(files)}, which you have there and Git does not track` : 'Git could not move it forward';
+}
 const laneOwner = (landings, task, { lane }) => lane ? landings.memberOf(task, lane) : task;
 
 // A push is a landing on the remote's branch: it starts from what the remote holds, and the owner's own checkout only follows once the remote has taken the commit.
 export class LandingPush {
   constructor(landings) { this.landings = landings; this.live = landings.live; this.engine = landings.engine; this.branches = new BranchPush(landings.live); }
 
-  remotes(run) { return Promise.all(lanes(run).map(lane => this.branches.remote(lane))); }
+  allowed(run) {
+    for (const lane of lanes(run)) this.branches.requireSwitch(lane.project);
+    return Promise.all(lanes(run).map(lane => this.branches.remote(lane)));
+  }
 
   async fromRemote(run, signal) {
     for (const lane of lanes(run)) {
@@ -36,6 +44,7 @@ export class LandingPush {
       const result = await this.branches.push(run, lane, signal);
       if (result.moved) return 'moved';
       if (result.refused) { this.engine.transition(run, 'blocked', this.refusal(lane, result.refused, pushed)); return 'refused'; }
+      lane.commitUrl = result.commitUrl;
       pushed.push(`${lane.label} at ${short(lane.head)}`);
     }
     this.landings.record(run, all);
@@ -49,25 +58,30 @@ export class LandingPush {
 
   async finish(run, all) {
     const notes = [];
-    for (const lane of all) { const note = await this.follow(lane).catch(error => `Your local ${lane.label} was left as it is: ${error.message.split('\n')[0]}`); if (note) notes.push(note); }
+    for (const lane of all) {
+      const reason = await this.follow(lane).catch(stayedBehind);
+      if (reason) notes.push({ repository: lane.project.name, path: homePath(await checkoutOf(lane.root, lane.target) ?? lane.root), reason });
+    }
     const linked = all.filter(lane => lane.lane).map(({ lane, target, head }) => ({ projectId: lane.projectId, name: lane.name, target, commit: head }));
+    const shown = run.headSha ?? linked[0]?.commit, commitUrl = all.find(lane => lane.head === shown)?.commitUrl ?? null;
     for (const item of run.landing.items) {
       const task = this.engine.get(item.runId);
       item.status = 'landed';
-      task.landed = { runId: run.id, target: run.landing.target, commit: run.headSha, at: run.landing.landedAt, pushed: true, ...(linked.length && { linked }), ...(notes.length && { note: notes.join(' ') }) };
+      task.landed = { runId: run.id, target: run.landing.target, commit: run.headSha, at: run.landing.landedAt, pushed: true, commitUrl, ...(linked.length && { linked }), notes };
       await this.settle(task, all).catch(error => this.live.log(run, 'landing', `${item.ticketId} kept its own commits: ${error.message.split('\n')[0]}`));
     }
     await this.landings.removeLanes(run);
-    this.engine.transition(run, 'ready', [`Pushed ${plural(run.landing.items.length, 'task')} to ${all.map(lane => `${lane.label} at ${short(lane.head)}`).join(', ')}.`, ...notes].join(' '));
+    this.engine.transition(run, 'ready', [`Pushed ${plural(run.landing.items.length, 'task')} to ${all.map(lane => `${lane.label} at ${short(lane.head)}`).join(', ')}.`, ...notes.map(({ repository, reason }) => `Your checkout of ${repository} was left as it is: ${reason}.`)].join(' '));
   }
 
   // The remote already has the work, so a checkout that cannot simply move forward is left alone and explained.
-  async follow({ root, target, label, head }) {
+  async follow({ root, target, head }) {
     const local = await git(root, ['rev-parse', '--verify', `refs/heads/${target}^{commit}`]);
     if (local === head || await isAncestor(root, head, local)) return null;
-    if (!await isAncestor(root, local, head)) return `Your local ${label} has commits the remote does not, so it was left as it is.`;
-    await moveTarget({ root, target, head, baseSha: local, touched: new Set(await changedPaths(root, [local, head])) });
-    return null;
+    if (!await isAncestor(root, local, head)) return `${target} has commits you have not pushed`;
+    const touched = new Set(await changedPaths(root, [local, head])), { files } = await checkoutConflicts(root, target, touched);
+    if (files.length) return `it has uncommitted changes to ${listed(files)}`;
+    return moveTarget({ root, target, head, baseSha: local, touched }).then(() => null, stayedBehind);
   }
 
   // The chat goes on from what was pushed: its branch moves there unless someone edited the worktree by hand.

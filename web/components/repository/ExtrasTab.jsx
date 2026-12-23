@@ -7,7 +7,7 @@ import { useConnectorCatalog } from '@/components/Connections';
 import { effectiveAction, overridden, setAction, setSetting, setUsed, settingValue } from '@/lib/connectors.mjs';
 import { useWorkspace } from '@/lib/workspace';
 import { readyDelivery } from '../../../src/when-ready.mjs';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Ban, Cable, ChevronUp, Database, Eye, PenLine, Plus, Settings2, Trash2 } from 'lucide-react';
 import { Select } from '@/components/Select';
 import { IconButton } from '@/components/IconButton';
@@ -168,9 +168,18 @@ function ConnectorRows({ form, connector, update }) {
   const used = form.connectors?.[connector.id]?.enabled === true;
   return <>
     <li><SwitchRow label={`Use ${connector.name}`} description={connector.description} checked={used} onChange={enabled => update({ connectors: setUsed(form.connectors, connector, enabled) })}/></li>
-    {used && connector.actions.map(action => <li key={action.id} className="nested"><SwitchRow label={action.label} description={[action.description, action.access === 'write' ? 'Writes outside dispatch.' : null, overridden(form.connectors, connector, action) ? 'Differs from the default in Settings.' : null].filter(Boolean).join(' ')} checked={effectiveAction(form.connectors, connector, action)} onChange={value => update({ connectors: setAction(form.connectors, connector, action, value) })}/></li>)}
+    {used && connector.actions.map(action => <li key={action.id} id={`extras/${connector.id}/${action.id}`} className="nested"><SwitchRow label={action.label} description={[action.description, action.access === 'write' ? 'Writes outside dispatch.' : null, overridden(form.connectors, connector, action) ? 'Differs from the default in Settings.' : null].filter(Boolean).join(' ')} checked={effectiveAction(form.connectors, connector, action)} onChange={value => update({ connectors: setAction(form.connectors, connector, action, value) })}/></li>)}
     {used && connector.settings.map(setting => <ConnectorSetting key={setting.key} form={form} connector={connector} setting={setting} update={update}/>)}
   </>;
+}
+
+// A link such as #extras/<connector>/<action> leads to that switch, once the connectors have loaded.
+function useLinkedSwitch(loaded) {
+  useEffect(() => {
+    const row = loaded && location.hash.includes('/') && document.getElementById(location.hash.slice(1));
+    if (!row) return;
+    row.scrollIntoView({ block: 'center' }); row.querySelector('[role=switch]')?.focus({ focusVisible: true });
+  }, [loaded]);
 }
 
 function WhenReady({ form, update, connectors }) {
@@ -188,6 +197,7 @@ function WhenReady({ form, update, connectors }) {
 export function ExtrasTab({ form, update }) {
   const { state } = useWorkspace();
   const connectors = useConnectorCatalog().filter(connector => form.git || !connector.delivers);
+  useLinkedSwitch(connectors.length > 0);
   return <>
     {state.desktop && form.git && <WhenReady form={form} update={update} connectors={connectors}/>}
     <section className="tab-section"><ul className="row-list">

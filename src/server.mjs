@@ -99,7 +99,8 @@ const landingHandoff = landing => landing && (landing.landing.push ? 'pushing' :
 const handoffOf = (run, live) => live.openingPullRequests.has(run.id) ? 'publishing' : run.status === 'ready' ? landingHandoff(live.landings.landingOf(run)) : null;
 function pushView(run, live) {
   const project = live.projects.find(item => item.id === run.projectId) ?? run.project;
-  return { pushable: true, whenReady: readyDelivery(project, live.connectorList).delivery, pushProblem: live.landings.pushProblem(run) };
+  const off = repositoriesView(run).map(item => live.landings.pushing.branches.switchedOff(live.projects.find(saved => saved.id === item.projectId) ?? project)).find(Boolean) ?? null;
+  return { pushable: true, pushOff: off, whenReady: readyDelivery(project, live.connectorList).delivery, pushProblem: live.landings.pushProblem(run) };
 }
 function handoffView(run, live) {
   const handingOff = handoffOf(run, live), pushable = live.engine.desktop && !handingOff && landable(run) && !run.delivery?.pr;

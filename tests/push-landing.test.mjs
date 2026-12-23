@@ -9,7 +9,7 @@ import { landable } from '../src/landing.mjs';
 import { publishable } from '../src/pull-requests.mjs';
 import { taskState } from '../src/board-state.mjs';
 import { turnBody } from '../src/sync/collect.mjs';
-import { forgeDouble, forgeOn, publishWrites } from './forge-double.mjs';
+import { forgeDouble, forgeOn, pushesWithGit } from './forge-double.mjs';
 import { liveFixture, settle, temporaryRepository, unitCheck } from './live-double.mjs';
 
 const identity = ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com'];
@@ -110,14 +110,14 @@ test('uncommitted edits in the saved checkout survive a push that changes the sa
   const landing = await push(f, run);
   assert.equal(landing.status, 'ready', messages(landing)); assert.equal(await f.onRemote('value.txt'), 'changed');
   assert.equal(readFileSync(join(f.repo, 'value.txt'), 'utf8'), 'my own edit'); assert.equal(readFileSync(join(f.repo, 'scratch.txt'), 'utf8'), 'untracked');
-  assert.equal(await git(f.repo, ['rev-parse', 'main']), local); assert.match(run.landed.note, /left as it is: main has uncommitted changes to value\.txt/);
+  assert.equal(await git(f.repo, ['rev-parse', 'main']), local); assert.deepEqual(run.landed.notes, [{ repository: f.project.name, path: f.repo, reason: 'it has uncommitted changes to value.txt' }]);
 });
 
 test('an untracked file the push would overwrite keeps the checkout where it is', async t => {
   const f = await remoteFixture(t, { behavior: byText({ 'Add notes': writes({ 'value.txt': 'changed', 'notes.txt': 'pushed' }) }) }), run = await ready(f, 'Add notes');
   writeFileSync(join(f.repo, 'notes.txt'), 'mine');
   assert.equal((await push(f, run)).status, 'ready');
-  assert.equal(readFileSync(join(f.repo, 'notes.txt'), 'utf8'), 'mine'); assert.match(run.landed.note, /left as it is/);
+  assert.equal(readFileSync(join(f.repo, 'notes.txt'), 'utf8'), 'mine'); assert.match(run.landed.notes[0].reason, /^the push also adds notes\.txt, which you have there/);
 });
 
 test('local commits that were never pushed are neither published nor moved', async t => {
@@ -125,7 +125,7 @@ test('local commits that were never pushed are neither published nor moved', asy
   writeFileSync(join(f.repo, 'private.txt'), 'not yet'); await git(f.repo, ['add', '-A']); await git(f.repo, [...identity, 'commit', '-m', 'Not pushed yet']);
   const local = await git(f.repo, ['rev-parse', 'main']), landing = await push(f, run);
   assert.equal(landing.status, 'ready', messages(landing)); assert.deepEqual(await f.subjects(), [run.title, 'Initial']);
-  assert.equal(await git(f.repo, ['rev-parse', 'main']), local); assert.match(run.landed.note, /commits the remote does not/);
+  assert.equal(await git(f.repo, ['rev-parse', 'main']), local); assert.equal(run.landed.notes[0].reason, 'main has commits you have not pushed');
 });
 
 test('a protected branch refuses the push, and the change stays ready for a pull request', async t => {
@@ -158,11 +158,39 @@ test('a repository without a remote is refused before anything starts', async t 
 });
 
 test('the connector the repository uses pushes the base branch when its push action is on', async t => {
-  const forge = forgeDouble(), f = await remoteFixture(t, { services: { connectors: [forge.connector] }, project: { connectors: forgeOn() } });
-  publishWrites(f.live);
-  forge.hooks.push = async (change, ctx) => { forge.calls.push({ hook: 'push', branch: change.branch }); await git(change.workspace, ['push', ctx.settings.remote, `HEAD:refs/heads/${change.branch}`]); return { remote: ctx.settings.remote }; };
+  const forge = pushesWithGit(forgeDouble()), f = await remoteFixture(t, { services: { connectors: [forge.connector] }, project: { connectors: forgeOn() } });
   const run = await ready(f), landing = await push(f, run);
   assert.equal(landing.status, 'ready', messages(landing)); assert.deepEqual(forge.of('push').map(call => call.branch), ['main']); assert.equal((await f.subjects()).length, 2);
+  assert.equal(run.landed.commitUrl, `https://forge.example/repo/commit/${run.landed.commit}`);
+});
+
+test('a connector whose push switch is off stops the push, and plain Git never takes over', async t => {
+  const forge = pushesWithGit(forgeDouble()), connectors = forgeOn(); connectors.forge.actions.push = false;
+  const f = await remoteFixture(t, { services: { connectors: [forge.connector] }, project: { connectors } }), run = await ready(f), before = f.engine.runs.length;
+  await assert.rejects(f.live.landings.create({ runIds: [run.id], push: true }), error => error.status === 409 && error.message === `Pushing is turned off for Example Forge in ${f.project.name}.`);
+  assert.equal(f.engine.runs.length, before); assert.deepEqual(await f.subjects(), ['Initial']); assert.equal(landable(run), true);
+  assert.deepEqual(f.live.landings.pushing.branches.switchedOff(f.live.projects[0]), { projectId: f.project.id, repository: f.project.name, connector: 'forge', name: 'Example Forge', action: 'push' });
+});
+
+test('a push switch turned off while the checks run still stops the push', async t => {
+  const forge = pushesWithGit(forgeDouble()), f = await remoteFixture(t, { services: { connectors: [forge.connector] }, project: { connectors: forgeOn() } }), run = await ready(f);
+  const check = f.live.landings.check; f.live.landings.check = async function (...args) { f.live.setConnector(f.project.id, { forge: { actions: { push: false } } }); return check.apply(this, args); };
+  const landing = await push(f, run);
+  assert.equal(landing.status, 'blocked', messages(landing)); assert.match(f.live.landings.pushProblem(run).message, /Pushing is turned off for Example Forge/);
+  assert.deepEqual(await f.subjects(), ['Initial']); assert.deepEqual(forge.of('push'), []);
+});
+
+test('a checkout Git cannot read after the push is reported, and the push still counts', async t => {
+  const f = await remoteFixture(t), run = await ready(f), { pushing } = f.live.landings;
+  pushing.follow = async () => { throw new Error('fatal: bad object'); };
+  const landing = await push(f, run);
+  assert.equal(landing.status, 'ready', messages(landing)); assert.equal((await f.subjects()).length, 2);
+  assert.equal(run.landed.notes[0].reason, 'Git could not move it forward'); assert.equal(run.landed.commitUrl, null);
+});
+
+test('a connector that is not used here leaves the push to plain Git', async t => {
+  const forge = forgeDouble(), f = await remoteFixture(t, { services: { connectors: [forge.connector] } }), run = await ready(f);
+  assert.equal((await push(f, run)).status, 'ready'); assert.deepEqual(forge.of('push'), []); assert.equal((await f.subjects()).length, 2);
 });
 
 test('a connector can suggest pushing, and the owner’s own choice always wins', async t => {

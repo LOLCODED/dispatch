@@ -1,3 +1,4 @@
+import { git } from '../src/local-tools.mjs';
 import { connectorApi } from '../src/connectors/api.mjs';
 
 const key = change => `${change.workspace}:${change.branch}`;
@@ -40,6 +41,16 @@ export function forgeDouble({ api = connectorApi(), checks = [{ name: 'ci', stat
   forge.hooks = hooks;
   forge.pull = change => forge.pulls.get(key(change));
   forge.of = hook => forge.calls.filter(call => call.hook === hook);
+  return forge;
+}
+
+// Pushes for real, for tests that read the remote afterwards.
+export function pushesWithGit(forge) {
+  forge.hooks.push = async (change, ctx) => {
+    forge.calls.push({ hook: 'push', ...kept(change) });
+    await git(change.workspace, ['push', ctx.settings.remote, `HEAD:refs/heads/${change.branch}`]);
+    return { remote: ctx.settings.remote, commitUrl: `https://forge.example/repo/commit/${change.headSha}` };
+  };
   return forge;
 }
 

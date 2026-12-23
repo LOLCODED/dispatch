@@ -84,10 +84,15 @@ export function createGithub({ runProcess, localEnvironment, git, describeChange
   };
   const options = (change, ctx) => ({ cwd: change.workspace, signal: ctx.signal });
 
+  const commitUrl = async (change, remote, ctx) => {
+    const name = (await git(change.workspace, ['remote', 'get-url', remote], { signal: ctx.signal, timeoutMs: GH_TIMEOUT_MS }).catch(() => '')).trim().match(/github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/)?.[1];
+    return name ? `https://github.com/${name}/commit/${change.headSha}` : null;
+  };
+
   async function push(change, ctx) {
     const remote = ctx.settings.remote;
     for (let attempt = 1; attempt <= 2; attempt++) {
-      try { await git(change.workspace, ['push', remote, `HEAD:refs/heads/${change.branch}`], { signal: ctx.signal, timeoutMs: PUSH_TIMEOUT_MS }); return { remote }; }
+      try { await git(change.workspace, ['push', remote, `HEAD:refs/heads/${change.branch}`], { signal: ctx.signal, timeoutMs: PUSH_TIMEOUT_MS }); return { remote, commitUrl: await commitUrl(change, remote, ctx) }; }
       catch (error) { const reason = pushFailure(error); if (!reason.transient || attempt === 2 || ctx.signal?.aborted) throw reason; }
     }
   }
