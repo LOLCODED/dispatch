@@ -45,6 +45,16 @@ test('no control line survives as prose, however it is written', () => {
   assert.deepEqual(results(lines[6]), ['passed']); assert.deepEqual(results(lines[7]), ['passed']);
 });
 
+test('a control line inside a list, a question or another control line is still taken out', () => {
+  const listed = readMessage(`DISPATCH_REMAINING:\n- Ask support\n- Try a phone. ${proof()}\n\nThat is all. DISPATCH_COMMIT: fix: x`);
+  assert.deepEqual([listed.remaining, listed.prose, listed.commits, listed.proofs.length], [['Ask support', 'Try a phone.'], 'That is all.', ['fix: x'], 1]);
+  assert.deepEqual(readMessage(`DISPATCH_REMAINING:\n- One ${proof()}\n- Two`).prose, '- Two');
+  assert.deepEqual(readMessage('DISPATCH_REMAINING: The rest DISPATCH_COMMIT: fix: x').remaining, ['The rest']);
+  assert.equal(readMessage('DISPATCH_BLOCKED: Which one? DISPATCH_COMMIT: fix: x').question, 'Which one?');
+  assert.deepEqual(readMessage('DISPATCH_REMAINING:\n- One\n\n- Two\n\nThanks for reading.'), { ...readMessage('Thanks for reading.'), remaining: ['One', 'Two'], markers: new Set(['REMAINING']) });
+  assert.deepEqual(readMessage('Done. DISPATCH_COMMIT: fix: x, see `DISPATCH_PROOF:` for more').prose, 'Done.');
+});
+
 test('a record that cannot be read is said, and does not take the next one or the prose with it', () => {
   for (const broken of ['DISPATCH_PROOF: {"scenario":"a "quoted" word"}', 'DISPATCH_PROOF: {"scope":"change","scenario":"cut o', 'DISPATCH_PROOF: it works', 'DISPATCH_PROOF: {"scope":"change"}'])
     assert.deepEqual(results(`${broken}\n${proof()}\n\nAfter.`), ['unreadable', 'passed'], broken);

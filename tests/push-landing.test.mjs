@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { git } from '../src/local-tools.mjs';
 import { validateConnector } from '../src/connectors/contract.mjs';
 import { readyDelivery } from '../src/when-ready.mjs';
+import { readMessage } from '../src/agent-message.mjs';
 import { landable } from '../src/landing.mjs';
 import { publishable } from '../src/pull-requests.mjs';
 import { taskState } from '../src/board-state.mjs';
@@ -55,6 +56,17 @@ test('a push puts one tested commit on the remote branch, moves the local branch
   assert.equal(await git(run.workspace, ['rev-parse', 'HEAD']), head);
   const shared = await turnBody(run, { runs: f.engine.runs, projects: [], project: null, remotes: { of: async () => null } });
   assert.deepEqual([shared.branch, shared.commit, shared.pushed], ['main', head, true], 'other devices look for the change on the base branch');
+});
+
+test('after a push the other device still reads this chat’s own diff and its test results', async t => {
+  const record = { scope: 'change', scenario: 'The value changes', input: 'Open it', expected: 'changed', observed: 'changed' };
+  const f = await remoteFixture(t, { behavior: options => ({ ...writes({ 'value.txt': 'changed' })(options), summary: `Changed it.\n\nDISPATCH_PROOF: ${JSON.stringify(record)}\nDISPATCH_REMAINING:\n- Try a phone\nDISPATCH_COMMIT: fix: change the value` }) }), run = await ready(f);
+  await f.elsewhere({ 'other.txt': 'theirs' }); await push(f, run);
+  assert.equal(run.landed.pushed, true); assert.doesNotMatch(await git(f.origin, ['log', '--format=%B', 'main']), /DISPATCH_|scenario/);
+  const { diff } = await f.live.diff(run.id); assert.match(diff, /\+changed/); assert.doesNotMatch(diff, /theirs/);
+  const shared = await turnBody(run, { runs: f.engine.runs, projects: [], project: null, remotes: { of: async () => null } }), message = readMessage(shared.answer);
+  assert.deepEqual([shared.files, shared.branch, shared.pushed], [['value.txt'], 'main', true]);
+  assert.deepEqual([message.prose, message.proofs.map(item => item.result), message.remaining], ['Changed it.', ['passed'], ['Try a phone']]);
 });
 
 test('a reply after a push is a new change on top of it, and unrelated edits in the checkout stay', async t => {

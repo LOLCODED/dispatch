@@ -79,7 +79,7 @@ export async function cloneRepository(place, { root = join(homedir(), 'dispatch-
     if (!problem) return folder;
     problems.push(problem);
   }
-  throw new InputError(`This device could not clone ${place.path}. Sign in to Git for ${place.host} on it, then try again. Git said: ${problems[0]}`, 409);
+  throw new InputError(`This device could not clone ${place.path}. Check that the repository still exists there and that this device is signed in to Git for ${place.host}. Git said: ${problems[0]}`, 409);
 }
 
 export async function defaultBranch(folder) {

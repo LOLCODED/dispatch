@@ -437,6 +437,16 @@ for (const scheme of ['light', 'dark'])
     await shoot(page, `tested-phone-${scheme}`);
   });
 
+test('A chat pushed from another device shows its lists and changes, and no push warning', { tag: '@ui' }, async ({ page, request }) => {
+  await openDevices(page, request, { turnChange: { branch: 'main', pushed: true } });
+  await visit(page, `/shared/${changedTurn.id}`);
+  await expect(page.getByRole('region', { name: 'What was tested' }).getByRole('listitem')).toHaveCount(5);
+  await expect(page.locator('.shared-facts')).toHaveText('2 files changedmain');
+  await expect(main(page)).not.toContainText(/Not pushed|DISPATCH_/);
+  await main(page).getByRole('button', { name: '2 files changed' }).click();
+  await expect(main(page)).toContainText('Give a reason for this refund.');
+});
+
 test('A chat from another device shows its changes read from there, and opens there', { tag: '@ui' }, async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { state, calls } = await openDevices(page, request);

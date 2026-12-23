@@ -390,7 +390,7 @@ a.board-title:hover { text-decoration:underline; text-underline-offset:4px; text
 .run-review > .notice { margin-top:12px; }
 .run-review-actions:has(> .notice) { display:contents; }
 .run-review-actions > .notice { flex-basis:100%; order:1; }
-.run-review-footer > [data-variant=ghost]:first-child { margin-inline-start:-10px; }
+.run-review-footer > [data-variant=ghost]:first-child { margin-inline-start:-12px; }
 .run-pushed { display:flex; align-items:center; gap:7px; margin:0; font-size:var(--text-body); }
 .run-pushed svg { width:16px; height:16px; color:var(--success); }
 .run-pushed a { text-decoration:underline; text-underline-offset:3px; }

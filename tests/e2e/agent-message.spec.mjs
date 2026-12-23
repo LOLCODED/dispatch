@@ -29,7 +29,7 @@ test('An answer being written never shows a half-written line', { tag: '@ui' }, 
   await expect(main(page).locator('.streaming-message')).not.toContainText(/DISPATCH_|scenario|The rest of the/);
 });
 
-test('A finished task with things left leads with its result, then asks about the rest', { tag: '@ui' }, async ({ page, request }) => {
+test('A finished task with things left says its result once, then asks one question about the rest', { tag: '@ui' }, async ({ page, request }) => {
   const summary = `The refund form now asks for a reason.\n\nThe API stores it with the refund.\n\n${proofs}\n\nDISPATCH_REMAINING:\n- Try the form on a phone`;
   await opened(page, request, run({ kind: 'change', summary, remaining: { items: ['Try the form on a phone'], resolution: null }, baseSha: 'a', headSha: 'b', revision: 'c', workspace: '/work', branch: 'refund', attempt: 1 }));
   const summaryCard = page.locator('.decision-summary');
@@ -37,11 +37,19 @@ test('A finished task with things left leads with its result, then asks about th
   const row = await summaryCard.getByRole('region', { name: 'What was tested' }).getByRole('listitem').first().boundingBox();
   expect(row.height).toBeLessThan(50);
   const text = await summaryCard.innerText();
-  expect(text.indexOf('now asks for a reason')).toBeLessThan(text.indexOf('What was tested'));
-  expect(text.indexOf('What was tested')).toBeLessThan(text.indexOf('This is finished, with a few things left.'));
+  await expect(page.getByRole('region', { name: 'Review result' })).toContainText('The refund form now asks for a reason.');
+  expect(text).not.toContain('now asks for a reason');
+  expect(text.indexOf('The API stores it')).toBeLessThan(text.indexOf('What was tested'));
+  expect(text.indexOf('Still to check')).toBeLessThan(text.indexOf('This is finished, with a few things left.'));
   expect(text).not.toMatch(/DISPATCH_|scenario|isn’t built/);
-  await expect(summaryCard.getByRole('button', { name: 'Move them to a new task' })).toBeVisible();
-  await expect(summaryCard.getByRole('button', { name: 'Do them now' })).toBeVisible();
+  await expect(summaryCard.locator('.summary-actions').getByRole('button')).toHaveText(['Do them now', 'Save for later', 'Skip them']);
+  await expect(summaryCard.locator('h2')).toHaveCount(0);
+  await expect(page.locator('.chat-list').getByRole('button', { name: /^Settle / })).toHaveCount(1);
+  const review = page.getByRole('region', { name: 'Review result' }), left = locator => locator.evaluate(node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect().left; });
+  expect(Math.abs(await left(review.getByRole('button', { name: 'Ask for changes' })) - await left(review.getByRole('heading')))).toBeLessThan(2);
+  const settled = []; await page.route('/api/runs/*/remaining', route => { settled.push(route.request().postDataJSON()); return route.fulfill({ json: {} }); });
+  await summaryCard.getByRole('button', { name: 'Save for later' }).click(); await expect.poll(() => settled).toEqual([{ action: 'task' }]);
+  await summaryCard.getByRole('button', { name: 'Skip them' }).click(); await expect.poll(() => settled).toEqual([{ action: 'task' }, { action: 'finish' }]);
   await summaryCard.getByRole('button', { name: 'Do them now' }).scrollIntoViewIfNeeded();
   if (process.env.QUIRK_SHOTS) { await expect(page.locator('.reveal')).toHaveCount(0); await page.screenshot({ path: `${process.env.QUIRK_SHOTS}/finished-with-things-left.png` }); }
 });

@@ -75,7 +75,7 @@ const terminalFrame = id => {
   return { spans: lines.map((text, row) => [row, 0, text.padEnd(80), null, null, false, false, false, false, false]), cursor: [lines.length - 1, lines.at(-1).length + 1], hidden: false, scroll: 0, rows: 16, cols: 80 };
 };
 // Serves this state to a page, and records what the page sends.
-export async function openDevices(page, request, { devices = clientDevices(), shared = sharedProfile, desktop = {}, added = [], missing = [] } = {}) {
+export async function openDevices(page, request, { devices = clientDevices(), shared = sharedProfile, desktop = {}, added = [], missing = [], turnChange = {} } = {}) {
   const original = await (await request.get('/api/workspace')).json(), calls = [];
   const state = { ...original, desktop: true, tasks: [], projects: [{ id: 'billing', name: 'billing', access: 'worktrees' }], board: { folders: [], items: {} }, runs: [], sessions: [], activity: [], workflowChecks: {}, workflows: [], shared: structuredClone(shared), devices: structuredClone(devices), ...desktop };
   const reply = (path, answer) => page.route(path, async route => {
@@ -121,7 +121,7 @@ export async function openDevices(page, request, { devices = clientDevices(), sh
   await reply('/api/devices/open', ({ id }) => ({ id }));
   await reply('/api/shared/workflows**', () => ({ id: 'w1' }));
   await page.route('/api/shared/chats/*', route => {
-    const id = route.request().url().split('/').at(-1), turns = [storedTurns, [changedTurn], [laptopTurn]].find(list => list[0].id === id), thread = sharedProfile.threads.find(item => item.id === id);
+    const id = route.request().url().split('/').at(-1), turns = [storedTurns, [{ ...changedTurn, ...turnChange }], [laptopTurn]].find(list => list[0].id === id), thread = sharedProfile.threads.find(item => item.id === id);
     return turns ? route.fulfill({ json: { ...thread, here: false, turns, missing: state.devices.copies?.some(copy => copy.state === 'done') ? [] : missing } }) : route.fulfill({ status: 404, json: { error: 'This chat is not on this device yet.' } });
   });
   return { state, calls, endTerminal };

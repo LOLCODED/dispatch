@@ -2,7 +2,7 @@ const known = 'PROOF|REMAINING|COMMIT|BLOCKED|ANSWERED|PLAN';
 const lead = '[ \\t>*_`#]*(?:(?:[-•+]|\\d{1,2}[.)])[ \\t]+[*_`]*)?', tail = '([*_`]*[ \\t]*:[*_`]*|[*_`]*[ \\t]*$|(?=[ \\t=–—-]*\\{))';
 const knownLine = new RegExp(`^${lead}DISPATCH_(${known})${tail}`), unknownLine = new RegExp(`^[ \\t>#]*(?:\\*\\*|__)?DISPATCH_([A-Z][A-Z0-9_]*?)${tail}`);
 const withinLine = /DISPATCH_(?:(?:PROOF|REMAINING|COMMIT)[*_`]*[ \t]*:|PROOF[ \t=–—-]*\{)/g;
-const mentioned = /^[^`]*`DISPATCH_[A-Z0-9_]+:?`[ \t]+[^\s{]/;
+const mentioned = /^[^`A-Za-z]*`DISPATCH_[A-Z0-9_]+:?`[ \t]+[^\s{]/;
 const fence = /^\s*(`{3,}|~{3,})/;
 const notesHeading = /^[*_#\s]*notes for next time\b/i;
 const emptyNotes = /(?:^|\n)[*_# \t]*notes for next time\b[*_: \t]*\n?\s*(?:[-*•][ \t]+)?(?:none|nothing|n\/a)?[ \t.]*$/i;
@@ -64,6 +64,8 @@ function splitAt(line) {
 
 const trailing = text => text.replace(/[ \t*_`]+$/, '');
 const startsNewPart = line => notesHeading.test(line) || Boolean(controlLine(line));
+// A paragraph after a bulleted list is prose again.
+const afterList = (taken, line) => /^\S/.test(line) && !listItem.test(line) && !taken.at(-1).trim() && taken.some(item => listItem.test(item));
 
 class Reader {
   constructor(text, streaming) {
@@ -98,25 +100,32 @@ class Reader {
 
   next(line) {
     if (this.insideFence(line)) { this.prose.push(line); return; }
-    const control = controlLine(line), split = control ? -1 : splitAt(line);
+    const control = controlLine(line);
     if (control) this.take(control);
-    else if (split < 0) this.prose.push(line);
-    else { this.prose.push(trailing(line.slice(0, split))); this.lines.unshift(line.slice(split)); }
+    else this.prose.push(this.upToControl(line));
   }
 
-  take({ name, rest }) {
-    const { message } = this;
+  // Keeps the start of a line and puts back a control line that begins further on.
+  upToControl(line) {
+    const split = splitAt(line);
+    if (split < 0) return line;
+    this.lines.unshift(line.slice(split));
+    return trailing(line.slice(0, split));
+  }
+
+  take({ name, rest: whole }) {
+    const { message } = this, rest = name === 'PROOF' ? whole : this.upToControl(whole);
     message.markers.add(name);
     if (name === 'PROOF') this.takeProof(rest);
     if (name === 'COMMIT') message.commits.push(trailing(rest));
-    if (name === 'REMAINING') message.remaining.push(...this.part(rest).map(item => item.replace(listItem, '').trim()).filter(item => item && !nothingLeft.test(item)).map(item => item.slice(0, limits.item)));
+    if (name === 'REMAINING') message.remaining.push(...this.part(rest, afterList).map(item => item.replace(listItem, '').trim()).filter(item => item && !nothingLeft.test(item)).map(item => item.slice(0, limits.item)));
     if (name === 'BLOCKED') message.question = this.part(rest).join('\n').trim();
   }
 
   // Everything up to the next control line or the notes at the end.
-  part(first) {
+  part(first, ends = () => false) {
     const taken = [first];
-    while (this.lines.length && !startsNewPart(this.lines[0])) taken.push(this.lines.shift());
+    while (this.lines.length && !startsNewPart(this.lines[0]) && !ends(taken, this.lines[0])) taken.push(this.upToControl(this.lines.shift()));
     return taken;
   }
 

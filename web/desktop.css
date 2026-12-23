@@ -161,7 +161,8 @@
 .decision-summary .brand svg { width:22px; height:22px; }
 .decision-summary h2,.decision-summary .decision-lead>:first-child { font-size:23px; line-height:1.35; font-weight:630; letter-spacing:-.02em; margin:0 0 16px; }
 .decision-summary .markdown { font-size:15px; }
-.decision-summary .results~h2,.decision-summary :has(>.results)+h2 { margin-top:26px; }
+.summary-question { margin:18px 0 0; }
+.summary-question+.summary-actions { margin-top:10px; }
 .decision-summary details:not(.results *) { margin:22px 0; }
 .decision-summary summary:not(.results *) { font-size:13px; color:var(--muted-foreground); margin-bottom:16px; }
 .summary-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:22px; }

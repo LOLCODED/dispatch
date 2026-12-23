@@ -21,6 +21,8 @@ test('commitSubject takes the last valid DISPATCH_COMMIT line and the summary hi
   assert.equal(withoutCommitLine(summary), 'Changed things.\n\nNotes for next time:\n- none');
   assert.equal(commitSubject('DISPATCH_COMMIT: made some changes'), null);
   assert.equal(commitSubject(`DISPATCH_COMMIT: feat: ${'x'.repeat(130)}`), null);
+  assert.equal(commitSubject('All done. DISPATCH_COMMIT: fix: keep it'), 'fix: keep it');
+  assert.equal(commitSubject('```\nDISPATCH_COMMIT: fix: only an example\n```'), null);
   assert.equal(commitSubject(null), null);
 });
 

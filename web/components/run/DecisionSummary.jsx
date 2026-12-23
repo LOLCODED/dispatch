@@ -10,14 +10,25 @@ import { navigate, terminal } from '@/lib/workspace';
 import { remainingQuestion } from '@/lib/question.mjs';
 import { actionRequest } from '../../../src/network-ask.mjs';
 import { readMessage } from '../../../src/agent-message.mjs';
-import { reviewChecks } from '../../../src/run-review.mjs';
+import { reviewableChange, reviewChange, reviewChecks } from '../../../src/run-review.mjs';
 
 function Leftover({ options, run, busy, send }) {
   const settle = async ({ action, value }) => {
     const next = await send(...(action ? actionRequest(run.id, action) : ['/api/runs/' + run.id + '/followup', { input: value }]));
     if (next?.id && next.id !== run.id) navigate('/runs/' + next.id);
   };
-  return options.map(option => <Button key={option.label} size="sm" variant={option.recommended ? 'default' : 'outline'} disabled={busy} onClick={() => settle(option)}>{option.label}</Button>);
+  const variant = option => option.recommended ? 'default' : option.quiet ? 'ghost' : 'outline';
+  return options.filter(option => option.action || run.sessionId).map(option => <Button key={option.label} size="sm" variant={variant(option)} disabled={busy} onClick={() => settle(option)}>{option.label}</Button>);
+}
+
+const words = text => text.trim().replace(/\.$/, '').toLowerCase();
+
+// The review header above a finished change already leads with what changed, so the answer below it does not repeat that as a headline.
+function answerParts(run, text, headline) {
+  const paragraphs = text.split(/\n\s*\n/), above = reviewableChange(run);
+  if (above && words(paragraphs[0]) === words(reviewChange(run))) paragraphs.shift();
+  const lead = !above && !headline && paragraphs[0].length < 240 ? paragraphs.shift() : '';
+  return { lead, detail: paragraphs.join('\n\n') };
 }
 
 export function DecisionSummary({ entry, run, question, request, children }) {
@@ -35,9 +46,7 @@ export function DecisionSummary({ entry, run, question, request, children }) {
     (outcome === 'incomplete' ? 'Review incomplete' : '') || (state === 'decision' && !request && ask.text);
   const failed = reviewChecks(run).filter(check => check.status === 'failed' && !check.accepted);
   const repair = delivery && ask.options?.[0];
-  const paragraphs = text.split(/\n\s*\n/);
-  const lead = !headline && paragraphs[0].length < 240 ? paragraphs.shift() : '';
-  const detail = paragraphs.join('\n\n');
+  const { lead, detail } = answerParts(run, text, headline);
   const update = async (suffix, body) => {
     if (await send('/api/board/items/' + key + suffix, body)) navigate('/');
   };
@@ -52,7 +61,7 @@ export function DecisionSummary({ entry, run, question, request, children }) {
     {linked.slice(1).map(item => <p key={item}>{item}</p>)}
     {!request && detail && detail !== headline && <AgentText>{detail}</AgentText>}
     <MessageResults message={message}/>
-    {leftover && <h2>{remainingQuestion}</h2>}
+    {leftover && <p className="summary-question">{remainingQuestion}</p>}
     {!!failed.length && <p className="risk-warning">Failed checks · {failed.map(check => check.name).join(', ')}</p>}
     {actionable && !request && !question && <div className="summary-actions">
       {leftover && <Leftover options={ask.options} run={run} busy={busy} send={send}/>}
@@ -65,8 +74,8 @@ export function DecisionSummary({ entry, run, question, request, children }) {
         const next = await send('/api/runs/' + run.id + '/followup', { input: 'Retry the read-only review. Identify any evidence still missing.' });
         if (next?.id) navigate('/runs/' + next.id);
       }}>Retry review</Button>}
-      <Button size="sm" variant="secondary" disabled={busy} onClick={() => update('', { done: true })}>Mark done</Button>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => update('/pause', {})}>Later</Button>
+      {!leftover && <Button size="sm" variant="secondary" disabled={busy} onClick={() => update('', { done: true })}>Mark done</Button>}
+      {!leftover && <Button size="sm" variant="ghost" disabled={busy} onClick={() => update('/pause', {})}>Later</Button>}
     </div>}
     <Problem>{error}</Problem>
     <details onToggle={event => expand(event.currentTarget.open)}>

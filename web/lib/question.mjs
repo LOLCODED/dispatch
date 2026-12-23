@@ -15,9 +15,9 @@ function splitOption(line) {
 
 export const remainingQuestion = 'This is finished, with a few things left. What should happen to them?';
 export const remainingOptions = [
-  { label: 'Move them to a new task (Recommended)', description: 'Save them to Todo with this task’s context; this result stays ready for review.', action: 'task' },
-  { label: 'Do them now', description: 'Continue in this task.', value: 'Finish the remaining items you listed.' },
-  { label: 'Finish here', description: 'Leave them and review the result.', action: 'finish' },
+  { label: 'Do them now (Recommended)', value: 'Finish the remaining items you listed.' },
+  { label: 'Save for later', action: 'task' },
+  { label: 'Skip them', action: 'finish', quiet: true },
 ];
 
 export const planApproval = { label: 'Implement the plan (Recommended)', description: 'Approve it and start the work as written.' };

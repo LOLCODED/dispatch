@@ -34,7 +34,7 @@ export function askOf(latest) {
   if (latest.pendingRequest) return requestAsk(latest.pendingRequest);
   if (openNetworkAsk(latest)) { const asked = networkQuestion(latest.networkAsk); return { kind: 'followup', text: asked.question, options: answerOptions(asked.options).map(option => ({ label: option.text, value: option.text, action: option.action, recommended: option.recommended })) }; }
   if (latest.status === 'blocked' && latest.question) return blockedAsk(latest.question, latest.plan);
-  if (openRemaining(latest)) return { kind: 'followup', text: remainingQuestion, options: answerOptions(remainingOptions).map(option => ({ label: option.text, value: option.value, action: option.action, recommended: option.recommended })) };
+  if (openRemaining(latest)) return { kind: 'followup', text: remainingQuestion, options: answerOptions(remainingOptions).map(option => ({ label: option.text, value: option.value, action: option.action, recommended: option.recommended, quiet: option.quiet })) };
   const pullRequest = pullRequestState(latest);
   if (pullRequestAsks[pullRequest]) return pullRequestAsk(latest.delivery, pullRequest);
   if (latest.pushProblem) return { kind: 'open', text: latest.pushProblem.message };

@@ -7,8 +7,11 @@ import { LiveService } from '../../src/live.mjs';
 import { createServer } from '../../src/server.mjs';
 import { git } from '../../src/local-tools.mjs';
 import { forgeDouble, pushesWithGit } from '../forge-double.mjs';
+import { changeFacts, describeChange } from '../../src/change-summary.mjs';
+import { tested } from './devices-state.mjs';
 import { settle, temporaryRepository, unitCheck, workerDouble } from '../live-double.mjs';
 
+const raw = /DISPATCH_|"scenario"|"scope"/;
 const identity = ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com'];
 const summary = 'The jump now lands where the shadow shows. Both landing checks pass.';
 const behavior = ({ workspace, prompt }) => {
@@ -18,11 +21,11 @@ const behavior = ({ workspace, prompt }) => {
 };
 
 // A desktop service of its own, with a real repository and a real remote it can push to.
-async function desktopService({ suggests, push: allowed = true } = {}) {
+async function desktopService({ suggests, report, push: allowed = true } = {}) {
   const { dir, repo } = await temporaryRepository('dispatch-push-e2e-'), origin = join(dir, 'origin.git'), forge = pushesWithGit(forgeDouble());
   if (suggests) forge.connector.suggests = suggests;
   await git(dir, ['clone', '--quiet', '--bare', repo, origin]); await git(repo, ['remote', 'add', 'origin', origin]);
-  const engine = new Engine({ dataDir: join(dir, 'data'), desktop: true }), live = new LiveService(engine, { adapter: workerDouble(behavior), connectors: [forge.connector] });
+  const engine = new Engine({ dataDir: join(dir, 'data'), desktop: true }), live = new LiveService(engine, { adapter: workerDouble(report ? options => ({ ...behavior(options), summary: report }) : behavior), connectors: [forge.connector] });
   const project = await live.saveProject({ name: 'moon-hopper', repositoryPath: repo, baseBranch: 'main', confirmed: true, validation: [unitCheck], connectors: { forge: { enabled: true, actions: { push: allowed }, settings: {} } } });
   const run = await live.create({ projectId: project.id, input: 'Land the jump on its shadow' }); await settle(engine, run); expect(run.status).toBe('ready');
   engine.store.state.setupCompletedAt = new Date().toISOString();
@@ -64,6 +67,24 @@ test('a repository set to push straight to its branch pushes on one click and th
     const reply = page.getByRole('textbox').last(); await reply.fill('Play a sound on landing too'); await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(next.getByRole('button', { name: 'Push to main', exact: true })).toBeVisible(); await next.getByRole('button', { name: 'Push to main', exact: true }).click();
     await expect.poll(service.subjects).toHaveLength(3);
+  } finally { await service.close(); }
+});
+
+test('a pushed chat keeps its test results as lists, and nothing it printed reaches Git, the pull request or the other device', { tag: '@run' }, async ({ browser }, info) => {
+  const printed = `${summary}\n\n${tested.map(item => `DISPATCH_PROOF: ${JSON.stringify(item)}`).join('\n')}\n\nDISPATCH_REMAINING:\n- Try the jump on a phone\n\nThat is all. DISPATCH_COMMIT: feat: land the jump on its shadow`;
+  const service = await desktopService({ suggests: { delivery: 'push' }, report: printed });
+  try {
+    const page = await opened(browser, service, `/chat/${service.run.id}`), main = page.getByRole('main');
+    await expect(main.locator('.summary-actions').getByRole('button')).toHaveText(['Do them now', 'Save for later', 'Skip them']);
+    const { title, body } = describeChange(changeFacts(service.run)); expect(title + body).not.toMatch(raw); expect(body).toContain('- The jump now lands');
+    await page.getByRole('button', { name: 'Push to main', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Review result' }).getByText('Pushed to main')).toBeVisible();
+    await expect(main.getByRole('region', { name: 'What was tested' })).toHaveCount(1); await expect(main.getByRole('region', { name: 'What was tested' }).getByRole('listitem')).toHaveCount(4);
+    await expect(main.getByRole('region', { name: 'Still to check' })).toContainText('Try the jump on a phone');
+    await expect(main).not.toContainText(raw); await expect(main).not.toContainText('What should happen to them?');
+    expect(await git(service.origin, ['log', '--format=%B', 'main'])).not.toMatch(raw); expect(await service.subjects()).toEqual(['feat: land the jump on its shadow', 'Initial']);
+    await page.emulateMedia({ colorScheme: 'light' }); await page.setViewportSize({ width: 1440, height: 1000 }); await main.getByRole('region', { name: 'Still to check' }).scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
+    await page.screenshot({ path: process.env.QUIRK_SHOTS ? `${process.env.QUIRK_SHOTS}/pushed-with-tests.png` : info.outputPath('pushed-with-tests.png') });
   } finally { await service.close(); }
 });
 

@@ -7,6 +7,7 @@ import { LocalCopies } from '../src/devices/local-copies.mjs';
 import { cloneProgress, cloneRepository, gitProblem } from '../src/devices/repositories.mjs';
 import { git } from '../src/local-tools.mjs';
 import { RepositoryRemotes } from '../src/sync/collect.mjs';
+import { canServeGit, gitHost } from './git-https-double.mjs';
 import { liveFixture, temporaryRepository } from './live-double.mjs';
 
 const remote = 'example.com/team/billing', place = { host: 'example.com:8443', path: 'Team/Billing', ssh: false };
@@ -70,4 +71,20 @@ test('a clone gets its name only when it is whole, and the reason is the line th
   assert.deepEqual([readdirSync(root), steps], [['Billing'], [{ step: 'Downloading', percent: 50 }]]);
   assert.equal(cloneProgress('remote: hello'), null);
   assert.equal(gitProblem('fatal: could not read Username for \'https://example.com\': terminal prompts disabled'), 'fatal: could not read Username for \'https://example.com\': terminal prompts disabled');
+});
+
+test('a real clone over HTTPS arrives whole, is found again, and a wrong address leaves nothing', { skip: !canServeGit && 'git-http-backend is not installed' }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'dispatch-git-host-')), root = join(dir, 'copies'), host = await gitHost(dir), trusted = process.env.GIT_SSL_CAINFO, steps = [];
+  process.env.GIT_SSL_CAINFO = host.cert;
+  t.after(() => { host.close(); trusted === undefined ? delete process.env.GIT_SSL_CAINFO : process.env.GIT_SSL_CAINFO = trusted; rmSync(dir, { recursive: true, force: true }); });
+  const source = await checkout(t), address = host.serve('team/billing.git', source), at = path => ({ host: host.host, path, ssh: false });
+  const folder = await cloneRepository(at('team/billing.git'), { root, onProgress: step => steps.push(step) });
+  assert.equal(folder, join(root, 'billing')); assert.equal(await git(folder, ['remote', 'get-url', 'origin']), address);
+  assert.equal(await git(folder, ['rev-parse', 'HEAD']), await git(source, ['rev-parse', 'HEAD'])); assert.equal(await git(folder, ['status', '--porcelain']), '');
+  assert.equal(steps.at(-1).percent, 100);
+  assert.equal(await cloneRepository(at('team/billing'), { root }), folder);
+  await assert.rejects(cloneRepository(at('team/missing.git'), { root }), /Git said: .*not found/i);
+  mkdirSync(join(root, 'player')); writeFileSync(join(root, 'player', 'mine.txt'), 'mine'); host.serve('team/player.git', source);
+  assert.equal(await cloneRepository(at('team/player.git'), { root }), join(root, 'player-2'));
+  assert.deepEqual(readdirSync(root).sort(), ['billing', 'player', 'player-2']); assert.deepEqual(readdirSync(join(root, 'player')), ['mine.txt']);
 });

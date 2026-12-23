@@ -1,3 +1,5 @@
+import { readMessage } from './agent-message.mjs';
+
 export const commitTypes = { feat: 'Features', fix: 'Fixes', perf: 'Performance', refactor: 'Refactoring', docs: 'Documentation', test: 'Tests', build: 'Build', ci: 'Build', style: 'Style', chore: 'Chores', revert: 'Reverts' };
 export const miscellaneous = 'Miscellaneous';
 
@@ -14,8 +16,7 @@ export function parseSubject(subject) {
 }
 
 export function commitSubject(summary) {
-  const lines = [...String(summary ?? '').matchAll(commitLine)].map(match => match[1].trim());
-  const subject = lines.at(-1);
+  const subject = readMessage(summary).commits.at(-1);
   return subject && subject.length <= maxSubject && parseSubject(subject).type ? subject : null;
 }
 
