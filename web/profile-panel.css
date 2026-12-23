@@ -10,7 +10,9 @@ body { background:var(--card); }
 .profile-item>button:first-child,.profile-actions button { text-align:left; padding:10px; min-width:0; width:100%; }
 .profile-item,.profile-actions button,.profile-item>button { border-radius:9px; }
 .profile-item[data-current=true],.profile-item:hover,.profile-actions button:hover,.profile-actions button:focus-visible { background:var(--secondary); }
-.profile-item>button:first-child:focus-visible { outline:none; background:color-mix(in srgb,var(--foreground) 8%,transparent); }
+:is(.profile-item>button:first-child,.profile-actions button):focus-visible { outline:none; border-color:transparent; box-shadow:none; }
+.profile-item>button:first-child:is(:hover,:focus-visible) { background:transparent; }
+.profile-item:has(>button:first-child:focus-visible) { background:color-mix(in srgb,var(--foreground) 11%,var(--card)); }
 .profile-item[data-current=true] svg:first-child,.profile-item svg:last-child { color:var(--success); }
 .profile-item span { min-width:0; flex:1; }
 .profile-item strong,.profile-item small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }

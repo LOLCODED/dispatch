@@ -24,8 +24,10 @@ test('the bundled profile panel switches by keyboard and edits settings without 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveAccessibleName('Profiles');
   await expect(page.getByRole('button', {name: /^Work On Shed/})).toBeFocused();
+  await expect(page.getByRole('button', {name: /^Work On Shed/})).toHaveCSS('box-shadow', 'none');
   await page.screenshot({path: info.outputPath('profiles-dark.png')});
   await page.keyboard.press('ArrowDown');
+  await page.screenshot({path: info.outputPath('profiles-moved.png')});
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toHaveText('Try another name.');
   await page.getByRole('button',{name:'Rename Work'}).click();
