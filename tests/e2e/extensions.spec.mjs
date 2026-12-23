@@ -94,7 +94,9 @@ test('a contributed board queues one verified change and opens its run tile', { 
     await tile.getByRole('button', { name: 'Read media' }).click();
     await expect(tile.getByRole('status')).toHaveText('video/mp4 true 2 opened');
     await tile.getByRole('button', { name: 'Follow' }).click();
-    await expect(tile.getByRole('status')).toHaveText('01234 closed 1');
+    await expect(tile.getByRole('status')).toHaveText('01234');
+    await page.locator('.run-composer textarea').fill('A page that redraws keeps the stream');
+    await expect(tile.getByRole('status')).toHaveText('ended 1');
     await dragsAcross(page, 'Sample ticket');
     await page.route('/api/workspace', async route => route.fulfill({ json: { ...await (await route.fetch()).json(), desktop: true } }));
     await page.reload();

@@ -39,6 +39,7 @@ export function ExtensionFrame({ view, scope, heading, fragment, onReference }) 
     catch (failure) { if (!stop.signal.aborted) pass({ done: true, error: failure.message }); }
     finally { streams.current.delete(id); }
   };
+  useEffect(() => endStreams, []);
   const submit = async (message, selection = {}) => {
     waiting.current = true; setBusy(true); setError('');
     try {
@@ -89,7 +90,7 @@ export function ExtensionFrame({ view, scope, heading, fragment, onReference }) 
       else api(endpoint, { ...message.payload, ...scope }).then(value => complete(message, value), failure => complete(message, undefined, failure.message));
     };
     window.addEventListener('message', receive);
-    return () => { alive.current = false; endStreams(); window.removeEventListener('message', receive); };
+    return () => { alive.current = false; window.removeEventListener('message', receive); };
   }, [endpoint, context, pending, onReference]);
 
   useEffect(sendList, [controls.query, controls.sort, page, list !== null]);
