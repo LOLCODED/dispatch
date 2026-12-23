@@ -69,8 +69,9 @@ export class WorkspaceWindow {
   }
 
   addPage(profile) {
-    const view = new WebContentsView({ webPreferences: { session: profileSession(profile), preload: join(here, 'preload.cjs'), additionalArguments: [`--dispatch-profile=${encodeURIComponent(profile.name)}`] } });
+    const view = new WebContentsView({ webPreferences: { session: profileSession(profile), preload: join(here, 'preload.cjs'), additionalArguments: [`--dispatch-profile=${encodeURIComponent(profile.name)}`, ...(this.host.launched ? [] : ['--dispatch-launch'])] } });
     const page = { view, profileId: profile.id, origin: null, failed: false };
+    this.host.launched = true;
     this.pages.set(profile.id, page);
     this.window.contentView.addChildView(view);
     this.guard(page);

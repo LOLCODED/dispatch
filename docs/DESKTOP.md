@@ -29,7 +29,7 @@ Install dependencies, then run `npm run desktop`. It needs Cargo and downloads E
 
 ## Profiles
 
-The first start is a short setup: whether you already use dispatch on another device, names, agents, how a chat looks, and whether your other devices may use this one. If you connect to a device, you choose which of its profiles to open here. Every step can be skipped. To go through it again, use **Settings → About → Guided setup**.
+The logo plays once when the app opens; any key or click skips it, and reduced motion turns it off. The first start is a short setup: whether you already use dispatch on another device, names, agents, how a chat looks, and whether your other devices may use this one. If you connect to a device, you choose which of its profiles to open here. Every step can be skipped. To go through it again, use **Settings → About → Guided setup**.
 
 A profile keeps its own chats, projects, widgets, Home and workflows. Click the profile name at the bottom of the sidebar, or use **Profiles** in the macOS menu bar or the Linux tray menu. The first one is called **Personal**. The list shows the profiles kept on this computer and those your other devices let you open, and can add, rename and delete them.
 

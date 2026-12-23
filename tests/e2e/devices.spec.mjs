@@ -307,3 +307,22 @@ test('Home counts chats on a server with the rest of the work', { tag: '@ui' }, 
   await expect(page.locator('.widgets').getByRole('link', { name: /Update the pricing page/ })).toBeVisible();
   await expect(page.locator('.widgets').getByRole('link', { name: /Move invoice emails to the queue/ })).toBeVisible();
 });
+
+test('The logo plays once when the app opens, waits for the service, and any key skips it', { tag: '@ui' }, async ({ page, request }) => {
+  await openDevices(page, request, { devices: clientDevices({ servers: [], chats: [] }), shared: { state: 'local' } });
+  const reveal = page.locator('.reveal');
+  await page.goto('/');
+  await expect(reveal).toBeVisible();
+  await expect(page.getByLabel('Request', { exact: true })).toBeAttached();
+  await expect(reveal).toHaveCount(0);
+  await expect(page.locator('.rail .brand a')).toHaveCSS('opacity', '1');
+  await page.reload();
+  await expect(page.getByLabel('Request', { exact: true })).toBeVisible();
+  await expect(reveal).toHaveCount(0, { timeout: 300 });
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await expect(reveal).toBeVisible();
+  await page.keyboard.press('Shift');
+  await expect(reveal).toHaveCount(0, { timeout: 300 });
+  await expect(page.getByLabel('Request', { exact: true })).toBeVisible();
+});

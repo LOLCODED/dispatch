@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { stagger, useAnimate, useReducedMotionConfig } from 'motion/react';
 import { Logo } from '@/components/Logo';
 import { ease } from '@/lib/motion';
-import { navigate } from '@/lib/workspace';
+import { isLaunch } from '@/lib/shell.mjs';
+import { navigate, useWorkspace } from '@/lib/workspace';
 
 const letters = [...'dispatch'];
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -26,20 +27,25 @@ async function dockMark(scope, animate) {
   await fade;
 }
 
-export function SetupReveal({ onDone }) {
+// Draws the logo over the page, waits for `onDrawn`, then docks it into the header. Any key or click ends it at once.
+export function LogoReveal({ onDrawn, onDone }) {
   const [scope, animate] = useAnimate(), reduced = useReducedMotionConfig();
   useEffect(() => {
     const root = document.documentElement;
-    if (reduced) { navigate('/'); onDone(); return; }
-    root.dataset.revealing = '';
-    (async () => {
+    let over = false;
+    const end = () => { if (over) return; over = true; delete root.dataset.revealing; onDone(); };
+    const play = async () => {
       await drawMark(animate);
-      await pause(420);
-      navigate('/');
+      if (!over) await onDrawn();
       await nextFrame();
-      await dockMark(scope.current, animate);
-    })().finally(() => { delete root.dataset.revealing; onDone(); });
-    return () => { delete root.dataset.revealing; };
+      if (!over) await dockMark(scope.current, animate);
+    };
+    const skip = () => Promise.resolve(onDrawn()).finally(end);
+    if (reduced) { skip(); return; }
+    root.dataset.revealing = '';
+    play().finally(end);
+    for (const event of ['keydown', 'pointerdown']) window.addEventListener(event, skip, { once: true, capture: true });
+    return () => { over = true; delete root.dataset.revealing; for (const event of ['keydown', 'pointerdown']) window.removeEventListener(event, skip, { capture: true }); };
   }, []);
   if (reduced) return null;
   return <div ref={scope} className="reveal" aria-hidden="true">
@@ -49,4 +55,20 @@ export function SetupReveal({ onDone }) {
       <span className="reveal-word">{letters.map((letter, index) => <span key={index}>{letter}</span>)}<span className="brand-period">.</span></span>
     </div>
   </div>;
+}
+
+export const SetupReveal = ({ onDone }) => <LogoReveal onDone={onDone} onDrawn={() => pause(420).then(() => navigate('/'))}/>;
+
+const openedKey = 'dispatch-opened', longestWaitMs = 4000;
+function firstOpening() {
+  if (!['/', '/welcome'].includes(location.pathname) || !isLaunch()) return false;
+  try { const seen = sessionStorage.getItem(openedKey); sessionStorage.setItem(openedKey, 'yes'); return !seen; } catch { return false; }
+}
+
+// Plays once when the app opens, over the moment it connects. A service that does not answer is not kept behind it.
+export function OpeningReveal() {
+  const { loaded } = useWorkspace(), [playing, setPlaying] = useState(firstOpening), ready = useRef(null);
+  ready.current ??= Promise.withResolvers();
+  useEffect(() => { if (loaded) ready.current.resolve(); }, [loaded]);
+  return playing && <LogoReveal onDone={() => setPlaying(false)} onDrawn={() => Promise.race([ready.current.promise, pause(longestWaitMs)])}/>;
 }

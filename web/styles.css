@@ -188,8 +188,8 @@ kbd { font-family:var(--mono); font-size:10px; padding:1px 5px; border:1px solid
 .welcome-nav { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding-top:4px; }
 .welcome-grow { flex:1; }
 
-/* Setup reveal: the logo docks into the header brand. */
-.reveal { position:fixed; inset:0; z-index:100; display:grid; place-items:center; }
+/* Logo reveal, when the app opens and when setup ends: the logo docks into the header brand. */
+.reveal { position:fixed; inset:0; z-index:100; pointer-events:none; display:grid; place-items:center; }
 .reveal-bg { position:absolute; inset:0; background:var(--background); }
 .reveal-mark { --k:2.77; position:relative; display:flex; align-items:center; gap:calc(9px * var(--k)); font-size:calc(19px * var(--k)); font-weight:700; letter-spacing:calc(-.8px * var(--k)); line-height:1; }
 .reveal-logo { display:block; width:calc(26px * var(--k)); height:calc(26px * var(--k)); opacity:0; }

@@ -13,7 +13,7 @@ import { Keyboard } from '@/pages/Keyboard';
 import { Integrations } from '@/pages/Integrations';
 import { Projects, ProjectForm } from '@/pages/Projects';
 import { Welcome } from '@/pages/Welcome';
-import { SetupReveal } from '@/components/SetupReveal';
+import { OpeningReveal, SetupReveal } from '@/components/LogoReveal';
 import { WorkspaceProvider, Link, navigate, usePath, useWorkspace } from '@/lib/workspace';
 import { ThemeProvider } from '@/lib/theme';
 import { PreferencesProvider } from '@/lib/preferences';
@@ -95,4 +95,4 @@ function App() {
 }
 
 redirectMovedSettings();
-createRoot(document.getElementById('root')).render(<ThemeProvider><PreferencesProvider><WorkspaceProvider><App/></WorkspaceProvider></PreferencesProvider></ThemeProvider>);
+createRoot(document.getElementById('root')).render(<ThemeProvider><PreferencesProvider><WorkspaceProvider><App/><OpeningReveal/></WorkspaceProvider></PreferencesProvider></ThemeProvider>);

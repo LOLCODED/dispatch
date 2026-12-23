@@ -10,6 +10,9 @@ export function onProfileName(listener) {
   return () => window.removeEventListener('dispatch-profile', listener);
 }
 
+// The Linux app knows whether this page is the first of the launch. Elsewhere every new page session counts.
+export const isLaunch = () => electron()?.isLaunch?.() ?? true;
+
 export const canSwitchProfiles = () => Boolean(electron() || webkit()?.profiles);
 export const showProfiles = () => electron() ? electron().showProfiles() : webkit()?.profiles.postMessage('show');
 // A server's own screen stays in this window where the app can come back from it, and opens in a browser otherwise.

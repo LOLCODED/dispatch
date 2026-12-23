@@ -22,6 +22,7 @@ class Desktop {
   waiting = new Map();
   starting = new Map();
   quitting = false;
+  launched = false;
 
   start() {
     restoreStaged(data);

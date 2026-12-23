@@ -6,6 +6,7 @@ const listeners = new Set();
 ipcRenderer.on('profile-name', (_event, next) => { name = next; for (const listener of listeners) listener(); });
 
 contextBridge.exposeInMainWorld('dispatchShell', {
+  isLaunch: () => process.argv.includes('--dispatch-launch'),
   profileName: () => name,
   onProfileName: listener => { listeners.add(listener); return () => listeners.delete(listener); },
   showProfiles: () => ipcRenderer.send('show-profiles'),
