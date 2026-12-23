@@ -37,6 +37,7 @@ A connector is a folder. Its `package.json` may name the entry module with `"dis
 ### Adding and removing
 
 ```sh
+dispatch connector check ~/code/my-connector # contract, tests, screens, secrets; adds nothing
 dispatch connector add ~/code/my-connector   # validates and loads it
 dispatch connector list
 dispatch connector remove <id>
@@ -255,6 +256,8 @@ Turn on **Email when ready for review** in Settings (it is a write, so it starts
 The delivery example is GitHub: [`src/connectors/github/index.mjs`](../src/connectors/github/index.mjs). An agent-tool example is the Docker connector (container and PostgreSQL tools behind a per-repository allowlist), and a database example is the PostgreSQL connector (`database.query`, per-task databases and a task's changes, with `psql`); each lives in a repository of its own and is added with `dispatch connector add`.
 
 ### Testing a connector
+
+`dispatch connector check <folder>` must pass before a connector is added. What it cannot see is in the connector list of [QUALITY.md](QUALITY.md#connectors). A tool answer over 4 MB is refused with an error the agent can read, so shrink pictures first.
 
 A connector's tests live in its own folder (`src/connectors/<name>/test/*.test.mjs` for built-in ones; `npm run test:unit` runs them). Build a fake `dispatch` object (a recording `runProcess`, a `git` that fails the way dispatch's does, a stub `describeChange`), call `createConnector` with it, and call hooks directly with a `ctx`. [`src/connectors/github/test/github.test.mjs`](../src/connectors/github/test/github.test.mjs) does exactly that and imports nothing from dispatch.
 

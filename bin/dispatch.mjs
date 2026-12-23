@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { setTimeout as delay } from 'node:timers/promises';
 import { projectForPath, taskProject, taskProjects } from '../src/repository.mjs';
+import { checkConnector } from '../src/connectors/check.mjs';
 import { missingSetting } from '../src/settings.mjs';
 import { InstallError, install, startService, stopService, update } from './install.mjs';
 
@@ -34,6 +35,9 @@ const usage = `Usage:
       Every dispatch setting, the same ones the settings pages change: list them with their values and
       what they do, read one, or change one. --repo reads a repository's settings. Values are text,
       true/false, a number or JSON, as the setting's type says.
+  dispatch connector check <folder>
+      Check a connector folder before adding it: the contract, its tests, its screens, secrets and
+      what it says when its tool is missing. It runs the folder's code, but adds nothing.
   dispatch connector add <folder> | remove <id> | list
       Load a tracker connector from a local folder (its package.json "dispatch.connector",
       else index.mjs), remove one, or list them. The connector runs inside dispatch with your
@@ -112,6 +116,13 @@ function connectorLine(plugin) {
 }
 
 const connectorCommands = {
+  async check([folder]) {
+    if (!folder) throw new CliError('Give the connector folder: dispatch connector check <folder>.');
+    const { name, findings } = await checkConnector(folder), problems = findings.filter(item => item.level === 'problem');
+    for (const { level, message } of findings) console.log(`${level.padEnd(8)} ${message}`);
+    if (problems.length) throw new CliError(`${name ?? folder}: ${problems.length} to fix.`);
+    console.log(`${name} passes. Now use it once in a real chat (docs/QUALITY.md).`);
+  },
   async add([folder]) {
     if (!folder) throw new CliError('Give the connector folder: dispatch connector add <folder>.');
     const plugin = await api('/api/connectors/plugins', post({ path: resolve(folder) }));
@@ -129,7 +140,7 @@ const connectorCommands = {
 };
 
 async function connector({ positionals: [action = 'list', ...rest] }) {
-  if (!connectorCommands[action]) throw new CliError('Use dispatch connector add <folder>, remove <id> or list.');
+  if (!connectorCommands[action]) throw new CliError('Use dispatch connector check <folder>, add <folder>, remove <id> or list.');
   await connectorCommands[action](rest);
 }
 
