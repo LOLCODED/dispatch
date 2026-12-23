@@ -8,6 +8,7 @@ import { bridgeQuestions, bridgeTools, toolNames } from './dispatch-tools.mjs';
 
 const mcpServer = fileURLToPath(new URL('./mcp-server.mjs', import.meta.url));
 const maxRequestBytes = 1_000_000, maxActive = 4, maxResponseBytes = 4_000_000;
+const tooLarge = 'The answer was too large to send. Ask for less, or for a smaller picture.';
 const text = value => [{ type: 'text', text: JSON.stringify(value).slice(0, 24000) }];
 
 async function legacy(request, { onQuestion, onMemory }) {
@@ -21,6 +22,10 @@ async function legacy(request, { onQuestion, onMemory }) {
     return onMemory(request.arguments ?? {});
   }
   throw new Error('Unknown dispatch tool.');
+}
+function encode(reply) {
+  const line = JSON.stringify(reply);
+  return (line.length < maxResponseBytes ? line : JSON.stringify({ ok: false, content: text({ error: tooLarge }) })) + '\n';
 }
 async function answer(request, handlers) {
   if (handlers.call) {
@@ -45,7 +50,7 @@ function serve(socket, token, handlers, state) {
     if (presented.length !== token.length || !timingSafeEqual(presented, token)) { socket.destroy(); return; }
     if (state.active >= maxActive) { socket.end(JSON.stringify({ ok: false, content: text({ error: 'Too many pending dispatch tool calls.' }) }) + '\n'); return; }
     state.active++;
-    try { socket.end(JSON.stringify(await answer(request, handlers)).slice(0, maxResponseBytes) + '\n'); }
+    try { socket.end(encode(await answer(request, handlers))); }
     catch (error) { socket.end(JSON.stringify({ ok: false, content: text({ error: String(error.message).slice(0, 2000) }) }) + '\n'); }
     finally { state.active--; }
   });

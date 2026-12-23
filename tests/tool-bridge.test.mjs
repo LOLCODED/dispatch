@@ -84,3 +84,12 @@ test('the MCP server advertises connector tools from the schemas the bridge wrot
   assert.deepEqual((await client.request('tools/list', {})).result.tools, [{ name: 'box_list', description: 'List things.', inputSchema: tools[0].inputSchema }]);
   assert.deepEqual(JSON.parse((await client.request('tools/call', { name: 'box_list', arguments: { all: true } })).result.content[0].text), { name: 'box_list', args: { all: true } });
 });
+
+test('an answer too large to send becomes an error the agent can act on', async t => {
+  const tools = [{ name: 'box_view', kind: 'connector', description: 'Show a picture.', inputSchema: { type: 'object' } }];
+  const bridge = await openToolBridge({ tools, call: async () => ({ content: [{ type: 'image', data: 'A'.repeat(4_100_000), mimeType: 'image/png' }] }) });
+  const client = mcpClient(bridge.mcp);
+  t.after(async () => { client.close(); await bridge.close(); });
+  const { result } = await client.request('tools/call', { name: 'box_view', arguments: {} });
+  assert.equal(result.isError, true); assert.match(result.content[0].text, /too large to send/);
+});
