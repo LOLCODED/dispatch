@@ -355,8 +355,13 @@ export class SyncService {
   }
 
   async localRepositories(turns) {
-    const wanted = new Map(turns.flatMap(turn => turn.repositories ?? []).map(item => [item.remote ?? item.name, item]));
+    const wanted = new Map();
+    for (const item of turns.flatMap(turn => turn.repositories ?? [])) wanted.set(item.remote ?? item.name, { ...item, place: item.place ?? wanted.get(item.remote)?.place ?? null });
     const known = await Promise.all(this.live.projects.map(async project => ({ project, remote: await this.remotes.of(project.repositoryPath) })));
-    return [...wanted.values()].map(({ name, remote }) => ({ name, remote, path: remote && known.find(item => item.remote === remote)?.project.repositoryPath || null }));
+    return [...wanted.values()].map(({ name, remote, place }) => ({ name, remote, place, path: remote && known.find(item => item.remote === remote)?.project.repositoryPath || null }));
+  }
+  async remotesByProject() {
+    const found = await Promise.all(this.live.projects.map(async ({ id, repositoryPath }) => [id, await this.remotes.of(repositoryPath)]));
+    return Object.fromEntries(found.filter(([, remote]) => remote));
   }
 }

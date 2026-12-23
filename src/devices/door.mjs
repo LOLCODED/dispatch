@@ -11,7 +11,7 @@ import { deviceName, digest, Grants, permissions } from './grants.mjs';
 import { whoami } from './network.mjs';
 
 const onlineMs = 30_000, checkMs = 20_000, chosenCookie = '__Host-dispatch-profile';
-const forProfile = new Set(['push', 'changes', 'erase', 'slot']), forRuns = new Set(['run', 'runs', 'command']);
+const forProfile = new Set(['push', 'changes', 'erase', 'slot']), forRuns = new Set(['run', 'runs', 'command', 'diff']);
 const bearer = req => /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
 const refused = 'This device has not been allowed to do that.';
 
@@ -167,10 +167,12 @@ export class Door {
     saveCatalog(root, dropProfile(next, id));
   }
 
+  homeOf(device, profile) { return profile && device.access.includes(profile) && this.kept().some(item => item.id === profile) ? profile : this.main(); }
+
   // A chat of a profile kept here runs in that profile. Any other runs in this device's first one.
   runner(device, profile) {
     this.need(device, 'run');
-    const id = profile && device.access.includes(profile) && this.kept().some(item => item.id === profile) ? profile : this.main();
+    const id = this.homeOf(device, profile);
     if (!id) throw new InputError(`${this.device.name} has no profile that can run chats.`, 409);
     return { id, as: { ...device, access: id === profile ? ['profile', 'run'] : ['run'] } };
   }
@@ -182,7 +184,7 @@ export class Door {
     const actions = {
       hello: () => this.hello(device), meet: () => this.meet(device, profile), rename: () => this.rename(device, data), leave: () => ({ left: this.revoke(device.id) }),
       take: () => this.take(device, data), release: () => this.release(device, profile),
-      devices: () => { this.need(device, 'manage'); return data.action === 'screen' ? this.access.screenFor(device, data.show) : this.access.control(data); },
+      devices: () => { this.need(device, 'manage'); return data.action === 'screen' ? this.access.screenFor(device, data.show, this.homeOf(device, profile)) : this.access.control(data); },
     };
     if (!Object.hasOwn(actions, action)) throw new InputError('Not found', 404);
     return actions[action]();
@@ -244,8 +246,9 @@ export class Door {
   }
   choose(res, id) {
     if (!this.kept().some(profile => profile.id === id)) throw new InputError('This profile is no longer kept here.', 404);
-    res.setHeader('Set-Cookie', `${chosenCookie}=${id}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${365 * 86400}`);
+    res.setHeader('Set-Cookie', this.choice(id));
   }
+  choice(id) { return `${chosenCookie}=${id}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${365 * 86400}`; }
   async relay(id, req, res) {
     const { port, token } = await this.profiles.ensure(id), { host, origin, cookie, authorization, connection, ...headers } = req.headers;
     const forward = request({ host: '127.0.0.1', port, method: req.method, path: req.url, headers: { ...headers, host: `127.0.0.1:${port}`, 'x-dispatch-away': '1', authorization: `Basic ${Buffer.from(`desktop:${token}`).toString('base64')}` } }, reply => {

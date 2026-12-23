@@ -16,11 +16,12 @@ import { useScrollShadow } from '@/lib/scroll-shadow';
 import { useSmoothText } from '@/lib/smooth-text';
 import { prefersReducedMotion } from '@/lib/motion';
 import { agentName } from '@/lib/providers.mjs';
-import { Markdown } from '@/components/Markdown';
+import { AgentText } from '@/components/AgentText';
 import { HandoffOutcome, LandingTurn, useTaskEntry } from '@/components/run/ChatHandoff';
+import { plainMessage } from '../../../src/agent-message.mjs';
 import { actionRequest } from '../../../src/network-ask.mjs';
 
-const activityText = (run, event) => ({ queued: run.previousRunId ? 'Continuing your ticket.' : 'Your ticket is queued.', preparing: 'Getting the repository ready.', implementing: run.mergeIn ? `${agentName(run)} is resolving conflicts.` : `${agentName(run)} is working on your ticket.`, repairing: `${agentName(run)} is addressing check or review findings.`, reviewing: `An independent ${agentName(run)} session is reviewing the checked changes.`, validating: 'Testing the changes.', publishing: 'Saving the tested result.', ready: 'The result is ready for your review.' }[event.kind] ?? event.message);
+const activityText = (run, event) => ({ queued: run.previousRunId ? 'Continuing your ticket.' : 'Your ticket is queued.', preparing: 'Getting the repository ready.', implementing: run.mergeIn ? `${agentName(run)} is resolving conflicts.` : `${agentName(run)} is working on your ticket.`, repairing: `${agentName(run)} is addressing check or review findings.`, reviewing: `An independent ${agentName(run)} session is reviewing the checked changes.`, validating: 'Testing the changes.', publishing: 'Saving the tested result.', ready: 'The result is ready for your review.' }[event.kind] ?? plainMessage(event.message));
 
 function currentActivity(run, labels) {
   if (run.waitingForRecipe) return 'Waiting for another ticket’s check command to finish.';
@@ -49,7 +50,7 @@ function useFollowScroll(summary) {
 
 function StreamingMessage({ agent, text }) {
   const shown = useSmoothText(text);
-  return <article className="message assistant-message streaming-message"><span className="message-author">{agent} · writing</span><Markdown>{shown}</Markdown></article>;
+  return <article className="message assistant-message streaming-message"><span className="message-author">{agent} · writing</span><AgentText streaming>{shown}</AgentText></article>;
 }
 
 function questionRequest(run, question) {
@@ -71,7 +72,7 @@ export function PendingDecision({ run, request, question, onContinue, onUpdate, 
   if (request) return <Decision key={request.id} runId={run.id} request={request} agent={agent} onAnswered={onUpdate} screenshot={run.artifacts?.find(artifact => artifact.id === request.screenshotId) ?? null} artifacts={run.artifacts ?? []} appUrl={request.source === 'risk' ? null : runningAppUrl(run)} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>;
   if (!asksQuestion(run, request, question)) return null;
   return <>
-    {showQuestion && <div className="question-bar-text"><Markdown>{question.question}</Markdown></div>}
+    {showQuestion && <div className="question-bar-text"><AgentText results={false}>{question.question}</AgentText></div>}
     <Decision key={question.question} runId={run.id} request={questionRequest(run, question)} agent={agent} heading={false} onAnswered={answered} send={answerQuestion(run, question.options)} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>
   </>;
 }
@@ -92,7 +93,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   return <div className="chat-tile" data-direct={direct || undefined}>
     <section ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
       {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request}>{transcript}</DecisionSummary> : transcript}
-      {run.streamingMessage && <StreamingMessage agent={direct ? 'Dispatch' : agent} text={run.streamingMessage}/>}
+      {run.streamingMessage && <StreamingMessage agent={direct ? 'dispatch' : agent} text={run.streamingMessage}/>}
       {!decisionElsewhere && <PendingDecision onContinue={onContinue} run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
       {done && <HandoffOutcome run={run}/>}
       {landing && <LandingTurn landing={landing}/>}

@@ -13,7 +13,7 @@
 .device-option span { display:grid; gap:2px; min-width:0; }
 .device-option strong { font-weight:560; }
 .device-option small { color:var(--muted-foreground); font-size:var(--text-small); line-height:1.4; }
-.desk-compose .notice, .shared-composer .notice { margin-top:12px; }
+:is(.desk-compose .notice, .composer-bar~.notice) { margin-top:12px; }
 .device-note { margin:8px 4px 0; font-size:var(--text-small); line-height:1.5; color:var(--muted-foreground); }
 
 .device-form { display:grid; gap:14px; }

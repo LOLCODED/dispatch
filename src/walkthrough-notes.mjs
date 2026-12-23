@@ -1,5 +1,5 @@
-import { parseSubject, withoutCommitLine } from './conventional-commit.mjs';
-import { splitRemaining } from './remaining.mjs';
+import { readMessage } from './agent-message.mjs';
+import { parseSubject } from './conventional-commit.mjs';
 
 const bullet = /^\s*(?:[-*•]|\d+[.)])\s+/;
 const heading = /^\s*#{1,6}\s+/;
@@ -37,9 +37,9 @@ function implementationNotes(before, subject) {
 }
 
 export function walkthroughNotes(run) {
-  const { before, items } = splitRemaining(withoutCommitLine(run.summary));
+  const { prose, remaining } = readMessage(run.summary);
   const subject = parseSubject(run.commitSubject).description;
-  const followUps = (run.remaining?.resolution ? [] : run.remaining?.items ?? items)
+  const followUps = (run.remaining?.resolution ? [] : run.remaining?.items ?? remaining)
     .map(item => shareableText(item.replace(markedText, ''))).filter(item => item && !handoff.test(item)).slice(0, 6);
   const fileGroups = [run, ...(run.linked ?? []).filter(member => member.revision)].flatMap(member => {
     const paths = (member.changedPaths ?? []).filter(path => typeof path === 'string' && path && !/^(?:[\\/]|[A-Za-z]:|\.\.?(?:[\\/]|$))/.test(path));
@@ -48,5 +48,5 @@ export function walkthroughNotes(run) {
     return [{ name: member === run ? 'Primary repository' : shareableText(member.name || 'Linked repository'), count: paths.length,
       files: paths.slice(0, 12).map(path => ({ path, test: tests.has(path) })) }];
   });
-  return { notes: implementationNotes(before, subject), followUps, fileGroups };
+  return { notes: implementationNotes(prose, subject), followUps, fileGroups };
 }

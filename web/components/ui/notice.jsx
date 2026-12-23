@@ -26,4 +26,6 @@ export function Notice({ kind, title, children, actions, onDismiss, dismissLabel
   </Element>;
 }
 
+export const NoticeProgress = ({ label, percent }) => <span className="notice-progress">{label}{percent !== null && ` · ${percent}%`}<progress max={100} aria-label={label} {...(percent !== null && { value: percent })}/></span>;
+
 export const Problem = ({ children, ...props }) => children ? <Notice kind="problem" {...props}>{children}</Notice> : null;

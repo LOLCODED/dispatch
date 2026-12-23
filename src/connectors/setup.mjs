@@ -1,4 +1,5 @@
 import { InputError } from '../engine.mjs';
+import { delivers } from './contract.mjs';
 
 const withSetup = service => service.registry.list.filter(connector => connector.setup);
 const isOn = (service, { id }) => service.global[id]?.enabled === true;
@@ -34,7 +35,7 @@ export function setupStep(service, id, step, platform = process.platform) {
 
 // Connections and added connectors belong to a device. Another device sees their names and switches, never a folder.
 export const connectionSwitches = service => service.registry.list.filter(connector => connector.setup || isAdded(service, connector))
-  .map(connector => ({ id: connector.id, name: connector.name, icon: connector.icon ?? null, on: isOn(service, connector), ...(isAdded(service, connector) && { added: true }) }));
+  .map(connector => ({ id: connector.id, name: connector.name, icon: connector.icon ?? null, on: isOn(service, connector), ...(delivers(connector) && { delivers: true }), ...(isAdded(service, connector) && { added: true }) }));
 
 // What other devices see. A connection that is off here is not asked about.
 export const describeConnections = service => Promise.all(connectionSwitches(service).map(async connection => ({ ...connection, state: connection.on ? await stateOf(service, service.registry.get(connection.id)) : 'off' })));

@@ -5,6 +5,7 @@ import { ticketCatalog, ticketSources } from './ticket-sources.mjs';
 // First, so an outdated Node.js stops with its version before any later module can fail obscurely.
 import './node-version.mjs';
 import { randomBytes } from 'node:crypto';
+import { firstLines, plainMessage } from './agent-message.mjs';
 import { verifyEvent, verifyTicketEvent } from './review-events.mjs';
 import { workspaceOf } from './workspaces.mjs';
 import { ticketOf } from './chat-tickets.mjs';
@@ -26,6 +27,7 @@ import { connectionStates, setupStep } from './connectors/setup.mjs';
 import { providerStates, withUserPrograms } from './provider-setup.mjs';
 import { hostSetup } from './devices/host-setup.mjs';
 import { Door, DoorLink } from './devices/door.mjs';
+import { LocalCopies } from './devices/local-copies.mjs';
 import { LocalServices } from './devices/local-services.mjs';
 import { contentsOf, removalReport } from './devices/removal.mjs';
 import { firstServerProfile, firstStart } from './devices/opening.mjs';
@@ -100,8 +102,8 @@ function runSummary(run, live) {
     ...(live.engine.desktop && { sharedFrom: run.shared?.previous, workspaceId: run.scope?.id, ...ticketOf(live, run), preview: Boolean(run.stepSummary?.browser), hasChecks: Boolean(run.checks?.length || run.artifacts?.length || run.reviews?.length || run.delivery?.pr), worktree: Boolean(run.baseSha && !run.shadow && run.kind !== 'answer'), provider: run.provider, execution: run.execution, nextExecution: run.nextExecution, excerpt: reviewExcerpt(run), reviewOutcome: reviewOutcome(run), linkedBlockers: linkedBlockers(run) }),
     id: run.id, mode: run.mode, kind: run.kind ?? 'change', title: run.title, summary: workerSummary(run), request: cap(run.input, requestLength), status: run.status, projectId: run.projectId, project: { name: run.project?.name },
     ticketId: run.ticketId, taskId: run.taskId, createdAt: run.createdAt, startedAt: run.startedAt, finishedAt: run.finishedAt, previousRunId: run.previousRunId, supersededBy: run.supersededBy,
-    resumable: Boolean(run.sessionId), question: cap(run.question, 2000), plan: run.plan === true, remaining: run.remaining && { items: run.remaining.items.slice(0, 12), resolution: run.remaining.resolution ?? null }, networkAsk: run.networkAsk ?? null, pendingRequest: pendingRequest(run),
-    reason: cap(run.events?.findLast(event => event.kind === run.status)?.message, 240), insights: runInsights(run), ...handoffView(run, live), worktreeRemovedAt: run.worktreeRemovedAt, delivery: deliveryView(run.delivery),
+    resumable: Boolean(run.sessionId), question: cap(run.question && plainMessage(run.question), 2000), plan: run.plan === true, remaining: run.remaining && { items: run.remaining.items.slice(0, 12), resolution: run.remaining.resolution ?? null }, networkAsk: run.networkAsk ?? null, pendingRequest: pendingRequest(run),
+    reason: cap(plainMessage(run.events?.findLast(event => event.kind === run.status)?.message), 240) || undefined, insights: runInsights(run), ...handoffView(run, live), worktreeRemovedAt: run.worktreeRemovedAt, delivery: deliveryView(run.delivery),
     repositories: repositoriesView(run), landedRunIds: run.landing?.items.map(item => item.runId), resolvesConflicts: Boolean(run.mergeIn),
   };
 }
@@ -255,7 +257,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           const shown = door.screenOf(req);
           if (shown !== primaryId) return await door.relay(shown, req, res);
         } else if (req.headers.authorization !== 'Basic '+Buffer.from('desktop:'+desktop.token).toString('base64')) {
-          res.writeHead(401,{'WWW-Authenticate':'Basic realm="Dispatch"'}); res.end(); return;
+          res.writeHead(401,{'WWW-Authenticate':'Basic realm="dispatch"'}); res.end(); return;
         }
         const away = front || req.headers['x-dispatch-away'] === '1';
         if (away && (path === '/api/desktop/quit' || path === '/api/folders/pick' || /^\/api\/runs\/[a-f0-9-]+\/open$/.test(path))) throw new InputError('Do this on the device itself. Use the folder browser to select a path on it.', 403);
@@ -266,7 +268,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (req.method === 'GET' && reply) {
           const run = engine.get(reply[1]);
           if (run.kind !== 'answer') throw new InputError('Choose a conversation.', 404);
-          return json(res, 200, { id: run.id, answer: run.question || run.summary?.slice(0, 4000) });
+          return json(res, 200, { id: run.id, answer: run.question || firstLines(run.summary ?? '', 4000) });
         }
         if (req.method === 'POST' && path === '/api/director/actions')
           return json(res, 200, await chatAction(live, await jsonBody(req, 2048)));
@@ -581,8 +583,9 @@ function connectDevices({ engine, live, sync, thisDevice, terminals, headless, r
   const runs = new HostRuns({ live, thisDevice, projectOf: remote => sync.projectOf(remote), remotes: sync.remotes, storedProfile: () => sync.identity.current, clone: options.clone });
   const keeper = new ProfileKeeper({ db: engine.store.db, records: sync.records, identity: sync.identity, runs, details: sync.details, sync });
   const door = thisDevice.root === engine.dataDir ? new Door({ device: thisDevice, profiles, keeper, send, headless }) : null;
+  const copies = new LocalCopies({ live, sync, clone: options.clone });
   Object.assign(sync, { servers, keeper });
-  return { engine, live, sync, device: thisDevice, profiles, terminals, servers, joining, keeper, door, headless, send, network: { nearby: [], suggested: null }, link: new DoorLink({ device: thisDevice, profiles, door }) };
+  return { engine, live, sync, copies, device: thisDevice, profiles, terminals, servers, joining, keeper, door, headless, send, network: { nearby: [], suggested: null }, link: new DoorLink({ device: thisDevice, profiles, door }) };
 }
 
 // A server's profiles all run from the start, so their workflows keep their times. On a computer, the app starts them.

@@ -85,7 +85,9 @@ Choose the device beside the message box. The choice shows whose accounts it use
 - A connection such as GitHub also belongs to a device. **Settings → Integrations → Connectors** has a switch for each one. **Set up** opens that device's own page, where you install its tool and sign in yourself. Agents there can then use that account within what you allow it. A chat about to run on a device without a connection you have on here says so first.
 - A connector you add from a folder belongs to a device too, and every profile on that device has it. You can switch it on or off from another device that may manage this one, but its folder is added only on the device itself, because its code runs there.
 - Repositories match by their `origin` address. If the device lacks one, it offers to clone it with its own Git sign-in. Changes stay there until they are pushed.
-- Terminals stay on the device they run on. If you may manage a device, its menu opens its own screen, which is also what a phone sees.
+- A chat that ran on another device has a **Diff**. It is read from that device each time and never saved here, so the device must be on and must let this one run chats.
+- If this computer lacks a repository of the chat, **Clone it here** clones it with this computer’s own Git sign-in into `~/dispatch-repositories` and adds it. **I already have it** picks a folder instead, and only accepts one with the same `origin`. It is added without checks or setup commands, so nothing in it runs until you choose them.
+- Terminals stay on the device they run on. If you may manage a device, its menu opens its own screen, and **Open on** in a chat goes straight to that chat there. That screen is also what a phone sees.
 
 ## Open and move profiles
 

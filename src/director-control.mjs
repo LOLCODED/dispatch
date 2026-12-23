@@ -1,4 +1,5 @@
 import { ticketConnections, ticketSources } from './ticket-sources.mjs';
+import { plainMessage } from './agent-message.mjs';
 import { desktopBrief } from './briefing.mjs';
 import { boardView, pullRequestState } from './board-state.mjs';
 import { InputError } from './engine.mjs';
@@ -80,7 +81,7 @@ export function inScope(run, projectId, scope) {
 
 export function reviewExcerpt(run) {
   if (!run.summary || !(run.kind === 'answer' || run.answered || /\b(?:PRs?|pull requests?|review)\b/i.test(run.title))) return;
-  return run.summary.slice(0, 1000).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*`#]/g, '').trim().split(/\n\s*\n/)[0].replace(/\s+/g, ' ').slice(0, 240);
+  return plainMessage(run.summary).slice(0, 1000).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*`#]/g, '').trim().split(/\n\s*\n/)[0].replace(/\s+/g, ' ').slice(0, 240);
 }
 
 export function blockers(engine, projectId, scope) {
@@ -190,7 +191,7 @@ export async function assigned(live, projectId, signal, { scope, pickup = false,
 
 const pendingDelegation = new WeakSet();
 export async function control(live, run, args, { signal, readOnly }) {
-  if (!live.engine.desktop || !run.director) throw new InputError('Only Dispatch sessions can use this tool.');
+  if (!live.engine.desktop || !run.director) throw new InputError('Only dispatch sessions can use this tool.');
   if (args.action === 'status') return briefing(live.engine, run.scope ? undefined : run.projectId, run.scope);
   if (args.action === 'tickets') return assigned(live, run.projectId, signal, { scope: run.scope });
   if (
@@ -203,7 +204,7 @@ export async function control(live, run, args, { signal, readOnly }) {
     !args.input.trim() ||
     args.input.length > 1000
   )
-    throw new InputError('Delegation requires one new task in a writable Dispatch session.');
+    throw new InputError('Delegation requires one new task in a writable dispatch session.');
   pendingDelegation.add(run);
   try {
     const { answers } = await live.interactions.request(

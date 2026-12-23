@@ -1,4 +1,5 @@
 import { StringDecoder } from 'node:string_decoder';
+import { readMessage } from './agent-message.mjs';
 
 const maxBuffer = 2_000_000;
 
@@ -22,7 +23,7 @@ export async function runJsonLines(execute, command, args, { onEvent, ...options
 }
 
 export function blockedOutcome(summary) {
-  return /^DISPATCH_BLOCKED:/m.test(summary) ? 'blocked' : 'completed';
+  return readMessage(summary).question !== null ? 'blocked' : 'completed';
 }
 
 export const browserTool = name => /browser|playwright|puppeteer|chrom(e|ium)/i.test(String(name));

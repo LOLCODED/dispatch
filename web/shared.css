@@ -7,3 +7,4 @@
 .shared-facts li[data-warning] { color:var(--foreground); }
 .shared-facts svg { flex:none; width:15px; height:15px; }
 .shared-facts a { text-decoration:underline; text-underline-offset:2px; }
+.shared-facts button[data-slot=button] { height:auto; padding:0; font-size:inherit; color:inherit; text-decoration:underline; text-underline-offset:2px; }

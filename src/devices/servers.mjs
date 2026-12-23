@@ -215,6 +215,15 @@ export class Servers {
     return this.command(row, input);
   }
 
+  // What a chat changed on the device it ran on. It is read each time and never kept here.
+  async diff({ origin, run }) {
+    const server = this.usable(origin);
+    try { return await this.remote(server).call('diff', { run, profile: this.sync.identity.ensure().id }); } catch (error) {
+      if (error.unsupported) throw new InputError(`Update dispatch on ${this.nameOf(origin)} to see its changes here.`, 409);
+      throw error;
+    }
+  }
+
   chats() {
     const own = this.recentRows.all(Date.now() - 7 * 86_400_000).map(read).map(row => ({ id: row.id, origin: row.origin, device: this.nameOf(row.origin), online: Boolean(this.known.get(row.origin)?.online), state: row.state, uncertain: row.uncertain,
       chat: row.thread, title: row.body.title, input: row.body.input, createdAt: row.createdAt, progress: row.progress, repository: row.body.repository?.name ?? null, project: row.body.project, mine: true }));

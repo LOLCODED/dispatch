@@ -1,18 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Laptop, Server } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, ExternalLink, FileText, Laptop, MessageSquare, Server } from 'lucide-react';
 import { ElsewhereTurns, useSharedChat } from '@/components/chats/ElsewhereTurns';
 import { CommandTextarea } from '@/components/CommandTextarea';
 import { DeviceNote, DevicePicker } from '@/components/devices/DevicePicker';
+import { LocalCopies } from '@/components/devices/LocalCopy';
+import { changesOf, RemoteDiff } from '@/components/devices/RemoteDiff';
 import { RemoteTurn } from '@/components/devices/RemoteTurn';
 import { IconButton } from '@/components/IconButton';
-import { Notice, Problem } from '@/components/ui/notice';
-import { refresh, serverOf, useDevices } from '@/lib/devices';
+import { TileLayout } from '@/components/run/TileLayout';
+import { Problem } from '@/components/ui/notice';
+import { manages, openScreen, refresh, serverOf, useDevices } from '@/lib/devices';
 import { submitOnShortcut } from '@/lib/keybinds.mjs';
-import { usePreferences } from '@/lib/preferences';
+import { shortcutLabel, usePreferences } from '@/lib/preferences';
+import { usePreference } from '@/lib/server-preferences';
+import { useMediaQuery, useTiles } from '@/lib/tiles';
 import { useAction } from '@/lib/use-action';
 import { api, Link, navigate } from '@/lib/workspace';
 
-function Composer({ id, latest }) {
+function Composer({ id, latest, remotes }) {
   const devices = useDevices(), { busy, error, perform } = useAction(), { keybinds } = usePreferences(), [input, setInput] = useState(''), [device, setDevice] = useState(() => serverOf(latest.device, devices));
   const server = devices.usable.find(item => item.origin === device), stays = server?.origin === serverOf(latest.device, devices);
   const send = event => {
@@ -30,22 +35,19 @@ function Composer({ id, latest }) {
     <CommandTextarea aria-label="Reply" accent={false} placeholder="Reply to dispatch…" maxLength={12000} value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => submitOnShortcut(event, keybinds.send)}/>
     <div className="composer-bar"><div className="composer-pickers"><DevicePicker value={device} onChange={setDevice} disabled={busy}/>{!stays && <small className="muted">Starts a new session there from this conversation. The one on {latest.deviceName} stays as it is.</small>}</div>
       <div className="composer-actions"><IconButton type="submit" variant="default" label="Continue" icon={ArrowUpRight} disabled={busy || !input.trim()}/></div></div>
-    <DeviceNote value={device}/><Problem>{error}</Problem>
+    <DeviceNote value={device} remotes={remotes}/><Problem>{error}</Problem>
   </form>;
 }
 
 const Heading = ({ title, children }) => <header className="run-heading"><Link href="/" className="back-link" aria-label="Back to Home"><ArrowLeft size={15} aria-hidden="true"/></Link><h1>{title}</h1>{children}</header>;
 
-function Conversation({ chat, sent }) {
-  const end = useRef(null), missing = (chat?.missing ?? []).map(item => item.name).join(', '), turns = chat?.turns.filter(turn => !sent.some(item => item.id === turn.id)) ?? [];
+function Conversation({ chat, sent, diffOf, onDiff }) {
+  const end = useRef(null), turns = chat?.turns.filter(turn => !sent.some(item => item.id === turn.id)) ?? [], remotes = [...new Set(turns.flatMap(turn => turn.repositories ?? []).map(item => item.remote).filter(Boolean))];
   useEffect(() => { end.current.scrollTop = end.current.scrollHeight; }, [chat?.latest.id, sent.length, sent.at(-1)?.progress?.phase]);
-  return <div className="run-body"><div className="chat-tile" data-direct>
-    <section ref={end} tabIndex={0} className="conversation" aria-label="Task conversation">{turns.length > 0 && <ElsewhereTurns turns={turns}/>}{sent.map(item => <RemoteTurn key={item.id} chat={item}/>)}</section>
-    {chat && !sent.length && <div className="run-dock">
-      {missing && <Notice kind="caution" title={`Not on this computer: ${missing}.`} actions={<Link className="underline underline-offset-2" href="/admin/projects/new">Add a repository</Link>}>You can still talk here.</Notice>}
-      <Composer key={chat.id} id={chat.id} latest={chat.latest}/>
-    </div>}
-  </div></div>;
+  return <div className="chat-tile" data-direct>
+    <section ref={end} tabIndex={0} className="conversation" aria-label="Task conversation">{turns.length > 0 && <ElsewhereTurns turns={turns} diffOf={diffOf} onDiff={onDiff}/>}{sent.map(item => <RemoteTurn key={item.id} chat={item}/>)}</section>
+    {chat && !sent.length && <div className="run-dock"><LocalCopies chat={chat}/><Composer key={chat.id} id={chat.id} latest={chat.latest} remotes={remotes}/></div>}
+  </div>;
 }
 
 function Place({ device, server }) {
@@ -53,13 +55,37 @@ function Place({ device, server }) {
   return <span className="run-state" title={`Ran on ${device}`}><Icon size={13} aria-hidden="true"/>{device}</span>;
 }
 
+function OpenThere({ server, run }) {
+  const { busy, error, perform } = useAction(), label = server.online ? `Open on ${server.name}` : `${server.name} is offline`;
+  return <><IconButton label={label} icon={ExternalLink} disabled={busy || !server.online} onClick={() => perform(() => openScreen(server, `chat-${run}`))}/><Problem>{error}</Problem></>;
+}
+
+function Panels({ chat, sent, changes, server, layout, compact }) {
+  const focusMode = usePreference('runs.tileFocus'), stroke = usePreference('runs.tileStroke') === 'on', { keybinds } = usePreferences();
+  const tiles = {
+    chat: { title: 'Chat', icon: MessageSquare, render: () => <Conversation chat={chat} sent={sent} diffOf={changes?.run} onDiff={() => compact ? layout.focus('diff') : layout.open('diff')}/> },
+    diff: { title: 'Diff', icon: FileText, render: () => <RemoteDiff changes={changes} server={server}/> },
+  };
+  return <div className="run-body"><TileLayout tiles={tiles} layout={layout} compact={compact} focusMode={focusMode} stroke={stroke} fullKey={shortcutLabel(keybinds.fullScreen)}/></div>;
+}
+
+function Opened({ chat, sent }) {
+  const devices = useDevices(), changes = changesOf({ chat, sent, devices }), last = sent.at(-1), device = last?.device ?? chat.latest.deviceName;
+  const origin = last?.origin ?? serverOf(chat.latest.device, devices), server = devices.servers.find(item => item.origin === origin), changed = changes && devices.servers.find(item => item.origin === changes.origin);
+  const compact = useMediaQuery('(max-width: 899px)'), layout = useTiles(changed ? ['chat', 'diff'] : ['chat']), showing = compact ? layout.visible[0] === 'diff' : layout.isOpen('diff');
+  const toggle = () => !compact ? layout.toggle('diff') : layout.focus(showing ? 'chat' : 'diff');
+  useEffect(() => { if (!layout.isOpen('chat')) layout.open('chat'); }, []);
+  return <>
+    <Heading title={chat?.title ?? last.title}><Place device={device} server={Boolean(server)}/>
+      {chat?.forkOf && <Link className="back-link" href={`/shared/${chat.forkOf}`}>Split from another reply</Link>}
+      <div className="run-actions">{changed && <IconButton label="Diff" icon={FileText} aria-pressed={showing} onClick={toggle}/>}
+        {server && manages(server) && <OpenThere server={server} run={last?.progress?.run?.id ?? chat?.latest.id ?? last.id}/>}</div></Heading>
+    <Panels chat={chat} sent={sent} changes={changes} server={changed} layout={layout} compact={compact}/>
+  </>;
+}
+
 export function SharedChat({ id }) {
-  const { chat, problem } = useSharedChat(id), devices = useDevices(), ids = new Set([id, chat?.id, ...(chat?.turnIds ?? [])]), sent = devices.chats.filter(item => ids.has(item.id) || item.chat && ids.has(item.chat));
+  const devices = useDevices(), { chat, problem } = useSharedChat(id, devices.copies.map(copy => copy.remote + copy.state).join()), ids = new Set([id, chat?.id, ...(chat?.turnIds ?? [])]), sent = devices.chats.filter(item => ids.has(item.id) || item.chat && ids.has(item.chat));
   if (!chat && !sent.length) return <main className="run-page"><Heading title={problem ? 'Chat not here yet' : 'Loading chat…'}/><Problem>{problem}</Problem></main>;
-  const last = sent.at(-1), device = last?.device ?? chat.latest.deviceName;
-  return <main className="run-page">
-    <Heading title={chat?.title ?? last.title}><Place device={device} server={Boolean(last) || Boolean(serverOf(chat.latest.device, devices))}/>
-      {chat?.forkOf && <Link className="back-link" href={`/shared/${chat.forkOf}`}>Split from another reply</Link>}</Heading>
-    <Conversation chat={chat} sent={sent}/>
-  </main>;
+  return <main className="run-page"><Opened chat={chat} sent={sent}/></main>;
 }

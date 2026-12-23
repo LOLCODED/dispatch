@@ -1,11 +1,13 @@
 import { existsSync } from 'node:fs';
+import { lastLines, plainMessage } from '../agent-message.mjs';
 import { labels, terminal } from '../catalog.mjs';
 import { intent } from '../director-control.mjs';
 import { InputError } from '../engine.mjs';
 import { shareable, turnBody } from '../sync/collect.mjs';
 import { providerName } from '../providers.mjs';
 import { widgetRequest } from '../widget-layout.mjs';
-import { cloneRepository, defaultBranch, validPlace } from './repositories.mjs';
+import { addWithoutCommands } from './local-copies.mjs';
+import { cloneRepository, validPlace } from './repositories.mjs';
 
 const idShape = /^[a-f0-9-]{36}$/, bodyLimit = 7_500_000;
 const read = row => row && { ...row, body: JSON.parse(row.body), blocked: row.blocked ? JSON.parse(row.blocked) : null };
@@ -17,7 +19,7 @@ function runView(run) {
   const pending = run.interactions?.find(item => item.status === 'pending'), latest = run.events.filter(event => !quiet.has(event.kind)).at(-1);
   return {
     id: run.id, status: run.status, label: labels[run.status] ?? run.status, provider: run.provider, model: run.execution?.model ?? null, project: run.project?.name ?? null, access: run.access,
-    activity: latest?.message.slice(0, 500) ?? '', writing: (run.streamingMessage ?? '').slice(-6000), question: pending ? { id: pending.id, questions: pending.questions } : null,
+    activity: plainMessage(latest?.message).slice(0, 500), writing: lastLines(run.streamingMessage ?? '', 6000), question: pending ? { id: pending.id, questions: pending.questions } : null,
   };
 }
 
@@ -174,7 +176,7 @@ export class HostRuns {
   }
   async cloned(id, body) {
     const { place, name } = body.repository, folder = await this.clone(place);
-    const project = await this.live.saveProject({ repositoryPath: folder, name, baseBranch: await defaultBranch(folder), confirmed: true, validation: [] });
+    const project = await addWithoutCommands(this.live, { folder, name });
     this.writeBody.run(JSON.stringify({ ...body, projectId: project.id }), id);
     if (this.row(id).state === 'cloning') await this.begin(id);
   }
@@ -201,6 +203,17 @@ export class HostRuns {
   // A chat belongs to the computer and profile that sent it. In the profile stored here, its other computers see it too.
   visible(device, row, profile) {
     return row.profile === profile && (row.device === device.id || this.stores(device, profile) && row.body.stored === true);
+  }
+
+  // The files behind a chat, read when someone looks and kept by nobody. Whoever may run chats here can already read them.
+  async diff(device, { run: id, profile }) {
+    const run = this.engine.runs.find(item => item.id === id), row = run?.remote && this.row(run.remote.id);
+    if (!run || !(run.remote ? row && this.visible(device, row, profile) : this.stores(device, profile))) throw new InputError('This chat is not on that device.', 409);
+    if (!run.baseSha) throw new InputError('This chat has not changed any files.', 409);
+    try { return await this.live.diff(id); } catch (error) {
+      if (!error.status) throw error;
+      throw new InputError(`${this.thisDevice.name} no longer has the files this chat changed.`, 409);
+    }
   }
 
   async list(device, { profile, ids = [] }) {

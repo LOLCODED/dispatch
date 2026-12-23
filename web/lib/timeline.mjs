@@ -1,3 +1,4 @@
+import { plainMessage } from '../../src/agent-message.mjs';
 import { terminal } from '../../src/catalog.mjs';
 
 export const stepIcons = {'turn.start': 'play', 'turn.end': 'flag', message: 'message', 'tool.call': 'wrench', 'tool.result': 'wrench', 'browser.step': 'globe', files: 'files', 'check.start': 'flask', 'check.end': 'flask', 'check.accepted': 'flask', question: 'help', answer: 'reply', delivery: 'send', status: 'circle', 'dev-server': 'server', patch: 'diff', overflow: 'alert' };
@@ -100,7 +101,7 @@ export function browserNarration(steps) {
   const said = new Map();
   let latest = '';
   for (const step of steps) {
-    if (step.kind === 'message' && step.text?.trim()) latest = short(step.text, 140);
+    if (step.kind === 'message' && plainMessage(step.text)) latest = short(plainMessage(step.text), 140);
     else if (step.kind === 'browser.step') said.set(step.seq, latest);
   }
   return said;
@@ -111,7 +112,7 @@ export function stepTitle(step) {
   switch (step.kind) {
     case 'turn.start': return `${step.turn?.role === 'reviewer' ? 'Reviewer' : 'Agent'} turn ${step.turn?.attempt ?? ''} started`;
     case 'turn.end': return `Turn ended · ${step.outcome ?? ''}`;
-    case 'message': return short(step.text, 70);
+    case 'message': return short(plainMessage(step.text), 70) || 'Test results';
     case 'tool.call': return subagentTools.has(step.name) ? `Subagent · ${short(step.input?.description ?? step.input?.subagent_type ?? 'task', 50)}` : `${step.name}${step.input?.command ? ` ${short(step.input.command, 40)}` : ''}`;
     case 'browser.step': return browserTitle(step);
     case 'files': return `${step.paths?.length ?? 0} file${step.paths?.length === 1 ? '' : 's'} changed`;
@@ -120,7 +121,7 @@ export function stepTitle(step) {
     case 'risk': return `Testing plan · ${step.level} risk · ${step.status}`;
     case 'question': return 'Question for you';
     case 'answer': return 'Your answer';
-    case 'delivery': return short(step.message, 70);
+    case 'delivery': return short(plainMessage(step.message), 70);
     case 'status': return `Status · ${step.status}`;
     case 'dev-server': return `Dev server ${step.phase}`;
     case 'patch': return 'Patch saved';

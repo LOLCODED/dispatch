@@ -13,11 +13,11 @@ function splitOption(line) {
   return { label: label.trim(), description: rest.join(' — ').trim() || undefined };
 }
 
-export const remainingQuestion = 'Some planned work isn’t built yet. What should happen to it?';
+export const remainingQuestion = 'This is finished, with a few things left. What should happen to them?';
 export const remainingOptions = [
-  { label: 'Move it to a new task (Recommended)', description: 'Save it to Todo with this task’s context; this result stays ready for review.', action: 'task' },
-  { label: 'Keep building', description: 'Continue in this task.', value: 'Build the remaining work you listed.' },
-  { label: 'Finish here', description: 'Drop it and review what was built.', action: 'finish' },
+  { label: 'Move them to a new task (Recommended)', description: 'Save them to Todo with this task’s context; this result stays ready for review.', action: 'task' },
+  { label: 'Do them now', description: 'Continue in this task.', value: 'Finish the remaining items you listed.' },
+  { label: 'Finish here', description: 'Leave them and review the result.', action: 'finish' },
 ];
 
 export const planApproval = { label: 'Implement the plan (Recommended)', description: 'Approve it and start the work as written.' };

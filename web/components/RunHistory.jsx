@@ -4,10 +4,10 @@ import { EvidenceGroup } from '@/components/run/Artifacts';
 import { evidenceLabel, groupEvidence } from '@/lib/evidence.mjs';
 import { agentName } from '@/lib/providers.mjs';
 import { parseBlockedQuestion } from '@/lib/question.mjs';
-import { splitRemaining } from '../../src/remaining.mjs';
+import { plainMessage, readMessage } from '../../src/agent-message.mjs';
 import { heldReplies } from '@/lib/held-reply.mjs';
 import { activeStatuses } from '@/lib/board.mjs';
-import { Markdown } from '@/components/Markdown';
+import { AgentText } from '@/components/AgentText';
 import { WorkLog } from '@/components/run/WorkLog';
 import { Speaker } from '@/components/chats/ElsewhereTurns';
 
@@ -56,7 +56,7 @@ function ActivityEntry({ entry, runId, onOpenArtifact }) {
     <span className="entry-label"><FlaskConical size={12} aria-hidden="true"/>Mandatory check<Time at={entry.at}/></span>
     <p><strong>{entry.check.name}</strong> · attempt {entry.check.attempt} · <span className="check-status">{entry.check.status}</span></p>
     <small>Revision {entry.check.revision?.slice(0, 12) ?? 'unavailable'}</small>
-    <details><summary>Command and output</summary><pre>{JSON.stringify(entry.check.command)}{'\n\n'}{entry.check.output ?? 'Running…'}</pre></details>
+    <details><summary>Command and output</summary><pre>{[entry.check.command].flat().join(' ')}{'\n\n'}{entry.check.output ?? 'Running…'}</pre></details>
   </div>;
   if (entry.type === 'evidence') {
     const label = evidenceLabel(entry.artifacts[0]), count = entry.artifacts.length;
@@ -64,26 +64,22 @@ function ActivityEntry({ entry, runId, onOpenArtifact }) {
   }
   const [label, Icon] = toolLabels[entry.kind] ?? ['Activity', Activity];
   if (toolLabels[entry.kind]) return <details className={`history-tool ${entry.kind}`}><summary><span><Icon size={12} aria-hidden="true"/>{label}</span><span>{entry.message.split('\n')[0].slice(0, 130)}</span></summary><pre>{entry.message}</pre></details>;
-  return <p className="activity-message"><Activity size={12} aria-hidden="true"/><span>{entry.message}</span><Time at={entry.at}/></p>;
+  return <p className="activity-message"><Activity size={12} aria-hidden="true"/><span>{plainMessage(entry.message)}</span><Time at={entry.at}/></p>;
 }
 
-const blockedMarker = /^DISPATCH_BLOCKED:\s*/m, answeredMarker = /^\s*DISPATCH_(?:ANSWERED|PLAN)\s*$/m;
-// The run summary is the last message with dispatch's own marker lines removed, so compare the two without them.
-const withoutMarkers = text => String(text ?? '').replace(/^\s*DISPATCH_(?:COMMIT|REMAINING|ANSWERED|PLAN)\b.*$/gm, '').replace(/\s+/g, ' ').trim();
-const summaryShown = cycle => cycle.events.some(event => event.kind === 'message' && withoutMarkers(event.message) === withoutMarkers(cycle.summary));
+const spoken = text => plainMessage(text).replace(/\s+/g, ' ');
+const summaryShown = cycle => cycle.events.some(event => event.kind === 'message' && spoken(event.message) === spoken(cycle.summary));
 
-function AgentMessage({ agent, text: raw, className = 'message assistant-message' }) {
-  const text = raw.replace(answeredMarker, '').trim(), marker = text.search(blockedMarker), remaining = splitRemaining(marker < 0 ? text : text.slice(0, marker).trim());
+function AgentMessage({ agent, text, className = 'message assistant-message' }) {
+  const { prose, proofs, remaining, question } = readMessage(text);
   return <>
-    {remaining.before && <article className={className}><span className="message-author">{agent}</span><Markdown>{remaining.before}</Markdown></article>}
-    {remaining.items.length > 0 && <article className="agent-question" aria-label="Not built yet"><span className="question-eyebrow">Not built yet</span><ul>{remaining.items.map((item, index) => <li key={index}>{item}</li>)}</ul></article>}
-    {remaining.after && <article className={className}><Markdown>{remaining.after}</Markdown></article>}
-    {marker >= 0 && <article className="agent-question" aria-label="Agent question"><span className="question-eyebrow">{agent} needs your call</span><p>{parseBlockedQuestion(text.slice(marker).replace(blockedMarker, '')).question}</p></article>}
+    {(prose || proofs.length > 0 || remaining.length > 0) && <article className={className}><span className="message-author">{agent}</span><AgentText>{text}</AgentText></article>}
+    {question && <article className="agent-question" aria-label="Agent question"><span className="question-eyebrow">{agent} needs your call</span><p>{parseBlockedQuestion(question).question}</p></article>}
   </>;
 }
 
 function Turn({ cycle, index, current, single, onOpenArtifact, activity, direct, device, worklog }) {
-  const agent = direct ? 'Dispatch' : agentName(cycle);
+  const agent = direct ? 'dispatch' : agentName(cycle);
   const attachments = cycle.artifacts.filter(isMessageAttachment);
   return <section className="history-turn" id={`turn-${cycle.id}`} aria-label={`Turn ${index + 1}`}>
     {!direct && !single && <div className="turn-heading"><h3>Turn {index + 1}{!current && ' · Historical evidence'}</h3>{!current && <Link href={`/runs/${cycle.id}`}>Open run</Link>}</div>}

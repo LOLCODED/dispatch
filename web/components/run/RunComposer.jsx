@@ -147,7 +147,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
         <SubmitButton mode={mode} command={command} question={question} disabled={busy || dictating || locked || (command ? command.name === 'todo' && !command.text : !canSend || !draft.trim() || reading)}/>
       </div>
     </div>
-    {movable && <DeviceNote value={device}/>}
+    {movable && <DeviceNote value={device} projects={[run.projectId, ...(run.linked ?? []).map(member => member.projectId)]}/>}
     {savedTask && <p className="muted" role="status">Saved to Todo: {savedTask}</p>}
     <Problem>{error}</Problem>
   </form></>;

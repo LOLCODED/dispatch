@@ -182,7 +182,7 @@ export function renderWalkthrough({ frames, comparisons, kind, shortened, checks
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="${walkthroughPolicy}">
-  <title>${title} · Dispatch</title>
+  <title>${title} · dispatch</title>
   <style>
     :root { color-scheme: light; font-family: system-ui, sans-serif; color: #222820; background: #f1f2eb; }
     * { box-sizing: border-box; }

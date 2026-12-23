@@ -44,8 +44,9 @@ const caller = (port, headers) => async (path, data) => {
 };
 
 // A chat whose words contain "hold" runs until the test writes the file "release" beside the server's data.
-const answering = (name, dir) => async ({ prompt, signal }) => {
+const answering = (name, dir) => async ({ prompt, signal, workspace, readOnly }) => {
   const words = prompt.slice(-600);
+  if (/Change the value/.test(prompt) && !readOnly) writeFileSync(join(workspace, 'value.txt'), 'changed there\n');
   for (; /\bhold\b/.test(words) && !signal.aborted && !existsSync(join(dir, 'release'));) await sleep(20);
   return signal.aborted ? { outcome: 'cancelled' } : { sessionId: `${name}-session`, outcome: 'completed', summary: `${name} answered` };
 };

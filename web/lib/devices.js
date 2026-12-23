@@ -25,6 +25,7 @@ export function readAddress(text) {
 export const hostOf = origin => new URL(origin).host;
 export const readyProviders = device => (device.providers ?? []).filter(provider => provider.ready).map(provider => provider.name);
 export const connectionOn = (server, id) => server.connections?.find(connection => connection.id === id);
+export const manages = server => server.access.includes('manage');
 export const switchConnection = (origin, id, on) => api('/api/devices/connection', { origin, id, on });
 const connectionStates = { off: 'Off', missing: 'Not installed', login: 'Not signed in', ready: 'Connected', check: 'Needs attention' };
 export function connectionText(server, connection, added = false) {
@@ -44,9 +45,16 @@ export function lastSeen(at) {
 }
 
 export function useDevices() {
-  const { state } = useWorkspace(), { self = {}, nearby = [], servers = [], chats = [], profiles = [], joining = null, server = null, asks = [] } = state.devices ?? {};
-  return { self, nearby, servers, chats, profiles, joining, server, asks, shared: state.shared ?? {}, usable: servers.filter(item => item.access.includes('run') && item.runs !== 'off' && !item.revoked) };
+  const { state } = useWorkspace(), { self = {}, nearby = [], servers = [], chats = [], copies = [], profiles = [], joining = null, server = null, asks = [] } = state.devices ?? {};
+  return { self, nearby, servers, chats, copies, profiles, joining, server, asks, shared: state.shared ?? {}, usable: servers.filter(item => item.access.includes('run') && item.runs !== 'off' && !item.revoked) };
 }
+
+// A device that already delivers each of these repositories through a working connection does not need another one for that.
+const deliversWithout = (server, id, remotes) => remotes.length > 0 && remotes.every(remote => { const used = server.deliveries?.[remote]; return used && used !== id && connectionOn(server, used)?.state === 'ready'; });
+export const missingOn = (self, server, remotes = []) => (self.connections ?? []).filter(({ id, on, delivers }) => {
+  const there = connectionOn(server, id);
+  return on && there && there.state !== 'ready' && !(delivers && deliversWithout(server, id, remotes));
+});
 
 // The server a turn ran on, if this computer may still run chats there.
 export function serverOf(device, { shared, usable }) {

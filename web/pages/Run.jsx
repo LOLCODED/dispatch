@@ -28,6 +28,7 @@ import { usePreference } from '@/lib/server-preferences';
 import { matches, tileIndex, usesCommandModifier } from '@/lib/keybinds.mjs';
 import { shortcutLabel, usePreferences } from '@/lib/preferences';
 import { api, Link, navigate, useWorkspace, terminal } from '@/lib/workspace';
+import { plainMessage, readMessage } from '../../src/agent-message.mjs';
 import { blockedQuestionOf } from '@/lib/question.mjs';
 import { openNetworkAsk, networkQuestion } from '../../src/network-ask.mjs';
 import { reviewableChange } from '../../src/run-review.mjs';
@@ -39,7 +40,7 @@ import { hashStep } from '@/lib/timeline.mjs';
 export function blockedQuestion(run) {
   if (openNetworkAsk(run)) return networkQuestion(run.networkAsk);
   if (run.status !== 'blocked') return null;
-  const text = run.question ?? (run.summary?.startsWith('DISPATCH_BLOCKED:') ? run.summary.slice('DISPATCH_BLOCKED:'.length).trim() : null);
+  const text = plainMessage(run.question) || readMessage(run.summary).question;
   return text ? blockedQuestionOf(text, run.plan) : null;
 }
 

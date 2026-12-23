@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotionConfig } from 'motion/react';
 import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, Diff, Download, FileArchive, Files, Flag, FlaskConical, Globe, HelpCircle, MessageSquare, MessageSquarePlus, Pause, Play, Reply, ScanSearch, Send, Server, Wrench, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
-import { Markdown } from '@/components/Markdown';
+import { AgentText } from '@/components/AgentText';
+import { plainMessage } from '../../../src/agent-message.mjs';
 import { artifactUrl, isImage, PointerImage } from '@/components/run/Artifacts';
 import { hashStep, neighbour, ownSteps, phaseRows, phaseTitle, playableSteps, stepArtifacts, stepHash, stepIcons, stepTitle, timelinePhases } from '@/lib/timeline.mjs';
 import { useEarlierSteps, useRunSteps } from '@/lib/steps';
@@ -75,12 +76,12 @@ function StepDetail({ run, step, traceViewer, onOpenArtifact, onReference, onDif
     {step.kind === 'browser.step' && step.consoleErrors?.length > 0 && <Expandable label="Console errors" text={step.consoleErrors.map(entry => entry.text).join('\n')}/>}
     {step.kind === 'tool.call' && <Expandable label="Input" text={json(step.input)}/>}
     {step.kind === 'tool.call' && step.result && <Expandable label={step.result.isError ? 'Error' : 'Output'} text={step.result.output ?? ''}/>}
-    {step.kind === 'message' && <div className="step-block"><Markdown>{step.text ?? ''}</Markdown></div>}
+    {step.kind === 'message' && <div className="step-block"><AgentText>{step.text ?? ''}</AgentText></div>}
     {step.kind === 'check.end' && <><p>{step.command?.join(' ')}</p><Expandable label="Output" text={step.output ?? ''}/></>}
     {step.kind === 'files' && <ul className="step-paths">{(step.paths ?? []).map(path => <li key={path}><code>{path}</code></li>)}</ul>}
     {step.kind === 'question' && <Expandable label="Questions" text={(step.questions ?? []).map(item => item.question).join('\n')}/>}
     {step.kind === 'answer' && <Expandable label="Answers" text={Object.values(step.answers ?? {}).join('\n')}/>}
-    {(step.kind === 'status' || step.kind === 'delivery' || step.kind === 'overflow') && step.message && <p>{step.message}</p>}
+    {(step.kind === 'status' || step.kind === 'delivery' || step.kind === 'overflow') && step.message && <p>{plainMessage(step.message)}</p>}
     {step.kind === 'patch' && <p className="verdict-actions"><IconButton label="Open the diff" icon={Diff} onClick={onDiff}/>{artifacts[0] && <IconButton label="Download patch" icon={Download} href={artifactUrl(run.id, artifacts[0])} download/>}</p>}
     <p className="verdict-actions"><IconButton label="Reference in chat" icon={MessageSquarePlus} onClick={() => onReference(`Step ${step.seq}: ${stepTitle(step)}${artifacts[0] ? ` (${artifacts[0].name})` : ''}`)}/></p>
   </article>;

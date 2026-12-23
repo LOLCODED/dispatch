@@ -69,7 +69,7 @@ async function keepOn({ sync, servers }, { keepOn: origin }) {
 }
 
 const actions = {
-  manage, connection: setConnection, share: ({ link }, input) => link.call('share', { on: input.on === true, address: input.address }), nearby: lookAround, profile: keepOn, open: openProfile, name: nameProfile,
+  manage, diff: ({ servers }, input) => servers.diff(input), repository: ({ copies }, input) => copies.add(input), connection: setConnection, share: ({ link }, input) => link.call('share', { on: input.on === true, address: input.address }), nearby: lookAround, profile: keepOn, open: openProfile, name: nameProfile,
   join: ({ joining }, input) => joining.join(input), joining: ({ joining }) => joining.cancel(), forget: ({ servers }, { origin }) => servers.forget(origin), screen: screenAddress,
 };
 
@@ -87,9 +87,9 @@ export async function devicesRoute(devices, req, path, readBody, limit) {
   if (chat) return [201, await devices.servers.submit(input)];
 }
 
-function selfView({ device, network, live }, kept, problem) {
+function selfView({ device, network, live }, kept, problem, repositories) {
   const command = network.suggested && `tailscale serve --bg http://127.0.0.1:${device.port}`;
-  return { name: device.name, account: device.account, staysOn: device.staysOn, runs: device.runs, connections: connectionSwitches(live.connectors), reach: device.reachable ? 'on' : command ? 'ready' : 'off', address: device.address, suggested: network.suggested ?? null, command: command ?? null, problem, profiles: kept.map(({ id, name, detail }) => ({ id, name, detail })) };
+  return { name: device.name, account: device.account, staysOn: device.staysOn, runs: device.runs, repositories, connections: connectionSwitches(live.connectors), reach: device.reachable ? 'on' : command ? 'ready' : 'off', address: device.address, suggested: network.suggested ?? null, command: command ?? null, problem, profiles: kept.map(({ id, name, detail }) => ({ id, name, detail })) };
 }
 
 function currentView(devices, profile, openOn) {
@@ -99,9 +99,9 @@ function currentView(devices, profile, openOn) {
 }
 
 export async function overview(devices, { away = false } = {}) {
-  const { servers, joining, sync, device, link, network } = devices, { asks, openOn, problem } = await link.status(), profiles = appProfiles(sync.engine.dataDir);
+  const { servers, joining, sync, device, link, network } = devices, { asks, openOn, problem } = await link.status(), profiles = appProfiles(sync.engine.dataDir), repositories = await sync.remotesByProject();
   return {
-    self: selfView(devices, profiles.filter(profile => !profile.keptOn), problem), nearby: network.nearby, asks, servers: servers.overview(), chats: servers.chats(), joining: joining.status().joining,
+    self: selfView(devices, profiles.filter(profile => !profile.keptOn), problem, repositories), copies: devices.copies.list(), nearby: network.nearby, asks, servers: servers.overview(), chats: servers.chats(), joining: joining.status().joining,
     profiles: profiles.map(profile => profile.current ? currentView(devices, profile, openOn) : profile), ...(away && { server: { name: device.name, origin: device.address } }),
   };
 }

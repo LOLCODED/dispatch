@@ -23,6 +23,16 @@ Use `Notice` from `components/ui/notice.jsx`. People learn what each look asks o
 - Buttons inside a notice are `NoticeAction` with the same kind.
 - Two refusals in a row stop a kind of suggestion. Every suggestion needs a setting that brings it back.
 
+## What an agent says
+
+An agent's words go through `AgentText`, and nothing else renders them. `readMessage` in `src/agent-message.mjs` separates its prose from the `DISPATCH_*` lines it prints for dispatch. Everything that shows, copies, sends, searches or shortens a message uses it or `plainMessage`, so such a line never shows as raw text, even when it is unknown, broken or half written. Code blocks and what a person typed stay as written.
+
+- `TestedList` in `components/ui/results.jsx` shows each `DISPATCH_PROOF` as one row: the scenario, a `Change` or `Nearby` tag, and the result. Steps, expected and observed are behind a click.
+- Results say only what the record proves. `Passed`: what was seen equals what was expected. `Failed`: it does not. `Not proven`: nothing was recorded. `Reported`: the agent describes it in words that dispatch cannot compare.
+- A record that cannot be read gets the row "A test result could not be read." It is never dropped in silence.
+- `StillToCheck` shows `DISPATCH_REMAINING`. A commit line is never shown.
+- Show values as words, not JSON. Say what happened, not the id or code behind it.
+
 ## Buttons
 
 | Need | Use |
@@ -35,6 +45,8 @@ Use `Notice` from `components/ui/notice.jsx`. People learn what each look asks o
 | A familiar action with little room | `IconButton`, which always has a tooltip |
 
 At most one filled button is visible in a view. Labels say what happens: "Group", not "OK".
+
+A notice that waits for something measurable holds `NoticeProgress`.
 
 ## Modals, pages and popovers
 

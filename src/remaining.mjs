@@ -1,3 +1,5 @@
+import { readMessage } from './agent-message.mjs';
+
 export const remainingMarker = 'DISPATCH_REMAINING:';
 const start = /^[*_\s]*DISPATCH_REMAINING:[*_]*[ \t]*/m;
 const end = /^[*_#\s]*(?:DISPATCH_[A-Z]+\b|notes for next time\b)/i;
@@ -17,7 +19,7 @@ export function splitRemaining(text) {
   return { before: source.slice(0, match.index).trim(), items: items.slice(0, maxItems), after: lines.slice(index).join('\n').trim() };
 }
 
-export const remainingWork = text => splitRemaining(text).items;
+export const remainingWork = text => readMessage(text).remaining;
 
 const blockedLine = /^[*_\s]*DISPATCH_BLOCKED:/;
 export function withoutBlocked(text) {

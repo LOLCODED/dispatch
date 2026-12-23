@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { InputError } from '../engine.mjs';
@@ -35,24 +36,48 @@ const cloneEnvironment = () => ({ ...fullEnvironment(), GIT_TERMINAL_PROMPT: '0'
 // Another profile on this device may have cloned it already.
 async function clonedBefore(root, place) {
   const same = ({ host, path }) => `${host}/${path.replace(/\.git$/, '')}`.toLowerCase();
-  for (const name of readdirSync(root)) {
+  for (const name of readdirSync(root).filter(item => !item.startsWith(unfinished))) {
     const found = await git(join(root, name), ['remote', 'get-url', 'origin'], { timeoutMs: 5000 }).then(repositoryPlace, () => null);
     if (found && same(found) === same(place)) return join(root, name);
   }
   return null;
 }
 
+const steps = { 'Receiving objects': 'Downloading', 'Resolving deltas': 'Unpacking', 'Updating files': 'Writing files' };
+export function cloneProgress(text) {
+  const [, name, percent] = [...text.matchAll(/(Receiving objects|Resolving deltas|Updating files):\s+(\d{1,3})%/g)].at(-1) ?? [];
+  return name ? { step: steps[name], percent: Number(percent) } : null;
+}
+
+// Git ends a refusal with advice. The line that says what happened comes before it.
+export function gitProblem(output) {
+  const lines = output.split(/[\r\n]+/).map(line => line.trim()).filter(line => line && !cloneProgress(line));
+  const told = lines.find(line => /permission denied|could not resolve|connection (?:refused|timed out)|host key verification failed|not found|authentication failed/i.test(line));
+  return (told ?? lines.findLast(line => /^(?:fatal|error):/i.test(line)) ?? lines.at(-1) ?? 'no reason').slice(0, 200);
+}
+
+const unfinished = '.cloning-';
+// A clone gets its own name only once it is whole, so one that was cut off is never taken for a repository.
+async function cloneTo(folder, address, { root, execute, onProgress }) {
+  const partial = join(root, `${unfinished}${randomUUID()}`);
+  const onStderr = chunk => { const progress = cloneProgress(chunk.toString()); if (progress) onProgress?.(progress); };
+  const result = await execute('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never', 'clone', '--progress', '--', address, partial], { cwd: root, inheritEnv: false, env: cloneEnvironment(), timeoutMs: null, onStderr });
+  if (result.exitCode === 0) { renameSync(partial, folder); return null; }
+  rmSync(partial, { recursive: true, force: true });
+  return gitProblem(result.output);
+}
+
 // Clones with whatever Git credentials this device already has. It never asks for one and never receives one.
-export async function cloneRepository(place, { root = join(homedir(), 'dispatch-repositories'), execute = runProcess } = {}) {
+export async function cloneRepository(place, { root = join(homedir(), 'dispatch-repositories'), execute = runProcess, onProgress } = {}) {
   if (!validPlace(place)) throw new InputError('This repository has no address this device can clone.');
   mkdirSync(root, { recursive: true });
   const known = await clonedBefore(root, place);
   if (known) return known;
   const folder = freeFolder(root, place.path), problems = [];
   for (const address of addresses(place)) {
-    const result = await execute('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never', 'clone', '--', address, folder], { cwd: root, inheritEnv: false, env: cloneEnvironment(), timeoutMs: null });
-    if (result.exitCode === 0) return folder;
-    problems.push(result.output.trim().split('\n').at(-1)?.slice(0, 200));
+    const problem = await cloneTo(folder, address, { root, execute, onProgress });
+    if (!problem) return folder;
+    problems.push(problem);
   }
   throw new InputError(`This device could not clone ${place.path}. Sign in to Git for ${place.host} on it, then try again. Git said: ${problems[0]}`, 409);
 }

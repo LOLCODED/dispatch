@@ -1,3 +1,4 @@
+import { searchableMessage } from './agent-message.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { ticketConnections } from './ticket-sources.mjs';
 import { clockTime } from './schedule-import.mjs';
@@ -29,7 +30,7 @@ export function catchupSlot(catchup, date) {
 }
 const searchFields = run => [run.title, run.summary, run.branch, run.ticketId, run.delivery?.pr?.url, run.project?.name, run.status];
 const searchVersion = run => [run.events?.length ?? 0, ...searchFields(run)].join('\n');
-const searchText = run => [run.input, ...(run.events ?? []).filter(event => event.kind === 'message').map(event => event.message), ...searchFields(run)].filter(Boolean).join('\n').slice(0, 200000);
+const searchText = run => [run.input, ...(run.events ?? []).filter(event => event.kind === 'message').map(event => searchableMessage(event.message)), ...searchFields({ ...run, summary: searchableMessage(run.summary) })].filter(Boolean).join('\n').slice(0, 200000);
 
 // Older policies remain bound to their original repository until removed.
 // A workspace owns one queue. Its connector reads through a permitted

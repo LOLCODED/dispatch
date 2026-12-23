@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.mjs';
 import { asking, joiningDone, onPc, openConnect, pcOn, phoneAsking, server, shedSelf } from './connect-state.mjs';
-import { clientDevices, ids, needsClone, offlineShed, openDevices, running, shedOrigin, visit, waiting } from './devices-state.mjs';
+import { changedTurn, clientDevices, ids, needsClone, offlineShed, openDevices, running, shed, shedOrigin, visit, waiting } from './devices-state.mjs';
 
 const composer = page => page.locator('.desk-compose');
 const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -408,4 +408,91 @@ test('A connection is installed and signed in from the device’s own page', { t
   await expect(dialog.getByRole('link', { name: 'Open github.com' })).toHaveAttribute('href', 'https://github.com/login/device');
   endTerminal('login-github', 0, 'ready');
   await expect(dialog).toContainText('GitHub is ready on Work laptop.');
+});
+
+const shots = process.env.QUIRK_SHOTS, shoot = async (page, name, target = page) => { if (!shots) return; await expect(page.locator('.reveal')).toHaveCount(0); await target.screenshot({ path: `${shots}/${name}.png`, animations: 'disabled' }); };
+const billing = { name: 'billing', remote: 'example.com/team/billing' }, forge = { id: 'forge', name: 'Forge', on: true, state: 'ready', delivers: true };
+const main = page => page.getByRole('main');
+
+for (const scheme of ['light', 'dark'])
+  test(`What a chat tested is a list in it, never the lines the agent printed (${scheme})`, { tag: '@ui' }, async ({ page, request }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 1280, height: 1100 });
+    await openDevices(page, request);
+    await visit(page, `/shared/${changedTurn.id}`);
+    const list = page.getByRole('region', { name: 'What was tested' });
+    await expect(list.getByRole('listitem')).toHaveCount(5);
+    await expect(list).toContainText('2 passed · 1 failed · 1 reported');
+    await expect(list).toContainText('A test result could not be read.');
+    await expect(page.getByRole('region', { name: 'Still to check' })).toContainText('Try the form on a phone');
+    await expect(main(page)).not.toContainText(/DISPATCH_|scenario|feat\(refund\)/);
+    await expect(list.getByText('Open a refund from last year')).toBeHidden();
+    await shoot(page, `tested-collapsed-${scheme}`);
+    await list.getByText('A refund without a reason still loads').click();
+    await list.getByText('The form asks for a reason before').click();
+    await expect(list.getByText('status: 200').first()).toBeVisible();
+    await shoot(page, `tested-expanded-${scheme}`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await fits(page)).toBe(true);
+    await shoot(page, `tested-phone-${scheme}`);
+  });
+
+test('A chat from another device shows its changes read from there, and opens there', { tag: '@ui' }, async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { state, calls } = await openDevices(page, request);
+  await visit(page, `/shared/${changedTurn.id}`);
+  await main(page).getByRole('button', { name: 'Diff', exact: true }).click();
+  await expect(main(page)).toContainText('Give a reason for this refund.');
+  expect(calls.find(([path]) => path === '/api/devices/diff')[1]).toEqual({ origin: shedOrigin, run: changedTurn.id });
+  await shoot(page, 'chat-with-diff');
+  await main(page).getByRole('button', { name: 'Diff', exact: true }).click();
+  await expect(main(page)).not.toContainText('Give a reason for this refund.');
+  await main(page).getByRole('button', { name: '2 files changed' }).click();
+  await expect(main(page)).toContainText('Give a reason for this refund.');
+  await main(page).getByRole('button', { name: 'Open on Shed' }).click();
+  await expect.poll(() => calls.at(-1)).toEqual(['/api/devices/screen', { origin: shedOrigin, show: `chat-${changedTurn.id}` }]);
+  state.devices.servers = [offlineShed];
+  await visit(page, `/shared/${changedTurn.id}`);
+  await main(page).getByRole('button', { name: 'Diff', exact: true }).click();
+  await expect(main(page)).toContainText('Shed is offline.');
+  await expect(page.getByRole('button', { name: 'Shed is offline' })).toBeDisabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await fits(page)).toBe(true);
+});
+
+test('A repository this computer lacks is cloned and added with one click', { tag: '@ui' }, async ({ page, request }) => {
+  const { state, calls } = await openDevices(page, request, { missing: [billing] });
+  await visit(page, `/shared/${changedTurn.id}`);
+  await expect(main(page)).toContainText('billing is not on this computer yet.');
+  await shoot(page, 'clone-offered');
+  await page.getByRole('button', { name: 'Clone it here' }).click();
+  await expect.poll(() => calls.at(-1)).toEqual(['/api/devices/repository', { chat: changedTurn.id, remote: billing.remote, action: 'clone' }]);
+  await expect(main(page)).toContainText('Downloading · 42%');
+  await shoot(page, 'clone-in-progress');
+  const again = change => { Object.assign(state.devices.copies[0], change); return page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh'))); };
+  await again({ state: 'failed', problem: 'This device could not clone team/billing. Git said: Permission denied (publickey).' });
+  await expect(page.getByRole('alert')).toContainText('Permission denied (publickey)');
+  await shoot(page, 'clone-failed');
+  await page.getByRole('button', { name: 'I already have it' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Where is billing?' });
+  await dialog.getByRole('button', { name: 'Choose this folder' }).click();
+  await expect.poll(() => calls.at(-1)[1]).toMatchObject({ remote: billing.remote, action: 'use' });
+  await expect(main(page)).toContainText('billing is on this computer now.');
+  await expect(main(page)).toContainText('nothing in it runs by itself');
+  await shoot(page, 'clone-done');
+  await main(page).getByRole('status').filter({ hasText: 'is on this computer now' }).getByRole('button', { name: 'Dismiss' }).click();
+  await expect(main(page)).not.toContainText('billing is on this computer');
+});
+
+test('A missing connection is mentioned with room above it, and only for a chat that would use it', { tag: '@ui' }, async ({ page, request }) => {
+  const self = { ...clientDevices().self, connections: [{ id: 'github', name: 'GitHub', icon: null, on: true, delivers: true }], repositories: { billing: billing.remote } }, server = { ...shed, connections: [...shed.connections, forge] };
+  const { state } = await openDevices(page, request, { devices: clientDevices({ self, servers: [server], chats: [] }) });
+  await visit(page, `/shared/${changedTurn.id}`);
+  const notice = main(page).getByRole('status').filter({ hasText: 'GitHub is turned off on Shed' }), gap = async bar => (await notice.boundingBox()).y - await bar.evaluate(node => node.getBoundingClientRect().bottom);
+  await expect(notice).toBeVisible();
+  expect(await gap(page.locator('.composer-bar'))).toBeGreaterThanOrEqual(10);
+  await shoot(page, 'notice-spacing');
+  state.devices.servers[0].deliveries = { [billing.remote]: 'forge' };
+  await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
+  await expect(notice).toHaveCount(0);
 });

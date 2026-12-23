@@ -46,7 +46,7 @@ for (const { name, path, field, submit } of surfaces) {
     const draft = page.getByRole('textbox', { name: field, exact: true });
     await draft.fill('Existing draft');
     await page.getByRole('button', { name: 'Dictation unavailable' }).click();
-    await expect(page.getByRole('alert')).toContainText('Open a local Dispatch profile');
+    await expect(page.getByRole('alert')).toContainText('Open a local dispatch profile');
     await expect(draft).toHaveValue('Existing draft');
     expect(sends).toEqual([]);
   });

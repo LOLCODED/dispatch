@@ -25,6 +25,36 @@ export const profiles = [{ id: 'p1', name: 'Work', current: true, keptOn: shedOr
 const turn = (id, fields) => ({ id, chat: id, previous: null, device: 'server', deviceName: 'Shed', status: 'ready', provider: 'claude', model: 'opus', files: [], branch: null, commit: null, pushed: false, pr: null, repositories: [{ name: 'billing', remote: 'example.com/team/billing' }], ...fields });
 export const storedTurns = [turn(ids.stored, { title: 'Why invoices round twice', request: 'Why do some invoices round twice?', answer: 'Two places round the total.\n\n1. `lineTotal()` rounds each line to cents.\n2. `invoiceTotal()` rounds the sum **again**, after tax.\n\nKeep the second one and let lines carry four decimals.', createdAt: ago(40), finishedAt: ago(36) })];
 const threadOf = ([first], extra) => ({ id: first.id, chat: first.chat, forkOf: null, named: false, filed: false, decided: false, title: first.title, pinned: false, settled: false, project: { name: 'Invoices', ticket: null, title: null }, repositories: ['billing'], turnIds: [first.id], latest: { id: first.id, device: first.device, deviceName: first.deviceName, status: 'ready', finishedAt: first.finishedAt, here: false }, ...extra });
+export const tested = [
+  { scope: 'change', scenario: 'A refund keeps its reason', input: 'Send a refund with the reason “Damaged”', expected: 'The reason is saved', observed: 'The reason is saved' },
+  { scope: 'change', scenario: 'The form asks for a reason before it can be sent', input: 'Open the form and press Send', expected: 'A message asks for a reason', observed: 'Step passed; the capture shows the message under the field' },
+  { scope: 'regression', scenario: 'A refund without a reason still loads', input: 'Open a refund from last year', expected: { status: 200 }, observed: { status: 200 } },
+  { scope: 'regression', scenario: 'The monthly export has the same columns', input: 'Export June', expected: { columns: 9 }, observed: { columns: 10 } },
+];
+const answerWithResults = `The refund form now asks for a reason, and the API stores it.\n\n${tested.map(item => `DISPATCH_PROOF: ${JSON.stringify(item)}`).join('\n')}\nDISPATCH_PROOF: {"scope":"change","scenario":"cut o\n\nDISPATCH_REMAINING:\n- Try the form on a phone\n\nDISPATCH_COMMIT: feat(refund): ask for a reason`;
+export const changedTurn = turn('10000000-0000-4000-8000-00000000000a', { title: 'Ask for a refund reason', request: 'Ask for a reason when someone sends a refund.', answer: answerWithResults, files: ['web/refund.jsx', 'api/refund.js'], branch: 'refund-reason', commit: 'abc', pushed: true, createdAt: ago(30), finishedAt: ago(12) });
+export const refundDiff = `diff --git a/api/refund.js b/api/refund.js
+--- a/api/refund.js
++++ b/api/refund.js
+@@ -1,5 +1,6 @@
+ export async function saveRefund(db, refund) {
+-  const { order, amount } = refund;
++  const { order, amount, reason } = refund;
++  if (!reason?.trim()) throw new InputError('Give a reason for this refund.');
+   await requireOrder(db, order);
+-  return db.refunds.insert({ order, amount });
++  return db.refunds.insert({ order, amount, reason: reason.trim() });
+ }
+diff --git a/web/refund.jsx b/web/refund.jsx
+--- a/web/refund.jsx
++++ b/web/refund.jsx
+@@ -8,4 +8,5 @@
+   <form onSubmit={send}>
+     <Field label="Amount" name="amount"/>
++    <Field label="Reason" name="reason" required/>
+     <Button type="submit">Send refund</Button>
+   </form>
+`;
 const laptopTurn = turn('10000000-0000-4000-8000-000000000009', { device: 'd1', deviceName: 'Work laptop', title: 'Add a refund reason field', request: 'Add a refund reason field to the form.', answer: 'Added. The form now asks for a reason and the API stores it.', files: ['web/refund.tsx', 'api/refund.ts'], branch: 'refund-reason', commit: 'abc', pushed: true, createdAt: ago(90), finishedAt: ago(80) });
 
 export const sentChat = (id, fields) => ({ id, origin: shedOrigin, device: 'Shed', online: true, state: 'sent', uncertain: false, chat: id, repository: 'billing', project: { name: 'Invoices', ticket: null, title: null }, mine: true, createdAt: now - 4 * minute, progress: null, ...fields });
@@ -35,7 +65,7 @@ export const needsClone = sentChat(ids.clone, { title: 'Update the pricing page'
 export const workflows = [
   { id: 'w1', key: null, runsOn: 'server', place: 'Shed', here: false, zone: 'Europe/London', scope: 'Global', problem: null, policy: { source: 'check', id: 'c1', workspaceId: 'all', mode: 'active', trigger: 'schedule', notify: 'attention', times: ['07:30'], prompt: 'Look for failed payments since yesterday', success: 'List each one with its cause.' } },
 ];
-export const sharedProfile = { state: 'connected', origin: shedOrigin, name: 'Work laptop', syncedAt: ago(0), waiting: 0, problem: null, stored: 'Work', device: 'd1', workflows, threads: [threadOf(storedTurns), threadOf([laptopTurn], { latest: { id: laptopTurn.id, device: 'd1', deviceName: 'Work laptop', status: 'ready', finishedAt: laptopTurn.finishedAt, here: true } })],
+export const sharedProfile = { state: 'connected', origin: shedOrigin, name: 'Work laptop', syncedAt: ago(0), waiting: 0, problem: null, stored: 'Work', device: 'd1', workflows, threads: [threadOf(storedTurns), threadOf([changedTurn]), threadOf([laptopTurn], { latest: { id: laptopTurn.id, device: 'd1', deviceName: 'Work laptop', status: 'ready', finishedAt: laptopTurn.finishedAt, here: true } })],
   openOn: [{ id: 'd1', name: 'Work laptop', online: true, seen: now }, { id: 'd2', name: 'Home PC', online: false, seen: now - 26 * 60 * minute }] };
 export const clientDevices = extra => ({ self: { name: 'Work laptop', account: 'work', staysOn: false, reach: 'off', runs: 'off', connections: [{ id: 'github', name: 'GitHub', icon: null, on: true }], profiles: [] }, nearby: [], servers: [shed], chats: [running], profiles, joining: null, asks: [], ...extra });
 
@@ -45,7 +75,7 @@ const terminalFrame = id => {
   return { spans: lines.map((text, row) => [row, 0, text.padEnd(80), null, null, false, false, false, false, false]), cursor: [lines.length - 1, lines.at(-1).length + 1], hidden: false, scroll: 0, rows: 16, cols: 80 };
 };
 // Serves this state to a page, and records what the page sends.
-export async function openDevices(page, request, { devices = clientDevices(), shared = sharedProfile, desktop = {}, added = [] } = {}) {
+export async function openDevices(page, request, { devices = clientDevices(), shared = sharedProfile, desktop = {}, added = [], missing = [] } = {}) {
   const original = await (await request.get('/api/workspace')).json(), calls = [];
   const state = { ...original, desktop: true, tasks: [], projects: [{ id: 'billing', name: 'billing', access: 'worktrees' }], board: { folders: [], items: {} }, runs: [], sessions: [], activity: [], workflowChecks: {}, workflows: [], shared: structuredClone(shared), devices: structuredClone(devices), ...desktop };
   const reply = (path, answer) => page.route(path, async route => {
@@ -80,13 +110,19 @@ export async function openDevices(page, request, { devices = clientDevices(), sh
   await reply('/api/devices/join', input => { state.devices.joining = { state: 'waiting', origin: input.origin, device: 'Shed', name: state.devices.self.name, number: '835', expires: now + 5 * minute }; return { joining: state.devices.joining }; });
   await reply('/api/devices/joining', () => { state.devices.joining = null; });
   await reply('/api/devices/forget', input => { state.devices.servers = state.devices.servers.filter(server => server.origin !== input.origin); return { left: true }; });
+  await reply('/api/devices/diff', () => ({ diff: refundDiff, revision: 'abc', stale: false }));
+  await reply('/api/devices/repository', ({ remote, action }) => {
+    const copy = { remote, name: 'billing', state: 'cloning', step: 'Downloading', percent: 42, problem: null, project: 'billing' };
+    state.devices.copies = action === 'forget' ? [] : [action === 'use' ? { ...copy, state: 'done' } : copy];
+    return copy;
+  });
   await reply('/api/devices/nearby', () => ({}));
   await reply('/api/devices/profile', () => ({}));
   await reply('/api/devices/open', ({ id }) => ({ id }));
   await reply('/api/shared/workflows**', () => ({ id: 'w1' }));
   await page.route('/api/shared/chats/*', route => {
-    const id = route.request().url().split('/').at(-1), turns = [storedTurns, [laptopTurn]].find(list => list[0].id === id), thread = sharedProfile.threads.find(item => item.id === id);
-    return turns ? route.fulfill({ json: { ...thread, here: false, turns, missing: [] } }) : route.fulfill({ status: 404, json: { error: 'This chat is not on this device yet.' } });
+    const id = route.request().url().split('/').at(-1), turns = [storedTurns, [changedTurn], [laptopTurn]].find(list => list[0].id === id), thread = sharedProfile.threads.find(item => item.id === id);
+    return turns ? route.fulfill({ json: { ...thread, here: false, turns, missing: state.devices.copies?.some(copy => copy.state === 'done') ? [] : missing } }) : route.fulfill({ status: 404, json: { error: 'This chat is not on this device yet.' } });
   });
   return { state, calls, endTerminal };
 }

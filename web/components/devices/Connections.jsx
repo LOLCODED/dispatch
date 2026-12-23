@@ -3,13 +3,12 @@ import { Switch } from '@/components/Switch';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Notice, NoticeAction, Problem } from '@/components/ui/notice';
-import { connectionOn, connectionText, openScreen, refresh, switchConnection, useDevices } from '@/lib/devices';
+import { connectionOn, connectionText, manages, missingOn, openScreen, refresh, switchConnection, useDevices } from '@/lib/devices';
 import { setPreference, usePreference } from '@/lib/server-preferences';
 import { useAction } from '@/lib/use-action';
 import { DeviceIcon } from './DeviceIcon';
 import './devices.css';
 
-const manages = server => server.access.includes('manage');
 // Only a connection with setup steps has something to do on that device’s own page.
 const needsSetup = connection => connection?.on && ['missing', 'login'].includes(connection.state);
 
@@ -52,12 +51,10 @@ export function addedElsewhere(servers, catalog) {
   return found.filter((connection, index) => found.findIndex(({ id }) => id === connection.id) === index);
 }
 
-const missingOn = (self, server) => (self.connections ?? []).filter(({ id, on }) => on && connectionOn(server, id) && connectionOn(server, id).state !== 'ready');
-
 // Shown where a chat is about to run without something this computer has.
-export function MissingConnection({ server }) {
+export function MissingConnection({ server, remotes }) {
   const { self } = useDevices(), closed = usePreference('desktop.dismissedOffers'), { busy, error, perform } = useAction();
-  const keyOf = id => `connection:${id}:${server.origin}`, missing = missingOn(self, server).find(({ id }) => !closed.includes(keyOf(id)));
+  const keyOf = id => `connection:${id}:${server.origin}`, missing = missingOn(self, server, remotes).find(({ id }) => !closed.includes(keyOf(id)));
   if (!server.online || !missing) return null;
   const { on, state } = connectionOn(server, missing.id), Icon = on ? Wrench : Power;
   const why = !on ? 'turned off' : { login: 'not signed in', check: 'not ready' }[state] ?? 'not installed';

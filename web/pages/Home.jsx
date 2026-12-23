@@ -18,7 +18,7 @@ import { AllWork, Briefing } from '@/components/work/Briefing';
 import { AttachButton, AttachmentList, savedTaskImages, useAttachments } from '@/components/work/Attachments';
 import { WorkspacePicker, useDesktopWorkspace } from '@/components/DesktopWorkspace';
 import { ArrowLeft, ArrowUp, ArrowUpRight, ChevronDown, Search, SlidersHorizontal, GitBranch, Shield, ShieldAlert, Bookmark, WandSparkles } from 'lucide-react';
-import { Markdown } from '@/components/Markdown';
+import { AgentText } from '@/components/AgentText';
 import { api, Link, navigate, preference, savePreference, terminal, useWorkspace } from '@/lib/workspace';
 import { boardView } from '@/lib/board.mjs';
 import { desktopBrief } from '../../src/briefing.mjs';
@@ -201,11 +201,11 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
       }}/>}
     {!result && children}
     {topic && <article className="desk-reply" aria-live="polite">
-      <div className="desk-title"><strong>Dispatch</strong>
+      <div className="desk-title"><strong>dispatch</strong>
         <button type="button" disabled={busy} onClick={() => { setReply(null); setAnswer(null); ask(null); }}>New topic</button>
       </div>
       <blockquote>{topic.title}</blockquote>
-      {waiting ? <p role="status">Working on it…</p> : <Markdown>{(answer?.id === current.id && answer.answer) || current.question || current.excerpt || current.reason || state.labels[current.status]}</Markdown>}
+      {waiting ? <p role="status">Working on it…</p> : <AgentText>{(answer?.id === current.id && answer.answer) || current.question || current.excerpt || current.reason || state.labels[current.status]}</AgentText>}
       <div className="reply-links">
         <Link href={'/chat/' + topic.id}>Open chat <ArrowUpRight size={14}/></Link>
       </div>
@@ -370,7 +370,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         </button>
       </div>
       {question && (
-        <section className="desk-question" role="group" aria-label="Dispatch question">
+        <section className="desk-question" role="group" aria-label="dispatch question">
           <p>
             {question.text ||
               (question.kind === 'clarify'
@@ -417,7 +417,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
           </div>
         </section>
       )}
-      {!reply && mode !== 'search' && <DeviceNote value={device}/>}
+      {!reply && mode !== 'search' && <DeviceNote value={device} projects={projectId ? [projectId] : []}/>}
       <Problem>{speechError}</Problem>
       {error && (
         <p role="alert">

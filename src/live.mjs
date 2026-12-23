@@ -86,6 +86,7 @@ import { PullRequests, reviewPages } from './pull-requests.mjs';
 import { commitMessage, commitSubject, withoutCommitLine } from './conventional-commit.mjs';
 import { BaseChecks } from './base-checks.mjs';
 import { LinkedRepositories, appName, browserApps, httpApps, usesBrowser, changedMembers, commitTested, committed, committedMember, deliverable, linkedEnvSettings, linkedSettings, workspaceScripts } from './linked-repositories.mjs';
+import { lastLines, plainMessage, readMessage } from './agent-message.mjs';
 import { asIsReport, remainingMarker, remainingWork } from './remaining.mjs';
 import { afkAnswers, afkBrief, afkContinuation } from './afk.mjs';
 
@@ -1258,7 +1259,7 @@ export class LiveService {
       e.transition(run, 'blocked', `${name} reached its usage limit. Choose how to continue this task.`);
       return false;
     }
-    if (result.outcome !== 'completed') { if (result.outcome === 'blocked') run.question = run.summary?.match(/^DISPATCH_BLOCKED:\s*([\s\S]*)/m)?.[1]?.trim() ?? run.summary; e.transition(run, result.outcome === 'blocked' ? 'blocked' : 'failed', run.summary || `${name} did not complete.`); return false; }
+    if (result.outcome !== 'completed') { if (result.outcome === 'blocked') run.question = readMessage(run.summary).question ?? run.summary; e.transition(run, result.outcome === 'blocked' ? 'blocked' : 'failed', plainMessage(run.summary) || `${name} did not complete.`); return false; }
     return this.observeTurn(run, signal);
   }
   async observeTurn(run, signal) {
@@ -1389,7 +1390,7 @@ export class LiveService {
       ...(!readOnly && { onToolApproval: async request => (await this.sensitiveWrites.call(run, request, { signal })).behavior === 'allow' }),
       onEnvironment: update => { recordEnvironment(run, update, redact); e.store.saveSoon(); },
       onBrowser: observation => { try { if (this.browserEvidence.observeAgent(run, observation)) e.store.saveSoon(); } catch { this.log(run, 'browser', 'Agent browser capture was unavailable.'); } },
-      onProgress: message => { run.streamingMessage = redact(message).slice(-16000); e.store.saveSoon(); },
+      onProgress: message => { run.streamingMessage = lastLines(redact(message), 16000); e.store.saveSoon(); },
       onQuestion: questions => {
         if (!Array.isArray(questions) || !questions.length || questions.length > 3 || questions.some(question => typeof question.id !== 'string' || typeof question.question !== 'string') || JSON.stringify(questions).length > 16000) throw new InputError('Invalid question request.');
         return this.afk ? this.answerAway(run, questions) : this.interactions.request(run, { kind: 'question', questions }, signal);
@@ -1504,7 +1505,7 @@ export class LiveService {
     run.headSha = await commitTested({ workspace: run.workspace, revision: run.revision, message: coAuthored(commitMessage(run), run.project), signal, identity: () => commitIdentity(run.workspace, { signal }), tree: () => this.tree(run, signal) });
     await this.linked.publish(run, signal);
     if (signal.aborted) return;
-    run.handoff = { simulated: false, head: run.branch, base: run.baseBranch, baseSha: run.baseSha, headSha: run.headSha, revision: run.revision, body: run.summary, baseMoved: await this.baseDrift(run, signal), ...this.linkedHandoff(run) };
+    run.handoff = { simulated: false, head: run.branch, base: run.baseBranch, baseSha: run.baseSha, headSha: run.headSha, revision: run.revision, body: plainMessage(run.summary), baseMoved: await this.baseDrift(run, signal), ...this.linkedHandoff(run) };
     e.transition(run, 'ready', (this.autoDelivery(run) ? `Ready for local review. Tested commit saved; delivering through ${this.connectors.deliveryConnector(run.project).name} as configured.` : 'Ready for local review. Tested commit saved; nothing pushed.'));
   }
   linkedHandoff(run) {
@@ -1517,7 +1518,7 @@ export class LiveService {
     await this.linked.publish(run, signal);
     if (signal.aborted) return;
     run.headSha = null;
-    run.handoff = { simulated: false, head: null, base: null, baseSha: run.baseSha, headSha: null, revision: run.revision, body: run.summary, baseMoved: null, folder: run.workspace, ...this.linkedHandoff(run) };
+    run.handoff = { simulated: false, head: null, base: null, baseSha: run.baseSha, headSha: null, revision: run.revision, body: plainMessage(run.summary), baseMoved: null, folder: run.workspace, ...this.linkedHandoff(run) };
     this.engine.transition(run, 'ready', `Ready for review. Tested changes are in ${run.workspace}; nothing committed.`);
   }
   async baseDrift(run, signal) {
@@ -1540,7 +1541,7 @@ export class LiveService {
     const touched = changedCheckouts(before, await checkoutStates(checkouts));
     if (touched.length) this.log(run, 'warning', `Files changed directly in ${touched.join(', ')} while this chat ran. dispatch did not check or commit them.`);
     if (signal.aborted) return;
-    if (result.outcome !== 'completed') { if (result.outcome === 'blocked') run.question = run.summary?.match(/^DISPATCH_BLOCKED:\s*([\s\S]*)/m)?.[1]?.trim() ?? run.summary; e.transition(run, result.outcome === 'blocked' ? 'blocked' : 'failed', run.summary || `${name} did not complete.`); return; }
+    if (result.outcome !== 'completed') { if (result.outcome === 'blocked') run.question = readMessage(run.summary).question ?? run.summary; e.transition(run, result.outcome === 'blocked' ? 'blocked' : 'failed', plainMessage(run.summary) || `${name} did not complete.`); return; }
     const requested = this.toolCalls.requests.get(run);
     if (requested) return this.startRequestedChange(run, requested, adapter, signal);
     run.changedPaths = []; run.flags = changeFlags([]); run.handoff = null;

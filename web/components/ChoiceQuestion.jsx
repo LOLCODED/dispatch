@@ -1,4 +1,5 @@
-import { Markdown } from '@/components/Markdown';
+import { AgentText } from '@/components/AgentText';
+import { plainMessage } from '../../src/agent-message.mjs';
 import { Textarea } from '@/components/ui/textarea';
 import { answerOptions } from '@/lib/question.mjs';
 import { submitOnShortcut } from '@/lib/keybinds.mjs';
@@ -24,8 +25,8 @@ export function ChoiceQuestion({ question, options = [], value, other, onChange,
     if (submit && !submit.disabled) submitOnShortcut(event, keybinds.send);
   };
   return <fieldset className="choice-question" onKeyDown={event => chooseByKey(event, choices, onChange)}>
-    <legend>{markdown ? <Markdown>{question}</Markdown> : question}</legend>
-    {details && <details className="question-details"><summary>Assessment details</summary><Markdown>{details}</Markdown></details>}
+    <legend>{markdown ? <AgentText results={false}>{question}</AgentText> : plainMessage(question)}</legend>
+    {details && <details className="question-details"><summary>Assessment details</summary><AgentText>{details}</AgentText></details>}
     <div className="answer-options" role="group" aria-label="Answer choices">
       {choices.map((option, index) => <button key={option.label} type="button" className="answer-option" aria-pressed={value === option.label} onClick={() => onChange(option.label)}>
         <kbd aria-hidden="true">{optionKey(index)}</kbd>

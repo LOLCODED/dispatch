@@ -4,7 +4,7 @@ import { validRecord } from './records.mjs';
 
 const pageSize = 200, maxAheadMs = 300_000;
 export const keeperId = 'server', syncVersion = 4;
-const needs = { push: 'profile', changes: 'profile', erase: 'profile', slot: 'profile', offer: 'profile', stored: 'profile', connection: 'manage', run: 'run', runs: 'run', command: 'run' };
+const needs = { push: 'profile', changes: 'profile', erase: 'profile', slot: 'profile', offer: 'profile', stored: 'profile', connection: 'manage', run: 'run', runs: 'run', command: 'run', diff: 'run' };
 
 // One profile, kept on this device for the others that may open it. The device's front door decides who gets here and
 // says what they may do; this only knows its own profile.
@@ -52,7 +52,7 @@ export class ProfileKeeper {
     const actions = {
       stored: () => this.identity.ensure(), offer: () => this.identity.adopt(data), describe: () => this.details.read(), connection: () => this.details.setConnection(data),
       push: () => this.push(device, data), changes: () => this.changes(data), erase: () => ({ erased: this.records.eraseDevice(device.id) }), slot: () => this.slot(device, data),
-      run: () => this.runs.accept(device, data), runs: () => this.runs.list(device, data).then(chats => ({ chats })), command: () => this.runs.command(device, data),
+      run: () => this.runs.accept(device, data), runs: () => this.runs.list(device, data).then(chats => ({ chats })), command: () => this.runs.command(device, data), diff: () => this.runs.diff(device, data),
       forget: () => { this.runs.forgetDevice(device.id); return { forgotten: true }; },
     };
     if (!Object.hasOwn(actions, action)) throw new InputError('Not found', 404);

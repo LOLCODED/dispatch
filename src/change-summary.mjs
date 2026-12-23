@@ -1,9 +1,11 @@
+import { readMessage } from './agent-message.mjs';
+
 // The facts dispatch hands a delivery connector, and a ready-made title and Markdown description any connector may use.
 const maxCheckedPaths = 500;
 
 export function changeFacts(run, { base, pages = [], related = [] } = {}) {
   return {
-    id: run.id, title: run.title, ticketId: run.ticketId, reference: run.ticket?.reference ?? null, sourceUrl: run.ticket?.sourceUrl ?? null, summary: run.summary ?? '', sqlToRun: run.sqlToRun ?? null,
+    id: run.id, title: run.title, ticketId: run.ticketId, reference: run.ticket?.reference ?? null, sourceUrl: run.ticket?.sourceUrl ?? null, summary: readMessage(run.summary).prose, sqlToRun: run.sqlToRun ?? null,
     workspace: run.workspace, branch: run.branch, baseBranch: run.baseBranch, base: base ?? run.baseBranch, baseSha: run.baseSha ?? null, headSha: run.headSha ?? null, revision: run.revision ?? null,
     changedPaths: (run.changedPaths ?? []).slice(0, maxCheckedPaths), flags: run.flags ?? {}, baseMoved: run.handoff?.baseMoved ?? 0, pages, related,
     checks: (run.checks ?? []).filter(check => check.revision === run.revision).map(({ name, status, attempt, revision, command, accepted }) => ({ name, status, attempt, revision, command: command ?? null, ...(accepted ? { accepted: true } : {}) })),
@@ -17,7 +19,7 @@ function changeTitle(change) {
   return (reference ? `${reference} - ${title}` : title).slice(0, 120);
 }
 function summaryBullets(text) {
-  const body = String(text ?? '').split(/^[#*\s]*(?:notes for next time\b|DISPATCH_BLOCKED:).*$/im)[0];
+  const body = readMessage(text).prose.split(/^[#*\s]*notes for next time\b.*$/im)[0];
   const lines = body.split('\n').map(line => line.trim()).filter(line => line && !/^#/.test(line));
   const bullets = lines.filter(line => /^[-*•]\s+/.test(line)).map(line => line.replace(/^[-*•]\s+/, ''));
   return (bullets.length ? bullets : lines).slice(0, 4).map(line => `- ${line.slice(0, 300)}`);

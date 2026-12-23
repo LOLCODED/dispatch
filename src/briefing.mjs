@@ -1,3 +1,4 @@
+import { plainMessage } from './agent-message.mjs';
 import { pullRequestState } from './board-state.mjs';
 import { widgetRequest } from './widget-layout.mjs';
 
@@ -11,7 +12,7 @@ export function reviewOutcome(run) {
   if (!reviewRequest(run)) return;
   if (['blocked', 'failed', 'budget_exceeded', 'interrupted'].includes(run.status)) return 'incomplete';
   if (run.status !== 'ready') return;
-  const report = (run.summary || '').replace(/[*#`]/g, '').trim();
+  const report = plainMessage(run.summary).replace(/[*#`]/g, '').trim();
   const verdict = report.replace(/^verdict\s*[:–—-]\s*/i, '');
   if (!report || /\b(?:review incomplete|inconclusive|inaccessible|missing evidence|access denied|permission denied|no access|access unavailable|(?:did not|didn['’]t) have access|(?:unable to|cannot|could not|couldn['’]t|can['’]t) (?:review|access|fetch|verify|inspect|read))\b/i.test(report)) return 'incomplete';
   if (/^(?:hold|blocked|do not merge|not (?:ready|safe|good) to merge|changes requested|request changes|needs? changes|action required|findings?|good to merge\?*\s*:\s*no)\b/i.test(verdict)) return 'findings';

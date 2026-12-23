@@ -1,10 +1,10 @@
 import { parseSubject } from './conventional-commit.mjs';
-import { splitRemaining } from './remaining.mjs';
+import { readMessage } from './agent-message.mjs';
 
 export const reviewableChange = run => run.status === 'ready' && run.kind !== 'landing' && run.kind !== 'answer' && !run.answered && Boolean(run.revision);
 const isScreenshot = artifact => ['image/png', 'image/jpeg'].includes(artifact.mimeType);
 export const reviewChange = run => parseSubject(run.commitSubject).description ||
-  splitRemaining(run.summary).before.trim().split(/\n\s*\n/)[0].slice(0, 280);
+  readMessage(run.summary).prose.split(/\n\s*\n/)[0].slice(0, 280);
 
 export function reviewChecks(run) {
   const revisions = new Map((run.linked ?? []).map(member => [member.projectId, member.revision]));

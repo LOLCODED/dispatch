@@ -46,13 +46,19 @@ export class DeviceDetails {
     try { const { available, authenticated } = await this.live.providers.adapter(id).capabilities(); return Boolean(available && authenticated); } catch { return false; }
   }
 
+  // Which connection each repository there delivers through, so a chat about one is not asked to turn on another.
+  deliveries(remotes) {
+    const { projects, connectors } = this.live;
+    return Object.fromEntries(projects.map((project, index) => [remotes[index], connectors.deliveryConnector(project)?.id]).filter(([remote, id]) => remote && id).slice(0, 500));
+  }
+
   async read() {
     await this.live.connectorPlugins.loadAll();
     await Promise.all([this.refreshProviders(), this.refreshConnections()]);
     const { modelCatalog, projects } = this.live, remotes = await Promise.all(projects.map(project => this.remotes.of(project.repositoryPath)));
     return {
       platform: process.platform, providers: this.providers, connections: this.connections,
-      models: (modelCatalog?.models ?? []).slice(0, 200).map(modelFields), repositories: [...new Set(remotes.filter(Boolean))].slice(0, 500),
+      models: (modelCatalog?.models ?? []).slice(0, 200).map(modelFields), repositories: [...new Set(remotes.filter(Boolean))].slice(0, 500), deliveries: this.deliveries(remotes),
     };
   }
 }

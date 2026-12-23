@@ -1,3 +1,4 @@
+import { firstLines } from '../agent-message.mjs';
 import { terminal } from '../catalog.mjs';
 import { rootOf } from '../conversations.mjs';
 import { git } from '../local-tools.mjs';
@@ -15,14 +16,19 @@ export function normalizeRemote(value) {
 
 export class RepositoryRemotes {
   found = new Map();
+  places = new Map();
   constructor(readGit = git) { this.git = readGit; }
   async of(path) {
     if (!path) return null;
     if (!this.found.has(path)) this.found.set(path, await this.git(path, ['remote', 'get-url', 'origin'], { timeoutMs: 5000 }).then(normalizeRemote, () => null));
     return this.found.get(path);
   }
-  async place(path) { return path ? this.git(path, ['remote', 'get-url', 'origin'], { timeoutMs: 5000 }).then(repositoryPlace, () => null) : null; }
-  forget() { this.found.clear(); }
+  async place(path) {
+    if (!path) return null;
+    if (!this.places.has(path)) this.places.set(path, await this.git(path, ['remote', 'get-url', 'origin'], { timeoutMs: 5000 }).then(repositoryPlace, () => null));
+    return this.places.get(path);
+  }
+  forget() { this.found.clear(); this.places.clear(); }
 }
 
 export const shareable = run => run.mode === 'live' && run.kind !== 'landing' && terminal.has(run.status) && Boolean(run.finishedAt);
@@ -39,14 +45,14 @@ async function changedFiles(run, readGit) {
 async function repositoriesOf(run, projects, remotes) {
   const ids = [run.projectId, ...(run.linked ?? []).map(member => member.projectId)];
   const used = projects.filter(project => ids.includes(project.id));
-  return Promise.all(used.map(async project => ({ name: project.name, remote: await remotes.of(project.repositoryPath) })));
+  return Promise.all(used.map(async project => ({ name: project.name, remote: await remotes.of(project.repositoryPath), place: await remotes.place(project.repositoryPath) })));
 }
 
 export async function turnBody(run, { runs, projects, project, remotes, readGit = git }) {
   const root = rootOf(run, new Map(runs.map(item => [item.id, item]))), pr = run.delivery?.pr;
   return {
     chat: root.shared?.chatId ?? root.id, previous: run.previousRunId ?? run.shared?.previous ?? null,
-    title: text(run.title, limits.title), request: text(run.input, limits.request), answer: text(run.question || run.summary, limits.answer), status: run.status,
+    title: text(run.title, limits.title), request: text(run.input, limits.request), answer: firstLines(redact(run.question || run.summary || ''), limits.answer), status: run.status,
     project, repositories: await repositoriesOf(run, projects, remotes), files: await changedFiles(run, readGit),
     branch: run.headSha ? run.branch ?? null : null, commit: run.headSha ?? null, pushed: Boolean(run.delivery?.pushedAt), pr: pr?.url ? { number: pr.number, url: pr.url, state: pr.state } : null,
     provider: run.provider ?? null, model: run.execution?.model ?? null, createdAt: run.createdAt, finishedAt: run.finishedAt,

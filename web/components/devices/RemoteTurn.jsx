@@ -2,7 +2,8 @@ import { Square } from 'lucide-react';
 import { AgentPulse } from '@/components/run/AgentPulse';
 import { Decision } from '@/components/Decision';
 import { IconButton } from '@/components/IconButton';
-import { Markdown } from '@/components/Markdown';
+import { AgentText } from '@/components/AgentText';
+import { plainMessage } from '../../../src/agent-message.mjs';
 import { Notice, NoticeAction, Problem } from '@/components/ui/notice';
 import { lastSeen, refresh, useDevices } from '@/lib/devices';
 import { providerName } from '@/lib/providers.mjs';
@@ -37,8 +38,8 @@ function Running({ chat, run }) {
   const { run: turn } = chat.progress, agent = providerName(turn.provider), answer = body => run(() => act(chat, 'answer', body));
   if (turn.question) return <Decision key={turn.question.id} runId={chat.id} request={turn.question} agent={agent} onAnswered={() => {}} send={answer}/>;
   return <>
-    {turn.writing && <article className="message assistant-message streaming-message"><span className="message-author">{agent} · writing</span><Markdown>{turn.writing}</Markdown></article>}
-    <div className="remote-running"><AgentPulse agent={agent} activity={turn.activity || turn.label}/><IconButton label={`Stop on ${chat.device}`} icon={Square} size="icon-sm" onClick={() => run(() => act(chat, 'stop'))}/></div>
+    {turn.writing && <article className="message assistant-message streaming-message"><span className="message-author">{agent} · writing</span><AgentText streaming>{turn.writing}</AgentText></article>}
+    <div className="remote-running"><AgentPulse agent={agent} activity={plainMessage(turn.activity) || turn.label}/><IconButton label={`Stop on ${chat.device}`} icon={Square} size="icon-sm" onClick={() => run(() => act(chat, 'stop'))}/></div>
     {!chat.online && <Notice kind="note" title={`${chat.device} cannot be reached from here.`}>The chat keeps running there. This catches up when the connection is back.</Notice>}
   </>;
 }

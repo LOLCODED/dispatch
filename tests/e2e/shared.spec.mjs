@@ -35,7 +35,7 @@ for (const [size, viewport] of [['wide', { width: 1440, height: 1000 }], ['phone
     await expect(main.getByRole('heading', { name: 'Late banner on invoices' })).toBeVisible();
     await expect(main).toContainText('You · Work laptop');
     await expect(main).toContainText('Not pushed. The changes are only on Work laptop.');
-    await expect(main.getByRole('status')).toContainText('Not on this computer: billing');
+    await expect(main.getByRole('status')).toContainText('billing is not on this computer yet.');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`shared-${size}.png`) });
     await expect(main.getByRole('button', { name: 'Continue' })).toBeDisabled();

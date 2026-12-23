@@ -98,7 +98,7 @@ export function ExtensionFrame({ view, scope, heading, fragment }) {
       <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={cancel}>Cancel</Button>
     </section>}
     <Problem>{error}</Problem>
-    {result && <p role="status" className="extension-result">Ticket linked to a Dispatch run. <Link href={`/runs/${result}`}>Open run</Link></p>}
+    {result && <p role="status" className="extension-result">Ticket linked to a dispatch run. <Link href={`/runs/${result}`}>Open run</Link></p>}
     <iframe ref={frame} title={view.title} sandbox="allow-scripts" src={`${endpoint}?${context}` + (fragment || '')} onLoad={() => { sendList(); sendAppearance(); }}/>
   </div>;
 }

@@ -184,8 +184,8 @@ test('one approval connects a computer, which gets exactly what was approved', s
   assert.equal((await ownerActions(owner, { action: 'devices' })).body.length, 2);
 });
 
-const signIn = (server, form) => new Promise((resolve, reject) => {
-  const req = request({ host: '127.0.0.1', port: server.port, path: '/pair', method: 'POST', headers: { host: new URL(origin).host, origin, 'content-type': 'application/x-www-form-urlencoded' } }, res => { res.resume(); resolve({ status: res.statusCode, cookie: res.headers['set-cookie']?.[0].split(';')[0] }); });
+const signIn = (server, form, search = '') => new Promise((resolve, reject) => {
+  const req = request({ host: '127.0.0.1', port: server.port, path: `/pair${search}`, method: 'POST', headers: { host: new URL(origin).host, origin, 'content-type': 'application/x-www-form-urlencoded' } }, res => { res.resume(); resolve({ status: res.statusCode, location: res.headers.location, cookies: res.headers['set-cookie'], cookie: res.headers['set-cookie']?.[0].split(';')[0] }); });
   req.on('error', reject); req.end(form);
 });
 
@@ -202,6 +202,26 @@ test('a connection is switched on for another device only by one that manages it
   const { body: { url } } = await owner.call('/api/devices/screen', { origin, show: 'devices' }), link = new URL(url);
   assert.equal(link.searchParams.get('show'), 'devices');
   const { body: other } = await owner.call('/api/devices/screen', { origin, show: '//elsewhere.test' }); assert.equal(new URL(other.url).search, '');
+});
+
+test('the changes of a chat are read live from the device it ran on, only by one that may see that chat', slow, async t => {
+  const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), other = await computer(t, server, 'Other'), viewer = await computer(t, server, 'Viewer');
+  await laptop.join([home, 'run']); await laptop.keep(); await other.join(['run']); await viewer.join([home]); await viewer.keep();
+  const { id } = await laptop.send('Change the value', { kind: 'change', projectId: laptop.project.id }); await over(laptop, id);
+  const read = (device, run = id) => device.call('/api/devices/diff', { origin, run }), { status, body } = await read(laptop);
+  assert.equal(status, 200); assert.match(body.diff, /\+changed there/);
+  assert.equal((await read(other)).status, 409); assert.notEqual((await read(viewer)).status, 200); assert.equal((await read(laptop, home)).status, 409);
+  assert.ok(!JSON.stringify([await laptop.shared(), await laptop.devices(), (await laptop.call(`/api/shared/chats/${id}`)).body]).includes('changed there'));
+  laptop.network.offline = true; const gone = await read(laptop); assert.equal(gone.status, 502); assert.match(gone.body.error, /Could not reach/);
+});
+
+test('a link to one chat opens it in the profile that keeps it, and nowhere else', slow, async t => {
+  const server = await serverProcess(t), owner = await computer(t, server, 'Owner'); await owner.join([home, 'run', 'manage']); await owner.keep();
+  const { body: { url } } = await owner.call('/api/devices/screen', { origin, show: `chat-${home}` }), link = new URL(url);
+  assert.deepEqual([link.searchParams.get('show'), link.searchParams.get('profile')], [`chat-${home}`, home]);
+  const { status, location, cookies } = await signIn(server, new URLSearchParams(link.hash.slice(1)).toString(), link.search);
+  assert.deepEqual([status, location], [303, `/chat/${home}`]); assert.ok(cookies.some(cookie => cookie.startsWith(`__Host-dispatch-profile=${home};`)));
+  for (const show of ['chat-../../x', 'chat-', `chat-${home}/../x`]) assert.equal(new URL((await owner.call('/api/devices/screen', { origin, show })).body.url).search, '');
 });
 
 test('a computer opens the other device’s screen with its own approval, and loses both together', slow, async t => {

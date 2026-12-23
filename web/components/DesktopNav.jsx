@@ -75,7 +75,7 @@ function Palette({ state, plugins, close }) {
   return <Dialog.Portal>
     <Dialog.Overlay className="jump-overlay"/>
     <Dialog.Content className="jump" onKeyDown={key} aria-describedby={undefined}>
-      <Dialog.Title className="sr-only">Search Dispatch</Dialog.Title>
+      <Dialog.Title className="sr-only">Search dispatch</Dialog.Title>
       <header><ListControls controls={controls} sorts={sorts} searchLabel="Find work or commands" placeholder="Find a task, session or command…"/>
         <Dialog.Close aria-label="Close search"><X size={17}/></Dialog.Close></header>
       {page.items.map(({ href, label, kind, excerpt }, i) => <Link href={href} key={href} data-selected={index === i} onClick={close}>
