@@ -36,7 +36,9 @@ export function chatHome(entry, { groups, homeProjectId, projects }) {
   return !owners.length && repositories.length === 1 ? repositoryGroupId(repositories[0]) : looseId;
 }
 
-export const isSettled = entry => ['completed', 'archived'].includes(entry.state) && entry.item.reopened?.runId !== entry.latest.id;
+// A push is a step in a chat the owner is still in, so the chat stays listed until they settle it.
+const pushedOnly = ({ state, latest, item }) => state === 'completed' && latest.landed?.pushed && !latest.worktreeRemovedAt && item.done?.runId !== latest.id;
+export const isSettled = entry => !pushedOnly(entry) && ['completed', 'archived'].includes(entry.state) && entry.item.reopened?.runId !== entry.latest.id;
 export const needsYou = entry => entry.state === 'decision';
 export const isWorking = entry => ['active', 'queued', 'reviewing'].includes(entry.state);
 export const isFresh = (entry, seenFrom) => !needsYou(entry) && !isWorking(entry) && Boolean(seenFrom) && entry.item.seenRunId !== entry.latest.id && Date.parse(entry.latest.finishedAt) > Date.parse(seenFrom);

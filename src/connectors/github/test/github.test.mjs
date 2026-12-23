@@ -49,7 +49,7 @@ test('declares its actions, settings and mark so dispatch can switch each one of
 
 test('push sends only the task branch to the configured remote, without force', async () => {
   const double = github();
-  assert.deepEqual(await double.hook('delivery.push')(change(), double.ctx({ settings: { remote: 'upstream' } })), { remote: 'upstream' });
+  assert.deepEqual(await double.hook('delivery.push')(change(), double.ctx({ settings: { remote: 'upstream' } })), { remote: 'upstream', commitUrl: 'https://github.com/example/repo/commit/head123' });
   const [push] = double.pushes();
   assert.deepEqual(push.args, ['push', 'upstream', 'HEAD:refs/heads/dispatch/r1']); assert.equal(push.options.timeoutMs, 120000);
 });

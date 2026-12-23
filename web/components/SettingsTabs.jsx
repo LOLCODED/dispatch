@@ -5,7 +5,7 @@ import { IconButton } from '@/components/IconButton';
 import { prefersReducedMotion } from '@/lib/motion';
 
 function useHashTab(tabs) {
-  const fromHash = () => { const value = location.hash.slice(1); return tabs.some(item => item.value === value) ? value : tabs[0].value; };
+  const fromHash = () => { const value = location.hash.slice(1).split('/')[0]; return tabs.some(item => item.value === value) ? value : tabs[0].value; };
   const [tab, setTab] = useState(fromHash);
   useEffect(() => { const sync = () => setTab(fromHash()); window.addEventListener('popstate', sync); return () => window.removeEventListener('popstate', sync); }, []);
   return [tab, value => { setTab(value); history.replaceState(history.state, '', `#${value}`); }];

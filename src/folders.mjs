@@ -1,6 +1,6 @@
 import { readdir, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { resolve, dirname, join } from 'node:path';
+import { resolve, dirname, join, sep } from 'node:path';
 import { InputError } from './engine.mjs';
 
 export function localPath(value) {
@@ -9,6 +9,8 @@ export function localPath(value) {
   if (path.startsWith('~') && path !== '~' && !path.startsWith('~/')) throw new InputError('Use ~/ for your home folder.');
   return resolve(path === '~' ? homedir() : path.startsWith('~/') ? join(homedir(), path.slice(2)) : path);
 }
+
+export const homePath = (path, home = homedir()) => path === home ? '~' : path.startsWith(home + sep) ? `~${path.slice(home.length)}` : path;
 
 export async function listFolders(value = '~') {
   const path = localPath(value);

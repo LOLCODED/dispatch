@@ -7,12 +7,16 @@ import { digest, git } from './local-tools.mjs';
 import { isPlain } from './plain-folder.mjs';
 import { commitMessage } from './conventional-commit.mjs';
 import { coAuthored, commitIdentity } from './commit-identity.mjs';
+import { changedPaths, checkoutConflicts, lanes, listed, moveTarget, restore, short } from './landing-lanes.mjs';
+import { LandingPush } from './landing-push.mjs';
 import { committed, committedMember, deliverable, memberRecipe, memberWorkspace } from './linked-repositories.mjs';
 
 export const strategies = ['squash', 'rebase', 'merge'];
 const maxTasks = 20;
+const nothing = run => run.landing.push ? 'Nothing was pushed.' : 'Nothing landed.';
+const again = run => run.landing.push ? 'push again' : 'land again';
 const succeeds = promise => promise.then(() => true, () => false);
-const short = sha => sha.slice(0, 12);
+
 
 export const landable = run => run.mode === 'live' && run.kind === 'change' && run.status === 'ready' && (deliverable(run) || (run.linked ?? []).some(committedMember)) && !run.answered && !run.landed && !run.supersededBy && !run.worktreeRemovedAt;
 
@@ -20,38 +24,16 @@ export const checkFailurePrompt = (target, check, merged, repository = null) => 
 
 export const conflictPrompt = (target, sha, files, repository = null) => `${repository ? `In the linked repository ${repository.name} (worktree ${repository.workspace}): ` : ''}dispatch is landing this task on ${target} and merged ${target} (at ${short(sha)}) into this branch without committing. ${files.length ? `These files conflict: ${files.join(', ')}.` : 'Git could not apply this task on top of it.'} Resolve every conflict so both this task's change and the changes already on ${target} are kept, and remove all conflict markers. Do not commit, abort the merge or run other Git commands that change history; dispatch commits the merge after the checks pass.`;
 
-export async function checkoutOf(root, branch, signal) {
-  const blocks = (await git(root, ['worktree', 'list', '--porcelain'], { signal })).split('\n\n');
-  const block = blocks.find(entry => entry.split('\n').includes(`branch refs/heads/${branch}`));
-  return block?.match(/^worktree (.+)$/m)?.[1] ?? null;
-}
-
 async function targetHead(root, target, signal) {
   if (!safeBranch(target)) throw new InputError('Choose a valid target branch.');
   try { return await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${target}^{commit}`], { signal }); }
   catch { throw new InputError(`Branch ${target} does not exist in this repository.`); }
 }
 
-const changedPaths = (cwd, range, signal) => git(cwd, ['diff', '--name-only', '--no-renames', '-z', ...range], { signal }).then(output => output.split('\0').filter(Boolean));
-const listed = files => `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}`;
-
-// Git keeps uncommitted edits through a fast-forward unless the landing changes the same files, so only those block it.
-async function checkoutConflicts(root, target, touched, signal) {
-  const path = await checkoutOf(root, target, signal);
-  const files = path ? (await changedPaths(path, ['HEAD'], signal)).filter(file => touched.has(file)) : [];
-  return { path, files };
-}
-
 function landingTargets(value) {
   if (value === undefined || value === null) return {};
   if (typeof value !== 'object' || Array.isArray(value) || Object.values(value).some(branch => !safeBranch(branch))) throw new InputError('Choose a valid target branch for each repository.');
   return value;
-}
-
-async function restore(workspace, sha, signal) {
-  for (const args of [['merge', '--abort'], ['cherry-pick', '--abort']]) await git(workspace, args, { signal }).catch(() => {});
-  await git(workspace, ['reset', '--hard', sha], { signal });
-  await git(workspace, ['clean', '-fd'], { signal });
 }
 
 async function integrate(workspace, strategy, head, message, identity, signal) {
@@ -66,20 +48,9 @@ async function integrate(workspace, strategy, head, message, identity, signal) {
   if (!await succeeds(git(workspace, ['diff', '--cached', '--quiet'], { signal }))) await run(['commit', '-m', message]);
 }
 
-async function moveTarget({ root, target, head, baseSha, touched }, signal) {
-  const { path, files } = await checkoutConflicts(root, target, touched, signal);
-  if (files.length) throw new Error(`${target} has uncommitted changes to ${listed(files)} at ${path}.`);
-  if (path) await git(path, ['merge', '--ff-only', head], { signal });
-  else await git(root, ['update-ref', `refs/heads/${target}`, head, baseSha], { signal });
-}
-
-// A lane is one repository the landing moves: the task's own, or one of its linked repositories (run.linked).
-const lanes = run => [...(run.landing.target ? [{ lane: null, label: run.landing.target, root: run.project.repositoryPath, target: run.landing.target, workspace: run.workspace, baseSha: run.baseSha }] : []),
-  ...(run.linked ?? []).map(lane => ({ lane, label: `${lane.name} ${lane.baseBranch}`, root: lane.project.repositoryPath, target: lane.baseBranch, workspace: lane.workspace, baseSha: lane.baseSha }))];
-
 // A landing is its own run: the engine queues, cancels and recovers it like any other, and no target branch moves until the combined result passes every repository's checks.
 export class Landings {
-  constructor(live) { this.live = live; this.engine = live.engine; }
+  constructor(live) { this.live = live; this.engine = live.engine; this.pushing = new LandingPush(this); }
 
   targetsOf(run) { return lanes(run).map(lane => `${lane.root}\0${lane.target}`); }
 
@@ -95,8 +66,15 @@ export class Landings {
     return tasks.sort((a, b) => Date.parse(rootOf(a, byId).createdAt) - Date.parse(rootOf(b, byId).createdAt));
   }
 
-  landingOf(task) {
-    return this.engine.runs.find(run => run.kind === 'landing' && !terminal.has(run.status) && run.landing.items.some(item => task.shadow ? item.runId === task.id : task.workspace === item.workspace)) ?? null;
+  landingOf(task, holds = run => !terminal.has(run.status)) {
+    return this.engine.runs.find(run => run.kind === 'landing' && holds(run) && run.landing.items.some(item => task.shadow ? item.runId === task.id : task.workspace === item.workspace)) ?? null;
+  }
+
+  // Why the last push of this exact result did not go through; a newer turn or a cancelled push leaves nothing to report.
+  pushProblem(task) {
+    const last = this.landingOf(task, run => Boolean(run.landing.push));
+    if (!last || !['blocked', 'failed', 'interrupted'].includes(last.status) || Date.parse(last.finishedAt) < Date.parse(task.finishedAt)) return null;
+    return { runId: last.id, message: last.events.findLast(event => event.kind === last.status)?.message ?? 'The push did not finish.' };
   }
 
   async linkedLanes(tasks, targets, runId) {
@@ -117,16 +95,18 @@ export class Landings {
     if (!project) throw new InputError('Project not found', 404);
     const target = isPlain(project) || !tasks.some(deliverable) ? null : input.target ?? project.baseBranch;
     if (target) await targetHead(project.repositoryPath, target);
-    const title = `Land ${tasks.length === 1 ? `"${tasks[0].title.slice(0, 80)}"` : `${tasks.length} tasks`}${target ? ` on ${target}` : ''}`;
+    const push = input.push === true, verb = push ? 'Push' : 'Land', onto = push ? 'to' : 'on';
+    const title = `${verb} ${tasks.length === 1 ? `"${tasks[0].title.slice(0, 80)}"` : `${tasks.length} tasks`}${target ? ` ${onto} ${target}` : ''}`;
     const ticket = { key: `landing:${digest(tasks.map(task => task.shadow ? task.id : task.workspace).sort())}`, title, description: tasks.map(task => `- ${task.ticketId}: ${task.title}`).join('\n'), acceptance: '', sourceUrl: null };
     this.live.exclude(ticket.key, project.id, null);
     const run = this.live.newRun(project, ticket, title), linked = await this.linkedLanes(tasks, landingTargets(input.targets), run.id);
     const items = tasks.map(task => ({ runId: task.id, ticketId: task.ticketId, title: task.title, branch: task.branch, workspace: task.workspace, message: commitMessage(task), status: 'pending' }));
     // A landing never touches a plain folder: its own workspace is a worktree path even when the primary repository is a folder, and only Git lanes move.
-    Object.assign(run, { kind: 'landing', branch: null, baseBranch: target, landing: { target, strategy, items }, linked, workspace: join(this.live.workspaceRoot, run.id), shadow: null });
+    Object.assign(run, { kind: 'landing', branch: null, baseBranch: target, landing: { target, strategy, items, ...(push && { push }) }, linked, workspace: join(this.live.workspaceRoot, run.id), shadow: null });
+    if (push) await this.pushing.allowed(run);
     this.engine.runs.unshift(run);
     const where = [...(target ? [target] : []), ...linked.map(lane => `${lane.name} on ${lane.baseBranch}`)];
-    this.engine.event(run, 'queued', `Landing ${tasks.length} task${tasks.length === 1 ? '' : 's'} on ${where.join(', ')} by ${strategy}, oldest first.`);
+    this.engine.event(run, 'queued', `${push ? 'Pushing' : 'Landing'} ${tasks.length} task${tasks.length === 1 ? '' : 's'} ${onto} ${where.join(', ')} by ${strategy}, oldest first.`);
     queueMicrotask(() => this.engine.pump());
     return run;
   }
@@ -149,15 +129,15 @@ export class Landings {
       if (!await this.prepare(run, signal)) return;
       if (!await this.combine(run, signal)) return;
       if (!await this.check(run, signal)) return;
-      await this.advance(run, signal);
-    } catch (error) { if (!signal.aborted) this.engine.transition(run, 'failed', `${error.message.split('\n')[0]} Nothing landed.`); }
-    finally { await this.live.stopDevServer(run); this.engine.store.save(); }
+      await (run.landing.push ? this.pushing.deliver(run, signal) : this.advance(run, signal));
+    } catch (error) { if (!signal.aborted) this.engine.transition(run, 'failed', `${error.message.split('\n')[0]} ${nothing(run)}`); }
+    finally { if (run.landing.push) await this.removeLanes(run); await this.live.stopDevServer(run); this.engine.store.save(); }
   }
 
   async prepare(run, signal) {
     const all = lanes(run);
-    this.engine.transition(run, 'preparing', `Starting a landing worktree from ${all.map(lane => lane.label).join(', ')}.`);
-    for (const lane of all) {
+    this.engine.transition(run, 'preparing', run.landing.push ? `Getting the latest ${all.map(lane => lane.label).join(', ')} from the remote.` : `Starting a landing worktree from ${all.map(lane => lane.label).join(', ')}.`);
+    if (!run.landing.push) for (const lane of all) {
       const { path, files } = await checkoutConflicts(lane.root, lane.target, await this.taskPaths(run, lane, signal), signal);
       if (files.length) { this.engine.transition(run, 'blocked', `${lane.lane ? `${lane.lane.name}: ` : ''}${lane.target} is checked out at ${path} with uncommitted changes to ${listed(files)}, which this landing also changes. Commit or stash them, then land again. Nothing landed.`); return false; }
     }
@@ -171,6 +151,7 @@ export class Landings {
       await git(lane.project.repositoryPath, ['worktree', 'add', '--detach', lane.workspace, lane.baseSha], { signal });
       await this.live.copyLocalFiles(run, lane.project, lane.workspace, signal, `${lane.name ?? lane.project.name}: `);
     }
+    if (run.landing.push) await this.pushing.fromRemote(run, signal);
     this.engine.store.save(); return true;
   }
 
@@ -199,7 +180,7 @@ export class Landings {
     const resolved = await this.resolve(run, item, lane, signal);
     if (!resolved) return false;
     if (await this.apply(run, item, resolved, lane, signal)) return true;
-    if (!signal.aborted) this.engine.transition(run, 'failed', `${item.ticketId} still conflicts with ${where} after its agent resolved it. Nothing landed.`);
+    if (!signal.aborted) this.engine.transition(run, 'failed', `${item.ticketId} still conflicts with ${where} after its agent resolved it. ${nothing(run)}`);
     return false;
   }
 
@@ -238,13 +219,13 @@ export class Landings {
       this.engine.startNow(next.id);
     } catch (error) {
       if (next && !terminal.has(next.status)) this.engine.cancel(next.id, `Landing could not start the ${purpose}.`);
-      this.engine.transition(run, 'blocked', `${item.ticketId} could not go back to its agent for the ${purpose}: ${error.message} Nothing landed.`); return null;
+      this.engine.transition(run, 'blocked', `${item.ticketId} could not go back to its agent for the ${purpose}: ${error.message} ${nothing(run)}`); return null;
     }
     item[record] = next.id; this.engine.store.save();
     await this.settle(next, signal);
     if (signal.aborted) return null;
     if (next.status === 'ready' && next.headSha && (!lane || this.memberOf(next, lane))) return next;
-    this.engine.transition(run, 'blocked', `${item.ticketId}: the ${purpose} ended as ${labels[next.status] ?? next.status}. Open it to continue, then land again. Nothing landed.`);
+    this.engine.transition(run, 'blocked', `${item.ticketId}: the ${purpose} ended as ${labels[next.status] ?? next.status}. Open it to continue, then ${again(run)}. ${nothing(run)}`);
     return null;
   }
 
@@ -290,7 +271,7 @@ export class Landings {
 
   fail(run, failure) {
     const several = run.landing.items.length > 1;
-    this.engine.transition(run, 'failed', `Check ${failure.name} failed on the combined result${several ? '' : ' after its agent repaired it'}, so ${run.linked?.length ? 'no branch moved' : `${run.landing.target} did not move`}. ${several ? 'Land the tasks one at a time so a failure goes back to the task that caused it.' : 'Open the task to continue, then land again.'}`);
+    this.engine.transition(run, 'failed', `Check ${failure.name} failed on the combined result${several ? '' : ' after its agent repaired it'}, so ${run.linked?.length ? 'no branch moved' : `${run.landing.target} did not move`}. ${several ? 'Land the tasks one at a time so a failure goes back to the task that caused it.' : `Open the task to continue, then ${again(run)}.`}`);
   }
 
   async checkOwn(run, signal) {
@@ -298,7 +279,7 @@ export class Landings {
     if (!await this.live.setup(run, signal)) return false;
     const head = await git(run.workspace, ['rev-parse', 'HEAD^{tree}'], { signal });
     run.revision = await this.live.tree(run, signal);
-    if (run.revision !== head) { this.engine.transition(run, 'failed', 'Repository setup changed tracked files in the landing worktree, so the combined result could not be checked. Nothing landed.'); return false; }
+    if (run.revision !== head) { this.engine.transition(run, 'failed', `Repository setup changed tracked files in the landing worktree, so the combined result could not be checked. ${nothing(run)}`); return false; }
     run.changedPaths = (await git(run.workspace, ['diff', '--name-only', '-z', run.baseSha, run.revision], { signal })).split('\0').filter(Boolean);
     if (!run.changedPaths.length) return null;
     run.protectedDigest = this.live.protectedRecipe(run);
@@ -329,7 +310,7 @@ export class Landings {
     for (const lane of run.linked) {
       const head = await git(lane.workspace, ['rev-parse', 'HEAD^{tree}'], { signal });
       lane.revision = await this.live.tree(run, signal, lane.workspace);
-      if (lane.revision !== head) { this.engine.transition(run, 'failed', `Repository setup changed tracked files in the ${lane.name} landing worktree, so the combined result could not be checked. Nothing landed.`); return false; }
+      if (lane.revision !== head) { this.engine.transition(run, 'failed', `Repository setup changed tracked files in the ${lane.name} landing worktree, so the combined result could not be checked. ${nothing(run)}`); return false; }
       lane.changedPaths = (await git(lane.workspace, ['diff', '--name-only', '-z', lane.baseSha, lane.revision], { signal })).split('\0').filter(Boolean);
       lane.protectedDigest = memberRecipe(lane);
     }
@@ -341,12 +322,17 @@ export class Landings {
     return failure ?? null;
   }
 
-  async advance(run, signal) {
+  async combined(run, signal) {
     const all = lanes(run);
     for (const lane of all) {
       lane.head = await git(lane.workspace, ['rev-parse', 'HEAD'], { signal });
       lane.touched = new Set(await changedPaths(lane.workspace, [lane.baseSha, lane.head], signal));
     }
+    return all;
+  }
+
+  async advance(run, signal) {
+    const all = await this.combined(run, signal);
     const moving = all.filter(lane => lane.head !== lane.baseSha);
     this.engine.transition(run, 'landing', moving.length ? `Moving ${moving.map(lane => `${lane.label} from ${short(lane.baseSha)} to ${short(lane.head)}`).join('; ')}.` : `${run.landing.target} already holds these changes.`);
     for (const lane of moving) {
@@ -358,9 +344,19 @@ export class Landings {
       try { await moveTarget(lane, signal); moved.push(`${lane.label} at ${short(lane.head)}`); }
       catch (error) { this.engine.transition(run, 'failed', `${lane.label} could not move to ${short(lane.head)}: ${error.message.split('\n')[0]} The combined commit stays in the landing worktree. ${moved.length ? `Already landed: ${moved.join(', ')}; move ${lane.label} by hand or land again.` : 'Nothing landed.'}`); return; }
     }
+    this.record(run, all);
+    await this.finish(run);
+  }
+
+  record(run, all) {
     run.headSha = run.landing.target ? all[0].head : null; run.landing.head = run.headSha; run.landing.landedAt = new Date().toISOString();
     for (const lane of all.filter(lane => lane.lane)) lane.lane.headSha = lane.head;
-    await this.finish(run);
+  }
+
+  async removeLanes(run) {
+    if (run.worktreeRemovedAt) return;
+    for (const lane of lanes(run)) await git(lane.root, ['worktree', 'remove', '--force', lane.workspace]).catch(error => this.live.log(run, 'landing', `Landing worktree kept: ${error.message.split('\n')[0]}`));
+    run.worktreeRemovedAt = new Date().toISOString();
   }
 
   async finish(run) {
@@ -370,8 +366,7 @@ export class Landings {
       item.status = 'landed'; task.landed = { runId: run.id, target, commit: run.headSha, at: run.landing.landedAt, ...(linked.length ? { linked } : {}) };
       try { if (task.shadow) await this.live.linked.remove(task, { landed: true }); else await this.live.removeWorktree(item.runId, { landed: true }); } catch (error) { this.live.log(run, 'landing', `${item.ticketId} kept its worktree: ${error.message}`); }
     }
-    for (const lane of lanes(run)) await git(lane.root, ['worktree', 'remove', '--force', lane.workspace]).catch(error => this.live.log(run, 'landing', `Landing worktree kept: ${error.message.split('\n')[0]}`));
-    run.worktreeRemovedAt = new Date().toISOString();
+    await this.removeLanes(run);
     const own = target ? `${target} at ${short(run.headSha)}` : '', others = linked.map(lane => `${lane.name} on ${lane.target} at ${short(lane.commit)}`).join(', ');
     this.engine.transition(run, 'ready', `Landed ${items.length} task${items.length === 1 ? '' : 's'} on ${own && others ? `${own}, and ${others}` : own || others} by ${strategy}. Task worktrees and branches removed; nothing pushed.`);
   }

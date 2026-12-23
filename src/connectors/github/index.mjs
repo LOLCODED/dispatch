@@ -84,10 +84,15 @@ export function createGithub({ runProcess, localEnvironment, git, describeChange
   };
   const options = (change, ctx) => ({ cwd: change.workspace, signal: ctx.signal });
 
+  const commitUrl = async (change, remote, ctx) => {
+    const name = (await git(change.workspace, ['remote', 'get-url', remote], { signal: ctx.signal, timeoutMs: GH_TIMEOUT_MS }).catch(() => '')).trim().match(/github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/)?.[1];
+    return name ? `https://github.com/${name}/commit/${change.headSha}` : null;
+  };
+
   async function push(change, ctx) {
     const remote = ctx.settings.remote;
     for (let attempt = 1; attempt <= 2; attempt++) {
-      try { await git(change.workspace, ['push', remote, `HEAD:refs/heads/${change.branch}`], { signal: ctx.signal, timeoutMs: PUSH_TIMEOUT_MS }); return { remote }; }
+      try { await git(change.workspace, ['push', remote, `HEAD:refs/heads/${change.branch}`], { signal: ctx.signal, timeoutMs: PUSH_TIMEOUT_MS }); return { remote, commitUrl: await commitUrl(change, remote, ctx) }; }
       catch (error) { const reason = pushFailure(error); if (!reason.transient || attempt === 2 || ctx.signal?.aborted) throw reason; }
     }
   }
@@ -161,7 +166,7 @@ export function createGithub({ runProcess, localEnvironment, git, describeChange
       draft: { label: 'Open as draft', type: 'boolean', default: true },
     },
     actions: {
-      push: { label: 'Push task branches', description: 'Push the tested branch to the remote. Never force-pushes or pushes the base branch.', access: 'write', hooks: { 'delivery.push': push } },
+      push: { label: 'Push task branches', description: 'Push the tested branch to the remote. Never force-pushes. The base branch is pushed only when you click Push to it in the desktop app.', access: 'write', hooks: { 'delivery.push': push } },
       openPullRequest: { label: 'Open pull requests', description: 'Open a pull request for the pushed branch and keep its description up to date. Never merges.', access: 'write', hooks: { 'delivery.openPullRequest': openPullRequest, 'delivery.describe': describe } },
       readPullRequests: { label: 'Read pull requests', description: 'Find the branch’s pull request, its state and review comments.', access: 'read', hooks: { 'delivery.findPullRequest': findPullRequest, 'delivery.reviews': reviews, 'workflow.inbox': inbox } },
       readChecks: { label: 'Read CI checks', description: 'Read check runs and failing logs for the pushed commit.', access: 'read', hooks: { 'delivery.checks': checks, 'delivery.checkLogs': checkLogs } },

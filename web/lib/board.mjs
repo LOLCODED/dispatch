@@ -37,6 +37,7 @@ export function askOf(latest) {
   if (openRemaining(latest)) return { kind: 'followup', text: remainingQuestion, options: answerOptions(remainingOptions).map(option => ({ label: option.text, value: option.value, action: option.action, recommended: option.recommended })) };
   const pullRequest = pullRequestState(latest);
   if (pullRequestAsks[pullRequest]) return pullRequestAsk(latest.delivery, pullRequest);
+  if (latest.pushProblem) return { kind: 'open', text: latest.pushProblem.message };
   const options = latest.resumable ? [{ label: 'Retry', value: retryInput, recommended: true }] : [];
   return { kind: 'followup', text: latest.reason ?? '', options, markDone: true };
 }

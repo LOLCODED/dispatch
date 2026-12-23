@@ -1,0 +1,5 @@
+.split-button { display:inline-flex; gap:1px; }
+.split-button > :first-child { border-start-end-radius:0; border-end-end-radius:0; }
+.split-button > :last-child { width:32px; border-start-start-radius:0; border-end-start-radius:0; }
+.split-button-menu .menu-item { justify-content:flex-start; gap:8px; }
+.split-button-menu .menu-item svg { width:14px; height:14px; color:var(--muted-foreground); }

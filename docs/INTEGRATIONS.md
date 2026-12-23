@@ -37,6 +37,7 @@ A connector is a folder. Its `package.json` may name the entry module with `"dis
 ### Adding and removing
 
 ```sh
+dispatch connector check ~/code/my-connector # contract, tests, screens, secrets; adds nothing
 dispatch connector add ~/code/my-connector   # validates and loads it
 dispatch connector list
 dispatch connector remove <id>
@@ -70,6 +71,7 @@ export default function createConnector(dispatch) {
     name: 'Acme',
     description: 'Shown in Settings and repository settings.',      // optional
     icon: 'M12 2 2 22h20z',     // optional: SVG path data for a 24 × 24 view box, filled with the accent colour
+    suggests: { delivery: 'push' }, // optional: 'push' or 'pull-request', what a finished chat offers first in the desktop app for repositories that use this connector, until their owner chooses
     status: async () => ({ available: true, authenticated: true, detail: 'Logged in.', version: '1.2' }), // optional
     setup: {                    // optional, needs status(): lets a person install and sign in from Settings › Devices
       tool: 'Acme CLI', guide: 'https://acme.example/cli', folder: '~/.local/bin',
@@ -157,7 +159,7 @@ Delivery hooks receive `change`, the facts of one tested change: `id`, `title`, 
 
 | Hook | Returns |
 |---|---|
-| `delivery.push(change, ctx)` | `{ remote? }` after pushing `change.branch`. dispatch has already refused the base branch and an untested head |
+| `delivery.push(change, ctx)` | `{ remote?, commitUrl? }` (the pushed commit's web page) after pushing `change.branch`. dispatch has already refused an untested head. `change.branch` is the task's own branch, or the base branch when the owner clicked **Push to** it in the desktop app; then `workspace` holds the tested commit on top of the remote's newest one. Push `HEAD` there and never force: dispatch reads the remote again afterwards and brings in what moved |
 | `delivery.findPullRequest(change, ctx)` | The branch's existing pull request, or `null` |
 | `delivery.openPullRequest(change, ctx)` | The new pull request |
 | `delivery.describe(change, ctx)` | Nothing; rewrites the open pull request's description (used to link related pull requests) |
@@ -255,6 +257,8 @@ Turn on **Email when ready for review** in Settings (it is a write, so it starts
 The delivery example is GitHub: [`src/connectors/github/index.mjs`](../src/connectors/github/index.mjs). An agent-tool example is the Docker connector (container and PostgreSQL tools behind a per-repository allowlist), and a database example is the PostgreSQL connector (`database.query`, per-task databases and a task's changes, with `psql`); each lives in a repository of its own and is added with `dispatch connector add`.
 
 ### Testing a connector
+
+`dispatch connector check <folder>` must pass before a connector is added. What it cannot see is in the connector list of [QUALITY.md](QUALITY.md#connectors). A tool answer over 4 MB is refused with an error the agent can read, so shrink pictures first.
 
 A connector's tests live in its own folder (`src/connectors/<name>/test/*.test.mjs` for built-in ones; `npm run test:unit` runs them). Build a fake `dispatch` object (a recording `runProcess`, a `git` that fails the way dispatch's does, a stub `describeChange`), call `createConnector` with it, and call hooks directly with a `ctx`. [`src/connectors/github/test/github.test.mjs`](../src/connectors/github/test/github.test.mjs) does exactly that and imports nothing from dispatch.
 

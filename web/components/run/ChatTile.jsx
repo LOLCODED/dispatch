@@ -83,7 +83,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const showComposer = !run.supersededBy && !request && !asking && Boolean(!done || run.sessionId || draft.trim());
   const { state } = useWorkspace(), entry = useTaskEntry(run.id), landing = entry?.landing;
   const summary = Boolean(state.desktop && !decisionElsewhere && entry?.latest.id === run.id &&
-    (request || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' || entry.latest.linkedBlockers?.length)));
+    (request || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
   const scroll = useFollowScroll(summary);
   const earlier = [run, ...history].find(item => item.shared)?.shared.previous;

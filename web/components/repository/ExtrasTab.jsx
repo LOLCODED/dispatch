@@ -5,7 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useConnectorCatalog } from '@/components/Connections';
 import { effectiveAction, overridden, setAction, setSetting, setUsed, settingValue } from '@/lib/connectors.mjs';
-import { useState } from 'react';
+import { useWorkspace } from '@/lib/workspace';
+import { readyDelivery } from '../../../src/when-ready.mjs';
+import { useEffect, useState } from 'react';
 import { Ban, Cable, ChevronUp, Database, Eye, PenLine, Plus, Settings2, Trash2 } from 'lucide-react';
 import { Select } from '@/components/Select';
 import { IconButton } from '@/components/IconButton';
@@ -166,14 +168,38 @@ function ConnectorRows({ form, connector, update }) {
   const used = form.connectors?.[connector.id]?.enabled === true;
   return <>
     <li><SwitchRow label={`Use ${connector.name}`} description={connector.description} checked={used} onChange={enabled => update({ connectors: setUsed(form.connectors, connector, enabled) })}/></li>
-    {used && connector.actions.map(action => <li key={action.id} className="nested"><SwitchRow label={action.label} description={[action.description, action.access === 'write' ? 'Writes outside dispatch.' : null, overridden(form.connectors, connector, action) ? 'Differs from the default in Settings.' : null].filter(Boolean).join(' ')} checked={effectiveAction(form.connectors, connector, action)} onChange={value => update({ connectors: setAction(form.connectors, connector, action, value) })}/></li>)}
+    {used && connector.actions.map(action => <li key={action.id} id={`extras/${connector.id}/${action.id}`} className="nested"><SwitchRow label={action.label} description={[action.description, action.access === 'write' ? 'Writes outside dispatch.' : null, overridden(form.connectors, connector, action) ? 'Differs from the default in Settings.' : null].filter(Boolean).join(' ')} checked={effectiveAction(form.connectors, connector, action)} onChange={value => update({ connectors: setAction(form.connectors, connector, action, value) })}/></li>)}
     {used && connector.settings.map(setting => <ConnectorSetting key={setting.key} form={form} connector={connector} setting={setting} update={update}/>)}
   </>;
 }
 
+// A link such as #extras/<connector>/<action> leads to that switch, once the connectors have loaded.
+function useLinkedSwitch(loaded) {
+  useEffect(() => {
+    const row = loaded && location.hash.includes('/') && document.getElementById(location.hash.slice(1));
+    if (!row) return;
+    row.scrollIntoView({ block: 'center' }); row.querySelector('[role=switch]')?.focus({ focusVisible: true });
+  }, [loaded]);
+}
+
+function WhenReady({ form, update, connectors }) {
+  const { delivery, suggestedBy } = readyDelivery(form, connectors);
+  return <section className="tab-section"><h3>When work is ready</h3>
+    <p className="muted">What a finished chat offers first. The other way stays one click away, and nothing is pushed until you click.</p>
+    <Select aria-label="When work is ready" value={delivery} onChange={event => update({ whenReady: event.target.value })}>
+      <option value="pull-request">Pull request</option>
+      <option value="push">{`Push to ${form.base || 'the base branch'}`}</option>
+    </Select>
+    {suggestedBy && <p className="muted">Suggested by {suggestedBy} until you choose here.</p>}
+  </section>;
+}
+
 export function ExtrasTab({ form, update }) {
+  const { state } = useWorkspace();
   const connectors = useConnectorCatalog().filter(connector => form.git || !connector.delivers);
+  useLinkedSwitch(connectors.length > 0);
   return <>
+    {state.desktop && form.git && <WhenReady form={form} update={update} connectors={connectors}/>}
     <section className="tab-section"><ul className="row-list">
       <li><SwitchRow label="Second opinion" description="After checks pass, a separate read-only agent reviews the change." checked={form.review} onChange={review => update({ review })}/></li>
       <li><SwitchRow label="Verify changed behavior" description="Ask the task’s agent to demonstrate the change and exercise a nearby regression case. Walkthrough shows evidence from the configured checks." checked={form.verify} onChange={verify => update({ verify })}/></li>

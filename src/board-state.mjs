@@ -31,7 +31,7 @@ export function taskState({ latest, item = {} }) {
   if (item.pause?.runId === latest.id) return 'paused';
   const pullRequest = pullRequestState(latest);
   if (item.done?.runId === latest.id || latest.worktreeRemovedAt || latest.landed || pullRequest === 'merged') return 'completed';
-  if (decisionStatuses.has(latest.status) || openRemaining(latest) || openNetworkAsk(latest) || pullRequest && pullRequest !== 'open') return 'decision';
+  if (decisionStatuses.has(latest.status) || latest.pushProblem || openRemaining(latest) || openNetworkAsk(latest) || pullRequest && pullRequest !== 'open') return 'decision';
   return pullRequest === 'open' && latest.delivery.submittedAt ? 'awaiting' : 'review';
 }
 
@@ -74,7 +74,7 @@ function landingsByTask(runs, byId) {
 }
 
 // A landing is plumbing, not a task: its tasks show it while it runs, it shows itself only when it needs you, and its landed tasks carry the record afterwards.
-const hiddenLanding = (entry, byId) => isLanding(entry) && (['review', 'completed', 'archived'].includes(entry.state) || runningLanding(entry.latest) && (entry.latest.landedRunIds ?? []).some(id => byId.has(id)));
+const hiddenLanding = (entry, byId) => isLanding(entry) && (entry.latest.pushes || ['review', 'completed', 'archived'].includes(entry.state) || runningLanding(entry.latest) && (entry.latest.landedRunIds ?? []).some(id => byId.has(id)));
 
 function startedEntry(chain, runs, items, landing) {
   const key = conversationKey(chain[0]), latest = latestRun(runs, chain[0]), item = items[key] ?? {}, state = taskState({ latest, item });

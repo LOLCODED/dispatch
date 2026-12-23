@@ -54,6 +54,7 @@ import { walkthroughAvailable } from './walkthrough.mjs';
 import { contextImageLimits } from './context-images.mjs';
 import { contextFileLimits } from './context-files.mjs';
 import { landable } from './landing.mjs';
+import { readyDelivery } from './when-ready.mjs';
 import { publishable } from './pull-requests.mjs';
 import { failingChecks } from './delivery.mjs';
 import { committedMember, deliverable } from './linked-repositories.mjs';
@@ -92,10 +93,20 @@ function deliveryView(delivery) {
     ci: ci ? { sha: ci.sha, state: ci.state, failing: failingChecks(ci).slice(0, 5).map(check => cap(check.name, 120)) } : null,
   };
 }
-const handoffOf = (run, live) => live.openingPullRequests.has(run.id) ? 'publishing' : run.status === 'ready' && live.landings.landingOf(run) ? 'landing' : null;
+function landingInput(live, input) {
+  if (live.engine.desktop && input.push !== true) throw new InputError('Push to the branch or open a pull request; the desktop app does not land without pushing.', 403);
+  return input;
+}
+const landingHandoff = landing => landing && (landing.landing.push ? 'pushing' : 'landing');
+const handoffOf = (run, live) => live.openingPullRequests.has(run.id) ? 'publishing' : run.status === 'ready' ? landingHandoff(live.landings.landingOf(run)) : null;
+function pushView(run, live) {
+  const project = live.projects.find(item => item.id === run.projectId) ?? run.project;
+  const off = repositoriesView(run).map(item => live.landings.pushing.branches.switchedOff(live.projects.find(saved => saved.id === item.projectId) ?? project)).find(Boolean) ?? null;
+  return { pushable: true, pushOff: off, whenReady: readyDelivery(project, live.connectorList).delivery, pushProblem: live.landings.pushProblem(run) };
+}
 function handoffView(run, live) {
-  const handingOff = handoffOf(run, live);
-  return { handingOff, landable: !live.engine.desktop && !handingOff && landable(run), publishable: !handingOff && publishable(run, live.autoDelivery(run)) };
+  const handingOff = handoffOf(run, live), pushable = live.engine.desktop && !handingOff && landable(run) && !run.delivery?.pr;
+  return { handingOff, ...(pushable && pushView(run, live)), landable: !live.engine.desktop && !handingOff && landable(run), publishable: !handingOff && publishable(run, live.autoDelivery(run)) };
 }
 function runSummary(run, live) {
   return {
@@ -104,7 +115,7 @@ function runSummary(run, live) {
     ticketId: run.ticketId, taskId: run.taskId, createdAt: run.createdAt, startedAt: run.startedAt, finishedAt: run.finishedAt, previousRunId: run.previousRunId, supersededBy: run.supersededBy,
     resumable: Boolean(run.sessionId), question: cap(run.question && plainMessage(run.question), 2000), plan: run.plan === true, remaining: run.remaining && { items: run.remaining.items.slice(0, 12), resolution: run.remaining.resolution ?? null }, networkAsk: run.networkAsk ?? null, pendingRequest: pendingRequest(run),
     reason: cap(plainMessage(run.events?.findLast(event => event.kind === run.status)?.message), 240) || undefined, insights: runInsights(run), ...handoffView(run, live), worktreeRemovedAt: run.worktreeRemovedAt, delivery: deliveryView(run.delivery),
-    repositories: repositoriesView(run), landedRunIds: run.landing?.items.map(item => item.runId), resolvesConflicts: Boolean(run.mergeIn),
+    repositories: repositoriesView(run), landedRunIds: run.landing?.items.map(item => item.runId), pushes: Boolean(run.landing?.push), landed: run.landed && { pushed: run.landed.pushed === true }, resolvesConflicts: Boolean(run.mergeIn),
   };
 }
 // The primary when it has a tested commit, then every linked repository with one: what a landing or pull request will touch.
@@ -302,7 +313,6 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           engine.store.save();
           return json(res,201,{id:run.id,kind:run.kind});
         }
-        if (path === '/api/landings') throw new InputError('Use a pull request for desktop delivery.',403);
         if (req.method==='GET' && path==='/api/director/search') { const query = url.searchParams.get('q') ?? ''; return json(res,200,[...director.search(query), ...sync.search(query)]); }
         if (req.method === 'GET' && path === '/api/director/history') return json(res, 200, director.history(url.searchParams.get('owner')));
         if (req.method==='POST' && path==='/api/director/scan') {
@@ -341,7 +351,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
           projects:live.projects.filter(p=>live.connectors.active(p,connector.id) && live.connectors.allows(p,connector.id,'workflow.scan')).map(p=>p.id)
-        }))}), extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets }) => ({ id, name, delivers, tickets })), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: isAway(req, front) ? Boolean(thisDevice?.staysOn && !thisDevice.setUp) : setupNeeded(engine.store.state) && (!devices || firstStart(devices)), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
+        }))}), extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets, suggests }) => ({ id, name, delivers, tickets, suggests })), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: isAway(req, front) ? Boolean(thisDevice?.staysOn && !thisDevice.setUp) : setupNeeded(engine.store.state) && (!devices || firstStart(devices)), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
       if (path.startsWith('/api/board/')) { const result = await boardRoute(board, req, path); if (result) { sync?.boardChanged(result[1]); return json(res, ...result); } }
       const respondPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/respond$/);
       if (respondPath && req.method === 'POST') {
@@ -473,7 +483,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       const branchesPath = path.match(/^\/api\/projects\/([a-f0-9-]+)\/branches$/);
       if (req.method === 'GET' && branchesPath) return json(res, 200, await live.landings.branches(branchesPath[1], { remote: url.searchParams.get('remote') === '1' }));
       if (req.method === 'POST' && path === '/api/pull-requests') return json(res, 200, { runs: (await live.pullRequests.open(await jsonBody(req))).map(viewRun) });
-      if (req.method === 'POST' && path === '/api/landings') return json(res, 201, viewRun(await live.landings.create(await jsonBody(req))));
+      if (req.method === 'POST' && path === '/api/landings') return json(res, 201, viewRun(await live.landings.create(landingInput(live, await jsonBody(req)))));
       const memoryPath = path.match(/^\/api\/projects\/([a-f0-9-]+)\/memory$/);
       if (req.method === 'GET' && memoryPath) return json(res, 200, live.projectMemory(memoryPath[1]));
       const projectPath = path.match(/^\/api\/projects(?:\/([a-f0-9-]+))?$/);
@@ -504,7 +514,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         engine.get(livePath[1]);
         res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
         let previous = '';
-        const send = () => { const run = engine.get(livePath[1]), snapshot = JSON.stringify(run); if (snapshot !== previous) { previous = snapshot; res.write(`data: ${JSON.stringify(viewRun(run))}\n\n`); } };
+        const send = () => { const run = engine.get(livePath[1]), snapshot = JSON.stringify([run, handoffView(run, live)]); if (snapshot !== previous) { previous = snapshot; res.write(`data: ${JSON.stringify(viewRun(run))}\n\n`); } };
         send(); const timer = setInterval(send, 500);
         const close = () => { clearInterval(timer); live.clients.delete(close); res.end(); };
         live.clients.add(close); req.on('close', close); return;

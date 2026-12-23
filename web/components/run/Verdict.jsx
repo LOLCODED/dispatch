@@ -12,9 +12,9 @@ import { currentChecks } from '@/lib/checks.mjs';
 
 const isAnswer = run => run.kind === 'answer' || run.answered === true;
 const inPlace = run => run.project?.git === false;
-const verdicts = { ready: run => isAnswer(run) ? 'Answer ready' : run.kind === 'landing' ? `Landed${run.landing.target ? ` on ${run.landing.target}` : ''}` : inPlace(run) ? 'Ready in the folder' : 'Ready to hand off', blocked: () => 'Needs your decision', failed: () => 'Failed', cancelled: () => 'Cancelled', interrupted: () => 'Interrupted', budget_exceeded: () => 'Budget reached' };
+const verdicts = { ready: run => isAnswer(run) ? 'Answer ready' : run.kind === 'landing' ? `${run.landing.push ? 'Pushed' : 'Landed'}${run.landing.target ? ` ${run.landing.push ? 'to' : 'on'} ${run.landing.target}` : ''}` : inPlace(run) ? 'Ready in the folder' : 'Ready to hand off', blocked: () => 'Needs your decision', failed: () => 'Failed', cancelled: () => 'Cancelled', interrupted: () => 'Interrupted', budget_exceeded: () => 'Budget reached' };
 const tones = { ready: 'success', blocked: 'attention', failed: 'danger' };
-const handingOff = { landing: 'Landing on a branch', publishing: 'Opening a draft pull request' };
+const handingOff = { pushing: 'Pushing to the base branch', landing: 'Landing on a branch', publishing: 'Opening a draft pull request' };
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 function checksLine(run) {
@@ -132,7 +132,7 @@ export function Verdict({ run, onUpdate }) {
       <dt>Review</dt><dd>{reviewLine(run)}</dd>
       {base && <><dt>Base</dt><dd className="break-all">{base}</dd></>}
       <dt>Files</dt><dd>{changed ? plural(changed, 'file') + ' changed' : 'no changes'}</dd>
-      {run.landed && <><dt>Landed</dt><dd>{run.landed.target ? <>on {run.landed.target} at <Link href={`/runs/${run.landed.runId}`}>{run.landed.commit.slice(0, 12)}</Link></> : <Link href={`/runs/${run.landed.runId}`}>{(run.landed.linked ?? []).map(lane => `${lane.name} on ${lane.target}`).join(', ') || 'see landing'}</Link>}</dd></>}
+      {run.landed && <><dt>{run.landed.pushed ? 'Pushed' : 'Landed'}</dt><dd>{run.landed.target ? <>{run.landed.pushed ? 'to' : 'on'} {run.landed.target} at <Link href={`/runs/${run.landed.runId}`}>{run.landed.commit.slice(0, 12)}</Link></> : <Link href={`/runs/${run.landed.runId}`}>{(run.landed.linked ?? []).map(lane => `${lane.name} on ${lane.target}`).join(', ') || 'see landing'}</Link>}</dd></>}
       {run.landing && <><dt>Tasks</dt><dd><ul className="landing-items">{run.landing.items.map(item => <li key={item.runId}><Link href={`/runs/${item.runId}`}>{item.title}</Link> · {item.landedAs ?? run.landing.strategy}{item.resolutionRunId ? ', conflict resolved by its agent' : ''}{item.repairRunId ? ', check repaired by its agent' : ''}</li>)}</ul></dd></>}
       {run.delivery?.pr?.url && <><dt>Pull request</dt><dd><a href={run.delivery.pr.url} target="_blank" rel="noopener">#{run.delivery.pr.number ?? '?'}</a></dd></>}
       <LinkedFacts run={run}/>
