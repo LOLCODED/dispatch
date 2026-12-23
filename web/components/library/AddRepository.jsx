@@ -45,7 +45,7 @@ function Choices({ items, home, busy, onAdd }) {
     {address ? <ul aria-label="Repositories to add"><li><Button variant="ghost" disabled={busy} onClick={() => onAdd(address)}><Link2 size={16} aria-hidden="true"/><span>Add this address to {target}</span></Button></li></ul>
       : <Offers offered={offered} error={error} known={new Set(items.map(item => item.remote))} query={query} target={target} busy={busy} onAdd={onAdd}/>}
     <footer><Button asChild size="sm" variant="ghost"><Link href="/admin/projects"><FolderOpen aria-hidden="true"/>Use a folder</Link></Button>
-      <Button asChild size="sm" variant="ghost"><Link href="/setup/integrations"><Plug aria-hidden="true"/>Connect a host</Link></Button></footer>
+      <Button asChild size="sm" variant="ghost"><Link href="/setup/integrations#connectors"><Plug aria-hidden="true"/>Connect a host</Link></Button></footer>
   </>;
 }
 
