@@ -1,6 +1,22 @@
 import { test, expect } from './fixtures.mjs';
 import { exportRun } from './ui-helpers.mjs';
 
+async function fillsItsTile(page, title) {
+  const frame = page.locator(`iframe[title="${title}"]`), body = page.locator('.tile-body', { has: frame });
+  await expect.poll(async () => { const [inner, outer] = [await frame.boundingBox(), await body.boundingBox()]; return Math.abs(inner.height - outer.height) + Math.abs(inner.width - outer.width); }).toBeLessThan(2);
+  expect((await frame.boundingBox()).height).toBeGreaterThan(200);
+}
+
+async function dragsAcross(page, title) {
+  const gutter = page.getByRole('separator', { name: 'Resize tiles' }), frame = await page.locator(`iframe[title="${title}"]`).boundingBox(), from = await gutter.boundingBox();
+  const before = Number(await gutter.getAttribute('aria-valuenow')), inside = frame.x + frame.width / 2;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(inside, frame.y + frame.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs(Number(await gutter.getAttribute('aria-valuenow')) - before)).toBeGreaterThan(5);
+}
+
 test('a contributed board queues one verified change and opens its run tile', { tag: '@run' }, async ({ page, request }) => {
   const projects = await (await request.get('/api/projects')).json();
   const primary = projects.find(project => project.name === 'Browser tool repository');
@@ -59,7 +75,25 @@ test('a contributed board queues one verified change and opens its run tile', { 
     await expect(report.getByRole('region', { name: 'Behavior evidence' })).toContainText('Regression check · Matched expected');
     await expect(report.getByRole('region', { name: 'Verification', exact: true })).toContainText('unit');
     await page.getByRole('button', { name: 'Sample ticket', exact: true }).click();
-    await expect(page.frameLocator('iframe[title="Sample ticket"]').getByText('Ticket 701')).toBeVisible();
+    const tile = page.frameLocator('iframe[title="Sample ticket"]');
+    await expect(tile.getByText('Ticket 701')).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Sample ticket' })).toContainText('Sample ticket');
+    expect((await page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Sample ticket' }).locator('svg').boundingBox()).width).toBe(14);
+    await fillsItsTile(page, 'Sample ticket');
+    await tile.getByRole('button', { name: 'Mention too much' }).click();
+    await expect(tile.getByRole('status')).toHaveText('Give 1 to 2000 characters of text.');
+    let sent = 0;
+    page.on('request', sending => { if (sending.method() === 'POST' && /followup|respond|messages/.test(sending.url())) sent++; });
+    await tile.getByRole('button', { name: 'Mention', exact: true }).click();
+    await expect(tile.getByRole('status')).toHaveText('added');
+    await expect(page.locator('.run-composer textarea')).toHaveValue('Look at ticket 701\n');
+    expect(sent).toBe(0);
+    await dragsAcross(page, 'Sample ticket');
+    await page.route('/api/workspace', async route => route.fulfill({ json: { ...await (await route.fetch()).json(), desktop: true } }));
+    await page.reload();
+    if (await page.locator('iframe[title="Sample ticket"]').count() === 0) await page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Sample ticket' }).click();
+    await expect(tile.getByText('Ticket 701')).toBeVisible();
+    await fillsItsTile(page, 'Sample ticket');
   } finally {
     await setTheme('system');
     await configure(primary, { enabled: false });

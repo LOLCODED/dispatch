@@ -34,6 +34,7 @@ export function boardDouble() {
   tracker.connector.actions.read.ui = {
     board: ({ sprint }) => ({ sprint, state }),
     task: (_, { run }) => run?.ticket?.id,
+    place: (_, { workspace }) => ({ workspace }),
   };
   tracker.connector.actions.state.ui = { move: ({ destination }) => { state = destination; return state; } };
   tracker.connector.ui = {
@@ -75,8 +76,8 @@ export function boardDouble() {
         };
         update();
       `) },
-    tile: { kind: 'run', title: 'Sample ticket', requires: 'read', actions: ['read'],
-      html: frame('<p id="ticket"></p>', "call({kind: 'action', action: 'read', operation: 'task'}).then(id => document.getElementById('ticket').textContent = 'Ticket ' + id);") },
+    tile: { kind: 'run', title: 'Sample ticket', icon: 'M4 4h16v16H4z', requires: 'read', actions: ['read'],
+      html: frame('<style>body{margin:0;height:100vh}</style><p id="ticket"></p><button id="refer">Mention</button><button id="flood">Mention too much</button><p role="status" id="answer"></p>', "const refer = text => call({kind: 'reference', text}).then(() => 'added', error => error.message).then(text => document.getElementById('answer').textContent = text); document.getElementById('refer').onclick = () => refer('Look at ticket 701\\u0000'); document.getElementById('flood').onclick = () => refer('x'.repeat(2001)); call({kind: 'action', action: 'read', operation: 'task'}).then(id => document.getElementById('ticket').textContent = 'Ticket ' + id);") },
   };
   return tracker.connector;
 }

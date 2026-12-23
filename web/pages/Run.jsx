@@ -3,6 +3,7 @@ import { IconButton } from '@/components/IconButton';
 import { FilesTile } from '@/components/run/FilesTile';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Folder, X, FileText, FlaskConical, Gamepad2, Globe, Images, ListTree, MessageSquare, Puzzle, Server, LayoutGrid } from 'lucide-react';
+import { connectorIcon } from '@/components/ConnectorIcon';
 import { ExtensionFrame } from '@/components/ExtensionFrame';
 import { WidgetTile, chatWidgets } from '@/components/widgets/WidgetTile';
 import { GroupOffer } from '@/components/chats/GroupOffer';
@@ -88,9 +89,7 @@ function RunWorkspace({ run, setRun, mode }) {
   const browsed = (run.stepSummary?.browser ?? 0) > 0, driving = ['implementing', 'repairing'].includes(run.status) && browsed;
   const [hasChanges, setHasChanges] = useState(false), [playing, setPlaying] = useState(false);
   const workspaceTiles = relevantTiles(policy, { canDiff: Boolean(run.baseSha), hasChanges, checks: Boolean(run.checks.length || run.artifacts.length || run.reviews?.length || state.desktop && run.delivery?.pr), driving, browsed, backend: (run.stepSummary?.backend ?? 0) > 0 });
-  const contributed = Object.fromEntries((state.extensions ?? []).filter(view => view.kind === 'run' && view.projects.some(project => project.id === run.projectId)).map(view => [
-    `extension/${view.connector}/${view.id}`, { title: view.title, icon: Puzzle, bare: true, render: () => <ExtensionFrame view={view} scope={{ runId: run.id }}/> },
-  ]));
+  const contributed = (state.extensions ?? []).filter(view => view.kind === 'run' && view.projects.some(project => project.id === run.projectId)).map(view => ({ view, tile: `extension/${view.connector}/${view.id}` }));
   const widgets = chatWidgets(state, [run.id, ...history.map(item => item.id)]), widgetVersion = widgets[0]?.updatedAt;
   const extra = state.desktop ? [
     ...(run.baseSha ? ['files'] : []),
@@ -99,7 +98,7 @@ function RunWorkspace({ run, setRun, mode }) {
     ...(run.stepCount ? ['activity'] : []),
     ...(widgets.length ? ['widget'] : []),
   ] : [];
-  const available = [...workspaceTiles, ...extra, ...(reviewing ? ['walkthrough'] : []), ...Object.keys(contributed)];
+  const available = [...workspaceTiles, ...extra, ...(reviewing ? ['walkthrough'] : []), ...contributed.map(({ tile }) => tile)];
   const layout = useTiles(available, mode, reviewing && !state.desktop ? run.id : null), watchDiff = policy.diff !== 'manual' && !hasChanges;
   useEffect(() => {
     if (state.desktop && !layout.isOpen('chat')) layout.open('chat');
@@ -139,7 +138,9 @@ function RunWorkspace({ run, setRun, mode }) {
   const openTimeline = () => { setTimelineOpen(true); setDrawer('manual'); };
   const timeline = () => <TimelineTile run={run} live={false} earlierRuns={history} labels={state.labels} traceViewer={state.traceViewer === true} onOpenArtifact={setPreview} onReference={fromDrawer(reference)} onDiff={fromDrawer(() => selectTile('diff'))}/>;
   const tiles = {
-    ...contributed,
+    ...Object.fromEntries(contributed.map(({ view, tile }) => [tile, {
+      title: view.title, icon: connectorIcon(view.icon, Puzzle), labelled: true, className: 'is-framed', render: () => <ExtensionFrame view={view} scope={{ runId: run.id }} onReference={run.supersededBy ? undefined : reference}/>,
+    }])),
     files: { title: 'Files', icon: Folder, render: () => <FilesTile live={live} onReference={referenceLine}/> },
     terminal: shells,
     widget: { title: 'Widget', icon: LayoutGrid, render: () => <WidgetTile widgets={widgets}/> },

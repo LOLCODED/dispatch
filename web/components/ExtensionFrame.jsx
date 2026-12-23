@@ -8,9 +8,11 @@ import { useTheme } from '@/lib/theme';
 import { api, Link } from '@/lib/workspace';
 
 export const extensionPath = view => `/extensions/${view.connector}/${view.id}`;
+const referenceLimit = 2000;
+const plainText = value => typeof value === 'string' ? value.replace(/[^\P{C}\n\t]/gu, '').trim() : '';
 const sorts = [{ value: 'default', label: 'Board order' }, { value: 'title', label: 'Title' }];
 
-export function ExtensionFrame({ view, scope, heading, fragment }) {
+export function ExtensionFrame({ view, scope, heading, fragment, onReference }) {
   const frame = useRef(null), alive = useRef(false), waiting = useRef(false);
   const [pending, setPending] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [result, setResult] = useState(null), [list, setList] = useState(null), [page, setPage] = useState(0);
@@ -19,6 +21,12 @@ export function ExtensionFrame({ view, scope, heading, fragment }) {
   const endpoint = `/api${extensionPath(view)}`, context = new URLSearchParams(scope).toString();
   const reply = (target, data) => { if (alive.current && target === frame.current?.contentWindow) target.postMessage(data, '*'); };
   const complete = (message, value, error) => reply(message.source, { dispatch: 'response', id: message.id, value, error });
+  const refer = message => {
+    const text = plainText(message.payload.text);
+    if (!onReference) complete(message, undefined, 'Only a run tile can add text to the message box.');
+    else if (!text || text.length > referenceLimit) complete(message, undefined, `Give 1 to ${referenceLimit} characters of text.`);
+    else { onReference(text); complete(message, true); }
+  };
   const submit = async (message, selection = {}) => {
     waiting.current = true; setBusy(true); setError('');
     try {
@@ -53,10 +61,11 @@ export function ExtensionFrame({ view, scope, heading, fragment }) {
         setPage(current => data.reset === true ? 0 : Math.min(current, Math.max(0, data.pages - 1)));
         return;
       }
-      if (data?.dispatch !== 'request' || typeof data.id !== 'string' || !['context', 'action', 'intake'].includes(data.payload?.kind)) return;
+      if (data?.dispatch !== 'request' || typeof data.id !== 'string' || !['context', 'action', 'intake', 'reference'].includes(data.payload?.kind)) return;
       // The frame chooses its operation only. The parent fixes repository and run scope.
       const message = { id: data.id, source: event.source, payload: {} };
-      for (const key of ['kind', 'action', 'operation', 'args', 'ticket']) if (Object.hasOwn(data.payload, key)) message.payload[key] = data.payload[key];
+      for (const key of ['kind', 'action', 'operation', 'args', 'ticket', 'text']) if (Object.hasOwn(data.payload, key)) message.payload[key] = data.payload[key];
+      if (message.payload.kind === 'reference') { refer(message); return; }
       if (message.payload.kind === 'intake' && (waiting.current || pending)) {
         complete(message, undefined, 'Finish the current submission first.');
         return;
@@ -66,7 +75,7 @@ export function ExtensionFrame({ view, scope, heading, fragment }) {
     };
     window.addEventListener('message', receive);
     return () => { alive.current = false; window.removeEventListener('message', receive); };
-  }, [endpoint, context, pending]);
+  }, [endpoint, context, pending, onReference]);
 
   useEffect(sendList, [controls.query, controls.sort, page, list !== null]);
   useEffect(() => {
