@@ -29,7 +29,7 @@ export function Decision({ runId, request, onAnswered, agent, screenshot = null,
   useEffect(() => { savePreference(draftKey, JSON.stringify({ answers, other, questionIndex })); }, [draftKey, answers, other, questionIndex]);
   const question = request.questions?.[questionIndex];
   const reference = text => { setAnswers(current => ({ ...current, [question.id]: '__other__' })); setOther(current => ({ ...current, [question.id]: [current[question.id], text].filter(Boolean).join('\n') })); };
-  useImperativeHandle(answerRef, () => reference, [question.id]);
+  useImperativeHandle(answerRef, () => Object.assign(text => reference(text), { attachments: draftKey }), [question.id, draftKey]);
   const respond = async value => {
     setBusy(true); setError('');
     try { const run = await send({ requestId: request.id, ...value, ...attachments.payload() }); savePreference(draftKey, '{}'); attachments.clear(); onAnswered(run); }

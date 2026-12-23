@@ -20,6 +20,13 @@ export function contextImageProblem(files, attached = 0) {
   return null;
 }
 
+export function contextImageFrom(url) {
+  const { bytes, types } = contextImageLimits, [, mimeType, data] = (typeof url === 'string' && url.match(/^data:([a-z/]+);base64,([A-Za-z0-9+/]+={0,2})$/)) || [];
+  if (!types.includes(mimeType)) return { problem: 'Give a PNG or JPEG image as a data URL.' };
+  if (data.length * 3 / 4 > bytes) return { problem: `An image must be at most ${bytes / 1e6} MB.` };
+  return { id: ++nextId, mimeType, data, url };
+}
+
 export function readContextImages(files) {
   return Promise.all(files.map(async file => {
     const url = await readDataUrl(file);

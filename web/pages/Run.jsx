@@ -21,6 +21,7 @@ import { BackendTile } from '@/components/run/BackendTile';
 import { RunDrawer } from '@/components/run/RunDrawer';
 import { RunReview } from '@/components/run/RunReview';
 import { Lightbox } from '@/components/run/Artifacts';
+import { attachImage } from '@/components/work/Attachments';
 import { appendReference } from '@/components/run/RunComposer';
 import { useRunStream, useNow, useRunHistory, useLiveDiff, useDraft } from '@/lib/run-hooks';
 import { conversationElapsed, runDurations, runElapsed } from '@/lib/run-time.mjs';
@@ -121,11 +122,13 @@ function RunWorkspace({ run, setRun, mode }) {
   useDecisionFocus({ decision, layout, compact, policy });
   useDiffFocus({ wanted: diffWanted(policy, run.status, hasChanges), layout, compact, policy });
   useEffect(() => { const key = event => { if (event.key === 'Escape') setDrawer(null); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, []);
-  const reference = useCallback(text => {
+  const reference = useCallback((text, image) => {
+    const problem = image && attachImage(answerRef.current?.attachments ?? `run:${run.id}`, image);
+    if (problem) return problem;
     if (answerRef.current) answerRef.current(text); else setDraft(current => appendReference(current, text));
     if (layout.full) layout.show('chat'); else if (!layout.isOpen('chat')) layout.focus('chat');
     requestAnimationFrame(() => composerRef.current?.focus());
-  }, [layout, setDraft]);
+  }, [layout, setDraft, run.id]);
   const referenceLine = useCallback(line => reference(lineReference(line)), [reference]);
   const elapsed = runElapsed(run, done, now), totalElapsed = conversationElapsed(run, history, done, now), durations = history.length ? runDurations(run, history, done, now) : null;
   const cancel = async () => { try { setRun(await api(`/api/runs/${run.id}/cancel`, {})); } catch (failure) { setError(failure.message); } };

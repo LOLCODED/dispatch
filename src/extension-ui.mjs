@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { ticketConnections } from './ticket-sources.mjs';
 import { InputError } from './engine.mjs';
+import { readMedia } from './run-media.mjs';
 
 const workspaceOf = run => !run.worktreeRemovedAt && run.workspace && existsSync(run.workspace) ? run.workspace : null;
 
@@ -38,12 +39,22 @@ export class ExtensionUI {
   async request(connectorId, id, input) {
     const { connector, view, project, run } = this.resolve(connectorId, id, input);
     if (input.kind === 'context') {
-      return { actions: view.actions.filter(action => this.live.connectors.allowsUI(project, connector, action)), ...(run && { run: { id: run.id, status: run.status }, reference: !run.supersededBy }) };
+      return { actions: view.actions.filter(action => this.live.connectors.allowsUI(project, connector, action)), ...(run && { run: { id: run.id, status: run.status }, reference: !run.supersededBy, media: true }) };
     }
     if (input.kind === 'intake' && view.intake) return this.intake(connector, project, input);
-    const { action, operation, args } = input;
+    if (input.kind !== 'action') throw new InputError('Unknown extension operation.', 404);
+    return this.operate(connectorId, { connector, view, project, run }, input);
+  }
+
+  async media(connectorId, id, input) {
+    const scope = this.resolve(connectorId, id, input);
+    if (!scope.run) throw new InputError('Only a run tile can read files.');
+    return readMedia(workspaceOf(scope.run), await this.operate(connectorId, scope, input), input);
+  }
+
+  async operate(connectorId, { connector, view, project, run }, { action, operation, args }) {
     const operations = view.actions.includes(action) && connector.actions[action].ui;
-    if (input.kind !== 'action' || !operations || !Object.hasOwn(operations, operation)) throw new InputError('Unknown extension operation.', 404);
+    if (!operations || !Object.hasOwn(operations, operation)) throw new InputError('Unknown extension operation.', 404);
     const ticket = run?.ticket?.tracker === connectorId ? { id: run.ticket.id, sourceUrl: run.ticket.sourceUrl } : null;
     try { return await this.live.connectors.callUI(project, connector, action, operations[operation], args, { ...(run && { run: { id: run.id, status: run.status, ticket }, workspace: workspaceOf(run) }) }) ?? null; }
     catch (error) { throw new InputError(error.message, error.status ?? 502); }

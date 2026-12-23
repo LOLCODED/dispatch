@@ -1,10 +1,19 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { receivePreferences } from '@/lib/server-preferences';
 export const terminal = new Set(['planned', 'ready', 'failed', 'cancelled', 'interrupted', 'blocked', 'budget_exceeded']);
-export async function api(path, data, signal) {
+async function send(path, data, signal) {
   const response = await fetch(path, { signal, ...(data === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }) });
   if (response.status === 401 && response.headers.get('X-Dispatch-Pair') === 'required') location.replace('/');
-  const value = await response.json(); if (!response.ok) throw Object.assign(new Error(value.error ?? 'Request failed'), { question: value.question }); return value;
+  return response;
+}
+export async function api(path, data, signal) {
+  const response = await send(path, data, signal), value = await response.json(); if (!response.ok) throw Object.assign(new Error(value.error ?? 'Request failed'), { question: value.question }); return value;
+}
+export async function apiMedia(path, data) {
+  const response = await send(path, data);
+  if (!response.ok) throw new Error((await response.json()).error ?? 'Request failed');
+  const header = name => response.headers.get(`X-Media-${name}`);
+  return { bytes: await response.arrayBuffer(), type: header('Type'), start: Number(header('Start')), size: Number(header('Size')) };
 }
 export function preference(key, fallback = '') { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } }
 export function savePreference(key, value) { try { localStorage.setItem(key, value); } catch { /* Storage can be disabled. */ } }

@@ -87,7 +87,12 @@ test('a contributed board queues one verified change and opens its run tile', { 
     await tile.getByRole('button', { name: 'Mention', exact: true }).click();
     await expect(tile.getByRole('status')).toHaveText('added');
     await expect(page.locator('.run-composer textarea')).toHaveValue('Look at ticket 701\n');
+    await tile.getByRole('button', { name: 'Mention a picture' }).click();
+    await expect(page.getByRole('list', { name: 'Pasted images' }).getByRole('img')).toHaveCount(1);
+    await expect(page.locator('.run-composer textarea')).toHaveValue('Look at ticket 701\nAt the marked spot\n');
     expect(sent).toBe(0);
+    await tile.getByRole('button', { name: 'Read media' }).click();
+    await expect(tile.getByRole('status')).toHaveText('video/mp4 true 2 opened');
     await dragsAcross(page, 'Sample ticket');
     await page.route('/api/workspace', async route => route.fulfill({ json: { ...await (await route.fetch()).json(), desktop: true } }));
     await page.reload();

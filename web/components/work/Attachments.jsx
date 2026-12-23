@@ -1,21 +1,35 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Paperclip, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { AttachmentDialog } from '@/components/work/AttachmentDialog';
-import { contextImagePayload, contextImageProblem, pastedImageFiles, readContextImages } from '@/lib/context-images.mjs';
+import { contextImageLimits, contextImagePayload, contextImageProblem, pastedImageFiles, readContextImages } from '@/lib/context-images.mjs';
 import { contextFileAccept, contextFilePayload, contextFileProblem, readContextFiles } from '@/lib/context-files.mjs';
 
-const keptAttachments = new Map();
+const keptAttachments = new Map(), shownLists = new Set();
 
 // Pasted images and documents outgrow localStorage, so they persist in memory across in-app navigation only.
 function useKeptList(key) {
   const [list, setList] = useState(() => keptAttachments.get(key) ?? []);
+  useEffect(() => {
+    const shown = { key, show: () => setList(keptAttachments.get(key) ?? []) };
+    shownLists.add(shown);
+    return () => shownLists.delete(shown);
+  }, [key]);
   const update = useCallback(next => setList(current => {
     const value = typeof next === 'function' ? next(current) : next;
     keptAttachments.set(key, value);
     return value;
   }), [key]);
   return [list, update];
+}
+
+// Adds a picture to a message box by its key, whether or not that box is on screen. Returns what is wrong, or null.
+export function attachImage(key, image) {
+  const list = `${key}:images`, images = keptAttachments.get(list) ?? [];
+  if (images.length >= contextImageLimits.count) return `Attach up to ${contextImageLimits.count} images.`;
+  keptAttachments.set(list, [...images, image]);
+  for (const shown of shownLists) if (shown.key === list) shown.show();
+  return null;
 }
 
 function useDocuments(key, setError) {

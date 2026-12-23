@@ -68,6 +68,7 @@ const releaseVersion = /^\d+\.\d+\.\d+$/;
 const runBodyLimit = 65536 + contextImageLimits.count * Math.ceil(contextImageLimits.bytes / 3) * 4 + contextFileLimits.count * Math.ceil(contextFileLimits.bytes / 3) * 4;
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const json = (res, code, value) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(value)); };
+const sendMedia = (res, { bytes, type, start, size }) => { res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'X-Media-Type': type, 'X-Media-Start': start, 'X-Media-Size': size }); res.end(bytes); };
 async function body(req, limit = 16384) {
   let text = '';
   for await (const chunk of req) { text += chunk; if (text.length > limit) throw new InputError('Request is too large', 413); }
@@ -337,7 +338,11 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (session && req.method==='GET') return terminals.subscribe(session[1],res);
       }
       const extension = path.match(/^\/api\/extensions\/([a-z][a-z0-9]{1,30})\/([a-zA-Z][a-zA-Z0-9]{0,39})$/);
-      if (extension && req.method === 'POST') return json(res, 200, await extensions.request(extension[1], extension[2], await jsonBody(req)));
+      if (extension && req.method === 'POST') {
+        const input = await jsonBody(req);
+        if (input.kind === 'media') { sendMedia(res, await extensions.media(extension[1], extension[2], input)); return; }
+        return json(res, 200, await extensions.request(extension[1], extension[2], input));
+      }
       if (extension && req.method === 'GET') {
         const { view } = extensions.resolve(extension[1], extension[2], Object.fromEntries(url.searchParams));
         res.writeHead(200, frameHeaders);
