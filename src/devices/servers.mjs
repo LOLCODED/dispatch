@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { InputError } from '../engine.mjs';
+import { appProfiles } from './app-profiles.mjs';
 import { SyncRemote } from '../sync/remote.mjs';
 
 const intervalMs = 5000, activeMs = 1500, slowestMs = 60_000;
@@ -59,7 +60,19 @@ export class Servers {
   row(id) { return read(this.one.get(id)); }
   put(row) { this.write.run(row.origin, row.state, row.uncertain ? 1 : 0, JSON.stringify(row.body), row.progress && JSON.stringify(row.progress), row.id); }
 
-  start() { this.schedule(0); }
+  // A server that was opened as if it were a profile, and that stores this very profile, becomes one of your devices.
+  adopt() {
+    const { config } = this.sync;
+    if (!config || this.find(config.origin) || !appProfiles(this.engine.dataDir).screens.some(screen => screen.origin === config.origin)) return;
+    this.add({ origin: config.origin, token: config.token, id: config.deviceId, name: config.name });
+  }
+  // Other servers opened that way stay listed, so nobody loses their way back to one.
+  screens() {
+    const known = new Set(this.list().map(server => server.origin));
+    return appProfiles(this.engine.dataDir).screens.filter(screen => !known.has(screen.origin));
+  }
+
+  start() { this.adopt(); this.schedule(0); }
   stop() { this.stopped = true; clearTimeout(this.timer); }
   schedule(after = this.delay) {
     clearTimeout(this.timer);
@@ -132,7 +145,7 @@ export class Servers {
     const { turns = [], ...progress } = view;
     if (!over(view.phase)) return this.put({ ...row, state: row.state === 'stopping' ? 'stopping' : 'sent', uncertain: false, progress });
     for (const turn of turns) this.sync.keepTurn(turn, { origin: row.origin, name: this.nameOf(row.origin) });
-    this.put({ ...row, state: view.phase === 'done' ? 'finished' : 'failed', uncertain: false, body: { ...row.body, files: undefined, images: undefined, shared: undefined }, progress });
+    this.put({ ...row, state: view.phase === 'done' ? 'finished' : 'failed', uncertain: false, body: view.run ? { ...row.body, files: undefined, images: undefined, shared: undefined } : row.body, progress });
   }
 
   nameOf(origin) { return this.known.get(origin)?.server?.name ?? this.find(origin)?.server ?? new URL(origin).host; }
@@ -160,13 +173,14 @@ export class Servers {
   // It can change device only while it is certain that the server never received it.
   movable(id) {
     const row = this.row(id);
+    if (row?.state === 'failed' && !row.progress?.run) return row;
     if (row?.state !== 'waiting' || row.uncertain) throw new InputError(row?.uncertain ? `It may already have reached ${this.nameOf(row.origin)}. Wait until that server answers, or cancel it.` : 'It has already started, so it cannot move.', 409);
     return row;
   }
   move(id, origin) {
     const row = this.movable(id);
     this.usable(origin);
-    this.put({ ...row, origin });
+    this.put({ ...row, origin, state: 'waiting', progress: null });
     this.schedule(0);
     return { id };
   }

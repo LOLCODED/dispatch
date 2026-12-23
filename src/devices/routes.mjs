@@ -1,4 +1,6 @@
 import { InputError } from '../engine.mjs';
+import { appProfiles } from './app-profiles.mjs';
+import { removalReport } from './removal.mjs';
 
 const manageActions = new Set(['pair', 'devices', 'requests', 'approve', 'decline', 'revoke', 'rename', 'access']);
 
@@ -43,6 +45,7 @@ export async function devicesRoute(devices, req, path, readBody, limit) {
   if (!path.startsWith('/api/devices')) return;
   const { servers, joining, sync } = devices;
   if (req.method === 'GET' && path === '/api/devices') return [200, overview(devices)];
+  if (req.method === 'GET' && path === '/api/devices/removal' && !sync.host) return [200, await removalReport(devices)];
   if (req.method !== 'POST') return;
   const chat = path.match(/^\/api\/devices\/chats(?:\/([a-f0-9-]{36}))?$/), input = await readBody(req, chat && !chat[1] ? limit : undefined);
   if (path === '/api/devices/manage') return [200, await manage(devices, input)];
@@ -57,6 +60,5 @@ export async function devicesRoute(devices, req, path, readBody, limit) {
 
 export function overview({ servers, joining, sync, host }) {
   if (host) return { server: { name: sync.device.name, origin: host.origin.origin, runs: sync.limit }, asks: host.requests.list() };
-  const { joining: state } = joining.status(), list = servers.overview(), chats = servers.chats();
-  return { servers: list, chats, joining: state };
+  return { servers: servers.overview(), screens: servers.screens(), chats: servers.chats(), profiles: appProfiles(sync.engine.dataDir).profiles, joining: joining.status().joining };
 }

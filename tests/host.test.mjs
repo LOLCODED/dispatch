@@ -82,7 +82,7 @@ test('host start checks its build and paired devices survive a service restart',
   };
   const send = await start();
   const { stdout } = await promisify(execFile)(process.execPath, ['bin/host.mjs', 'pair', '--data-dir', dir], { env });
-  const code = /Pairing code: (\S+)/.exec(stdout)[1];
+  const code = /code: (\S+)/.exec(stdout)[1];
   const login = await send('/pair', { data: new URLSearchParams({ name: 'Phone', code }) });
   const cookie = login.headers['set-cookie'][0].split(';')[0];
   const exited = once(child, 'exit');
@@ -102,7 +102,7 @@ test('host commands pair, list and revoke in the selected environment', async t 
   const output = await run('pair');
   assert.ok(output.includes(origin));
   assert.doesNotMatch(output, /private-control/);
-  assert.equal((await pair(/Pairing code: (\S+)/.exec(output)[1])).status, 303);
+  assert.equal((await pair(/code: (\S+)/.exec(output)[1])).status, 303);
   const [{ id }] = await control('devices');
   const list = await run('devices');
   assert.ok(list.includes(id) && list.includes('Phone'));

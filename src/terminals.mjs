@@ -8,6 +8,8 @@ import { workspaceOf } from './workspaces.mjs';
 import { TerminalProfiles } from './terminal-profiles.mjs';
 import { shellDirectories } from './shell-directories.mjs';
 import { terminal } from './catalog.mjs';
+import { installerFor } from './provider-setup.mjs';
+import { providerName } from './providers.mjs';
 
 export { commandFor } from './terminal-profiles.mjs';
 
@@ -31,7 +33,7 @@ export class Terminals {
   sessions = new Map();
   constructor(engine, resources) {
     this.engine = engine;
-    this.profiles = new TerminalProfiles(engine.live?.providers);
+    this.profiles = new TerminalProfiles(engine.live?.providers, { hosted: engine.hosted === true });
     this.executable = join(resources, 'dispatch-terminal');
   }
   list() {
@@ -59,6 +61,12 @@ export class Terminals {
     return this.#launch(cwd, command, { profile, access, workspaceId: scope?.id,
       projectId: run?.projectId ?? project?.id, runId, name: login ? 'Sign in' : run?.title || project?.name || 'Home' }, login);
   }
+  // Runs the installer where the owner can watch it. The page shows this same command before it is asked for.
+  install(id) {
+    const { command, guide } = installerFor(id);
+    if (!command) throw new InputError(`Install it by hand: ${guide}`);
+    return this.#launch(homedir(), ['/bin/sh', '-c', command], { profile: 'shell', access: 'standard', name: `Install ${providerName(id)}` }, true, id);
+  }
   shells(runId) {
     const directories = shellDirectories(this.engine, this.engine.get(runId));
     const ids = new Set(directories.filter(d => !d.error).map(d => d.id));
@@ -83,7 +91,7 @@ export class Terminals {
     return this.#launch(directory.path, command, { profile: 'shell', access: 'standard', chatShell: true,
       workspaceId: run.scope?.id, runId, projectId: directory.projectId, directoryId, name: directory.name });
   }
-  #launch(cwd, [command, ...args], details, login = false) {
+  #launch(cwd, [command, ...args], details, login = false, provider = details.profile) {
     if (this.sessions.size >= 40) throw new InputError('Close an existing session first.');
     const id = randomUUID(), info = { ...details, id, createdAt: new Date().toISOString(), status: 'running' };
     const env = { ...process.env };
@@ -125,7 +133,7 @@ export class Terminals {
         this.sessions.delete(id);
         ready.reject(new InputError('Could not open the host shell. Check the shell and terminal helper, then retry.', 503));
       }
-      if (login) this.profiles.invalidate(info.profile);
+      if (login) this.profiles.invalidate(provider);
       info.status = 'exited';
       info.exitCode = code;
       info.result = error || 'Exited with status ' + code;

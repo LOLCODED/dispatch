@@ -20,6 +20,9 @@ const commands = {
 };
 const loginArgs = { codex: ['login'], claude: ['auth', 'login'], cursor: ['login'] };
 
+// Codex signs in through a browser on the same machine. On a server it gives a code to enter anywhere instead.
+const remoteLoginArgs = { codex: ['--device-auth'] };
+
 export function commandFor(profile, access, history = false) {
   if (history) {
     if (access !== 'standard' || !['codex', 'claude'].includes(profile)) throw new InputError('History requires a supported CLI with default access.');
@@ -85,7 +88,8 @@ async function check(profile, command, execute) {
 // a provider for tracked work or sends provider output to the web view.
 export class TerminalProfiles {
   cache = new Map();
-  constructor(providers, { path = process.env.PATH ?? '', execute = runProcess } = {}) {
+  constructor(providers, { path = process.env.PATH ?? '', execute = runProcess, hosted = false } = {}) {
+    this.hosted = hosted;
     this.providers = providers;
     this.path = path;
     this.execute = execute;
@@ -131,7 +135,7 @@ export class TerminalProfiles {
     const [, ...options] = commandFor(profile, access, history);
     const { command, state } = await this.inspect(profile);
     if (profile === 'shell' && state === 'missing') throw new InputError('Check the default shell on this host and try again.', 409);
-    if (login && state === 'login' && Object.hasOwn(loginArgs, profile)) return [command, ...loginArgs[profile]];
+    if (login && state === 'login' && Object.hasOwn(loginArgs, profile)) return [command, ...loginArgs[profile], ...(this.hosted ? remoteLoginArgs[profile] ?? [] : [])];
     if (login || !['ready', 'native'].includes(state)) throw new InputError('Check this provider in CLI before starting.', 409);
     return [command, ...options];
   }

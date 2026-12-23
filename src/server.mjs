@@ -22,6 +22,8 @@ import { analytics, runInsights } from './analytics.mjs';
 import { Tasks } from './tasks.mjs';
 import { Board } from './board.mjs';
 import { Storage } from './storage.mjs';
+import { providerStates, withUserPrograms } from './provider-setup.mjs';
+import { hostSetup } from './devices/host-setup.mjs';
 import { snapshotAppAssets, root } from './app-assets.mjs';
 import { HostAccess } from './host-access.mjs';
 import { HostRuns } from './devices/host-runs.mjs';
@@ -153,11 +155,11 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const extensions = new ExtensionUI(live);
   const director = desktop && new Director(engine);
   const staged = desktop && !desktop.origin ? stagedSchedules(engine.dataDir) : null;
+  engine.hosted = Boolean(desktop?.origin);
   const terminals = desktop && new Terminals(engine, desktop.resources);
   const host = desktop?.origin && new HostAccess(desktop.origin, engine.store.db);
-  engine.hosted = Boolean(host);
   const sync = desktop && new SyncService({ engine, live, host: Boolean(host), summaries: () => engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)), ...desktop.sync });
-  const devices = desktop && connectDevices({ engine, live, sync, host, options: desktop.sync });
+  const devices = desktop && connectDevices({ engine, live, sync, host, terminals, options: desktop.sync });
   if (desktop) director.sharedSlot = (policy, window) => sync.slot(policy, window);
   let wakeTimer, stopped = false;
   function wakeOnEvent() {
@@ -185,10 +187,11 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.headers.origin && !(host ? [host.origin.origin] : [`http://${authority}`, `http://localhost:${serverPort(res)}`]).includes(req.headers.origin)) throw new InputError('Untrusted origin', 403);
       const url = new URL(req.url, `http://${authority}`), path = url.pathname;
       if (desktop) {
-        if (host && path === '/api/host/devices') {
+        if (host && ['/api/host/devices', '/api/host/setup'].includes(path)) {
           if (req.method !== 'POST' || req.headers.host !== authority || req.headers.origin ||
               req.headers.authorization !== 'Bearer ' + desktop.token) throw new InputError('Host operator required.', 403);
-          return json(res, 200, host.control(await jsonBody(req)));
+          const input = await jsonBody(req);
+          return json(res, 200, await (path === '/api/host/setup' ? hostSetup({ live, terminals }, input) : host.control(input)));
         }
         if (!host && req.method === 'POST' && path === '/api/desktop/quit' && desktop.quit) {
           // Only the native app presents the token explicitly. A WebView's
@@ -292,6 +295,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (path === '/api/terminals/stream' && req.method === 'GET') return terminals.stream((url.searchParams.get('ids') ?? '').split(','), res);
         if (path === '/api/terminals/profiles' && req.method === 'GET') return json(res, 200, await terminals.profiles.list());
         if (path === '/api/terminals/profiles' && req.method === 'POST') return json(res, 200, await terminals.profiles.list(await jsonBody(req)));
+        if (req.method==='GET' && path==='/api/providers/setup') return json(res, 200, await providerStates(terminals));
+        if (req.method==='POST' && path==='/api/providers/install') return json(res,201,terminals.install((await jsonBody(req)).id));
         if (req.method==='POST' && path==='/api/terminals') return json(res,201,await terminals.start(await jsonBody(req)));
         const session=path.match(/^\/api\/terminals\/([a-f0-9-]+)$/);
         if (session && req.method==='POST') return json(res,200,terminals.control(session[1],await body(req,100000)));
@@ -516,7 +521,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         return json(res, 200, engine.cancel(cancel[1]));
       }
       if (await evidenceRoute({ live, engine, viewRun, traceViewer }, req, res, url, path)) return;
-      const clientRoute = (desktop && /^\/(?:director|sessions|activity|workflows|chats|(?:projects|shared)\/[a-f0-9-]+)$/.test(path)) || /^\/(?:setup(?:\/keyboard|\/integrations)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
+      const clientRoute = (desktop && /^\/(?:director|sessions|activity|workflows|chats|(?:projects|shared)\/[a-f0-9-]+)$/.test(path)) || /^\/(?:setup(?:\/keyboard|\/integrations|\/profiles|\/devices)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
       const clientAsset = /^\/assets\/[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(path);
       if (req.method === 'GET' && (clientRoute || clientAsset)) {
         const name = clientRoute ? 'index.html' : path, content = appAssets.get(name);
@@ -540,14 +545,14 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   }
   return server;
 }
-function connectDevices({ engine, live, sync, host, options = {} }) {
+function connectDevices({ engine, live, sync, host, terminals, options = {} }) {
   const servers = new Servers({ engine, sync, send: options.send, everyMs: options.everyMs }), joining = new Joining({ sync, servers });
   sync.servers = servers;
   if (host) {
     const runs = new HostRuns({ live, projectOf: remote => sync.projectOf(remote), remotes: sync.remotes, storedProfile: () => sync.identity.current, clone: options.clone });
     host.sync = sync.server = new SyncHost({ db: engine.store.db, records: sync.records, access: host, identity: sync.identity, runs, details: sync.details, name: () => sync.device.name });
   }
-  return { servers, joining, sync, host, live };
+  return { engine, live, sync, host, terminals, servers, joining };
 }
 function serverPort(res) { return res.socket.localPort; }
 
@@ -582,6 +587,7 @@ export async function startServer({ dataDir = resolve(process.env.DISPATCH_DATA_
   const concurrency = Number(process.env.DISPATCH_CONCURRENCY ?? (desktop ? 3 : 1));
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > maxConcurrency) throw new Error(`DISPATCH_CONCURRENCY must be 1–${maxConcurrency}`);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid PORT');
+  process.env.PATH = withUserPrograms(process.env.PATH);
   const unlock = acquireLock(dataDir);
   let engine;
   try { engine = new Engine({ dataDir, concurrency, desktop:Boolean(desktop) }); } catch (error) { unlock(); throw error; }
