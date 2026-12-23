@@ -22,6 +22,7 @@ import { Markdown } from '@/components/Markdown';
 import { api, Link, navigate, preference, savePreference, terminal, useWorkspace } from '@/lib/workspace';
 import { boardView } from '@/lib/board.mjs';
 import { desktopBrief } from '../../src/briefing.mjs';
+import { sentWork } from '../../src/chat-projects.mjs';
 import { WidgetGrid } from '@/components/widgets/WidgetGrid';
 import { ComposerTips } from '@/components/work/ComposerTips';
 import { CommandTextarea } from '@/components/CommandTextarea';
@@ -482,7 +483,7 @@ export function Home() {
     {board ? <WorkList key={route + scope?.id} state={state} view={view} attention={location.hash === '#attention'} taskRef={taskRef}/> :
       <div className="home-center" data-widgets={widgets.length > 0 || undefined}>
         <Composer key={`${scope?.id ?? 'all'}:${chat}`} state={state} workspace={workspace} taskRef={taskRef} quiet={!brief.decisions.length && !widgets.length}>
-          <Briefing brief={brief} connected={connected} listed={widgets.some(item => item.id === 'needs')}/>
+          <Briefing brief={brief} connected={connected} listed={widgets.some(item => item.id === 'needs')} elsewhere={sentWork(state.devices?.chats).asking.length}/>
         </Composer>
         <WidgetGrid items={widgets} state={state} view={view} brief={brief}>{widgets.length > 0 && <AllWork/>}</WidgetGrid>
       </div>}

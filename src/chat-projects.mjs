@@ -82,6 +82,8 @@ function remoteRow(thread, { groups }) {
 const isOver = progress => ['done', 'failed'].includes(progress?.phase);
 export const asksHere = ({ state, progress }) => state === 'failed' || progress?.phase === 'blocked' || Boolean(progress?.run?.question);
 
+export const sentWork = (chats = []) => ({ asking: chats.filter(asksHere), working: chats.filter(chat => !asksHere(chat) && !isOver(chat.progress)) });
+
 // A chat on its way to a server, or running there, before its first turn is back.
 function sentRow(chat, { groups }) {
   const { id, title, repository, device, createdAt } = chat, needs = asksHere(chat);

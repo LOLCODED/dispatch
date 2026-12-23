@@ -1,5 +1,6 @@
 .chat-device { flex:none; width:13px; height:13px; color:var(--muted-foreground); }
 .chat-tile[data-direct] .history-turn>.message-author { justify-content:flex-end; margin:0 4px 4px 0; font-weight:400; }
+.chat-tile[data-direct] .conversation>.history-turn { margin-inline:auto; }
 .run-body>.chat-tile { flex:1; min-width:0; }
 .shared-facts { display:flex; flex-wrap:wrap; gap:6px 18px; margin:0; padding:0; list-style:none; font-size:var(--text-small); color:var(--muted-foreground); }
 .shared-facts li { display:flex; align-items:center; gap:6px; min-width:0; overflow-wrap:anywhere; }

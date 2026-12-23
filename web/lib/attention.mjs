@@ -1,3 +1,4 @@
+import { sentWork } from '../../src/chat-projects.mjs';
 import { desktopBrief } from '../../src/briefing.mjs';
 import { boardView } from './board.mjs';
 
@@ -11,10 +12,13 @@ const runKey = entry => `${entry.state}:${entry.key}:${entry.latest.id}`;
 
 const askKey = entry => 'decision:' + entry.key + ':' + entry.latest.id;
 
-export function attentionOf({ runs = [], board = {}, desktop }) {
+const sentKey = ({ id, progress }) => `decision:device-${id}:${progress?.run?.question?.id ?? progress?.phase ?? 'failed'}`;
+
+export function attentionOf({ runs = [], board = {}, desktop, devices }) {
   if (desktop) {
     const { decisions } = desktopBrief(boardView({ runs, board }));
-    return { count: decisions.length, decisions: decisions.length, asks: new Set(decisions.map(askKey)), titles: new Map(decisions.map(entry => [askKey(entry), entry.title ?? entry.latest.title])) };
+    const waiting = [...decisions.map(entry => [askKey(entry), entry.title ?? entry.latest.title]), ...sentWork(devices?.chats).asking.map(chat => [sentKey(chat), chat.title])];
+    return { count: waiting.length, decisions: waiting.length, asks: new Set(waiting.map(([key]) => key)), titles: new Map(waiting) };
   }
   const { decision, review } = boardView({ runs, board });
   const asks = decision.filter(entry => entry.state === 'decision').map(runKey);

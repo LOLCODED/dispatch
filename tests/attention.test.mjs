@@ -38,3 +38,10 @@ test('keeps stored volume within 0 to 100', () => {
   assert.equal(clampVolume(''), defaultVolume);
   assert.equal(clampVolume('loud'), defaultVolume);
 });
+
+test('a chat on a server that asks something needs you, and one that is only running does not', () => {
+  const chats = [{ id: 'one', title: 'Update the pricing page', state: 'sent', progress: { phase: 'blocked' } }, { id: 'two', title: 'Move invoice emails', state: 'sent', progress: { phase: 'running', run: {} } }];
+  const { decisions, titles } = attentionOf({ desktop: true, devices: { chats } });
+  assert.equal(decisions, 1);
+  assert.deepEqual([...titles.values()], ['Update the pricing page']);
+});

@@ -89,7 +89,7 @@ test('a chat sends an immediate follow-up only after the model change is saved',
     return route.fulfill({ json: run });
   });
   await page.goto('/chat/a60');
-  await page.getByPlaceholder('Reply to Dispatch…').fill('Continue the review');
+  await page.getByPlaceholder('Reply to dispatch…').fill('Continue the review');
   await page.getByRole('button', { name: /Next turn model ·/ }).click();
   await page.getByLabel('Next turn model', { exact: true }).click();
   await page.getByRole('option', { name: 'second' }).click();

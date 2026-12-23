@@ -43,7 +43,7 @@ async function conversation(page, request, count) {
   await page.goto('/chat/a11');
   const terminal = page.getByRole('button', { name: 'Terminal', exact: true });
   const screens = page.getByRole('application', { name: 'shell terminal' });
-  const draft = page.getByPlaceholder('Reply to Dispatch…');
+  const draft = page.getByPlaceholder('Reply to dispatch…');
   return { state, terminal, screens, draft, launches, input, directories };
 }
 

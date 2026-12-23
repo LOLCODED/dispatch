@@ -27,7 +27,7 @@ export function DevicePicker({ value, onChange, disabled }) {
       <Option icon={Laptop} name="This computer" detail="Stops when you turn this computer off" chosen={!server} onChoose={() => onChange('')}/>
       {usable.map(item => <Option key={item.origin} icon={Server} name={item.name} detail={serverDetail(item)} chosen={item.origin === value} onChoose={() => onChange(item.origin)}/>)}
       <DropdownMenuSeparator/>
-      <DropdownMenuItem onSelect={() => navigate('/setup/devices')}><Plus aria-hidden="true"/>Add a server</DropdownMenuItem>
+      <DropdownMenuItem className="device-option" onSelect={() => navigate('/setup/devices')}><Plus aria-hidden="true"/>Add a server</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>;
 }

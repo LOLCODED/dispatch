@@ -100,7 +100,7 @@ export function WorkflowEditor({ workspace, initial, close, saved }) {
           {Object.entries(workflowSources).map(([key, spec]) => <option key={key} value={key}>{spec.label}</option>)}
         </Select>
         {source === 'check' && <textarea autoFocus rows={3} maxLength={2000} aria-label="What should happen"
-          placeholder="What should Dispatch investigate?" value={draft.prompt} onChange={e => change({ prompt: e.target.value })}/>}
+          placeholder="What should dispatch investigate?" value={draft.prompt} onChange={e => change({ prompt: e.target.value })}/>}
         <div className="workflow-fields">
           <label>When<Select aria-label="Trigger" icon={CalendarClock} value={trigger} onChange={e => change({ trigger: e.target.value })}>
             <option value="manual">Manual only</option><option value="schedule">Schedule</option>
@@ -136,7 +136,7 @@ export function WorkflowEditor({ workspace, initial, close, saved }) {
             <option value="observe">Observe</option>
             <option value="active" disabled={source === 'tickets' && !connection?.read}>Active</option>
           </Select></label>}
-          <label>Notify in Dispatch<Select aria-label="Notify in Dispatch" icon={Bell} value={notify} onChange={e => change({ notify: e.target.value })}>
+          <label>Notify in dispatch<Select aria-label="Notify in dispatch" icon={Bell} value={notify} onChange={e => change({ notify: e.target.value })}>
             <option value="attention">Needs attention</option><option value="always">Every check</option><option value="never">History only</option>
           </Select></label>
         </div>

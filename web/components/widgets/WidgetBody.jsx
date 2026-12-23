@@ -6,6 +6,7 @@ import { Screen } from '@/components/TerminalScreen';
 import { askOf } from '@/lib/board.mjs';
 import { allowWidget, compose } from '@/lib/widgets';
 import { Link } from '@/lib/workspace';
+import { sentWork } from '../../../src/chat-projects.mjs';
 import { timing, workflowSources } from '../../../src/workflow-definition.mjs';
 import { WidgetFrame } from './WidgetFrame';
 
@@ -28,6 +29,7 @@ const needsRow = entry => {
   return { key: entry.key, href: `/runs/${entry.latest.id}`, title: reason || entry.title, note: reason && reason !== entry.title ? entry.title : entry.latest.project?.name, tone: 'attention' };
 };
 const activeRow = labels => ({ key, title, latest }) => ({ key, href: `/runs/${latest.id}`, title, note: labels[latest.status], tone: 'active' });
+const sentRow = tone => chat => ({ key: chat.id, href: `/shared/${chat.chat ?? chat.id}`, title: chat.title, note: chat.device, tone });
 const reviewRow = ({ key, title, latest }) => ({ key, href: `/runs/${latest.id}`, title, note: latest.delivery?.pr ? `#${latest.delivery.pr.number}` : latest.project?.name, tone: 'success' });
 const workflowRow = workflow => ({ key: workflow.id ?? workflow.source, href: '/workflows', title: workflow.prompt || workflowSources[workflow.source].label, note: workflow.paused ? 'Paused' : timing(workflow), tone: workflow.paused ? undefined : 'success' });
 
@@ -46,9 +48,10 @@ function Made({ widget }) {
 export function builtinContent({ state, view, brief }) {
   const needs = new Set(brief.decisions.map(entry => entry.key)), session = state.sessions?.findLast(item => item.status === 'running');
   const active = [...view.active, ...view.reviewing, ...view.queued], review = view.review.filter(entry => !needs.has(entry.key) && entry.latest.kind !== 'answer'), workflows = state.workflows ?? [];
+  const sent = sentWork(state.devices?.chats), needRows = [...brief.decisions.map(needsRow), ...sent.asking.map(sentRow('attention'))], activeRows = [...active.map(activeRow(state.labels)), ...sent.working.map(sentRow('active'))];
   return {
-    needs: { note: brief.decisions.length, body: <Rows rows={brief.decisions.map(needsRow)} empty="Nothing needs you."/> },
-    active: { note: active.length, body: <Rows rows={active.map(activeRow(state.labels))} empty="Nothing is running."/> },
+    needs: { note: needRows.length, body: <Rows rows={needRows} empty="Nothing needs you."/> },
+    active: { note: activeRows.length, body: <Rows rows={activeRows} empty="Nothing is running."/> },
     review: { note: review.length, body: <Rows rows={review.map(reviewRow)} empty="Nothing to review."/> },
     workflows: { note: workflows.length, body: <Rows rows={workflows.map(workflowRow)} empty="No workflows yet."/> },
     terminal: { note: session?.name ?? session?.profile, body: <Terminal session={session}/> },

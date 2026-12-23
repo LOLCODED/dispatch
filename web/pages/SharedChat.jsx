@@ -27,7 +27,7 @@ function Composer({ id, latest }) {
     });
   };
   return <form className="composer run-composer" onSubmit={send}>
-    <CommandTextarea aria-label="Reply" accent={false} placeholder="Reply to Dispatch…" maxLength={12000} value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => submitOnShortcut(event, keybinds.send)}/>
+    <CommandTextarea aria-label="Reply" accent={false} placeholder="Reply to dispatch…" maxLength={12000} value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => submitOnShortcut(event, keybinds.send)}/>
     <div className="composer-bar"><div className="composer-pickers"><DevicePicker value={device} onChange={setDevice} disabled={busy}/>{!stays && <small className="muted">Starts a new session there from this conversation. The one on {latest.deviceName} stays as it is.</small>}</div>
       <div className="composer-actions"><IconButton type="submit" variant="default" label="Continue" icon={ArrowUpRight} disabled={busy || !input.trim()}/></div></div>
     <DeviceNote value={device}/><Problem>{error}</Problem>

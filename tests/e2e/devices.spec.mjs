@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.mjs';
-import { clientDevices, computerAsks, ids, needsClone, offlineShed, openDevices, phoneAsks, shed, shedOrigin, visit, waiting } from './devices-state.mjs';
+import { clientDevices, computerAsks, ids, needsClone, offlineShed, openDevices, phoneAsks, running, shed, shedOrigin, visit, waiting } from './devices-state.mjs';
 
 const composer = page => page.locator('.desk-compose');
 const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -140,4 +140,12 @@ test('A schedule runs in exactly one place, chosen in its editor', { tag: '@ui' 
   await page.getByRole('option', { name: /This computer/ }).click();
   await page.getByRole('button', { name: 'Save paused' }).click();
   await expect.poll(() => calls.at(-1)).toMatchObject(['/api/shared/workflows/w1', { runsOn: 'd1', policy: { source: 'check' } }]);
+});
+
+test('Home counts chats on a server with the rest of the work', { tag: '@ui' }, async ({ page, request }) => {
+  await openDevices(page, request, { devices: clientDevices({ chats: [running, needsClone] }) });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'One item needs you.' })).toBeVisible();
+  await expect(page.locator('.widgets').getByRole('link', { name: /Update the pricing page/ })).toBeVisible();
+  await expect(page.locator('.widgets').getByRole('link', { name: /Move invoice emails to the queue/ })).toBeVisible();
 });

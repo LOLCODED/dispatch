@@ -8,8 +8,8 @@ import { useAction } from '@/lib/use-action';
 import { api } from '@/lib/workspace';
 
 const manage = (ask, action, more) => api('/api/devices/manage', { origin: ask.origin, action, id: ask.id, ...more });
-const wish = { profile: 'open the profile stored on', run: 'run chats on', manage: 'manage the devices of' };
-const wished = ({ kind, wants, server }) => kind === 'browser' ? `open ${server} in its browser` : `${wants.map(item => wish[item]).join(' and ')} ${server}`;
+const wish = { profile: 'open its stored profile', run: 'run chats there', manage: 'manage its devices' };
+const wished = ({ kind, wants, server }) => kind === 'browser' ? `open ${server} in its browser` : `use ${server}: ${new Intl.ListFormat('en').format(wants.map(item => wish[item]))}`;
 
 function Permissions({ ask, chosen, setChosen, disabled }) {
   if (ask.kind === 'browser') return <Notice kind="caution" title="A browser gets full access.">It shows {ask.server} itself: its chats, repositories, settings and terminals. Approve only your own device.</Notice>;

@@ -76,7 +76,7 @@ test('Home opens a full chat, keeps its turns above the composer and leaves CLI 
   await expect(page.getByText('Conversation and activity')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Open in CLI' })).toHaveCount(0);
   await expect(page.locator('.chat-row [aria-current=page]')).toHaveCount(1);
-  const reply = page.getByPlaceholder('Reply to Dispatch…');
+  const reply = page.getByPlaceholder('Reply to dispatch…');
   await reply.fill(second.input);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page).toHaveURL(/\/chat\/a12$/);
@@ -253,7 +253,7 @@ test('Chat asks for a connection, handles a non-actionable response, then sends 
     return route.fulfill({ json: run });
   });
   await page.goto('/chat/c11');
-  const input = page.getByPlaceholder('Reply to Dispatch…');
+  const input = page.getByPlaceholder('Reply to dispatch…');
   const send = page.getByRole('button', { name: 'Continue', exact: true });
   await input.fill('Archive drafts');
   await send.click();
