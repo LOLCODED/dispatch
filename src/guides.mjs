@@ -6,22 +6,22 @@ import { redact } from './redact.mjs';
 
 export const guideTool = {
   name: 'dispatch_guide', kind: 'guide',
-  description: 'Make a guide: a finished, mostly visual document the operator gives to someone else (whoever asked for the work, a colleague, a customer). It is a card in the chat that opens over it and downloads as HTML or PDF, and can hold a practice copy of a screen that the reader is led through. Only when the operator asks, in any words, for something to give, send or show to people: instructions, a how-to, a handout, a one-pager. Not for: a question or explanation for the operator, a message or summary to paste, or documentation, help pages and files that belong in the product or repository. A ticket that mentions a guide, or finishing a change, is not a request. If unsure, do the rest and offer a guide in one closing sentence. Call with only asked first; it tells you how to write one. To change a guide, give its id with new html or edits.',
+  description: 'Make a document the operator can hand to people or keep: a how-to, handout, one-pager, refactor note, audit or incident report, comparison, release page, or whatever they name. You decide what goes in it. It is a card in the chat that opens over it and downloads as HTML or PDF. It is mostly visual and can hold working parts, such as a practice copy of a screen that the reader is led through. Only when the operator asks, in any words, for something to give, send, show or keep. Not for: a question, review or explanation for the operator, a message to paste, or documentation, help pages and files that belong in the product or repository. A ticket that mentions a guide, or finishing a change, is not a request. If unsure, do the rest and offer a document in one closing sentence. Call with only asked and wants first; it tells you how to write one. To change a document, give its id with new html or edits.',
   inputSchema: { type: 'object', properties: {
     asked: { type: 'string', maxLength: 300, description: 'The operator’s own words that ask for this, copied exactly from their message. dispatch refuses anything they did not write.' },
-    wants: { type: 'string', enum: ['explanation', 'document'], description: 'What those words ask for. explanation: the operator wants to understand something themselves (explain to me, walk me through, how does it work). document: something to hand to someone else, or a guide, handout or PDF they name.' },
-    title: { type: 'string', maxLength: 100 }, html: { type: 'string' }, path: { type: 'string', maxLength: 1000, description: 'An .html file outside the repository, instead of html.' },
+    wants: { type: 'string', enum: ['explanation', 'document'], description: 'What those words ask for. explanation: the operator wants to understand something themselves (explain to me, walk me through, how does it work). document: something to hand to someone else, or a guide, report, handout or PDF they name.' },
+    title: { type: 'string', maxLength: 100 }, label: { type: 'string', maxLength: 30, description: 'What it is, in a word or two for its card: How-to, Refactor note, Security audit.' }, html: { type: 'string' }, path: { type: 'string', maxLength: 1000, description: 'An .html file outside the repository, instead of html.' },
     id: { type: 'string', description: 'The guide to change.' },
     edits: { type: 'array', minItems: 1, maxItems: 30, items: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find', 'replace'], additionalProperties: false } },
     preview: { type: 'boolean', description: 'Only you see it, with what is wrong.' },
   }, required: ['asked', 'wants'], additionalProperties: false },
 };
 
-export const guideAsk = ' When the operator asks, in any words, for a how-to, handout, one-pager or instructions to give to other people, make it with dispatch_guide, not as a repository file or chat text. Not a guide: anything explained to the operator ("explain to me", "how does it work"), which you answer in chat; README or in-app help; short messages.';
+export const guideAsk = ' When the operator asks, in any words, for something other people will read, follow or decide from (a how-to, handout, one-pager, write-up, comparison or report), make it with dispatch_guide, not as a repository file or chat text. Not that: anything explained to the operator ("explain to me", "how does it work") or a review they ask for without a write-up, which you answer in chat; code comments, README or in-app help; short messages.';
 
 const plain = text => String(text ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
-const explainInChat = 'No guide was made: the operator wants to understand this themselves. Explain it in your answer. You may offer a guide in one closing sentence.';
-const notAsked = 'The operator did not write those words, so no guide was made. Copy the part of their message that asks for one. If they did not ask, do not make one: offer it in one closing sentence.';
+const explainInChat = 'Nothing was made: the operator wants to understand this themselves. Explain it in your answer. You may offer a document in one closing sentence.';
+const notAsked = 'The operator did not write those words, so nothing was made. Copy the part of their message that asks for one. If they did not ask, do not make one: offer it in one closing sentence.';
 const shot = /\b(src|poster)\s*=\s*(["'])shot:([a-f0-9-]{36})\2/gi;
 
 export function conversationOf(run, runs) {
@@ -54,37 +54,38 @@ export const currentGuides = turns => {
 const inspect = async page => JSON.parse((await runScript('print-guide.mjs', JSON.stringify({ page, check: true }), { timeout: 60_000 })).toString());
 
 export class Guides {
-  constructor(live, { look = inspect } = {}) { this.live = live; this.look = look; this.refusals = new WeakMap(); }
+  constructor(live, { look = inspect } = {}) { this.live = live; this.look = look; this.refusals = new WeakMap(); this.briefed = new WeakSet(); }
   turns(run) { return conversationOf(run, this.live.engine.runs); }
 
-  async call(run, { asked, wants, title, html, path, id, edits, preview }) {
+  async call(run, { asked, wants, title, label, html, path, id, edits, preview }) {
     const turns = this.turns(run);
     if (!operatorWrote(turns, asked)) throw new InputError(notAsked);
     if (wants === 'explanation') return explainInChat;
     const kept = currentGuides(turns);
-    if (html === undefined && path === undefined && !edits) return `${guideBrief}${kept.length ? `\nGuides in this chat: ${kept.map(({ guide }) => `${guide.key} “${guide.title}”`).join(', ')}. To change one, give its id with html, or with edits of its text.` : ''}`;
+    const asksHow = html === undefined && path === undefined && !edits, unread = !edits && !this.briefed.has(run);
+    if (asksHow || unread) { this.briefed.add(run); return `${asksHow ? '' : 'Not shown yet: read this first, improve the document with it, then send it again.\n\n'}${guideBrief}${kept.length ? `\nDocuments in this chat: ${kept.map(({ guide }) => `${guide.key} “${guide.title}”`).join(', ')}. To change one, give its id with html, or with edits of its text.` : ''}`; }
     const earlier = this.earlier(kept, { id, title, edits }), named = title?.trim() || earlier?.guide.title;
-    if (!named) throw new InputError('Give the guide a title.');
-    const source = await this.source(run, turns, { html, path, edits, earlier }), guide = { title: redact(named) };
+    if (!named) throw new InputError('Give the document a title.');
+    const source = await this.source(run, turns, { html, path, edits, earlier }), said = label?.trim() || earlier?.guide.label, guide = { title: redact(named), ...(said && { label: redact(said) }) };
     if (preview === true) return { content: this.report(await this.inspect(run, source, guide)) };
     const pictures = await this.judge(run, source, guide);
     const artifact = await this.live.shown.store(run, { name: `${guide.title}.html`, extension: '.html', size: Buffer.byteLength(source), text: source }, { guide: { ...guide, version: (earlier?.guide.version ?? 0) + 1 } });
     artifact.guide.key = earlier?.guide.key ?? artifact.id;
     this.live.engine.store.saveSoon();
-    const text = `The guide is a card in the chat (id ${artifact.guide.key}). The operator can click it, open it in a tab and download it as HTML or PDF. Say so in one short sentence and do not repeat what is in it. The pictures show it as they see it: if something reads badly, change it with this id and edits.${run.kind === 'change' ? ' If you changed no files in this turn, end with DISPATCH_ANSWERED on its own line.' : ''}`;
+    const text = `The document is a card in the chat (id ${artifact.guide.key}). The operator can click it, open it in a tab and download it as HTML or PDF. Say so in one short sentence and do not repeat what is in it. The pictures show it as they see it: if something reads badly, change it with this id and edits.${run.kind === 'change' ? ' If you changed no files in this turn, end with DISPATCH_ANSWERED on its own line.' : ''}`;
     return { content: [{ type: 'text', text }, ...pictures] };
   }
 
   earlier(kept, { id, title, edits }) {
     const found = kept.find(({ guide }) => id ? guide.key === id : plain(guide.title) === plain(title));
-    if ((id || edits) && !found) throw new InputError('There is no such guide in this chat. Give its id, or html for a new one.', 404);
+    if ((id || edits) && !found) throw new InputError('There is no such document in this chat. Give its id, or html for a new one.', 404);
     return found;
   }
 
   async source(run, turns, { html, path, edits, earlier }) {
     if (edits) html = applyEdits(html ?? await this.read(turns, earlier), edits);
     const withShots = await this.shots(turns, html ?? (await this.live.shown.file(run, { path })).text);
-    if (redact(withShots) !== withShots) throw new InputError('The guide holds something that looks like a key or token. Take it out.');
+    if (redact(withShots) !== withShots) throw new InputError('The document holds something that looks like a key or token. Take it out.');
     return (await this.live.shown.page(withShots)).text;
   }
 
@@ -111,8 +112,8 @@ export class Guides {
   }
 
   report({ checked, problems, pictures }) {
-    const said = !checked ? 'This device has no browser to look at the guide with.' : problems.length ? `Only you see this. Fix:\n- ${problems.join('\n- ')}` : 'Only you see this. Every step works. Would someone who has never seen this get it from the pictures alone? If any words can go, cut them.';
-    return [{ type: 'text', text: `${said}\nThis was a preview: the operator has nothing yet. Call again without preview to give them the guide.` }, ...pictures];
+    const said = !checked ? 'This device has no browser to look at the document with.' : problems.length ? `Only you see this. Fix:\n- ${problems.join('\n- ')}` : 'Only you see this. Nothing is broken. Would its reader get the point from the pictures alone? If any words can go, cut them.';
+    return [{ type: 'text', text: `${said}\nThis was a preview: the operator has nothing yet. Call again without preview to give it to them.` }, ...pictures];
   }
 
   // Twice in a row at most, so a guide never gets stuck.

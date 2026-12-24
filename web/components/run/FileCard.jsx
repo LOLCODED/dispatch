@@ -11,7 +11,7 @@ import { shownKind } from '@/lib/shown.mjs';
 import './file-card.css';
 
 const looks = {
-  guide: { icon: BookOpen, detail: ({ guide }) => `Guide${guide.version > 1 ? ` · updated ${guide.version - 1}×` : ''}`, view: '?page' },
+  guide: { icon: BookOpen, detail: ({ guide }) => `${guide.label ?? 'Guide'}${guide.version > 1 ? ` · updated ${guide.version - 1}×` : ''}`, view: '?page' },
   document: { icon: FileText, detail: ({ caption, name }) => caption && `${caption}.md` !== name ? caption : 'Document', view: '?inline' },
   code: { icon: FileCode2, detail: ({ caption }) => caption || 'Code', view: '?inline' },
 };
@@ -32,6 +32,6 @@ export function FileCard({ runId, artifact, children }) {
 
 export function GuideCard({ runId, artifact }) {
   const { guide } = artifact, { error, perform } = useAction(), changes = useGuideChanges(), toggle = () => perform(() => toggleRemoved(runId, guide.key));
-  if (isRemoved(guide, changes)) return <p className="file-removed">Removed the guide “{guide.title}”. <Button type="button" size="sm" variant="ghost" onClick={toggle}>Undo</Button><Problem>{error}</Problem></p>;
-  return <><FileCard runId={runId} artifact={artifact}><IconButton type="button" label="Remove this guide" icon={Trash2} onClick={toggle}/></FileCard><Problem>{error}</Problem></>;
+  if (isRemoved(guide, changes)) return <p className="file-removed">Removed “{guide.title}”. <Button type="button" size="sm" variant="ghost" onClick={toggle}>Undo</Button><Problem>{error}</Problem></p>;
+  return <><FileCard runId={runId} artifact={artifact}><IconButton type="button" label="Remove this document" icon={Trash2} onClick={toggle}/></FileCard><Problem>{error}</Problem></>;
 }

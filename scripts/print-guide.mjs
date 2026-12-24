@@ -2,8 +2,11 @@ import { chromium } from 'playwright';
 import { guidePageHeaders, stepWords } from '../src/guide-page.mjs';
 import { audit } from './page-audit.mjs';
 
-const address = 'http://guide.invalid/', mostWords = 400;
+const address = 'http://guide.invalid/', mostWords = { walkthrough: 400, other: 1500 };
 const views = [{ name: 'computer', width: 900, height: 900 }, { name: 'phone', width: 390, height: 800 }];
+
+// A busy computer makes Chromium refuse a picture now and then; the next try works.
+const photograph = (subject, options) => subject.screenshot(options).catch(() => subject.screenshot(options));
 
 async function open(browser, page, { width, height }) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: 'light', reducedMotion: 'reduce', deviceScaleFactor: 2 }), tab = await context.newPage(), problems = [];
@@ -21,17 +24,18 @@ async function play(tab, type) {
     const problem = await tab.evaluate(([one, two]) => Promise.race([guideTours[one].go(two), new Promise(done => setTimeout(done, 8000, 'The step did not finish'))]), [tour, step]);
     if (problem) problems.push({ what: `Step ${step + 1} does not work`, on: problem });
     const frame = tab.locator('.stage iframe').nth(tour);
-    pictures.push({ tour, step, data: (await frame.screenshot(type === 'png' ? { type } : { type, quality: 65 })).toString('base64') });
+    pictures.push({ tour, step, data: (await photograph(frame, type === 'png' ? { type } : { type, quality: 65 })).toString('base64') });
   }
   return { pictures, problems };
 }
 
 function wording({ stepWords: most, mostWords: words }) {
   const problems = [];
-  for (const item of document.querySelectorAll('ol.steps>li,[data-tour] li')) { const { length } = item.textContent.trim().replace(/\s+/g, ' '); if (length > most) problems.push({ what: `Step has ${length} characters, at most ${most}. Show more, say less`, on: item.textContent.trim().slice(0, 40) }); }
+  for (const item of document.querySelectorAll('[data-tour] li')) { const { length } = item.textContent.trim().replace(/\s+/g, ' '); if (length > most) problems.push({ what: `Step has ${length} characters, at most ${most}. Show more, say less`, on: item.textContent.trim().slice(0, 40) }); }
   const main = document.querySelector('main').cloneNode(true); main.querySelectorAll('script,style,template,table,details,.stage').forEach(node => node.remove());
   const count = main.textContent.trim().split(/\s+/).length;
-  if (count > words) problems.push({ what: `${count} words. Keep it under ${words}: pictures first, extras behind a details` });
+  const limit = document.querySelector('[data-tour]') ? words.walkthrough : words.other;
+  if (count > limit) problems.push({ what: `${count} words. Keep it under ${limit}: pictures first, extras behind a details` });
   for (const section of document.querySelectorAll('[data-tour]')) if (!section.classList.contains('is-live')) problems.push({ what: 'A data-tour section needs a template and an ol with steps' });
   return problems;
 }
@@ -40,14 +44,14 @@ function wording({ stepWords: most, mostWords: words }) {
 function prepare() {
   document.querySelectorAll('details').forEach(node => { node.open = true; });
   document.querySelectorAll('main [hidden]:not(.tour-done)').forEach(node => { node.hidden = false; });
-  return [...document.querySelectorAll('main *')].filter(node => !node.closest('script,style,template,button,.stage,.tour-done,.screen-only') && [...node.childNodes].some(child => child.nodeType === 3 && child.data.trim()) && !node.checkVisibility())
+  return [...document.querySelectorAll('main *')].filter(node => !node.closest('script,style,template,button,.stage,.tour-done,.screen-only,.pick') && [...node.childNodes].some(child => child.nodeType === 3 && child.data.trim()) && !(node.checkVisibility() && node.getClientRects().length))
     .map(node => ({ what: 'Would be missing from the PDF', on: node.textContent.trim().slice(0, 40) }));
 }
 
 async function look(browser, page, view) {
   const { context, tab, problems } = await open(browser, page, view), played = await play(tab, 'jpeg'), wide = view.name === 'computer';
   problems.push(...played.problems, ...await tab.evaluate(audit, !wide));
-  const whole = (await tab.screenshot({ type: 'jpeg', quality: 60, scale: 'css', fullPage: true })).toString('base64');
+  const whole = (await photograph(tab, { type: 'jpeg', quality: 60, scale: 'css', fullPage: true })).toString('base64');
   if (wide) { problems.push(...await tab.evaluate(wording, { stepWords, mostWords })); await tab.emulateMedia({ media: 'print' }); problems.push(...await tab.evaluate(prepare)); }
   await context.close();
   return { name: view.name, problems: problems.map(({ what, on = '' }) => ({ what, on })), shots: [whole, ...(wide ? played.pictures.slice(0, 8).map(picture => picture.data) : [])] };

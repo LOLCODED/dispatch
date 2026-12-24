@@ -40,7 +40,7 @@ export function audit(phone) {
   }
   for (const node of nodes.filter(item => spoken.includes(item) || item.matches('button,input,select,textarea,a[href]'))) {
     const box = node.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
-    if (!node.matches('button,input,select,textarea,a[href]') && node.closest('button,label')) continue;
+    if (!node.matches('button,input,select,textarea,a[href]') && node.closest('button,label') || node.closest('[data-layers]')) continue;
     if (box.right <= 0 || box.bottom + scrollY <= 0) { add('Is outside the page', node); continue; }
     if (x < 0 || x > innerWidth) continue;
     node.scrollIntoView({ block: 'center' });

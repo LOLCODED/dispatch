@@ -73,7 +73,7 @@ test('a follow-up changes the same guide, and one that was not wanted goes away 
   const view = page.getByRole('region', { name: 'Export your orders' });
   await expect(view.locator('iframe').contentFrame().getByText('Press Download to save')).toBeVisible();
   await view.getByRole('button', { name: 'Back to chat' }).click();
-  await card(page, 'Export your orders').getByRole('button', { name: 'Remove this guide' }).click();
+  await card(page, 'Export your orders').getByRole('button', { name: 'Remove this document' }).click();
   await expect(card(page, 'Export your orders')).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo' }).last().click();
   await expect(card(page, 'Export your orders')).toBeVisible();
