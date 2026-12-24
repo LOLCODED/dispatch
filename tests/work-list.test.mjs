@@ -12,10 +12,10 @@ const row = (key, extra) => ({ key, title: key, repositories: ['shop'], href: `/
 test('Work is one list: what needs you first, then what runs, is saved and is done, on every device', () => {
   const view = { ...empty, decision: [entry('ask', 'decision')], active: [entry('run', 'active')], todo: [entry('later', 'todo')], completed: [entry('old', 'completed'), entry('moved', 'completed')], archived: [entry('gone', 'archived')] };
   const rows = [...['ask', 'run', 'old', 'gone'].map(key => row(key)), row('moved', { device: 'Shed', working: true })];
-  const items = workItems({ view, brief: { decisions: view.decision }, rows, saved: [{ origin: 'https://shed', name: 'Shed', tasks: [{ id: 't', title: 'Sounds', createdAt: new Date(5).toISOString() }] }] });
+  const items = workItems({ view, brief: { decisions: view.decision }, rows, saved: [{ origin: 'https://shed', name: 'Shed', tasks: [{ id: 't', title: 'Sounds:', request: 'Sounds:\n- Add them\n\nLand first.', createdAt: new Date(5).toISOString() }] }] });
   assert.deepEqual(countWork(items), { needs: 1, working: 2, saved: 2, done: 1, archived: 1 });
   assert.deepEqual(inWorkOrder(items).map(item => item.group), ['needs', 'working', 'working', 'saved', 'saved', 'done', 'archived']);
-  assert.equal(items.filter(item => item.key === 'moved').length, 1); assert.equal(items.find(item => item.saved).device, 'Shed');
+  assert.equal(items.filter(item => item.key === 'moved').length, 1); const saved = items.find(item => item.saved); assert.deepEqual([saved.device, saved.title, saved.note], ['Shed', 'Sounds', 'Add them · Land first.']);
 });
 
 test('effort is offered without a named model, and the strongest mode is apart from the steps', () => {

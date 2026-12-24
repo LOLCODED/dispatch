@@ -166,6 +166,15 @@ for (const [size, viewport] of [['wide', { width: 1280, height: 800 }], ['phone'
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(page.locator('.reveal')).toHaveCount(0);
       await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`elsewhere-${size}.png`) });
+      await expect(row).toContainText('Add the sounds · Try it on a phone');
+      await row.getByRole('button', { name: 'See and edit the prompt' }).click();
+      const prompt = row.getByLabel('Task instructions'); await expect(prompt).toHaveValue(/- Add the sounds\n- Try it on a phone/);
+      await expect(row.getByRole('button', { name: /^Start / })).toHaveCount(0);
+      await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`prompt-${size}.png`) });
+      await prompt.fill((await prompt.inputValue()).replace('Try it on a phone', 'Make it louder'));
+      await row.getByRole('button', { name: 'Save changes' }).click();
+      await expect(prompt).toHaveCount(0); await expect(row).toContainText('Add the sounds · Make it louder');
+      expect((await (await context.request.get(`${there}/api/tasks`)).json())[0].input).toContain('Make it louder');
       await row.getByRole('button', { name: /^Start / }).click();
       await expect(page).toHaveURL(/\/shared\/[a-f0-9-]{36}$/);
       await expect(page.frameLocator('.there-chat iframe').getByRole('heading', { level: 1 })).toContainText('Build the work left over from');

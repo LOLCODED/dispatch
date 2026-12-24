@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { ArrowUpRight, Check, CircleDashed, CornerUpLeft, Laptop, Pencil } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { DeviceIcon } from '@/components/devices/DeviceIcon';
+import { EditComposer } from '@/components/work/EditComposer';
 import { LandingMark } from '@/components/work/LandingMark';
 import { StateDot } from '@/components/work/StateDot';
 import { EntryTime, SavedImages } from '@/components/work/TaskBoard';
@@ -39,21 +41,24 @@ function Next({ item, busy, send }) {
   return group === 'needs' && href && <Button size="sm" asChild><Link href={href} aria-label={`Answer ${title}`}>Answer<ArrowUpRight aria-hidden="true"/></Link></Button>;
 }
 
-export function WorkRow({ item, folders, selection, onEdit }) {
-  const { busy, error, send } = useBoardAction(), { entry, title, href, group } = item, edit = entry && editTarget(entry), excerpt = entry?.latest?.excerpt;
-  const text = <>{title}{excerpt && <small>{excerpt}</small>}</>;
+const promptOf = ({ entry, saved }) => saved ? { kind: 'tasks', ...saved } : entry && editTarget(entry);
+
+export function WorkRow({ item, folders, selection }) {
+  const { busy, error, send } = useBoardAction(), { entry, title, note, href, group } = item, prompt = promptOf(item), [open, setOpen] = useState(false);
+  const text = <>{title}{note && <small>{note}</small>}</>, toggle = () => setOpen(!open);
   return <li className="work-row" data-group={group} data-run={entry?.latest?.id}>
     <Mark item={item} folders={folders} busy={busy} send={send}/>
     {entry && <LandingMark entry={entry}/>}
-    {href ? <Link href={href} className="work-title">{text}</Link> : <span className="work-title" title={title}>{text}</span>}
+    {href ? <Link href={href} className="work-title">{text}</Link> : <Button type="button" variant="ghost" className="work-title" title="See and edit the prompt" aria-expanded={open} onClick={toggle}><span>{text}</span></Button>}
     {entry && <SavedImages entry={entry}/>}
     {selection && <IconButton label={`Select ${title} ${entry.latest.landable ? 'to land' : 'for a pull request'}`} icon={Check} size="icon-xs" aria-pressed={selection.checked} onClick={() => selection.onChange(!selection.checked)}/>}
     {entry && !entry.latest && entry.sourceRunId && <IconButton label="Open the chat this came from" icon={CornerUpLeft} size="icon-xs" href={`/runs/${entry.sourceRunId}`}/>}
-    {edit && <IconButton label="Edit" icon={Pencil} size="icon-xs" disabled={busy} onClick={() => onEdit(edit)}/>}
+    {prompt && <IconButton label="See and edit the prompt" icon={Pencil} size="icon-xs" aria-expanded={open} disabled={busy} onClick={toggle}/>}
     <span className="work-project">{item.project}</span>
     <Place device={item.device}/>
     <span className="work-time">{entry ? <EntryTime entry={entry}/> : item.at > 0 && relativeTime(new Date(item.at).toISOString())}</span>
-    <span className="work-next"><Next item={item} busy={busy} send={send}/></span>
+    <span className="work-next">{!open && <Next item={item} busy={busy} send={send}/>}</span>
     <Problem>{error}</Problem>
+    {open && prompt && <div className="work-prompt"><EditComposer target={prompt} onDone={() => setOpen(false)}/></div>}
   </li>;
 }

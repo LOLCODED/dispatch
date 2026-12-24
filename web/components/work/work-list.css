@@ -39,3 +39,10 @@
   .work-next:empty { display:none; }
   .work-next { width:auto; }
 }
+.desk .work-row>button.work-title { display:block; max-width:none; min-height:0; height:auto; padding:4px 0; border:0; background:transparent; box-shadow:none; color:var(--foreground); font-size:var(--text-reading); font-weight:500; text-align:left; }
+.desk .work-row>button.work-title:hover { color:var(--success); }
+.work-title>span { display:block; overflow:hidden; text-overflow:ellipsis; }
+.work-prompt { flex-basis:100%; min-width:0; padding-bottom:6px; }
+.work-prompt .composer { margin:0; }
+.work-prompt textarea { min-height:140px; field-sizing:content; max-height:50vh; }
+.desk .work-prompt button[type=submit] { background:var(--primary); color:var(--primary-foreground); }

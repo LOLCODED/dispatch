@@ -432,7 +432,7 @@ export function Home() {
   }, []);
   return <main className="desk home">
     {(scope || board) && <div className="desk-tools home-scope"><WorkspacePicker workspace={workspace}/></div>}
-    {board ? <WorkList key={route + scope?.id} state={state} scope={scope} asked={location.hash === '#attention' ? 'needs' : new URLSearchParams(location.search).get('show')} taskRef={taskRef}/> :
+    {board ? <WorkList key={route + scope?.id} state={state} scope={scope} asked={location.hash === '#attention' ? 'needs' : new URLSearchParams(location.search).get('show')}/> :
       <div className="home-center" data-widgets={widgets.length > 0 || undefined}>
         <DiskAlert disk={lowDisk}/>
         <Composer key={`${scope?.id ?? 'all'}:${chat}`} state={state} workspace={workspace} taskRef={taskRef}>

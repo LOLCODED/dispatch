@@ -5,7 +5,6 @@ import { Problem } from '@/components/ui/notice';
 import { LandDialog } from '@/components/LandDialog';
 import { ListControls, Pager, useListControls, usePage } from '@/components/ListControls';
 import { PullRequestDialog } from '@/components/PullRequestDialog';
-import { EditComposer } from '@/components/work/EditComposer';
 import { FolderBar } from '@/components/work/FolderBar';
 import { SelectionActions, useScope, useSelection } from '@/components/work/TaskBoard';
 import { groupLooks } from '@/components/work/WorkCounts';
@@ -22,7 +21,7 @@ const sorts = [
   { value: 'oldest', label: 'Oldest first', compare: ascending(item => item.at) },
   { value: 'name', label: 'Name', compare: byText(item => item.title) },
 ];
-const matches = ({ title, project, device, entry }, query) => textMatches([title, project, device, entry?.request, entry?.latest?.excerpt], query);
+const matches = ({ title, note, project, device, entry }, query) => textMatches([title, note, project, device, entry?.request, entry?.latest?.excerpt], query);
 
 function Tabs({ counts, group, onChange }) {
   const all = workGroups.reduce((sum, name) => sum + counts[name], 0);
@@ -49,9 +48,9 @@ function useReviews(items) {
   return { reviews, sending, failures, start };
 }
 
-export function WorkList({ state, scope, asked, taskRef }) {
+export function WorkList({ state, scope, asked }) {
   const params = new URLSearchParams(location.search), folders = state.board?.folders ?? [], [folder, setFolder] = useScope(folders);
-  const [group, choose] = useState(asked in groupLooks ? asked : 'all'), [only, focus] = useState(params.get('task')), [editing, edit] = useState(null), [dialog, open] = useState(null);
+  const [group, choose] = useState(asked in groupLooks ? asked : 'all'), [only, focus] = useState(params.get('task')), [dialog, open] = useState(null);
   const controls = useListControls(sorts), { items, away } = useWorkItems({ state, scope, folderId: only ? null : folder });
   const shown = items.filter(item => only ? item.key === only : group === 'all' ? item.group !== 'archived' : item.group === group);
   const listed = filterSort(inWorkOrder(shown), { query: controls.query, matches, compare: controls.compare }), paged = usePage(listed, pageSize, `${folder}|${group}|${controls.query}|${controls.sort}`);
@@ -59,7 +58,6 @@ export function WorkList({ state, scope, asked, taskRef }) {
   return <div className="desk-body work-list">
     <Link href="/" className="back-link"><ArrowLeft size={14} aria-hidden="true"/>Home</Link>
     <h1>Work</h1>
-    {editing && <EditComposer key={editing.id} target={editing} taskRef={taskRef} onDone={() => edit(null)}/>}
     {only ? <Button type="button" variant="outline" size="sm" onClick={() => focus(null)}>Show all work</Button> : <Tabs counts={countWork(items)} group={group} onChange={choose}/>}
     <div className="board-toolbar">{!only && <FolderBar folders={folders} scope={folder} onScope={setFolder}/>}
       <ListControls controls={controls} sorts={sorts} searchLabel="Search work" placeholder="Search work…"/>
@@ -67,7 +65,7 @@ export function WorkList({ state, scope, asked, taskRef }) {
       {batch.reviews.length > 1 && <Button type="button" size="sm" disabled={batch.sending} onClick={batch.start}>{batch.sending ? 'Sending…' : `Review ${batch.reviews.length} on this page`}</Button>}</div>
     {batch.failures.map(failure => <Problem key={failure}>{failure}</Problem>)}
     {away.map(name => <p key={name} className="muted">{name} is not answering, so its saved work is not listed.</p>)}
-    {listed.length ? <ul className="work-rows" aria-label="Work">{paged.items.map(item => <WorkRow key={item.key} item={item} folders={folders} selection={item.entry ? chosen.selection(item.entry) : null} onEdit={edit}/>)}</ul>
+    {listed.length ? <ul className="work-rows" aria-label="Work">{paged.items.map(item => <WorkRow key={item.key} item={item} folders={folders} selection={item.entry ? chosen.selection(item.entry) : null}/>)}</ul>
       : <p className="work-empty">{items.length ? 'Nothing here.' : 'No work yet. Start a request from Home.'}</p>}
     <Pager paged={paged} label="Work pages"/>
     {dialog === 'land' && <LandDialog runs={chosen.runs} onClose={close}/>}
