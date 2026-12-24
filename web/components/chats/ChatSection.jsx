@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Ellipsis, FolderPlus, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Ellipsis, FolderPlus, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
 import { ChatRow, NameField } from './ChatRow';
+import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { deleteProject, moveSection, newChat, openProject, updateProject } from '@/lib/chat-list';
 import { preference, savePreference } from '@/lib/workspace';
@@ -42,6 +43,15 @@ function dragProps(section, projects) {
 
 const summary = (section, closed) => section.title ?? (section.repositories?.length > 1 ? section.repositories.join('  ') : closed && section.chats.length ? String(section.chats.length) : '');
 
+function SettledChats({ chats, ...row }) {
+  const [open, setOpen] = useState(false), [limit, setLimit] = useState(moreRows), shown = open || chats.some(chat => chat.key === row.currentKey), hidden = chats.length - limit;
+  return <>
+    <Button variant="ghost" className="chat-more" aria-expanded={shown} title={shown ? 'Hide settled chats' : 'Show settled chats'} onClick={() => setOpen(!shown)}><Check aria-hidden="true"/>{chats.length} settled</Button>
+    {shown && <ul className="chat-settled">{chats.slice(0, limit).map(chat => <ChatRow key={chat.key} chat={chat} projects={row.projects} current={chat.key === row.currentKey} chips={row.chips} update={row.update}/>)}</ul>}
+    {shown && hidden > 0 && <Button variant="ghost" className="chat-more" onClick={() => setLimit(limit + moreRows)}>Show {Math.min(hidden, moreRows)} more</Button>}
+  </>;
+}
+
 export function ChatSection({ section, projects, currentKey, filtering, update }) {
   const [collapsed, toggle] = useCollapsed(section.id), [limit, setLimit] = useState(firstRows), [renaming, rename] = useState(false);
   const closed = collapsed && !filtering, project = Boolean(section.projectIds);
@@ -60,5 +70,6 @@ export function ChatSection({ section, projects, currentKey, filtering, update }
     {!closed && <ul>{kept.map(chat => <ChatRow key={chat.key} chat={chat} projects={projects} current={chat.key === currentKey} chips={chips} update={update}/>)}</ul>}
     {!closed && hidden > 0 && <button type="button" className="chat-more" onClick={() => setLimit(limit + moreRows)}>Show {Math.min(hidden, moreRows)} more</button>}
     {!closed && !hidden && !filtering && limit > firstRows && section.chats.length > firstRows && <button type="button" className="chat-more" onClick={() => setLimit(firstRows)}>Show less</button>}
+    {!closed && section.done?.length > 0 && <SettledChats chats={section.done} projects={projects} currentKey={currentKey} chips={chips} update={update}/>}
   </section>;
 }

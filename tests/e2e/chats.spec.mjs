@@ -80,6 +80,27 @@ test('Chats needing you filter in place, and settling can be undone', { tag: '@u
   await expect(row).toHaveCount(1);
 });
 
+test('A project stays when its last chat is settled, and keeps the chat within reach', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await seeded(page, request, everyday(), { 'desktop.workspaces': [music] });
+  await page.goto('/');
+  const music1 = section(page, 'Music'), chats = music1.getByRole('listitem');
+  await expect(chats.first()).toBeVisible();
+  let before = 0;
+  for (; await chats.count(); before++) {
+    await chats.first().hover();
+    await chats.first().getByRole('button', { name: /^Settle / }).click();
+    await expect(music1.getByRole('button', { name: `${before + 1} settled` })).toBeVisible();
+  }
+  await expect(music1).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('settled-closed.png') });
+  await music1.getByRole('button', { name: `${before} settled` }).click();
+  await expect(chats).toHaveCount(before);
+  await page.screenshot({ path: testInfo.outputPath('settled-open.png') });
+  await chats.first().hover();
+  await chats.first().getByRole('button', { name: /^Bring back / }).click();
+  await expect(music1.getByRole('button', { name: /settled$/ })).toHaveCount(before > 1 ? 1 : 0);
+});
+
 test('A chat can be pinned, renamed and moved, and projects reorder by drag', { tag: '@ui' }, async ({ page, request }) => {
   const state = await seeded(page, request, everyday(), { 'desktop.workspaces': [music] });
   await page.goto('/');

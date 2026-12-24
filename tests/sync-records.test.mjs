@@ -88,7 +88,7 @@ test('a chat about one repository is listed under it everywhere, and one that is
   const at = '2026-01-01T09:00:00.000Z', body = { chat: 'a1', previous: null, title: 'Look', project: null, repositories: [{ name: 'player', remote: null }], createdAt: at, finishedAt: at, status: 'ready' };
   const threads = buildThreads([{ kind: 'turn', id: 'a1', at: 1, device: 'server', deviceName: 'Shed', body }, { kind: 'chat', id: 'a1', at: 2, body: { settled: 'a1' } }]);
   const sent = [{ id: 'a2', chat: 'a1', title: 'Look', device: 'Shed', createdAt: 5, progress: { phase: 'running', run: {} } }], context = { groups: [], projects: [], threads };
-  assert.deepEqual(chatSections([], context).projects.map(section => section.chats.length), []);
+  assert.deepEqual(chatSections([], context).projects.map(section => [section.name, section.chats.length, section.done.length]), [['player', 0, 1]]);
   const [section] = chatSections([], { ...context, sent }).projects;
   assert.deepEqual([section.name, section.chats[0].working, section.chats[0].home], ['player', true, 'shared:player']);
   assert.equal(chatSections([], { ...context, sent, projects: [{ id: 'p1', name: 'player' }] }).projects[0].id, 'repo:p1');

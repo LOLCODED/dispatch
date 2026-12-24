@@ -27,7 +27,7 @@ function useSettleUndo() {
 }
 
 export function ChatList({ path, roomy = false }) {
-  const { rows, pinned, needs, projects, loose } = useChats(), { error, send } = useBoardAction();
+  const { rows, pinned, needs, projects, loose, looseDone } = useChats(), { error, send } = useBoardAction();
   const [filter, setFilter] = useState(false), [settled, setSettled] = useSettleUndo(), currentKey = useCurrentChat(rows, path, send);
   const filtering = filter && needs > 0;
   const update = async (chat, change) => {
@@ -35,9 +35,9 @@ export function ChatList({ path, roomy = false }) {
     if (result && change.settled !== undefined) setSettled(change.settled ? chat : null);
     return result;
   };
-  const sections = [{ id: 'pinned', name: 'Pinned', chats: pinned }, ...projects, { id: 'chats', name: 'Chats', chats: loose }]
-    .map(section => filtering ? { ...section, chats: section.chats.filter(chat => chat.needs) } : section)
-    .filter(section => section.chats.length || section.projectIds && !section.automatic && !filtering);
+  const sections = [{ id: 'pinned', name: 'Pinned', chats: pinned }, ...projects, { id: 'chats', name: 'Chats', chats: loose, done: looseDone }]
+    .map(section => filtering ? { ...section, chats: section.chats.filter(chat => chat.needs), done: [] } : section)
+    .filter(section => section.chats.length || section.done?.length || section.projectIds && !section.automatic && !filtering);
   return <div className="chat-list" data-roomy={roomy || undefined}>
     <div className="chat-scroll">
       {needs > 0 && <button type="button" className="chat-needs" aria-pressed={filtering} onClick={() => setFilter(!filtering)}>

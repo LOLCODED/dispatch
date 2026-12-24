@@ -94,7 +94,7 @@ The sidebar lists every chat under a **project**: a name plus any number of repo
 - A connector can add its own entry below it, such as **New sketch**, which makes a folder, adds it as a repository and opens a chat there ([Starting something new](INTEGRATIONS.md#starting-something-new)).
 - **New project** makes one by hand. A name with a ticket reference, such as `AB#1234`, files chats that mention it.
 - A chat is filed under the project you moved it to, else its ticket's project, else the project it was started in, else the only project holding every repository it changed. Anything else stays under **Chats**. A manual move is final.
-- **Settle** hides a finished chat without deleting it, with **Undo**. A new message brings it back, and a merged pull request settles it. A push to the base branch does not, so you can go on. Search still finds settled chats.
+- **Settle** puts a finished chat away without deleting it, with **Undo**. It waits under **settled** in its project, and the project stays even when all its chats are settled. A new message brings it back, and a merged pull request settles it. A push to the base branch does not, so you can go on. Search still finds settled chats.
 - **Needs you** filters the list in place. Drag a project heading, or use **Move up** and **Move down**, to reorder.
 - Search (Ctrl or Command+K) also looks inside requests and agent messages and shows the matching words.
 

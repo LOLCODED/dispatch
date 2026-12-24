@@ -9,6 +9,10 @@ export function latestScreenshot(run) {
   return (run.artifacts ?? []).findLast(artifact => ['browser', 'agent'].includes(artifact.source) && artifact.mimeType?.startsWith('image/') && artifact.attempt === run.attempt && artifact.capturedAt > since) ?? null;
 }
 
+const unseenDirection = '\n\n[From dispatch: they wrote this instead of picking one of the looks you showed, so nobody has seen it yet. If it is a new direction, make two or three small samples of it and ask again with pictures before you build it everywhere. If it only adjusts one of the looks, or tells you to go ahead, go ahead.]';
+// Only for a choice by eye: words about a look leave room that a picture closes.
+const wroteOwnLook = ({ options = [], shows }, value) => options.length > 0 && Boolean(shows?.length || options.some(option => option.showId)) && !options.some(option => option.label === value);
+
 export class Interactions {
   constructor(live) { this.engine = live.engine; this.live = live; this.pending = new Map(); }
   async request(run, details, signal) {
@@ -43,6 +47,7 @@ export class Interactions {
     this.live.steps?.append(run, { kind: 'answer', requestId: pending.request.id, answers: pending.request.answers });
     const evidence = this.live.browserEvidence, attached = evidence.attach(run, attachments, { check: 'Answer', attempt: run.attempt });
     answers[pending.request.questions.at(-1).id].answers[0] += attachedFilesNote(attached.map(artifact => ({ name: artifact.name, path: evidence.artifact(run, artifact.id).path })));
+    for (const question of pending.request.questions) if (wroteOwnLook(question, pending.request.answers[question.id])) answers[question.id].answers[0] += unseenDirection;
     pending.finish('answered', { answers });
     this.engine.event(run, 'decision', `Answer recorded. ${providerName(run.provider)} can continue.`);
     return run;

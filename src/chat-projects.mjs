@@ -139,17 +139,18 @@ function sharedSections(rows) {
   return names.map(name => ({ id: `shared:${name}`, name, repositories: [], automatic: true, elsewhere: true }));
 }
 
-// The sidebar: pinned chats, projects in the order you put them, then chats that belong to none.
+// The sidebar: pinned chats, projects in the order you put them, then chats that belong to none. A project stays when its
+// last chat is settled, and settled chats wait folded inside it.
 export function chatSections(entries, context) {
   const rows = withSent(mergeShared(entries.filter(entry => entry.latest && !isLanding(entry)).map(entry => chatRow(entry, context)), context.threads, context), context)
     .sort((a, b) => activityAt(b.entry) - activityAt(a.entry));
-  const listed = rows.filter(row => !row.settled), pinned = listed.filter(row => row.pinned), rest = listed.filter(row => !row.pinned);
+  const listed = rows.filter(row => !row.settled), pinned = listed.filter(row => row.pinned), rest = listed.filter(row => !row.pinned), done = rows.filter(row => row.settled), filed = [...rest, ...done];
   const saved = context.groups.map(group => ({ ...group, repositories: names(group.projectIds, context.projects), automatic: false }));
-  const sections = inOrder([...saved, ...repositorySections(rest, context), ...sharedSections(rest)], context.order ?? []);
+  const sections = inOrder([...saved, ...repositorySections(filed, context), ...sharedSections(filed)], context.order ?? []);
   return {
     rows, pinned, needs: listed.filter(row => row.needs).length,
-    projects: sections.map(section => ({ ...section, chats: rest.filter(row => row.home === section.id) })),
-    loose: rest.filter(row => row.home === looseId),
+    projects: sections.map(section => ({ ...section, chats: rest.filter(row => row.home === section.id), done: done.filter(row => row.home === section.id) })),
+    loose: rest.filter(row => row.home === looseId), looseDone: done.filter(row => row.home === looseId),
   };
 }
 

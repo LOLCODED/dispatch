@@ -7,6 +7,7 @@ import { BrowserEvidence } from '../src/browser-evidence.mjs';
 import { bridgeQuestions } from '../src/dispatch-tools.mjs';
 import { frameThemes } from '../src/frame-tokens.mjs';
 import { checkPage } from '../src/page-check.mjs';
+import { Interactions } from '../src/interactions.mjs';
 import { DispatchToolCalls } from '../src/tool-calls.mjs';
 import { packPage, Shown } from '../src/shown.mjs';
 import { shownPage } from '../src/shown-page.mjs';
@@ -103,6 +104,16 @@ test('a good page beside a bad one does not keep the chat stuck', async t => {
   for (const attempt of [1, 2]) await assert.rejects(shown.call(run, { items }), /cut off/, `attempt ${attempt}`);
   await shown.call(run, { items });
   assert.equal(run.artifacts.length, 2);
+});
+
+test('a look described in words is sampled before it is built, and a picked one is not questioned', async () => {
+  const run = { id: 'r1', status: 'implementing', artifacts: [], events: [], attempt: 1 }, engine = { get: () => run, event() {}, store: { saveSoon() {} } }, interactions = new Interactions({ engine, browserEvidence: { attach: () => [] } });
+  const looks = { id: 'look', question: 'Which look?', options: [{ label: 'Clean', showId: 'a' }, { label: 'Rough', showId: 'b' }] }, words = { id: 'name', question: 'Which name?', options: [{ label: 'One' }] };
+  const ask = async answers => { const asked = interactions.request(run, { kind: 'question', questions: [looks, words] }, new AbortController().signal); interactions.answer('r1', { requestId: run.interactions.at(-1).id, answers }); return (await asked).answers; };
+  const own = await ask({ look: 'more like bricks, maybe', name: 'Two' });
+  assert.match(own.look.answers[0], /^more like bricks, maybe\n[^]*ask again with pictures/); assert.equal(own.name.answers[0], 'Two');
+  assert.equal(run.interactions.at(-1).answers.look, 'more like bricks, maybe');
+  assert.equal((await ask({ look: 'Clean', name: 'One' })).look.answers[0], 'Clean');
 });
 
 test('the check sees what a person could not see, read or press', { timeout: 60_000 }, async () => {
