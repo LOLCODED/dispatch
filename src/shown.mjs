@@ -22,7 +22,7 @@ const captionOf = value => typeof value === 'string' ? redact(value.trim().slice
 export const showItemSchema = { type: 'object', properties: {
   path: { type: 'string', maxLength: 1000, description: 'Picture, GIF, video, sound, .html page, .md document or source file.' },
   html: { type: 'string', description: 'A small page given directly, instead of path.' },
-  markdown: { type: 'string', description: 'A document given directly, instead of path. The caption is its name.' },
+  markdown: { type: 'string', description: 'A document given directly. The caption names it.' },
   lines: { type: 'string', pattern: '^\\d+(-\\d+)?$', description: 'For source, e.g. 10-40.' },
   caption: { type: 'string', maxLength: limits.caption },
 }, additionalProperties: false };

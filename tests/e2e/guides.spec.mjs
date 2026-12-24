@@ -3,11 +3,17 @@ import { pathToFileURL } from 'node:url';
 import { test, expect } from './fixtures.mjs';
 import { exportRun } from './ui-helpers.mjs';
 
-async function ask(page, request, input) {
+async function start(page, request, input) {
   const project = (await (await request.get('/api/projects')).json()).find(item => item.name === 'Browser tool repository');
   const run = await (await request.post('/api/runs', { data: { mode: 'live', projectId: project.id, input } })).json();
   await page.goto(`/runs/${run.id}`);
+  return run;
+}
+
+async function ask(page, request, input) {
+  const run = await start(page, request, input);
   await expect.poll(async () => (await exportRun(request, run.id)).status, { timeout: 45_000 }).toBe('ready');
+  await expect(page.getByText('Ready for review').first()).toBeVisible();
   return run;
 }
 
@@ -90,4 +96,13 @@ test('a document opens over the chat on a phone, and Back to chat keeps the draf
   await expect.poll(async () => { const { x, width } = await pdf.boundingBox(); return x + width <= 390; }).toBe(true);
   await page.getByRole('button', { name: 'Back to chat' }).click();
   await expect(card(page, 'Rollout plan.md')).toBeVisible();
+});
+
+test('a file opened while the agent still works stays open when the work is done', { tag: '@run' }, async ({ page, request }) => {
+  await start(page, request, 'Write a guide and the plan while I read');
+  await openCard(page, 'Rollout plan.md');
+  await expect(page.getByText('Ready for review').first()).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByRole('region', { name: 'Rollout plan.md' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to chat' }).click();
+  await expect(card(page, 'Export your orders')).toBeVisible();
 });

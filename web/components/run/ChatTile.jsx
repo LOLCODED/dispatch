@@ -82,7 +82,7 @@ export function PendingDecision({ run, request, question, onContinue, onUpdate, 
   </>;
 }
 
-export function ChatTile({ run, history, labels, request, question, draft, setDraft, composerRef, answerRef, onContinue, onUpdate, onOpenArtifact, onSubChat, activity = true, decisionElsewhere = false }) {
+export function ChatTile({ run, history, labels, request, question, draft, setDraft, composerRef, answerRef, onContinue, onUpdate, onOpenArtifact, onSubChat, onRead, activity = true, decisionElsewhere = false }) {
   const done = terminal.has(run.status), working = !done && run.status !== 'queued', agent = agentName(run);
   const asking = asksQuestion(run, request, question);
   const showComposer = !run.supersededBy && !request && !asking && Boolean(!done || run.sessionId || draft.trim());
@@ -92,11 +92,12 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
     (request || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
   const scroll = useFollowScroll(summary), [opening, setOpened] = useState(null), opened = currentVersion(opening, [run, ...history], useGuideChanges());
+  const openFile = file => { setOpened(file); onRead?.(); };
   const earlier = [run, ...history].find(item => item.shared)?.shared.previous;
   const transcript = <>{earlier && <EarlierTurns from={earlier}/>}
     <RunHistory onSubChat={onSubChat} direct={direct} worklog={state.desktop && activity} device={earlier && state.shared?.name} run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity} onAnswer={showComposer ? (text, data) => { attachAnswer(`run:${run.id}`, data); setDraft(text); composerRef?.current?.focus?.(); } : undefined}/></>;
   useScrollShadow(scroll.ref);
-  return <OpenFileContext value={setOpened}><div className="chat-tile" data-direct={direct || undefined}>
+  return <OpenFileContext value={openFile}><div className="chat-tile" data-direct={direct || undefined}>
     {opened && <OpenedFile {...opened} waiting={Boolean(request) || asking} onBack={() => setOpened(null)}/>}
     <section inert={Boolean(opened)} ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
       {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request}>{transcript}</DecisionSummary> : transcript}

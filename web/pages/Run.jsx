@@ -102,7 +102,9 @@ function RunWorkspace({ run, setRun, mode }) {
     ...(widgets.length ? ['widget'] : []),
   ] : [];
   const available = [...workspaceTiles, ...extra, ...(reviewing ? ['walkthrough'] : []), ...contributed.map(({ tile }) => tile)];
-  const layout = useTiles(available, mode, reviewing && !state.desktop ? run.id : null), watchDiff = policy.diff !== 'manual' && !hasChanges;
+  // A finished change opens on its walkthrough, but not over a file someone is reading.
+  const [readIn, setReadIn] = useState(null);
+  const layout = useTiles(available, mode, reviewing && !state.desktop && readIn !== run.id ? run.id : null), watchDiff = policy.diff !== 'manual' && !hasChanges;
   useEffect(() => {
     if (state.desktop && !layout.isOpen('chat')) layout.open('chat');
   }, [run.id, state.desktop]);
@@ -153,7 +155,7 @@ function RunWorkspace({ run, setRun, mode }) {
     widget: { title: 'Widget', icon: LayoutGrid, render: () => <WidgetTile widgets={widgets}/> },
     activity: { title: 'Activity', icon: ListTree, live: !done, render: () => <TimelineTile run={run} live={!done} earlierRuns={history} labels={state.labels} traceViewer={state.traceViewer === true} onOpenArtifact={setPreview} onReference={reference} onDiff={() => selectTile('diff')}/> },
     walkthrough: { title: 'Walkthrough', icon: Images, bare: true, render: () => <iframe className="walkthrough-frame" title="Walkthrough report" sandbox="allow-downloads" src={there(`/api/runs/${run.id}/walkthrough?embed=1`)}/> },
-    chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile onSubChat={state.desktop ? subChats.open : undefined} run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
+    chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile onRead={() => setReadIn(run.id)} onSubChat={state.desktop ? subChats.open : undefined} run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
     diff: { title: 'Diff', icon: FileText, live: !done, render: () => <DiffTile run={run} live={live} onReference={referenceLine}/> },
     checks: { title: 'Checks', icon: FlaskConical, render: () => <ChecksTile run={run} onOpenArtifact={setPreview} onTimeline={hasTimeline ? openTimeline : undefined}/> },
     browser: { title: state.desktop ? 'Preview' : 'Browser', icon: Globe, live: true, bare: layout.full === 'browser', render: () => <BrowserTile run={run} full={layout.full === 'browser'} onFull={() => layout.toggleFull('browser')} onOpenArtifact={setPreview}/> },
