@@ -39,7 +39,7 @@ Where a chat runs is a separate choice. All profiles on this computer use the sa
 
 ## Home
 
-Home shows the composer with your widgets below it. The heading says how many items need you, and the **Needs you** widget lists them. Four counts, **Needs you**, **Working**, **Saved** and **Done**, open **Work**.
+Home shows the message box, four counts below it and then your widgets. The heading says how many items need you. The counts, **Needs you**, **Working**, **Saved** and **Done**, open that part of **Work**.
 
 Use Command-K to find tasks, terminal sessions, plugins and settings across workspaces. Arrow keys select a match and Enter opens it. The sidebar can collapse to icons. Press / to focus the composer. Enter sends and Shift+Enter inserts a newline.
 
@@ -60,7 +60,7 @@ Use Command-K to find tasks, terminal sessions, plugins and settings across work
 
 - Drag a widget by its top bar, or its empty space with a mouse, and the others make room. Drag its lower right corner to resize it. With the keyboard, focus a widget: arrow keys move it, Shift with arrow keys resizes it and Delete removes it.
 - Point at a widget to remove it; dispatch asks first. On one you made, **Edit in chat** opens the chat that made it, with the preview beside it.
-- Ask in a chat to change Home: "move the terminal widget to the top" or "add the workflows widget". Built-in widgets are Needs you, In progress, Ready for review, Terminal and Workflows.
+- Ask in a chat to change Home: "move the terminal widget to the top" or "add the workflows widget". Built-in widgets are Terminal and Workflows.
 - Ask for one of your own with `/widget my sprint tickets`, or in your own words: "make a widget with my sprint tickets". It previews beside the chat with a list of what it can read. It reaches Home only when you choose **Add to Home**.
 - A widget you make reads only the sources on that list, through read-only connector tools. It has no internet access, files or logins. If a later change reads something new, Home asks before showing it. A new look applies at once.
 - From dispatch itself, a widget can read: chats, plan limits with reset times and tokens by provider, token use by day (split by provider, model and project), how chats ran, pull requests, repositories and their Git state, projects, saved tasks, workflows and their activity, devices, open terminals (never their contents) and repository notes. The chat that builds it looks at the real values first.

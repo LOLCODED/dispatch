@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { chatConnections } from './chat-access.mjs';
 import { InputError } from './engine.mjs';
-import { builtinWidgets, defaultHome, madeId, terminalSize, validHome, widgetSpans } from './widget-layout.mjs';
+import { builtinWidgets, currentHome, madeId, terminalSize, validHome, widgetSpans } from './widget-layout.mjs';
 import { widgetGuide, widgetPage } from './widget-page.mjs';
 import { memo, ownArgs, ownSource, ownSources } from './widget-sources.mjs';
 
@@ -40,7 +40,7 @@ export class Widgets {
     if (!widget) throw new InputError('Widget not found.', 404);
     return widget;
   }
-  get home() { return this.live.settingsRegistry.get('desktop.home'); }
+  get home() { return currentHome(this.live.settingsRegistry.get('desktop.home')); }
 
   // A widget reads through the connections its chat already has, never more.
   connectorReads(run) {
@@ -102,7 +102,7 @@ export class Widgets {
 
   arrange(home) {
     const current = this.home, next = home?.map(({ id, w, h }) => {
-      const size = current.find(item => item.id === id) ?? defaultHome.find(item => item.id === id) ?? (id === 'terminal' ? terminalSize : { w: 2, h: 1 });
+      const size = current.find(item => item.id === id) ?? (id === 'terminal' ? terminalSize : { w: 2, h: 1 });
       return { id, w: w ?? size.w, h: h ?? size.h };
     });
     if (!validHome(next)) throw new InputError('List widget ids from list, each once.');

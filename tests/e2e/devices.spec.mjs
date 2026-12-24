@@ -319,8 +319,11 @@ test('Home counts chats on a server with the rest of the work', { tag: '@ui' }, 
   await openDevices(page, request, { devices: clientDevices({ chats: [running, needsClone] }) });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'One item needs you.' })).toBeVisible();
-  await expect(page.locator('.widgets').getByRole('link', { name: /Update the pricing page/ })).toBeVisible();
-  await expect(page.locator('.widgets').getByRole('link', { name: /Move invoice emails to the queue/ })).toBeVisible();
+  const counts = page.getByRole('navigation', { name: 'Work', exact: true }), rows = page.getByRole('list', { name: 'Work', exact: true });
+  await expect(counts.getByRole('link', { name: '1 Working' })).toBeVisible();
+  await counts.getByRole('link', { name: '1 Needs you' }).click();
+  await expect(rows.getByRole('listitem')).toHaveCount(1);
+  await expect(rows).toContainText('Update the pricing page');
 });
 
 test('The logo plays once when the app opens, waits for the service, and any key skips it', { tag: '@ui' }, async ({ page, request }) => {

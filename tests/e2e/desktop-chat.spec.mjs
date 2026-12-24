@@ -387,7 +387,7 @@ test('New tab supports keyboard launch, native history, searchable folders and o
   await expect(launch).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('launcher-empty.png') });
   const dialog = page.getByRole('dialog', { name: /New (tab|panel)/ });
-  const menu = page.locator('.terminal-choices');
+  const menu = page.locator('.terminal-choices, .terminal-tiles');
   await expect(menu.getByRole('button', { name: 'Shell' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('launcher.png') });
   await menu.getByRole('button', { name: 'Claude Code' }).click();
@@ -804,7 +804,7 @@ test('Home adapts to current evidence and search exposes quiet work', { tag: '@u
   await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
   await expect(page.getByText('Two items need you.')).toBeVisible();
   await expect(page.getByText(/1 incomplete · 9 reported no findings/)).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Needs you' }).getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('navigation', { name: 'Work', exact: true }).getByRole('link', { name: '2 Needs you' })).toBeVisible();
   await expect(page.getByText('Review PR 11')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('home.png') });
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
@@ -841,7 +841,8 @@ test('A review opens verdict first with a local handoff and keeps the transcript
   });
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
-  await page.getByText('A retry can charge twice.').click();
+  await page.getByRole('link', { name: '1 Needs you' }).click();
+  await page.getByRole('list', { name: 'Work', exact: true }).getByText('A retry can charge twice.').click();
   await expect(page.getByText('A retry can charge twice.')).toBeVisible();
   await expect(page.getByLabel('Conversation history')).toHaveCount(0);
   await expect(page.getByRole('complementary', { name: 'Result' })).toHaveCount(0);

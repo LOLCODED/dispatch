@@ -37,7 +37,7 @@ import { MissingRemotes } from '@/components/starters/MissingRemotes';
 import { onCompose, useHomeWidgets } from '@/lib/widgets';
 const commandsFor = (reply, mode) => mode === 'search' ? [] : reply ? chatCommands(reply) : ['todo', 'widget', ...(mode === 'auto' ? ['workflow'] : []), 'forget'];
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
-function Composer({ state, workspace, taskRef, children, quiet }) {
+function Composer({ state, workspace, taskRef, children }) {
   const workspaceId = workspace.scope?.id;
   const { afterDispatch } = usePreferences();
   const [workflow, composeWorkflow] = useState(null);
@@ -401,7 +401,6 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         </p>
       )}
     </form>
-    {quiet && <WorkCounts state={state} scope={workspace.scope}/>}
   </>;
 }
 
@@ -436,10 +435,11 @@ export function Home() {
     {board ? <WorkList key={route + scope?.id} state={state} scope={scope} asked={location.hash === '#attention' ? 'needs' : new URLSearchParams(location.search).get('show')} taskRef={taskRef}/> :
       <div className="home-center" data-widgets={widgets.length > 0 || undefined}>
         <DiskAlert disk={lowDisk}/>
-        <Composer key={`${scope?.id ?? 'all'}:${chat}`} state={state} workspace={workspace} taskRef={taskRef} quiet={!widgets.length}>
+        <Composer key={`${scope?.id ?? 'all'}:${chat}`} state={state} workspace={workspace} taskRef={taskRef}>
           <Briefing brief={brief} connected={connected} elsewhere={sentWork(state.devices?.chats).asking.length}/>
         </Composer>
-        <WidgetGrid items={widgets} state={state} view={view} brief={brief}>{widgets.length > 0 && <WorkCounts state={state} scope={scope}/>}</WidgetGrid>
+        <WorkCounts state={state} scope={scope}/>
+        {widgets.length > 0 && <WidgetGrid items={widgets} state={state}/>}
       </div>}
   </main>;
 }

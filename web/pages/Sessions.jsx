@@ -10,7 +10,7 @@ import { leaves, named, single, restoreLayout, replacePanel, placePanel, prune }
 import { preferenceNow, setPreference, usePreference } from '@/lib/server-preferences';
 import { validSessionLayout } from '../../src/preferences.mjs';
 import { SessionLauncher } from '@/components/SessionLauncher';
-import { NewTabMenu, TerminalChoices } from '@/components/NewTabMenu';
+import { NewTabMenu, TerminalTiles } from '@/components/NewTabMenu';
 import { usePoppedOut, usePopouts } from '@/lib/popouts';
 import { SessionPanes, SessionTab, SessionPane, panelNames, panelIcons, evidence, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
 import { useEffect, useRef, useState } from 'react';
@@ -351,12 +351,9 @@ function SessionDesk({ workspace, embedded, detached }) {
           {panel => <WorkPanel key={byId.get(id).runId} id={byId.get(id).runId} panel={panel}/>}
         </SessionPane>}/>
     </div> : <div className="desk-empty session-empty">
-      <SquareTerminal size={36} strokeWidth={1.5}/>
-      {detached ? <><strong>Session unavailable</strong><Link href="/sessions">Open CLI</Link></> : <>
+      {detached ? <><SquareTerminal size={36} strokeWidth={1.5}/><strong>Session unavailable</strong><Link href="/sessions">Open CLI</Link></> : <>
         <strong>Open a terminal</strong>
-        <span>Run a shell or start a coding agent.</span>
-        <TerminalChoices {...choices}/>
-        <Link href="/#tasks">Work</Link>
+        <TerminalTiles {...choices}/>
       </>}
     </div>}
     {!detached && launcher}

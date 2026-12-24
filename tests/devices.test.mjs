@@ -325,8 +325,8 @@ test('widgets and the Home layout follow a stored profile, but what a widget rea
   const theirs = tablet.live.widgets.items.find(item => item.id === made.id);
   assert.equal(theirs.approved, null);
   assert.equal(theirs.reads[0].projectId, tablet.project.id);
-  await laptop.live.settingsRegistry.set('desktop.home', [{ id: 'active', w: 3, h: 1 }]);
-  await tablet.until(() => JSON.stringify(tablet.live.widgets.home) === '[{"id":"active","w":3,"h":1}]', 'the layout arrives');
+  await laptop.live.settingsRegistry.set('desktop.home', [{ id: 'active', w: 2, h: 1 }, { id: 'terminal', w: 3, h: 1 }]);
+  await tablet.until(() => JSON.stringify(tablet.live.widgets.home) === '[{"id":"terminal","w":3,"h":1}]', 'the layout arrives');
   await tablet.live.widgets.delete(made.id);
   await laptop.until(() => !laptop.live.widgets.items.some(item => item.id === made.id), 'the removal arrives');
 });

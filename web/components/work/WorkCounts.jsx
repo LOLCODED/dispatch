@@ -12,7 +12,6 @@ export const groupLooks = {
 // Where everything stands, on Home. Each count opens that part of Work.
 export function WorkCounts({ state, scope }) {
   const { items } = useWorkItems({ state, scope }), counts = countWork(items);
-  if (!workGroups.some(group => counts[group])) return null;
   return <nav className="work-counts" aria-label="Work">{workGroups.map(group => {
     const { label, icon: Icon } = groupLooks[group];
     return <Link key={group} href={`/?show=${group}#tasks`} data-group={group} data-none={!counts[group] || undefined}><Icon size={18} aria-hidden="true"/><strong>{counts[group]}</strong><span>{label}</span></Link>;

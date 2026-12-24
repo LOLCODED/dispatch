@@ -19,9 +19,9 @@ function RemoveWidget({ item, onClose }) {
   </Modal>;
 }
 
-export function WidgetGrid({ items, state, view, brief, children }) {
+export function WidgetGrid({ items, state }) {
   const { grid, register, lifted, said, arrange, shown } = useArrange(items), [removing, setRemoving] = useState(null);
-  const builtin = builtinContent({ state, view, brief }), layoutKey = shown.map(({ id, w, h }) => id + w + h).join();
+  const builtin = builtinContent(state), layoutKey = shown.map(({ id, w, h }) => id + w + h).join();
   return <div className="widgets">
     <div ref={grid} className="widget-grid" data-arranging={Boolean(lifted) || undefined}>
       <AnimatePresence initial={false} mode="popLayout">{shown.map(item => {
@@ -29,7 +29,6 @@ export function WidgetGrid({ items, state, view, brief, children }) {
         return <Widget key={item.id} ref={register(item.id)} item={item} note={note} layoutKey={layoutKey} lifted={lifted === item.id} arrange={arrange} onEdit={item.made && (() => editWidget(item.made, state.runs))} onRemove={() => setRemoving(item)}>{body}</Widget>;
       })}</AnimatePresence>
     </div>
-    <div className="widgets-foot">{children}</div>
     <p id="widget-keys" className="sr-only">Arrow keys move this widget, Shift with arrow keys resizes it, and Delete removes it.</p>
     <p className="sr-only" aria-live="polite">{said}</p>
     {removing && <RemoveWidget item={removing} onClose={() => setRemoving(null)}/>}

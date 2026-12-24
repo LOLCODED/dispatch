@@ -1,10 +1,13 @@
-export const builtinWidgets = { needs: 'Needs you', active: 'In progress', review: 'Ready for review', terminal: 'Terminal', workflows: 'Workflows' };
+export const builtinWidgets = { terminal: 'Terminal', workflows: 'Workflows' };
 export const widgetSpans = { w: [2, 3, 4, 6], h: [1, 2] };
-export const defaultHome = [{ id: 'needs', w: 2, h: 1 }, { id: 'active', w: 2, h: 1 }, { id: 'review', w: 2, h: 1 }];
+export const defaultHome = [];
+// Saved layouts and older devices still name these. Refusing them would lose the rest of the layout.
+const retiredWidgets = ['needs', 'active', 'review'];
+export const currentHome = items => items.filter(item => !retiredWidgets.includes(item.id));
 export const terminalSize = { w: 4, h: 2 };
 export const madeId = id => `made:${id}`;
 
-const widgetId = id => typeof id === 'string' && (Object.hasOwn(builtinWidgets, id) || /^made:[a-f0-9-]{36}$/.test(id));
+const widgetId = id => typeof id === 'string' && (Object.hasOwn(builtinWidgets, id) || retiredWidgets.includes(id) || /^made:[a-f0-9-]{36}$/.test(id));
 export const validHome = items => Array.isArray(items) && items.length <= 40 && new Set(items.map(item => item?.id)).size === items.length &&
   items.every(item => widgetId(item?.id) && widgetSpans.w.includes(item.w) && widgetSpans.h.includes(item.h));
 

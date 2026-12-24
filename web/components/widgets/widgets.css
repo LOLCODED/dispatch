@@ -22,8 +22,6 @@
 .widget-rows a>span:nth-child(2) { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .widget-rows small { max-width:45%; overflow:hidden; font-size:var(--text-small); text-overflow:ellipsis; white-space:nowrap; }
 .widget-dot { flex:none; width:8px; height:8px; border-radius:var(--radius-round); background:var(--muted-foreground); }
-.widget-dot[data-tone=attention] { background:var(--attention); }
-.widget-dot[data-tone=active] { background:var(--active); }
 .widget-dot[data-tone=success] { background:var(--success); }
 .widget-empty { display:grid; justify-items:start; gap:10px; margin:0; padding:4px 14px; color:var(--muted-foreground); font-size:var(--text-body); }
 .widget-terminal { display:flex; flex:1; flex-direction:column; min-height:0; margin:0 10px 10px; overflow:hidden; border-radius:var(--radius-box); }
@@ -37,7 +35,6 @@
 .widget-grid[data-arranging] .widget :is(.widget-tools,.widget-resize) { opacity:0; }
 .widget-grid[data-arranging] .widget:not([data-lifted]) .widget-card { animation:widget-jiggle .28s ease-in-out infinite alternate; }
 .widget-grid[data-arranging] .widget:nth-child(even) .widget-card { animation-delay:-.14s; }
-.widgets-foot { display:flex; justify-content:center; }
 @keyframes widget-jiggle { from { rotate:-.35deg; } to { rotate:.35deg; } }
 @media(prefers-reduced-motion:reduce) { :root:not([data-motion=full]) .widget-card { animation:none!important; } }
 :root[data-motion=reduce] .widget-card { animation:none!important; }

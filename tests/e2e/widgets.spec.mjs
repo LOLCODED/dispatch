@@ -39,7 +39,7 @@ async function home(page, request, { widgets = [], layout, runs = chats(), extra
 
 const widget = (page, name) => page.getByRole('region', { name, exact: true });
 const order = page => page.locator('.widget').evaluateAll(items => items.map(item => item.getAttribute('aria-label')));
-const full = [{ id: 'needs', w: 2, h: 1 }, { id: 'active', w: 2, h: 1 }, { id: 'review', w: 2, h: 1 }, { id: sprintId, w: 3, h: 1 }, { id: 'workflows', w: 3, h: 1 }];
+const full = [{ id: 'terminal', w: 2, h: 1 }, { id: 'workflows', w: 2, h: 1 }, { id: sprintId, w: 2, h: 1 }];
 
 async function lift(page, name, target) {
   const from = await widget(page, name).locator('header').boundingBox(), to = await widget(page, target).boundingBox();
@@ -56,45 +56,48 @@ test('Widgets are lifted, make room for each other and keep their new place', { 
   await expect(page.getByText('Your widgets')).toHaveCount(0);
   await expect(page.frameLocator('iframe[title="My sprint"]').getByText('AB#9999 Late invoices')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('home.png') });
-  await lift(page, 'Needs you', 'Ready for review');
+  await lift(page, 'Terminal', 'My sprint');
   await page.waitForTimeout(500);
   await page.screenshot({ path: testInfo.outputPath('lifted.png') });
-  expect(await order(page)).toEqual(['In progress', 'Ready for review', 'Needs you', 'My sprint', 'Workflows']);
+  expect(await order(page)).toEqual(['Workflows', 'My sprint', 'Terminal']);
   await page.mouse.up();
-  await expect.poll(() => state.preferences.values['desktop.home'].map(item => item.id)).toEqual(['active', 'review', 'needs', sprintId, 'workflows']);
-  await expect.poll(async () => Math.round((await widget(page, 'Needs you').boundingBox()).y - (await widget(page, 'In progress').boundingBox()).y)).toBe(0);
+  await expect.poll(() => state.preferences.values['desktop.home'].map(item => item.id)).toEqual(['workflows', sprintId, 'terminal']);
+  await expect.poll(async () => Math.round((await widget(page, 'Terminal').boundingBox()).y - (await widget(page, 'Workflows').boundingBox()).y)).toBe(0);
   await expect(page).toHaveURL('/');
 });
 
 test('A widget is moved and resized from the keyboard, resized by its corner and removed after asking', { tag: '@ui' }, async ({ page, request }, testInfo) => {
-  const { state } = await home(page, request), blocked = [];
+  const { state } = await home(page, request, { widgets: [sprint()], layout: [{ id: 'needs', w: 2, h: 1 }, ...full] }), blocked = [];
   page.on('console', message => { if (message.text().includes("a hash ('sha256-47DEQ")) blocked.push(message.text()); });
   const saved = () => state.preferences.values['desktop.home'].map(({ id, w, h }) => id + w + h);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
-  await widget(page, 'Needs you').focus();
+  await expect(page.locator('.widget')).toHaveCount(3);
+  const box = await page.locator('.desk-compose').boundingBox(), counts = await page.getByRole('navigation', { name: 'Work', exact: true }).boundingBox();
+  expect(counts.y).toBeGreaterThan(box.y + box.height); expect((await widget(page, 'Terminal').boundingBox()).y).toBeGreaterThan(counts.y + counts.height);
+  await widget(page, 'Terminal').focus();
   await page.keyboard.press('ArrowRight');
-  await expect.poll(saved).toEqual(['active21', 'needs21', 'review21']);
+  await expect.poll(saved).toEqual(['workflows21', 'terminal21', `${sprintId}21`]);
   await page.keyboard.press('Shift+ArrowRight');
   await page.keyboard.press('Shift+ArrowDown');
-  await expect.poll(saved).toEqual(['active21', 'needs32', 'review21']);
+  await expect.poll(saved).toEqual(['workflows21', 'terminal32', `${sprintId}21`]);
   await page.waitForTimeout(500);
-  await widget(page, 'In progress').hover();
-  const corner = await widget(page, 'In progress').locator('.widget-resize').boundingBox();
+  await widget(page, 'Workflows').hover();
+  const corner = await widget(page, 'Workflows').locator('.widget-resize').boundingBox();
   await page.mouse.move(corner.x + 10, corner.y + 10);
   await page.mouse.down();
   await page.mouse.move(corner.x + 200, corner.y + 10, { steps: 6 });
   await page.mouse.up();
-  await expect.poll(saved).toEqual(['active31', 'needs32', 'review21']);
-  await widget(page, 'Ready for review').hover();
-  await widget(page, 'Ready for review').getByRole('button', { name: 'Remove' }).click();
+  await expect.poll(saved).toEqual(['workflows31', 'terminal32', `${sprintId}21`]);
+  await widget(page, 'My sprint').hover();
+  await widget(page, 'My sprint').getByRole('button', { name: 'Remove' }).click();
   await page.screenshot({ path: testInfo.outputPath('remove.png') });
-  await page.getByRole('dialog', { name: 'Remove Ready for review?' }).getByRole('button', { name: 'Cancel' }).click();
-  await expect(widget(page, 'Ready for review')).toBeVisible();
-  await widget(page, 'Ready for review').focus();
+  await page.getByRole('dialog', { name: 'Remove My sprint?' }).getByRole('button', { name: 'Cancel' }).click();
+  await expect(widget(page, 'My sprint')).toBeVisible();
+  await widget(page, 'My sprint').focus();
   await page.keyboard.press('Delete');
   await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(widget(page, 'Ready for review')).toHaveCount(0);
+  await expect(widget(page, 'My sprint')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'New widget' })).toHaveCount(0);
   expect(blocked).toEqual([]);
 });
@@ -134,7 +137,7 @@ test('Widgets stack on a phone', { tag: '@ui' }, async ({ page, request }, testI
   await home(page, request, { widgets: [sprint()], layout: full });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  const [first, second] = [await widget(page, 'Needs you').boundingBox(), await widget(page, 'In progress').boundingBox()];
+  const [first, second] = [await widget(page, 'Terminal').boundingBox(), await widget(page, 'Workflows').boundingBox()];
   expect(second.y).toBeGreaterThan(first.y + first.height);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.screenshot({ path: testInfo.outputPath('phone.png') });

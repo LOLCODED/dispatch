@@ -3,7 +3,6 @@
 [data-group=done]>svg, [data-group=done]>.work-mark { color:var(--success); }
 .work-tabs>[aria-pressed=true]>svg { color:inherit; }
 .work-counts { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; }
-.widgets-foot>.work-counts { flex:1; margin-top:4px; }
 .work-counts>a { display:flex; align-items:center; gap:9px; min-width:0; padding:12px 14px; border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--card); transition:background-color .15s; }
 .work-counts>a:hover { background:var(--secondary); color:inherit; }
 .work-counts svg { flex:none; }

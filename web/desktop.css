@@ -94,7 +94,7 @@
 .home-scope { padding:17px 24px; gap:4px; }
 .home-scope :is(button,.select-trigger),.desk .desk-actions button:not(.desk-primary) { background:transparent; }
 .home-scope .select-trigger { font-size:13px; }
-.home-center { width:min(650px,90%); margin:auto; padding:28px 0 max(40px,10vh); display:flex; flex-direction:column; gap:30px; }
+.home-center { width:min(780px,90%); margin:auto; padding:28px 0 max(40px,10vh); display:flex; flex-direction:column; gap:30px; }
 .home-center>* { min-width:0; }
 .home-mark { width:46px; height:46px; margin-bottom:19px; }
 .home-mark rect { fill:var(--primary); }

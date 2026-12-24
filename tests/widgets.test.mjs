@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { reviewRequest } from '../src/briefing.mjs';
-import { defaultHome, moveWidget, nearestSpan, validHome, widgetRequest } from '../src/widget-layout.mjs';
+import { currentHome, defaultHome, moveWidget, nearestSpan, validHome, widgetRequest } from '../src/widget-layout.mjs';
 import { widgetPage } from '../src/widget-page.mjs';
 import { memo, parseStatus } from '../src/widget-sources.mjs';
 import { widgetRoute, Widgets } from '../src/widgets.mjs';
@@ -68,10 +68,14 @@ test('a chat can rearrange Home, and deleting a widget takes it off', async () =
 
 test('Home layouts are validated, moved and sized in whole steps', () => {
   assert.ok(validHome(defaultHome));
-  assert.ok(!validHome([{ id: 'needs', w: 5, h: 1 }]));
+  assert.ok(!validHome([{ id: 'terminal', w: 5, h: 1 }]));
   assert.ok(!validHome([{ id: 'toString', w: 2, h: 1 }]));
-  assert.deepEqual(moveWidget(defaultHome, 'needs', 'review').map(item => item.id), ['active', 'review', 'needs']);
-  assert.equal(moveWidget(defaultHome, 'needs', 'missing'), defaultHome);
+  const items = ['a', 'b', 'c'].map(id => ({ id }));
+  assert.deepEqual(moveWidget(items, 'a', 'c').map(item => item.id), ['b', 'c', 'a']);
+  assert.equal(moveWidget(items, 'a', 'missing'), items);
+  const older = [{ id: 'needs', w: 2, h: 1 }, { id: 'terminal', w: 4, h: 2 }];
+  assert.ok(validHome(older));
+  assert.deepEqual(currentHome(older), [older[1]]);
   assert.deepEqual([nearestSpan('w', 3.4), nearestSpan('w', 9), nearestSpan('h', 0.2)], [3, 6, 1]);
 });
 

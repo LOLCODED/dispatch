@@ -32,7 +32,7 @@ export class ProfileRecords {
   // What this computer holds now. The mark tells whether it changed here; the body is only worked out when it did.
   local(kind) {
     if (kind === 'widget') return this.live.widgets.items.map(item => ({ id: item.id, mark: widgetMark(item), body: () => this.portable.widget(item) }));
-    if (kind === 'home') return Object.hasOwn(this.state.preferences ?? {}, 'desktop.home') ? [{ id: homeId, mark: JSON.stringify(this.live.widgets.home), body: () => ({ items: this.live.widgets.home }) }] : [];
+    if (kind === 'home') return Object.hasOwn(this.state.preferences ?? {}, 'desktop.home') ? [{ id: homeId, mark: JSON.stringify(this.live.settingsRegistry.get('desktop.home')), body: () => ({ items: this.live.settingsRegistry.get('desktop.home') }) }] : [];
     if (kind === 'project') return this.portable.groups.map(group => ({ id: group.id, mark: JSON.stringify(group), body: before => this.portable.group(group, before) }));
     const known = new Map([...this.agreed('workflow').values()].filter(row => row.local).map(row => [row.local, row.id]));
     return (this.state.workflows ?? []).map(policy => {
@@ -76,7 +76,7 @@ export class ProfileRecords {
   async takeHome({ id, body }) {
     if (!validHome(body.items)) return;
     await this.live.settingsRegistry.set('desktop.home', body.items);
-    this.agree('home', id, body, { mark: JSON.stringify(this.live.widgets.home) });
+    this.agree('home', id, body, { mark: JSON.stringify(this.live.settingsRegistry.get('desktop.home')) });
   }
 
   // One this device cannot hold, such as one too many, is left out rather than stopping everything else.
