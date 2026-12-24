@@ -1,8 +1,9 @@
 import { plainMessage } from '../../src/agent-message.mjs';
 import { terminal } from '../../src/catalog.mjs';
+import { startsSubChat } from './sub-chats.mjs';
 
 export const stepIcons = {'turn.start': 'play', 'turn.end': 'flag', message: 'message', 'tool.call': 'wrench', 'tool.result': 'wrench', 'browser.step': 'globe', files: 'files', 'check.start': 'flask', 'check.end': 'flask', 'check.accepted': 'flask', question: 'help', answer: 'reply', delivery: 'send', status: 'circle', 'dev-server': 'server', patch: 'diff', overflow: 'alert' };
-const hidden = new Set(['tool.result', 'check.start']);
+const hidden = new Set(['tool.result', 'check.start', 'agent.message']);
 
 export function groupByTurn(steps) {
   const groups = [];
@@ -56,7 +57,7 @@ const spoken = new Set(['message', 'question', 'answer']);
 // What the agent did, without the bookkeeping or the words already shown in the chat.
 export function workRows(steps) {
   const failed = new Set(steps.filter(step => step.kind === 'tool.result' && step.isError).map(step => step.callId));
-  return visibleSteps(steps).filter(step => !folded.has(step.kind) && !spoken.has(step.kind)).map(step => step.kind === 'tool.call' && failed.has(step.callId) ? { ...step, failed: true } : step);
+  return visibleSteps(steps).filter(step => !step.parentId && !startsSubChat(step) && !folded.has(step.kind) && !spoken.has(step.kind)).map(step => step.kind === 'tool.call' && failed.has(step.callId) ? { ...step, failed: true } : step);
 }
 export const playableSteps = steps => steps.filter(step => step.kind === 'browser.step' && step.screenshotAfter);
 export function neighbour(steps, current, delta) {
@@ -106,14 +107,13 @@ export function browserNarration(steps) {
   }
   return said;
 }
-const subagentTools = new Set(['Agent', 'Task']);
 
 export function stepTitle(step) {
   switch (step.kind) {
     case 'turn.start': return `${step.turn?.role === 'reviewer' ? 'Reviewer' : 'Agent'} turn ${step.turn?.attempt ?? ''} started`;
     case 'turn.end': return `Turn ended · ${step.outcome ?? ''}`;
     case 'message': return short(plainMessage(step.text), 70) || 'Test results';
-    case 'tool.call': return subagentTools.has(step.name) ? `Subagent · ${short(step.input?.description ?? step.input?.subagent_type ?? 'task', 50)}` : `${step.name}${step.input?.command ? ` ${short(step.input.command, 40)}` : ''}`;
+    case 'tool.call': return startsSubChat(step) ? `Sub-chat · ${short(step.input?.description ?? step.input?.subagent_type ?? 'task', 50)}` : `${step.name}${step.input?.command ? ` ${short(step.input.command, 40)}` : ''}`;
     case 'browser.step': return browserTitle(step);
     case 'files': return `${step.paths?.length ?? 0} file${step.paths?.length === 1 ? '' : 's'} changed`;
     case 'check.end': return `Check ${step.name} · ${step.status}`;

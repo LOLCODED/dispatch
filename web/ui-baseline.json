@@ -71,7 +71,6 @@
   },
   "fixed-text-size": {
     "web/chats.css": 12,
-    "web/components/run/subagents.css": 3,
     "web/desktop.css": 76,
     "web/profile-panel.css": 6,
     "web/styles.css": 254

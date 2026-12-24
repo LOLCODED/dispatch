@@ -94,6 +94,7 @@ export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrow
     }
     if (event.type === 'assistant') for (const block of event.message?.content ?? []) {
       if (block.type === 'text' && block.text.trim() && !parentId) { state.summary = block.text; onProgress?.(''); onEvent?.('message', block.text); }
+      if (block.type === 'text' && block.text.trim() && parentId) onTool?.({ phase: 'said', parentId, text: block.text });
       if (block.type === 'tool_use') toolUse(block, parentId);
     }
     if (event.type === 'user') for (const block of Array.isArray(event.message?.content) ? event.message.content : []) if (block.type === 'tool_result') toolResult(block, parentId);
@@ -157,7 +158,7 @@ export class ClaudeAdapter {
     try {
       const mcpConfig = bridge && await bridge.writeConfig('claude-mcp.json', claudeMcpConfig(bridge.mcp));
       const stream = claudeStream({ sessionId: id, onEvent, onProgress, onSession, onBrowser, onLimits, onTool, onEnvironment });
-      const result = await runJsonLines(this.execute, this.command, claudeArgs({ desktop, sessionId: id, resume: Boolean(sessionId), execution, readOnly, mcpConfig, mcpTools: bridge?.names ?? [], writableRoots, readableRoots, protectedRoots, fullAccess, network, reads, subagents, streamInput: images.length > 0 }), { cwd: workspace, signal, timeoutMs, input: claudeInput(prompt, images), inheritEnv: false, env: agentEnvironment(fullAccess, { MCP_TOOL_TIMEOUT: String(timeoutMs ?? unboundedToolTimeoutMs), ...providerEnv }), onSpawn, onEvent: stream.consume });
+      const result = await runJsonLines(this.execute, this.command, claudeArgs({ desktop, sessionId: id, resume: Boolean(sessionId), execution, readOnly, mcpConfig, mcpTools: bridge?.names ?? [], writableRoots, readableRoots, protectedRoots, fullAccess, network, reads, subagents, streamInput: images.length > 0 }), { cwd: workspace, signal, timeoutMs, input: claudeInput(prompt, images), inheritEnv: false, env: agentEnvironment(fullAccess, { ...(subagents && { CLAUDE_CODE_FORWARD_SUBAGENT_TEXT: '1' }), MCP_TOOL_TIMEOUT: String(timeoutMs ?? unboundedToolTimeoutMs), ...providerEnv }), onSpawn, onEvent: stream.consume });
       onProgress?.('');
       return claudeOutcome({ result, state: stream.state, sessionId: id });
     } finally { await bridge?.close(); }
