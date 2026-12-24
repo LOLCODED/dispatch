@@ -78,7 +78,7 @@ test('a contributed board queues one verified change and opens its run tile', { 
     const tile = page.frameLocator('iframe[title="Sample ticket"]');
     await expect(tile.getByText('Ticket 701')).toBeVisible();
     await expect(page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Sample ticket' })).toContainText('Sample ticket');
-    expect((await page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Sample ticket' }).locator('svg').boundingBox()).width).toBe(14);
+    expect((await page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Sample ticket' }).locator('svg').boundingBox()).height).toBe(28);
     await fillsItsTile(page, 'Sample ticket');
     await tile.getByRole('button', { name: 'Mention too much' }).click();
     await expect(tile.getByRole('status')).toHaveText('Give 1 to 2000 characters of text.');

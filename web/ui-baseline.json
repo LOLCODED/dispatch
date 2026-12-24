@@ -22,7 +22,6 @@
     "web/components/run/LiveBrowser.jsx": 1,
     "web/components/run/PageEditor.jsx": 2,
     "web/components/run/RunComposer.jsx": 1,
-    "web/components/run/RunHeader.jsx": 1,
     "web/components/run/RunReview.jsx": 1,
     "web/components/run/TimelineTile.jsx": 2,
     "web/components/run/Verdict.jsx": 1,

@@ -32,7 +32,7 @@ The home **Tasks** list groups conversations as Needs decision, Active, Todo and
 
 ## Run page
 
-Each run has its own URL at `/runs/:id`. **Chat**, **Diff**, **Checks** and **Timeline** are tiles in a master/stack layout: toggle them from the header or **Alt+1…4**, promote, close, resize, or take one full screen (**Alt+F** by default, configurable in Settings; Escape leaves). The layout persists locally; phones show one tile at a time. Dragging a diff line or referencing a screenshot adds a text reference to the follow-up draft.
+Each run has its own URL at `/runs/:id`. **Chat**, **Diff**, **Checks** and **Timeline** are tiles in a master/stack layout: open and close them with the buttons down the right side (in the top bar on a narrow screen) or **Alt+1…4**, promote, close, resize, or take one full screen (**Alt+F** by default, configurable in Settings; Escape leaves). The layout persists locally; phones show one tile at a time. Dragging a diff line or referencing a screenshot adds a text reference to the follow-up draft.
 
 The **Result** drawer holds the verdict (outcome, checks against the tested tree, review, base drift, warnings for changed tests, SQL, env files, lockfiles and protected paths, the SQL to run with a copy button, and Remove worktree) above the run's model, branch, per-phase timings, tokens and evidence export. Ready changes open in **Walkthrough**. Other finished runs can open the drawer automatically on desktop.
 

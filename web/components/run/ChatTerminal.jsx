@@ -144,7 +144,7 @@ export function useChatTerminal(run, layout, compact, covered) {
   }
   const toggle = () => picker ? choose(null) : shown ? hide() : request();
   const focus = () => shown ? panel.current?.querySelector('[data-focused=true] .desk-screen')?.focus() : request();
-  function action(shortcut) {
+  function action(shortcut, side = 'bottom') {
     return <Popover.Root key="terminal" open={Boolean(picker)} onOpenChange={open => { if (!open) choose(null); }}>
       <Popover.Anchor asChild><span>
         <Tooltip label={(shown ? 'Hide Terminal · Keep shells running' : 'Open Terminal here') + ' · ' + shortcut}>
@@ -153,7 +153,7 @@ export function useChatTerminal(run, layout, compact, covered) {
             onClick={toggle}><SquareTerminal size={15}/><span className="walkthrough-tab-label">Terminal</span></button>
         </Tooltip>
       </span></Popover.Anchor>
-      <Popover.Portal><Popover.Content className="desk shell-picker" aria-label="Open shells" align="end" sideOffset={6} collisionPadding={10}
+      <Popover.Portal><Popover.Content className="desk shell-picker" aria-label="Open shells" side={side} align={side === 'left' ? 'start' : 'end'} sideOffset={6} collisionPadding={10}
         onCloseAutoFocus={event => { event.preventDefault(); button.current?.focus(); }}>
         {picker && <Picker choices={picker.directories} sessions={picker.sessions} open={selection => request(null, false, selection)} busy={busy}/>}
       </Popover.Content></Popover.Portal>

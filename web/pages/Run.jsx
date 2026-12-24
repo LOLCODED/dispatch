@@ -11,6 +11,7 @@ import { GroupOffer } from '@/components/chats/GroupOffer';
 import { RunHeader } from '@/components/run/RunHeader';
 import { MissingRemotes } from '@/components/starters/MissingRemotes';
 import { UsageRecovery } from '@/components/run/UsageRecovery';
+import { TileBar } from '@/components/run/TileBar';
 import { TileLayout } from '@/components/run/TileLayout';
 import { ChatTile, hasPendingDecision } from '@/components/run/ChatTile';
 import { QuestionBar } from '@/components/run/QuestionBar';
@@ -175,7 +176,7 @@ function RunWorkspace({ run, setRun, mode }) {
     {error && <p className="error run-error" role="alert">{error}</p>}
     {shells.error && <div className="error run-error shell-error" role="alert">{shells.error}<IconButton label="Dismiss terminal error" icon={X} onClick={shells.clear}/></div>}
     {barred && <QuestionBar run={run} request={request} question={question} onUpdate={setRun} onOpenArtifact={setPreview} answerRef={answerRef}/>}
-    <div className="run-body"><TileLayout tiles={tiles} layout={layout} compact={compact} focusMode={focusMode} stroke={strokeMode === 'on'} fullKey={fullKey}/><RunDrawer open={Boolean(drawer)} focus={drawer === 'manual'} onClose={() => setDrawer(null)} run={run} elapsed={elapsed} totalElapsed={totalElapsed} durations={durations} done={done} onUpdate={setRun} timeline={hasTimeline ? timeline : null} timelineOpen={timelineOpen} onTimelineOpen={setTimelineOpen}/></div>
+    <div className="run-main"><div className="run-body"><TileLayout tiles={tiles} layout={layout} compact={compact} focusMode={focusMode} stroke={strokeMode === 'on'} fullKey={fullKey}/><RunDrawer open={Boolean(drawer)} focus={drawer === 'manual'} onClose={() => setDrawer(null)} run={run} elapsed={elapsed} totalElapsed={totalElapsed} durations={durations} done={done} onUpdate={setRun} timeline={hasTimeline ? timeline : null} timelineOpen={timelineOpen} onTimelineOpen={setTimelineOpen}/></div>{!compact && <TileBar tiles={tiles} available={available} layout={layout}/>}</div>
     <Lightbox preview={preview} onClose={() => setPreview(null)} onReference={reference} onNavigate={setPreview}/>
   </main>;
 }

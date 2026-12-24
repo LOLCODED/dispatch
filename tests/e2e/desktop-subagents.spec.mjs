@@ -44,6 +44,15 @@ for (const [size, viewport, colorScheme] of [['wide', { width: 1440, height: 900
   await expect(sub).toContainText('npm run browsers');
   await expect(sub).toContainText('All three browsers pass.');
   if (size === 'wide') await expect(chat).toBeVisible();
+  const bar = page.getByRole('group', { name: 'Tiles' });
+  await expect(bar).toHaveCount(1);
+  await expect(page.locator('.run-heading').getByRole('group', { name: 'Tiles' })).toHaveCount(size === 'wide' ? 0 : 1);
+  await expect(bar.getByRole('button', { name: 'Sub-chats' })).toHaveAttribute('aria-pressed', 'true');
+  if (size === 'wide') {
+    for (const button of await bar.getByRole('button').all()) await expect(button).toHaveText(/\w/);
+    const fill = name => bar.getByRole('button', { name, exact: true }).locator('svg').evaluate(icon => getComputedStyle(icon).backgroundColor);
+    expect(await fill('Chat')).not.toBe(await fill('Terminal'));
+  }
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`sub-${size}.png`) });
   await sub.getByRole('button', { name: 'All sub-chats' }).click();
