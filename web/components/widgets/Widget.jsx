@@ -1,8 +1,8 @@
 import { motion, useDragControls, useMotionValue, useTransform } from 'motion/react';
+import { liftScale, spring } from '@/lib/drag';
 import { WidgetTools } from './WidgetTools';
 
 const interactive = 'a, button, iframe, .desk-screen, .widget-resize';
-const spring = { type: 'spring', stiffness: 420, damping: 34, mass: 0.9 };
 const moves = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 
 function ResizeHandle({ onResize, onDone }) {
@@ -27,7 +27,7 @@ export function Widget({ ref, item, note, layoutKey, lifted, arrange, onEdit, on
   };
   return <motion.section ref={ref} className="widget" aria-label={item.title} aria-describedby="widget-keys" tabIndex={0} data-w={item.w} data-h={item.h} data-lifted={lifted || undefined}
     style={{ x, y, zIndex }} layout="position" layoutDependency={layoutKey} transition={spring} initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }}
-    drag dragListener={false} dragControls={controls} dragSnapToOrigin dragMomentum={false} dragTransition={{ bounceStiffness: 420, bounceDamping: 30 }} whileDrag={{ scale: 1.04 }}
+    drag dragListener={false} dragControls={controls} dragSnapToOrigin dragMomentum={false} dragTransition={{ bounceStiffness: 420, bounceDamping: 30 }} whileDrag={{ scale: liftScale }}
     onPointerDown={grab} onKeyDown={key} onDragStart={() => arrange.lift(item.id)} onDrag={(event, { point }) => arrange.over(item.id, point)} onDragEnd={arrange.drop}>
     <div className="widget-card">
       <header><h2>{item.title}</h2>{note !== undefined && note !== 0 && <small>{note}</small>}</header>

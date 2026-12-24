@@ -100,6 +100,15 @@ Every icon that is a control or carries meaning says what it is on hover and on 
 
 - `Widget` in `components/widgets/` is the only card on Home: a title, one short note and a body. Its actions float on the card's top edge on hover, and Remove asks in a `Modal`. Content uses rows with a status dot. Widgets people make run in `WidgetFrame`, which gives them the same colours.
 
+## Dragging
+
+Everything you can move feels the same, and widgets set the example: it lifts, follows the pointer, the rest makes room, and it glides into place. Escape or a drop outside glides it home.
+
+- Take the spring, the lift and the glide from `web/lib/drag.js`. `hold` lifts a copy out of a strip or list that would clip it, `makeRoom` moves the neighbours aside, and `useGlide` moves what changed place.
+- Small things wobble while they make room. Panels do not, because people are reading them.
+- A place that takes a drop is tinted with `--drop-tint` and says what will happen, such as "Split right".
+- With reduced motion, things still follow the pointer but nothing glides or wobbles.
+
 ## Tokens
 
 - Text: `--text-caption`, `--text-small`, `--text-body`, `--text-reading`, `--text-heading`, `--text-composer`, `--text-title`, and `--text-display` for the one number a person has to compare.

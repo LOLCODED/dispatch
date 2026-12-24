@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useDevices } from '@/lib/devices';
 import { deleteProject, moveSection, newChat, openProject, updateProject } from '@/lib/chat-list';
+import { useSectionDrag } from '@/lib/use-section-drag';
 import { preference, savePreference } from '@/lib/workspace';
 
 const firstRows = 3, moreRows = 20;
@@ -31,17 +32,6 @@ function useCollapsed(id) {
   return [closed, () => { savePreference(key, closed ? 'no' : 'yes'); set(!closed); }];
 }
 
-function dragProps(section, projects) {
-  if (!projects.some(item => item.id === section.id) || section.elsewhere) return {};
-  const type = 'application/x-dispatch-project';
-  return {
-    draggable: true,
-    onDragStart: event => { event.dataTransfer.setData(type, section.id); event.dataTransfer.effectAllowed = 'move'; },
-    onDragOver: event => { if (event.dataTransfer.types.includes(type)) event.preventDefault(); },
-    onDrop: event => { event.preventDefault(); moveSection(projects, event.dataTransfer.getData(type), section.id); },
-  };
-}
-
 const summary = (section, closed) => section.title ?? (section.repositories?.length > 1 ? section.repositories.join('  ') : closed && section.chats.length ? String(section.chats.length) : '');
 
 function SettledChats({ chats, ...row }) {
@@ -56,11 +46,12 @@ function SettledChats({ chats, ...row }) {
 export function ChatSection({ section, projects, currentKey, filtering, update }) {
   const [collapsed, toggle] = useCollapsed(section.id), [limit, setLimit] = useState(firstRows), [renaming, rename] = useState(false);
   const { away } = useDevices(), placed = section.elsewhere && away.find(item => item.name === section.name);
+  const movable = projects.some(item => item.id === section.id) && !section.elsewhere, drag = useSectionDrag(target => moveSection(projects, section.id, target));
   const closed = collapsed && !filtering, project = Boolean(section.projectIds);
   const kept = section.chats.filter((chat, index) => filtering || index < limit || chat.needs || chat.working || chat.key === currentKey);
   const hidden = section.chats.length - kept.length, chips = !section.elsewhere && (!project || section.ticket || section.repositories.length > 1 || !section.projectIds.length);
-  return <section className="chat-section" aria-label={section.name}>
-    <header {...(project && !renaming ? dragProps(section, projects) : {})}>
+  return <section className="chat-section" aria-label={section.name} data-section={movable ? section.id : undefined}>
+    <header {...(movable && !renaming ? drag : {})}>
       {renaming ? <NameField initial={section.name} label="Project name" onSave={name => updateProject(section.id, { name })} onClose={() => rename(false)}/> : <>
         <button type="button" className="chat-heading" aria-expanded={!closed} onClick={toggle}><strong>{section.name}</strong><small>{summary(section, closed)}</small></button>
         {(project || placed) && <span className="chat-actions">

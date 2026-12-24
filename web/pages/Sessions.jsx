@@ -323,11 +323,10 @@ function SessionDesk({ workspace, embedded, detached }) {
     </>}
     {active && !detached && <div className="session-strip">
       <div className="desk-tabs" aria-label="Open sessions">
-        {groups.map((group, index) => {
+        {groups.map(group => {
           const ids = leaves(group.tree), sessions = ids.map(id => byId.get(id));
           return <SessionTab key={ids[0]} sessions={sessions} name={group.name} active={active === group}
             drag={dragProps(ids[0], ids.length > 1 ? 'group' : 'tab')}
-            insert={preview?.index === index ? preview.side : undefined}
             select={() => open(group.focus)} rename={name => rename(group, name)} close={() => close(ids)}/>;
         })}
         <NewTabMenu open={adding} onOpenChange={add} {...choices}/>

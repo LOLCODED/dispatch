@@ -1,0 +1,14 @@
+:root { --lift-shadow:0 18px 44px color-mix(in srgb,black 26%,transparent); --drop-tint:color-mix(in srgb,var(--primary) 12%,transparent); --wobble:drag-wobble .28s ease-in-out infinite alternate; }
+@keyframes drag-wobble { from { rotate:-.35deg; } to { rotate:.35deg; } }
+.tile[data-lifted],.drag-held { z-index:6; scale:1.04; background:var(--background); box-shadow:0 0 0 1px var(--border),var(--lift-shadow); pointer-events:none; }
+.tile[data-lifted] { scale:1.02; opacity:.9; }
+.tile[data-lifted]::after { display:none; }
+:where(.drag-held) { margin:0; padding:0; border:0; color:inherit; overflow:visible; }
+.drag-held { position:fixed; right:auto; bottom:auto; box-sizing:border-box; animation:drag-lift var(--glide); }
+@keyframes drag-lift { from { scale:1; box-shadow:none; } }
+[data-making-room] { transition:translate var(--glide); }
+[data-making-room]:not([data-held-place]) { animation:var(--wobble); }
+[data-making-room]:nth-child(even) { animation-delay:-.14s; }
+[data-held-place] { opacity:.25; }
+@media (prefers-reduced-motion:reduce) { :root:not([data-motion=full]) :is(.drag-held,[data-making-room]) { animation:none!important; transition:none!important; } }
+:root[data-motion=reduce] :is(.drag-held,[data-making-room]) { animation:none!important; transition:none!important; }

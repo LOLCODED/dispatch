@@ -230,8 +230,6 @@
 .session-tab button[aria-pressed],.desk .session-results .session-result[title],.pane-grip { cursor:grab; user-select:none; -webkit-user-select:none; }
 .session-tab button[aria-pressed]:active,.desk .session-results .session-result[title]:active,.pane-grip:active { cursor:grabbing; }
 .session-tab { position:relative; display:flex; align-items:center; flex:none; max-width:min(290px,100%); border-radius:8px 8px 0 0; }
-.session-tab[data-insert=before] { border-left:2px solid var(--success); }
-.session-tab[data-insert=after] { border-right:2px solid var(--success); }
 .session-tab[data-active=true] { box-shadow:inset 0 -2px var(--success); }
 .session-tab:hover { background:var(--secondary); }
 .desk-sessions .session-tab button { min-width:0; max-width:none; gap:8px; color:var(--muted-foreground); font-size:13px; }
@@ -255,7 +253,6 @@
 .session-divider { touch-action:none; }
 .session-split.stacked>.gutter-slot>.session-divider { inset:-4px 0; cursor:row-resize; }
 .session-split.stacked>.gutter-slot>.session-divider:is(:hover,:focus-visible,:active) { background:linear-gradient(transparent 4px,var(--primary) 4px 5px,transparent 5px); }
-.session-pane[data-lifted] { pointer-events:none; z-index:6; scale:.97; background:var(--background); box-shadow:0 0 0 1px var(--border),0 18px 44px -12px #0007; }
 .session-pane .desk-screen { margin:0; border-radius:0; min-height:0; overflow:hidden; box-shadow:none; outline:none; }
 .session-pane .desk-screen:focus-visible { outline:none; }
 .session-pane .desk-screen~p { background:#141715; color:#eeefe9; padding:4px 10px; font-size:12px; }
@@ -270,7 +267,7 @@
 .session-pane .desk-empty strong { overflow-wrap:anywhere; }
 .session-pane .desk-empty button { flex:none; }
 .session-drops { pointer-events:none; position:absolute; z-index:10; inset:0; --cut:calc(var(--pane-ratio) * 1%); }
-.session-drops>div { position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; border:2px solid var(--success); background:color-mix(in srgb,var(--primary) 12%,transparent); border-radius:10px; }
+.session-drops>div { position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; border:2px solid var(--primary); background:var(--drop-tint); border-radius:10px; transition:inset var(--glide); }
 .session-drops span { background:var(--primary); color:var(--primary-foreground); font-weight:600; padding:8px 14px; border-radius:10px; }
 .session-drops [data-area=left] { right:50%; }
 .session-drops [data-area=right] { left:50%; }

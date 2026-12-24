@@ -123,6 +123,15 @@ test('A chat can be pinned, renamed and moved, and projects reorder by drag', { 
   await expect(section(page, 'notes')).toBeVisible();
   await section(page, 'notes').locator('header').dragTo(section(page, 'Music').locator('header'));
   await expect.poll(() => settings(page, 'dispatch-project-order')).toEqual(['repo:a4', 'b1']);
+  await expect(page.locator('.drag-held')).toHaveCount(0);
+  const below = await section(page, 'Music').boundingBox(), held = await section(page, 'notes').boundingBox();
+  await page.mouse.move(held.x + 30, held.y + 12); await page.mouse.down(); await page.mouse.move(below.x + 30, below.y + 40, { steps: 6 });
+  await expect(page.locator('.drag-held')).toBeVisible();
+  await expect.poll(async () => (await section(page, 'Music').boundingBox()).y).toBeLessThan(below.y - 10);
+  await page.keyboard.press('Escape'); await page.mouse.up();
+  await expect(page.locator('.drag-held')).toHaveCount(0);
+  await expect.poll(async () => Math.round((await section(page, 'Music').boundingBox()).y - below.y)).toBe(0);
+  expect(await settings(page, 'dispatch-project-order')).toEqual(['repo:a4', 'b1']);
 });
 
 test('A chat that changes two repositories offers a project, and Undo takes it back', { tag: '@ui' }, async ({ page, request }, testInfo) => {

@@ -32,7 +32,7 @@ export function TooltipLayer() {
       current = element; release = holdTitle(element);
       timer = setTimeout(() => { if (element.isConnected) show({ label, box: element.getBoundingClientRect() }); }, after);
     };
-    const hover = event => { if (event.pointerType !== 'touch') enter(event, delayMs); }, focus = event => { if (event.target.matches?.(':focus-visible')) enter(event, 0); };
+    const hover = event => { if (event.pointerType !== 'touch' && !event.buttons) enter(event, delayMs); }, focus = event => { if (event.target.matches?.(':focus-visible')) enter(event, 0); };
     const events = [['pointerover', hover], ['focusin', focus], ['focusout', leave], ['pointerdown', leave], ['keydown', leave], ['scroll', leave]];
     for (const [name, listener] of events) document.addEventListener(name, listener, true);
     document.documentElement.addEventListener('pointerleave', leave);

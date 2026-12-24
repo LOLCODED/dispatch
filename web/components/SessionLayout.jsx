@@ -3,6 +3,7 @@ import { Tooltip } from '@/components/IconButton';
 import { Link, useWorkspace } from '@/lib/workspace';
 import { useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@/lib/tiles';
+import { glide, hold, makeRoom, useGlide } from '@/lib/drag';
 import { closePopout } from '@/lib/popouts';
 import { profileIcon, profileName } from '@/lib/terminal-profiles';
 import { IconButton } from '@/components/IconButton';
@@ -53,14 +54,14 @@ function RenameField({ label, name, rename, done }) {
 
 const Mark = ({ profile }) => { const Icon = profileIcon(profile); return <Icon size={14} aria-hidden="true"/>; };
 
-export function SessionTab({ sessions, name, active, insert, drag, select, rename, close }) {
+export function SessionTab({ sessions, name, active, drag, select, rename, close }) {
   const [editing, edit] = useState(false);
   const tab = useRef(null);
   const activity = ['Waiting', 'Input likely', 'Running'].find(a => sessions.some(s => s.activity === a)) ?? sessions[0].activity;
   const inside = sessions.map(session => profileName(session.profile)).join(', ');
   const hint = [name, inside, activity,
     'Double-click or press F2 to rename', drag && 'Drag to split or move'].filter(Boolean).join(' · ');
-  return <div className="session-tab" data-session-tab={sessions[0].id} data-insert={insert} data-active={active}>
+  return <div className="session-tab" data-session-tab={sessions[0].id} data-active={active}>
     <button ref={tab} {...drag} aria-pressed={active} title={hint} aria-keyshortcuts="F2"
       onClick={event => { if (event.detail < 2) select(); }}
       onDoubleClick={() => edit(true)}
@@ -134,14 +135,13 @@ function Divider({ ratio, save, stacked }) {
 export function useSessionLayout({ drop, tabs, panes, compact = false }) {
   const narrow = useMediaQuery('(max-width:760px)') || compact;
   const surface = useRef(null), start = useRef(null), moved = useRef(false);
-  const [preview, show] = useState(null);
+  const [preview, show] = useState(null), beforeMove = useGlide(surface, 'data-pane-id');
   function at(event, id, kind) {
     const target = document.elementFromPoint(event.clientX, event.clientY);
     if (target?.closest('.desk-tabs')) {
-      const index = tabs.indexOf(target.closest('[data-session-tab]')?.dataset.sessionTab);
-      if (kind === 'grip') return { label: 'Move to new tab', separate: true, index };
-      if ((kind === 'tab' || kind === 'group') && index >= 0 && tabs[index] !== id) return { index, side: index > tabs.indexOf(id) ? 'after' : 'before' };
-      return null;
+      if (kind === 'grip') return { label: 'Move to new tab', separate: true, index: tabs.indexOf(target.closest('[data-session-tab]')?.dataset.sessionTab) };
+      const index = start.current?.room?.at({ x: event.clientX }) ?? -1;
+      return index >= 0 && tabs[index] !== id ? { index } : null;
     }
     const panel = target?.closest('[data-pane-id]');
     if (!panel || !surface.current?.contains(panel)) return null;
@@ -155,11 +155,31 @@ export function useSessionLayout({ drop, tabs, panes, compact = false }) {
       : kind === 'add' || kind === 'group' || kind === 'result' ? (narrow ? 'bottom' : 'right') : null;
     return { target: focus, edge, label: edge ? 'Split ' + edge : panes.includes(id) ? 'Swap panes' : 'Open here' };
   }
-  function cancel() {
-    start.current?.lifted?.removeAttribute('data-lifted');
-    start.current?.lifted?.style.removeProperty('translate');
+  function lift(origin, id, kind, source) {
+    if (kind === 'grip') { origin.lifted = source.closest('[data-pane-id]'); return; }
+    const tab = source.closest('[data-session-tab]');
+    origin.held = hold(tab ?? source);
+    if (tab) origin.room = makeRoom([...tab.parentElement.querySelectorAll('[data-session-tab]:not(.drag-held)')], 'x', tab.parentElement);
+  }
+  function follow({ lifted, held }, by) {
+    held?.move(by);
+    if (!lifted) return;
+    lifted.dataset.lifted = 'true';
+    lifted.style.translate = by.x + 'px ' + by.y + 'px';
+  }
+  function release(origin) {
+    origin.room?.clear();
+    origin.held?.land();
+    origin.lifted?.removeAttribute('data-lifted');
+    origin.lifted?.style.removeProperty('translate');
     start.current = null;
     show(null);
+  }
+  function cancel() {
+    const origin = start.current;
+    if (!origin) return;
+    release(origin);
+    if (origin.lifted && origin.by) glide(origin.lifted, origin.by);
   }
   function dragProps(id, kind = 'tab') {
     return {
@@ -168,27 +188,28 @@ export function useSessionLayout({ drop, tabs, panes, compact = false }) {
         moved.current = false;
         if (event.button !== 0 || event.pointerType === 'touch') return;
         event.currentTarget.setPointerCapture(event.pointerId);
-        start.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId,
-          lifted: kind === 'grip' && event.currentTarget.closest('[data-pane-id]') || null };
+        start.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId };
       },
       onPointerMove(event) {
         const origin = start.current;
         if (origin?.pointer !== event.pointerId) return;
-        const dx = event.clientX - origin.x, dy = event.clientY - origin.y;
-        if (!moved.current && Math.hypot(dx, dy) < 5) return;
+        const by = { x: event.clientX - origin.x, y: event.clientY - origin.y };
+        if (!moved.current && Math.hypot(by.x, by.y) < 5) return;
+        if (!moved.current) lift(origin, id, kind, event.currentTarget);
         moved.current = true;
-        if (origin.lifted) {
-          origin.lifted.dataset.lifted = 'true';
-          origin.lifted.style.translate = dx + 'px ' + dy + 'px';
-        }
+        origin.by = by;
+        follow(origin, by);
         const next = at(event, id, kind);
+        origin.room?.show(tabs.indexOf(id), next?.index ?? tabs.indexOf(id));
         if (next?.target !== preview?.target || next?.edge !== preview?.edge || next?.index !== preview?.index) show(next);
       },
       onPointerUp(event) {
         if (start.current?.pointer !== event.pointerId) return;
         const next = moved.current && at(event, id, kind);
-        cancel();
-        if (next) drop(id, kind, next);
+        if (!next) return cancel();
+        beforeMove();
+        release(start.current);
+        drop(id, kind, next);
       },
       onLostPointerCapture: cancel,
       onClickCapture(event) {

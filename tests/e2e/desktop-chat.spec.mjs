@@ -641,6 +641,8 @@ test('CLI restores split order, keeps terminal shortcuts out of the PTY and sear
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * x, box.y + box.height * y, { steps: 12 });
     await expect(page.locator('.session-drops')).toHaveText(hint);
+    await expect(page.locator('.drag-held, .tile[data-lifted]')).toHaveCount(1);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
     if (hint === 'Split right') await page.screenshot({ path: test.info().outputPath('drop.png') });
     await page.mouse.up();
   };

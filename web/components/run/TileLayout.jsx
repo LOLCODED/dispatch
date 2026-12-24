@@ -3,7 +3,8 @@ import { useScrollShadow } from '@/lib/scroll-shadow';
 import { AnimatePresence, animate, motion, useIsPresent, useMotionValue, useReducedMotionConfig, useTransform } from 'motion/react';
 import { ArrowUpRight, Maximize2, Minimize2, PanelLeft, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
-import { ease, prefersReducedMotion, settle } from '@/lib/motion';
+import { glide, useGlide } from '@/lib/drag';
+import { settle } from '@/lib/motion';
 
 const tileMotion = { initial: { opacity: 0, x: 24 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: 24 } };
 const liftDistance = 4;
@@ -45,24 +46,19 @@ function tileAt(x, y, except) {
   return element?.dataset.tile ?? null;
 }
 
-function settleBack(element, from) {
-  if (!from || prefersReducedMotion()) return;
-  element.animate([{ translate: from }, { translate: '0px 0px' }], { duration: 220, easing: `cubic-bezier(${ease.join(',')})` });
-}
-
-function useTileDrag(onSwap) {
-  const [drag, setDrag] = useState({ tile: null, target: null });
+function useTileDrag(container, onSwap) {
+  const [drag, setDrag] = useState({ tile: null, target: null }), beforeMove = useGlide(container, 'data-tile');
   const stopRef = useRef(null);
   useEffect(() => () => stopRef.current?.(false), []);
   const start = (event, tile) => {
     if (event.button !== 0 || event.target.closest('button')) return;
     const element = event.currentTarget.closest('[data-tile]'), bounds = element.getBoundingClientRect();
     const origin = { x: event.clientX, y: event.clientY };
-    let lifted = false, target = null;
+    let by = null, target = null;
     const move = moveEvent => {
       const dx = moveEvent.clientX - origin.x, dy = moveEvent.clientY - origin.y;
-      if (!lifted && Math.hypot(dx, dy) < liftDistance) return;
-      lifted = true;
+      if (!by && Math.hypot(dx, dy) < liftDistance) return;
+      by = { x: dx, y: dy };
       element.style.transformOrigin = `${origin.x - bounds.left}px ${origin.y - bounds.top}px`;
       element.style.translate = `${dx}px ${dy}px`;
       target = tileAt(moveEvent.clientX, moveEvent.clientY, tile);
@@ -72,13 +68,14 @@ function useTileDrag(onSwap) {
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', cancel); window.removeEventListener('keydown', key);
       stopRef.current = null;
-      const from = element.style.translate;
+      const swap = drop && target;
+      if (swap) beforeMove();
       element.style.translate = '';
       setDrag({ tile: null, target: null });
-      if (drop && target) onSwap(tile, target);
-      else settleBack(element, from);
+      if (swap) onSwap(tile, target);
+      else if (by) glide(element, by);
     };
-    const up = () => stop(lifted);
+    const up = () => stop(true);
     const cancel = () => stop(false);
     const key = keyEvent => { if (keyEvent.key === 'Escape') { keyEvent.preventDefault(); stop(false); } };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
@@ -106,8 +103,7 @@ function Tile({ tile, index, hidden, count, tiles, layout, drag, focusMode, full
   useScrollShadow(body);
   const area = index === 0 ? { gridColumn: 1, gridRow: `1 / span ${Math.max(1, count - 1)}` } : { gridColumn: 3, gridRow: index };
   const focus = () => { if (layout.focused !== tile) layout.setFocused(tile); };
-  const state = drag.tile === tile ? 'is-lifted' : drag.target === tile ? 'is-drop-target' : '';
-  return <motion.section {...tileMotion} data-tile={tile} style={hidden ? { display: 'none' } : area} className={`tile tile-${tile} ${index === 0 ? 'is-primary' : ''} ${layout.focused === tile && count > 1 ? 'is-focused' : ''} ${state} ${className}`} aria-label={title}
+  return <motion.section {...tileMotion} data-tile={tile} style={hidden ? { display: 'none' } : area} className={`tile tile-${tile} ${index === 0 ? 'is-primary' : ''} ${layout.focused === tile && count > 1 ? 'is-focused' : ''} ${drag.target === tile ? 'is-drop-target' : ''} ${className}`} data-lifted={drag.tile === tile || undefined} aria-label={title}
     onPointerEnter={focusMode === 'hover' ? focus : undefined} onPointerDown={focus} onFocus={focus}>
     {(count > 1 || full) && !bare && <TileBar tile={tile} hide={tiles[tile].hide} detach={tiles[tile].detach} title={title} icon={icon} primary={index === 0} full={full} fullKey={fullKey} layout={layout} drag={drag}/>}
     <div ref={body} className="tile-body">{(present || tile !== 'terminal') && render()}</div>
@@ -115,7 +111,7 @@ function Tile({ tile, index, hidden, count, tiles, layout, drag, focusMode, full
 }
 
 export function TileLayout({ tiles, layout, compact, focusMode, stroke = true, fullKey }) {
-  const container = useRef(null), drag = useTileDrag(layout.swap);
+  const container = useRef(null), drag = useTileDrag(container, layout.swap);
   const shown = layout.full ? [layout.full] : compact ? layout.visible.slice(0, 1) : layout.visible;
   // Keep the draft, transcript scroll and open evidence in the mounted chat
   // when a narrow display can only show the terminal.

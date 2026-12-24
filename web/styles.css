@@ -442,9 +442,8 @@ a.board-title:hover { text-decoration:underline; text-underline-offset:4px; text
 .tile { transition:scale .16s, box-shadow .16s, border-radius .16s; }
 .tiles.is-dragging, .tiles.is-dragging * { cursor:grabbing !important; user-select:none; }
 .tiles.is-dragging .tile { background:var(--background); }
-.tile.is-lifted { z-index:6; scale:.97; border-radius:5px; pointer-events:none; box-shadow:0 0 0 1px var(--border), 0 18px 44px -12px rgb(0 0 0 / .45); }
-.tile.is-lifted::after { display:none; }
-.tiles .tile.is-drop-target::after { display:block; box-shadow:inset 0 0 0 2px var(--primary); background:color-mix(in srgb, var(--primary) 10%, transparent); }
+.tile[data-lifted] { border-radius:5px; }
+.tiles .tile.is-drop-target::after { display:block; box-shadow:inset 0 0 0 2px var(--primary); background:var(--drop-tint); }
 .tile-title { display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--muted-foreground); }
 .tile-actions { display:flex; opacity:0; transition:opacity .12s; }
 .tile:hover .tile-actions, .tile:focus-within .tile-actions { opacity:1; }
