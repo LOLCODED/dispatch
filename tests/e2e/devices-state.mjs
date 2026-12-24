@@ -65,7 +65,7 @@ export const needsClone = sentChat(ids.clone, { title: 'Update the pricing page'
 export const workflows = [
   { id: 'w1', key: null, runsOn: 'server', place: 'Shed', here: false, zone: 'Europe/London', scope: 'Global', problem: null, policy: { source: 'check', id: 'c1', workspaceId: 'all', mode: 'active', trigger: 'schedule', notify: 'attention', times: ['07:30'], prompt: 'Look for failed payments since yesterday', success: 'List each one with its cause.' } },
 ];
-export const sharedProfile = { state: 'connected', origin: shedOrigin, name: 'Work laptop', syncedAt: ago(0), waiting: 0, problem: null, stored: 'Work', device: 'd1', workflows, threads: [threadOf(storedTurns), threadOf([changedTurn]), threadOf([laptopTurn], { latest: { id: laptopTurn.id, device: 'd1', deviceName: 'Work laptop', status: 'ready', finishedAt: laptopTurn.finishedAt, here: true } })],
+export const sharedProfile = { state: 'connected', origin: shedOrigin, name: 'Work laptop', synced: true, waiting: 0, problem: null, stored: 'Work', device: 'd1', workflows, threads: [threadOf(storedTurns), threadOf([changedTurn]), threadOf([laptopTurn], { latest: { id: laptopTurn.id, device: 'd1', deviceName: 'Work laptop', status: 'ready', finishedAt: laptopTurn.finishedAt, here: true } })],
   openOn: [{ id: 'd1', name: 'Work laptop', online: true, seen: now }, { id: 'd2', name: 'Home PC', online: false, seen: now - 26 * 60 * minute }] };
 export const clientDevices = extra => ({ self: { name: 'Work laptop', account: 'work', staysOn: false, reach: 'off', runs: 'off', connections: [{ id: 'github', name: 'GitHub', icon: null, on: true }], profiles: [] }, nearby: [], servers: [shed], chats: [running], profiles, joining: null, asks: [], ...extra });
 

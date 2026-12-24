@@ -252,7 +252,7 @@ export class Servers {
     return this.list().map(({ origin, last }) => {
       const { online = false, seen = null, problem = null, revoked = false, me, server = {}, asks = [], profiles = last?.profiles ?? [] } = this.known.get(origin) ?? {};
       const opened = new Set(here.filter(profile => profile.keptOn === origin).map(profile => profile.remote));
-      return { origin, online, seen, problem, revoked, access: [], runs: 'off', ...last, ...(me && { access: me.access }), asks, ...server, name: this.nameOf(origin), profiles: profiles.map(profile => ({ ...profile, open: opened.has(profile.id) })) };
+      return { origin, online, seen: online ? null : seen, problem, revoked, access: [], runs: 'off', ...last, ...(me && { access: me.access }), asks, ...server, name: this.nameOf(origin), profiles: profiles.map(profile => ({ ...profile, open: opened.has(profile.id) })) };
     });
   }
 }

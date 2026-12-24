@@ -36,19 +36,25 @@ export function Link({ href, onClick, ...props }) {
   return <a href={href && there(href)} {...props} onClick={event => { onClick?.(event); if (!event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0 && !props.target && props.download === undefined && href.startsWith('/')) { event.preventDefault(); navigate(href); } }} />;
 }
 export function usePath() { const [path, setPath] = useState(pathNow); useEffect(() => { const update = () => setPath(pathNow()); window.addEventListener('popstate', update); return () => window.removeEventListener('popstate', update); }, []); return path; }
-const WorkspaceContext = createContext(null);
+const WorkspaceContext = createContext(null), redrawMs = 30_000;
 export function WorkspaceProvider({ children }) {
   const [state, setState] = useState({ runs: [], tasks: [], projects: [], labels: {} }), [loaded, setLoaded] = useState(false), [connected, setConnected] = useState(true);
   useEffect(() => {
-    let stopped = false, timer, pending = false;
+    let stopped = false, timer, pending = false, drawn = { at: 0 };
     const controller = new AbortController();
+    // A redraw of the whole app every two seconds is costly, but texts such as "5m ago" still have to move on.
+    const draw = result => {
+      const text = JSON.stringify(result), now = Date.now();
+      if (text === drawn.text && now - drawn.at < redrawMs) return;
+      drawn = { text, at: now }; setState(result);
+    };
     const refresh = async () => {
       clearTimeout(timer);
       if (stopped || pending) return;
       pending = true;
       try {
         const result = await api('/api/workspace', undefined, controller.signal);
-        if (!stopped) { if (!framed) receivePreferences(result.preferences); setState(result); setLoaded(true); setConnected(true); }
+        if (!stopped) { if (!framed) receivePreferences(result.preferences); draw(result); setLoaded(true); setConnected(true); }
       } catch { if (!stopped) setConnected(false); }
       finally { pending = false; if (!stopped) timer = setTimeout(refresh, document.hidden ? 10000 : 2000); }
     };

@@ -27,7 +27,7 @@ const excerpt = (value, limit) => String(value ?? '').slice(0, limit);
 export class SyncService {
   collected = new Map();
   problem = null;
-  syncedAt = null;
+  synced = false;
 
   peers = null;
 
@@ -84,7 +84,7 @@ export class SyncService {
       if (this.active) { await this.profile.apply(); await this.levelLibrary(); }
       if (config && !this.settled) this.remember({ settled: true });
       this.workflows = this.active ? await this.profile.list() : [];
-      Object.assign(this, { problem: null, syncedAt: new Date().toISOString(), delay: this.everyMs });
+      Object.assign(this, { problem: null, synced: true, delay: this.everyMs });
     } catch (error) {
       if (this.config?.origin !== config?.origin) return;
       this.problem = { message: error.message, revoked: Boolean(error.revoked) };
@@ -231,7 +231,7 @@ export class SyncService {
     this.config = null;
     rmSync(this.path, { force: true });
     this.collected.clear();
-    Object.assign(this, { problem: null, syncedAt: null, delay: this.everyMs, peers: null });
+    Object.assign(this, { problem: null, synced: false, delay: this.everyMs, peers: null });
   }
 
   // Before this copy is deleted. A device that is off cannot prevent that when it is forced.
@@ -293,7 +293,7 @@ export class SyncService {
   status() {
     if (!this.config) return { state: this.keeping ? 'kept' : 'local' };
     const { origin, name } = this.config;
-    return { state: this.problem ? 'problem' : 'connected', origin, name, syncedAt: this.syncedAt, waiting: this.records.pending, problem: this.problem };
+    return { state: this.problem ? 'problem' : 'connected', origin, name, synced: this.synced, waiting: this.records.pending, problem: this.problem };
   }
 
   overview() {

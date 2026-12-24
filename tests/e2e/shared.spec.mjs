@@ -8,7 +8,7 @@ const turns = [
 ];
 const thread = { id: 'a1', chat: 'a1', forkOf: null, named: false, filed: false, decided: false, title: 'Late banner on invoices', pinned: false, settled: false, project: { name: 'AB#9999', ticket: 'AB#9999', title: null }, repositories: ['billing'], turnIds: ['a1', 'a2'],
   latest: { id: 'a2', device: 'd1', deviceName: 'Work laptop', status: 'ready', finishedAt: at(9), here: false } };
-const connected = { state: 'connected', origin: 'https://sync.example.test', name: 'Home PC', syncedAt: at(10), waiting: 0, problem: null, threads: [thread] };
+const connected = { state: 'connected', origin: 'https://sync.example.test', name: 'Home PC', synced: true, waiting: 0, problem: null, threads: [thread] };
 
 async function seeded(page, request, shared) {
   const original = await (await request.get('/api/workspace')).json();

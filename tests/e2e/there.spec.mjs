@@ -6,7 +6,7 @@ test.use({ httpCredentials: { username: 'desktop', password: 'test' } });
 // A server in its own process and a computer connected to it, both with the real app.
 async function twoDevices(access = [home, 'run', 'manage']) {
   const undo = [], t = { after: step => undo.unshift(step) }, server = await serverProcess(t), laptop = await computer(t, server, 'Laptop');
-  await laptop.join(access); await laptop.keep(); await laptop.until(async () => (await laptop.shared()).syncedAt, 'level');
+  await laptop.join(access); await laptop.keep(); await laptop.until(async () => (await laptop.shared()).synced, 'level');
   return { server, laptop, there: `http://127.0.0.1:${server.port}`, here: `http://127.0.0.1:${laptop.http.address().port}`, end: async () => { for (const step of undo) await step(); } };
 }
 

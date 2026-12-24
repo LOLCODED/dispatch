@@ -59,7 +59,7 @@ test('a profile moves to a server, opens on another computer, and moves back wit
   assert.notEqual(first.id, primaryId);
   const moved = await move(pc, origin);
   assert.equal(moved.status, 200, JSON.stringify(moved.body));
-  await pc.until(async () => { const shared = await pc.shared(); return shared.syncedAt && shared.waiting === 0; }, 'everything is sent');
+  await pc.until(async () => { const shared = await pc.shared(); return shared.synced && shared.waiting === 0; }, 'everything is sent');
   await pc.until(async () => (await names(pc)).includes('Work'), 'it is listed there');
   const { profiles: [offered] } = (await pc.devices()).servers[0], [current] = (await pc.devices()).profiles;
   assert.deepEqual([offered.name, offered.open, current.keptOn, current.remote], ['Work', true, origin, offered.id]);
@@ -89,7 +89,7 @@ test('a computer that opened a moved profile is told, and keeps its copy', slow,
   await pc.join(['manage']);
   await move(pc, origin);
   assert.deepEqual(appProfiles(server.dir).map(({ id, name }) => [id, name]), [[unused.id, 'Personal']]);
-  await pc.until(async () => (await pc.shared()).syncedAt && (await pc.shared()).waiting === 0, 'sent');
+  await pc.until(async () => (await pc.shared()).synced && (await pc.shared()).waiting === 0, 'sent');
   await pc.until(async () => (await names(pc)).length === 1, 'listed');
   await laptop.join([(await pc.devices()).servers[0].profiles[0].id]);
   await laptop.keep();
@@ -133,7 +133,7 @@ test('a code from the server’s own terminal lets the first computer approve th
 
 test('projects travel with a profile, with their repositories where those exist, and so do renames and removals', slow, async t => {
   const server = await serverProcess(t), pc = await computer(t, server, 'PC'), laptop = await computer(t, server, 'Laptop');
-  for (const device of [pc, laptop]) { await device.join([primaryId, 'run']); await device.keep(); await device.until(async () => (await device.shared()).syncedAt, 'level'); }
+  for (const device of [pc, laptop]) { await device.join([primaryId, 'run']); await device.keep(); await device.until(async () => (await device.shared()).synced, 'level'); }
   const groups = device => device.http.devices.live.settingsRegistry.get('desktop.workspaces'), save = (device, value) => device.http.devices.live.settingsRegistry.set('desktop.workspaces', value);
   const [repository] = pc.http.devices.live.savedProjects(), id = 'a0000000-0000-4000-8000-000000000001';
   await save(pc, [{ id, name: 'Music', projectIds: [repository.id] }]);

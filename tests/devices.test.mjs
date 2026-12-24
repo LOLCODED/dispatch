@@ -119,8 +119,10 @@ test('a chat about a repository that only the server has starts there', slow, as
 
 test('two computers on one stored profile see and stop each other’s server chats; another profile sees nothing', slow, async t => {
   const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), tablet = await computer(t, server, 'Tablet'), other = await computer(t, server, 'Other');
-  for (const device of [laptop, tablet]) { assert.equal((await device.join([home, 'run'])).status, 200); await device.keep(); await device.until(async () => (await device.shared()).syncedAt, 'level'); }
+  for (const device of [laptop, tablet]) { assert.equal((await device.join([home, 'run'])).status, 200); await device.keep(); await device.until(async () => (await device.shared()).synced, 'level'); }
   await other.join(['run']);
+  const read = async () => JSON.stringify((await tablet.call('/api/workspace')).body);
+  await tablet.until(async () => { const before = await read(); await new Promise(resolve => setTimeout(resolve, 200)); return before === await read(); }, 'nothing changes while nothing happens, so the page is not redrawn');
   const { id } = await laptop.send('hold together');
   await tablet.until(async () => (await tablet.chat(id))?.from === 'Laptop', 'the tablet sees it');
   assert.equal(await other.chat(id), undefined);
@@ -133,7 +135,7 @@ test('two computers on one stored profile see and stop each other’s server cha
 
 test('a chat started on the server is live on the computers that opened its profile, with what it shows, and they can steer it', slow, async t => {
   const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), other = await computer(t, server, 'Other');
-  await laptop.join([home, 'run']); await laptop.keep(); await laptop.until(async () => (await laptop.shared()).syncedAt, 'level'); await other.join(['run']);
+  await laptop.join([home, 'run']); await laptop.keep(); await laptop.until(async () => (await laptop.shared()).synced, 'level'); await other.join(['run']);
   const { id } = await server.tell({ ask: 'hold the first look', project: true }), html = `<p>Two looks</p><!--${'x'.repeat(1_900_000)}-->`, { id: page } = await server.tell({ show: id, html });
   const seen = await laptop.until(async () => { const chat = await laptop.chat(id); return chat?.progress.run.shown?.length && chat; }, 'the laptop sees it with its page');
   assert.deepEqual([seen.from, seen.repository, seen.watch, seen.progress.phase, seen.progress.run.shown[0].caption], ['Shed', 'player', false, 'running', 'Pick one']);
@@ -172,7 +174,7 @@ test('the page of a chat on a server is passed on only to a device that may mana
 
 test('a chat working on a computer is seen on the server that keeps the profile, and only steered where it runs', slow, async t => {
   const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), tablet = await computer(t, server, 'Tablet');
-  for (const device of [laptop, tablet]) { await device.join([home, 'run']); await device.keep(); await device.until(async () => (await device.shared()).syncedAt, 'level'); }
+  for (const device of [laptop, tablet]) { await device.join([home, 'run']); await device.keep(); await device.until(async () => (await device.shared()).synced, 'level'); }
   const run = await laptop.live.create({ input: 'hold and think here', kind: 'answer' }, { director: true });
   const chat = await laptop.until(async () => (await server.tell({ chats: true })).chats.find(item => item.id === run.id), 'the server sees it');
   assert.deepEqual([chat.device, chat.watch, chat.mine], ['Laptop', true, false]);
@@ -304,7 +306,7 @@ test('a computer opens the other device’s screen with its own approval, and lo
 const page = { title: 'Late invoices', html: '<p>Late</p>', reads: [] };
 const stored = async (t, access = [home, 'run'], options) => {
   const server = await serverProcess(t, options), laptop = await computer(t, server, 'Laptop'), tablet = await computer(t, server, 'Tablet');
-  for (const device of [laptop, tablet]) { await device.join(access); await device.keep(); await device.until(async () => (await device.shared()).syncedAt, 'level'); }
+  for (const device of [laptop, tablet]) { await device.join(access); await device.keep(); await device.until(async () => (await device.shared()).synced, 'level'); }
   return { server, laptop, tablet };
 };
 

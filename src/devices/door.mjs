@@ -105,7 +105,7 @@ export class Door {
     };
   }
 
-  openOn(profile) { return this.grants.opened(profile).map(item => ({ ...item, online: this.online(item) })); }
+  openOn(profile) { return this.grants.opened(profile).map(item => { const online = this.online(item); return { ...item, online, seen: online ? null : item.seen }; }); }
   async meet(device, profile) {
     this.grants.markOpened.run(device.id, this.mayOpen(device, profile), Date.now());
     return { me: { id: device.id, name: device.name, access: device.access.filter(item => permissions.includes(item)) }, server: { name: this.device.name }, stored: await this.service(profile).perform({ ...device, access: ['profile'] }, 'stored', {}), openOn: this.openOn(profile) };
