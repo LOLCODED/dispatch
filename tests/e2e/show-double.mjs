@@ -34,6 +34,7 @@ export async function showWork({ workspace, tools, onQuestion }) {
   writeFileSync(join(workspace, 'jump.mjs'), 'const gravity = 0.6;\n\nexport function jump(player, height) {\n  if (!player.grounded) return;\n  player.velocity = height;\n}\n');
   const result = await tools.call('dispatch_show', { items: [{ path: 'jump.mjs', lines: '3-6', caption: 'Where the jump is decided' }] });
   if (result.isError) throw new Error(result.content[0].text);
+  await tools.call('dispatch_show', { preview: true, items: [{ html: board }, { html: tuner }] });
   await onQuestion([
     { id: 'look', question: 'Which look should the whole game use?', options: [{ label: 'Warm canyon (Recommended)', description: 'Painted rock in one palette.', show: 'warm.png' }, { label: 'Cool canyon', description: 'More detail, less contrast.', show: 'cool.png' }] },
     { id: 'hud', question: 'Where should these go?', show: [{ html: board, caption: 'Drag them where you want them' }], options: [] },

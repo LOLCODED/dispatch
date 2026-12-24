@@ -64,7 +64,7 @@ export class DispatchToolCalls {
   async shownFor(run, tool, raw) {
     const result = raw instanceof ToolOutput ? raw.value : raw;
     if (tool.kind !== 'connector' || !Array.isArray(result?.show) || !this.live.shown) return raw;
-    const { show, ...rest } = result, told = await this.live.shown.call(run, { items: show.slice(0, 6) }).catch(error => `Not shown: ${error.message}`), value = { ...rest, shown: told };
+    const { show, ...rest } = result, told = await this.live.shown.showAll(run, show.slice(0, 6)).catch(error => `Not shown: ${error.message}`), value = { ...rest, shown: told };
     return raw instanceof ToolOutput ? new ToolOutput(value, raw.view) : value;
   }
   toolLabel(tool) { return tool.kind === 'connector' ? this.live.connectors.connectorOfTool(tool.name)?.name ?? 'Tool' : 'Tool'; }

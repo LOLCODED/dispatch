@@ -84,6 +84,27 @@ test('a page with problems goes back to the agent with its picture, twice at mos
   assert.deepEqual([(await show()).isError, (await show()).isError, run.artifacts.length, (await show()).isError], [true, false, 1, true]);
 });
 
+test('the agent looks at each version of a page before the operator sees it', async t => {
+  const { run, shown } = setup(t), picture = { type: 'image', data: 'x', mimeType: 'image/jpeg' }, one = { html: '<p>1</p>' }, two = { html: '<p>2</p>' };
+  shown.check = async () => ({ checked: true, problems: [], pictures: [picture] });
+  await assert.rejects(shown.call(run, { items: [one, two] }), error => /have not looked at it/.test(error.message) && error.content.length === 4);
+  assert.equal(run.artifacts?.length ?? 0, 0);
+  await shown.call(run, { items: [one, two] });
+  await shown.call(run, { items: [one], preview: true });
+  await shown.questions(run, [{ question: 'Which?', show: [one] }, { question: 'And?', show: [two] }]);
+  assert.equal(run.artifacts.length, 4);
+  await assert.rejects(shown.call(run, { items: [{ html: '<p>1, changed</p>' }] }), /have not looked at it/);
+  await shown.showAll(run, [{ html: '<p>from a connector</p>' }]);
+});
+
+test('a good page beside a bad one does not keep the chat stuck', async t => {
+  const { run, shown } = setup(t), items = [{ html: '<p>good</p>' }, { html: '<p>bad</p>' }];
+  shown.check = async text => ({ checked: true, problems: text.includes('bad') ? ['Text is cut off'] : [], pictures: [] });
+  for (const attempt of [1, 2]) await assert.rejects(shown.call(run, { items }), /cut off/, `attempt ${attempt}`);
+  await shown.call(run, { items });
+  assert.equal(run.artifacts.length, 2);
+});
+
 test('the check sees what a person could not see, read or press', { timeout: 60_000 }, async () => {
   const good = await checkPage('<h1>Two looks</h1><div class="grid"><div class="card">One</div><div class="card">Two</div></div><button class="primary">Use this</button>');
   assert.deepEqual([good.checked, good.problems, good.pictures.length], [true, [], 2]);

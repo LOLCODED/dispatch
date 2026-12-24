@@ -31,9 +31,13 @@ export async function checkPage(html, { look = run } = {}) {
   return { checked: true, problems: pageProblems(looks), pictures: looks.filter(view => view.shot).map(view => ({ type: 'image', data: view.shot, mimeType: 'image/jpeg' })) };
 }
 
+const unseen = 'Not shown yet, because you have not looked at it. This is the page in a chat and on a phone. Is the main thing first, does every piece read well, is anything crowded? Improve it, or call again to show it as it is.';
+const faulty = problems => `Not shown yet. dispatch opened the page unseen and found:\n- ${problems.join('\n- ')}\nFix these and call again. The pictures are the page in a chat and on a phone.`;
+
 export class PageRefused extends InputError {
-  constructor({ problems, pictures }) {
-    super(`Not shown yet. dispatch opened the page unseen and found:\n- ${problems.join('\n- ')}\nFix these and call again. The pictures are the page in a chat and on a phone.`);
-    this.content = [{ type: 'text', text: this.message }, ...pictures];
+  constructor(looks) {
+    const parts = looks.map(({ problems, pictures }) => ({ text: problems.length ? faulty(problems) : unseen, pictures }));
+    super(parts.map(part => part.text).join('\n\n'));
+    this.content = parts.flatMap(({ text, pictures }) => [{ type: 'text', text }, ...pictures]);
   }
 }

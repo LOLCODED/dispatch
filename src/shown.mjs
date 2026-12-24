@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { copyFile, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -64,23 +64,52 @@ const mentioned = /(?:^|[\s`'"(:])((?:~|\.{0,2})\/?[\w.@~+-][\w./@~+-]*\.(?:png|
 const filesIn = text => [...new Set([...String(text).matchAll(mentioned)].map(match => match[1]))].slice(0, 4);
 
 // Keeps a copy of what the agent wants the operator to see. The file's content never goes back to the agent, so this widens nothing it may read.
-export class Shown {
-  constructor(live, { check = checkPage } = {}) { this.live = live; this.check = check; this.refusals = new WeakMap(); }
+const fingerprint = text => createHash('sha256').update(text).digest('hex');
+const listed = show => (Array.isArray(show) ? show : []).slice(0, limits.items);
 
-  // A page with something hidden or broken goes back to the agent, at most twice in a row: then the operator sees it anyway.
-  async checked(run, text) {
-    const result = await this.check(text), refused = this.refusals.get(run) ?? 0;
-    if (!result.problems.length || refused >= 2) { this.refusals.delete(run); return; }
+function itemsIn({ show, options = [], question }) {
+  const items = [...listed(show), ...options.filter(option => option.show).map(option => ({ path: option.show }))];
+  return items.length ? items : filesIn(question).map(path => ({ path }));
+}
+
+export class Shown {
+  constructor(live, { check = checkPage } = {}) { this.live = live; this.check = check; this.refusals = new WeakMap(); this.seen = new WeakMap(); }
+
+  // The agent looks at each version of a page before the operator does, and one with something hidden or broken goes back to it.
+  // All pages of a call are judged together, before any is shown, and twice in a row at most, so a chat never gets stuck.
+  async judge(run, items) {
+    const refused = this.refusals.get(run) ?? 0, faults = [];
+    if (refused < 2) for (const text of await this.pagesIn(run, items)) {
+      const seen = this.hasSeen(run, text), result = await this.look(run, text);
+      if (result.problems.length || result.pictures.length && !seen) faults.push(result);
+    }
+    if (!faults.length) { this.refusals.delete(run); return; }
     this.refusals.set(run, refused + 1);
-    throw new PageRefused(result);
+    throw new PageRefused(faults);
   }
+
+  hasSeen(run, text) { return this.seen.get(run)?.has(fingerprint(text)) ?? false; }
+
+  async look(run, text) {
+    const result = await this.check(text);
+    this.seen.set(run, (this.seen.get(run) ?? new Set()).add(fingerprint(text)));
+    return result;
+  }
+
+  // A page that cannot be read is left out here: showing it gives the reason.
+  async pagesIn(run, items) {
+    const sources = await Promise.all(items.map(item => this.source(run, item).catch(() => null)));
+    return [...new Set(sources.filter(source => source?.extension === '.html').map(source => source.text))];
+  }
+
+  async source(run, item) { return typeof item?.html === 'string' ? this.page(item.html) : this.file(run, item ?? {}); }
 
   async preview(run, items) {
     const content = [];
     for (const item of items) {
-      const { extension, text } = typeof item?.html === 'string' ? await this.page(item.html) : await this.file(run, item ?? {});
+      const { extension, text } = await this.source(run, item);
       if (extension !== '.html') throw new InputError('Only pages have a preview.');
-      const { checked, problems, pictures } = await this.check(text);
+      const { checked, problems, pictures } = await this.look(run, text);
       content.push({ type: 'text', text: !checked ? 'This device has no browser to look at the page with.' : `Only you see this: the page in a chat and on a phone. ${problems.length ? `Fix:\n- ${problems.join('\n- ')}` : 'dispatch found nothing hidden or broken.'} Look at it as the operator will: is the main thing first, does every piece read well, is anything crowded?` }, ...pictures);
     }
     return { content };
@@ -90,6 +119,12 @@ export class Shown {
     if (guide === true) return pageGuide;
     if (!Array.isArray(items) || !items.length || items.length > limits.items) throw new InputError(`Give 1 to ${limits.items} items to show.`);
     if (preview === true) return this.preview(run, items);
+    await this.judge(run, items);
+    return this.showAll(run, items);
+  }
+
+  // Also what a connector uses: its page is not the agent's to improve.
+  async showAll(run, items) {
     const kept = [];
     for (const item of items) kept.push(await this.keep(run, item));
     return `Shown to the operator: ${kept.map(item => item.name).join(', ')}.`;
@@ -97,10 +132,11 @@ export class Shown {
 
   // An unusable picture must not cost the operator the question, so it is told to the agent only when it asked for it by name.
   async questions(run, questions) {
+    await this.judge(run, questions.flatMap(itemsIn));
     const result = [];
     for (const { show, ...question } of questions) {
       const shows = [], options = [];
-      for (const item of (Array.isArray(show) ? show : []).slice(0, limits.items)) shows.push((await this.keep(run, item, { asked: true })).id);
+      for (const item of listed(show)) shows.push((await this.keep(run, item, { asked: true })).id);
       for (const { show: path, ...option } of question.options ?? []) options.push(path ? { ...option, showId: (await this.keep(run, { path, caption: option.label.replace(/\s*\(recommended\)/i, '') }, { asked: true })).id } : option);
       const named = shows.length || options.some(option => option.showId) ? [] : filesIn(question.question);
       for (const path of named) { const kept = await this.keep(run, { path }, { asked: true }).catch(() => null); if (kept) shows.push(kept.id); }
@@ -112,8 +148,7 @@ export class Shown {
   async keep(run, item, { asked = false } = {}) {
     const kept = shownIn(run);
     if (kept.length >= limits.kept) throw new InputError('This chat already shows as many things as it can keep.', 409);
-    const source = typeof item?.html === 'string' ? await this.page(item.html) : await this.file(run, item ?? {});
-    if (source.extension === '.html') await this.checked(run, source.text);
+    const source = await this.source(run, item);
     if (kept.reduce((sum, artifact) => sum + artifact.size, 0) + source.size > limits.keptBytes) throw new InputError('This chat has no room for more files. Show something smaller.', 409);
     const id = randomUUID(), folder = this.live.browserEvidence.directory(run), path = join(folder, id + source.extension);
     await mkdir(folder, { recursive: true });
