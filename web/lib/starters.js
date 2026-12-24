@@ -10,7 +10,7 @@ export function onOpenStarter(open) {
 }
 
 // Another device this computer may manage that can start something this one cannot.
-export const startersElsewhere = (servers, own) => servers.filter(server => server.online && server.access.includes('manage')).flatMap(server => (server.connections ?? [])
+export const startersElsewhere = (servers, own) => servers.filter(server => !server.revoked && server.access.includes('manage')).flatMap(server => (server.connections ?? [])
   .filter(({ id, starter }) => starter && !own.some(item => item.id === id)).map(({ id, starter }) => ({ id, label: starter, server })));
 
 // The message waits in the box. A draft that was already there stays above it.

@@ -6,7 +6,7 @@ import { syncVersion } from '../sync/keeper.mjs';
 import { SyncRemote } from '../sync/remote.mjs';
 import { appProfiles, serversPath } from './app-profiles.mjs';
 
-const intervalMs = 5000, activeMs = 1500, slowestMs = 60_000;
+const intervalMs = 5000, activeMs = 1500, slowestMs = 20_000, missesAllowed = 4;
 const read = row => row && { ...row, uncertain: Boolean(row.uncertain), body: JSON.parse(row.body), progress: row.progress ? JSON.parse(row.progress) : null };
 const over = phase => ['done', 'failed'].includes(phase);
 
@@ -79,8 +79,8 @@ export class Servers {
     const servers = this.list();
     this.others = this.others.filter(item => servers.some(server => server.origin === item.origin));
     await Promise.all(servers.map(server => this.meet(server)));
-    const busy = this.rows().length > 0 || this.others.length > 0 || Boolean(this.sync.config && this.runs.own.views().length), reached = servers.some(server => this.known.get(server.origin)?.online);
-    this.delay = busy && reached ? Math.min(activeMs, this.everyMs) : reached ? this.everyMs : Math.min(this.delay * 2, slowestMs);
+    const busy = this.rows().length > 0 || this.others.length > 0 || Boolean(this.sync.config && this.runs.own.views().length), states = servers.map(server => this.known.get(server.origin)), reached = states.some(state => state?.online), unsure = states.some(state => state?.online && state.problem);
+    this.delay = unsure || busy && reached ? Math.min(activeMs, this.everyMs) : reached ? this.everyMs : Math.min(this.delay * 2, slowestMs);
   }
 
   async meet(server) {
@@ -95,9 +95,14 @@ export class Servers {
       await this.follow(server);
     } catch (error) {
       if (!error.status) throw error;
-      this.known.set(origin, { ...before, online: false, problem: error.message, revoked: Boolean(error.revoked) });
+      this.known.set(origin, { ...before, online: this.mayBeBack(before, error), problem: error.message, revoked: Boolean(error.revoked) });
     }
   }
+
+  // A restart or a moment of bad network is not a device that is off, so what it offers stays in place for a while.
+  mayBeBack(before, error) { return Boolean(before?.online) && error.status === 502 && Date.now() - before.seen < this.everyMs * missesAllowed; }
+  // Until it was asked once, a device that worked before counts as there.
+  isOnline(origin) { return this.known.get(origin)?.online ?? Boolean(this.find(origin)?.last); }
 
   // What was last known, so a server that is off is still named and offered after a restart here.
   rememberServer(origin, { me, server: { name, runs, account, providers, connections, staysOn }, profiles }) {
@@ -240,9 +245,9 @@ export class Servers {
   }
 
   chats() {
-    const own = this.recentRows.all(Date.now() - 7 * 86_400_000).map(read).map(row => ({ id: row.id, origin: row.origin, device: this.nameOf(row.origin), online: Boolean(this.known.get(row.origin)?.online), state: row.state, uncertain: row.uncertain,
+    const own = this.recentRows.all(Date.now() - 7 * 86_400_000).map(read).map(row => ({ id: row.id, origin: row.origin, device: this.nameOf(row.origin), online: this.isOnline(row.origin), state: row.state, uncertain: row.uncertain,
       chat: row.thread, title: row.body.title, input: row.body.input, createdAt: row.createdAt, progress: row.progress, repository: row.body.repository?.name ?? null, project: row.body.project, mine: true }));
-    const elsewhere = [...this.others, ...this.runs.visitors.list()].map(({ origin = null, chat, title, input, createdAt, from, device, watch = false, project = null, repository = null, ...progress }) => ({ id: progress.id, origin, device: device ?? this.nameOf(origin), online: !origin || Boolean(this.known.get(origin)?.online), state: 'sent', uncertain: false,
+    const elsewhere = [...this.others, ...this.runs.visitors.list()].map(({ origin = null, chat, title, input, createdAt, from, device, watch = false, project = null, repository = null, ...progress }) => ({ id: progress.id, origin, device: device ?? this.nameOf(origin), online: !origin || this.isOnline(origin), state: 'sent', uncertain: false,
       chat, title, input, createdAt, from, project, repository, progress, mine: false, watch }));
     return [...own, ...elsewhere];
   }
@@ -250,7 +255,7 @@ export class Servers {
   overview() {
     const here = appProfiles(this.engine.dataDir);
     return this.list().map(({ origin, last }) => {
-      const { online = false, seen = null, problem = null, revoked = false, me, server = {}, asks = [], profiles = last?.profiles ?? [] } = this.known.get(origin) ?? {};
+      const { online = this.isOnline(origin), seen = null, problem = null, revoked = false, me, server = {}, asks = [], profiles = last?.profiles ?? [] } = this.known.get(origin) ?? {};
       const opened = new Set(here.filter(profile => profile.keptOn === origin).map(profile => profile.remote));
       return { origin, online, seen: online ? null : seen, problem, revoked, access: [], runs: 'off', ...last, ...(me && { access: me.access }), asks, ...server, name: this.nameOf(origin), profiles: profiles.map(profile => ({ ...profile, open: opened.has(profile.id) })) };
     });

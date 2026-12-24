@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { there } from '@/lib/there.mjs';
+import { followEvents } from '@/lib/event-stream';
 import { api, preference, savePreference } from '@/lib/workspace';
 
 export function useRunStream(id) {
   const [update, setUpdate] = useState(null), [error, setError] = useState('');
   useEffect(() => {
-    const source = new EventSource(there(`/api/runs/${id}/events`));
-    source.onmessage = event => { try { setUpdate(JSON.parse(event.data)); } catch { setError('Could not read run update.'); } };
-    return () => source.close();
+    return followEvents(`/api/runs/${id}/events`, { onMessage: event => { try { setUpdate(JSON.parse(event.data)); } catch { setError('Could not read run update.'); } } });
   }, [id]);
   return { run: update?.id === id ? update : null, setRun: setUpdate, error };
 }

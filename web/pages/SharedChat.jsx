@@ -8,7 +8,7 @@ import { changesOf, RemoteDiff } from '@/components/devices/RemoteDiff';
 import { RemoteTurn } from '@/components/devices/RemoteTurn';
 import { IconButton } from '@/components/IconButton';
 import { TileLayout } from '@/components/run/TileLayout';
-import { Problem } from '@/components/ui/notice';
+import { Notice, Problem } from '@/components/ui/notice';
 import { manages, openScreen, refresh, serverOf, useDevices } from '@/lib/devices';
 import { submitOnShortcut } from '@/lib/keybinds.mjs';
 import { shortcutLabel, usePreferences } from '@/lib/preferences';
@@ -101,23 +101,23 @@ function Opened({ chat, sent }) {
 }
 
 // Exactly the page that device shows for this chat, because it is the same one.
-function ThereChat({ origin, run, title }) {
+function ThereChat({ origin, run, title, server }) {
   const [src] = useState(() => frameOf(origin, `/chat/${run}`));
   useEffect(() => {
     const leave = event => navigate(event.detail);
     window.addEventListener(leaveEvent, leave);
     return () => window.removeEventListener(leaveEvent, leave);
   }, []);
-  return <main className="there-chat"><iframe title={title} src={src} allow="fullscreen; clipboard-write; microphone; gamepad; autoplay"/></main>;
+  return <main className="there-chat">{!server.online && <Notice kind="note" placement="bar" title={`${server.name} is not answering.`}>This page catches up by itself once it is back.</Notice>}<iframe title={title} src={src} allow="fullscreen; clipboard-write; microphone; gamepad; autoplay"/></main>;
 }
 
-// Where the chat has its own page now: the device it runs on, or the one that ran its latest turn. It stays once it is open.
+// Where the chat has its own page now: the device it runs on, or the one that ran its latest turn. It stays once it is open, also while that device is away.
 function useOwnPage({ chat, sent, devices }) {
   const open = useRef(null), last = sent.at(-1), run = last ? last.progress?.run?.id : chat?.latest.id, origin = last ? last.origin : chat && serverOf(chat.latest.device, devices);
   const server = devices.servers.find(item => item.origin === origin), ready = run && server?.online && server.pages && manages(server) && !last?.watch;
   if (ready && open.current?.origin !== origin) open.current = { origin, run };
-  else if (server && !server.online || last && last.origin !== open.current?.origin) open.current = ready ? { origin, run } : null;
-  return open.current;
+  else if (last && last.origin !== open.current?.origin) open.current = ready ? { origin, run } : null;
+  return open.current && { ...open.current, server };
 }
 
 export function SharedChat({ id }) {

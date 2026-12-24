@@ -28,6 +28,7 @@ import { connectionStates, setupStep } from './connectors/setup.mjs';
 import { providerStates, withUserPrograms } from './provider-setup.mjs';
 import { hostSetup } from './devices/host-setup.mjs';
 import { Door, DoorLink, visits } from './devices/door.mjs';
+import { openEventStream } from './event-stream.mjs';
 import { thereRoute } from './devices/there.mjs';
 import { LocalCopies } from './devices/local-copies.mjs';
 import { Library, libraryRoute } from './library/library.mjs';
@@ -545,7 +546,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (livePath && req.method === 'GET' && livePath[2] === 'diff') return json(res, 200, await live.diff(livePath[1]));
       if (livePath && req.method === 'GET' && livePath[2] === 'events') {
         engine.get(livePath[1]);
-        res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
+        openEventStream(res);
         let previous = '';
         const send = () => { const run = engine.get(livePath[1]), snapshot = JSON.stringify([run, handoffView(run, live)]); if (snapshot !== previous) { previous = snapshot; res.write(`data: ${JSON.stringify(viewRun(run))}\n\n`); } };
         send(); const timer = setInterval(send, 500);

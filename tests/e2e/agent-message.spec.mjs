@@ -53,3 +53,11 @@ test('A finished task with things left says its result once, then asks one quest
   await summaryCard.getByRole('button', { name: 'Do them now' }).scrollIntoViewIfNeeded();
   if (process.env.QUIRK_SHOTS) { await expect(page.locator('.reveal')).toHaveCount(0); await page.screenshot({ path: `${process.env.QUIRK_SHOTS}/finished-with-things-left.png` }); }
 });
+
+test('An answer being written sits where it stays once it is done', { tag: '@ui' }, async ({ page, request }) => {
+  await page.setViewportSize({ width: 1900, height: 900 });
+  await opened(page, request, run({ status: 'implementing', finishedAt: null, streamingMessage: 'The form works.' }));
+  const left = async part => Math.round((await main(page).locator(part).first().boundingBox()).x), writing = await left('.streaming-message'), column = await left('.agent-pulse, .history-turn');
+  expect(Math.abs(writing - column)).toBeLessThanOrEqual(2);
+  expect(writing).toBeGreaterThan(300);
+});

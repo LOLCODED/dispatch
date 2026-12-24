@@ -79,6 +79,7 @@ Every icon that is a control or carries meaning says what it is on hover and on 
 
 ## Search and choices
 
+- `followEvents` in `web/lib/event-stream.js` is the only way to open a live stream. It opens it again after a restart and reports only an interruption that lasts.
 - `SearchInput` is the only search field. `ListControls` adds sorting and `Pager` adds pages.
 - `OptionList` when each choice needs its own explanation or size, such as what to delete.
 - `Select` for a short list, `SearchSelect` for a long one or several choices, `Switch` for on or off.
@@ -89,6 +90,7 @@ Every icon that is a control or carries meaning says what it is on hover and on 
 
 - A profile is what you are working on. It uses the round person icon and sits at the bottom of the sidebar.
 - A device is where a chat runs. It uses the laptop or server icon and sits beside the message box, as the only pill-shaped control there.
+- On another device’s own screen the picker still says where you are and how to choose another device. Nothing about devices disappears without a word: a device that misses a few checks keeps its place, and one that is away is named with what happens next.
 - Never use one word for the other. A profile is "kept on" a device. Say "this computer" and the device's name, not "local", "remote", "shared" or "stored".
 - `Qr` in `components/ui/qr.jsx` draws one-time links, always dark on white.
 

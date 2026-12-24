@@ -8,6 +8,7 @@ import { workspaceOf } from './workspaces.mjs';
 import { TerminalProfiles } from './terminal-profiles.mjs';
 import { shellDirectories } from './shell-directories.mjs';
 import { terminal } from './catalog.mjs';
+import { openEventStream } from './event-stream.mjs';
 import { installerFor } from './provider-setup.mjs';
 import { providerName } from './providers.mjs';
 
@@ -159,7 +160,7 @@ export class Terminals {
   stream(ids, res, multiplex = true) {
     if (multiplex && (!ids.length || ids.length > 40 || new Set(ids).size !== ids.length || !ids.every(id => /^[a-f0-9-]{1,64}$/.test(id))))
       throw new InputError('Choose up to 40 distinct terminals.');
-    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    openEventStream(res);
     res.write(': attached\n\n');
     const attached = new Map(), pending = new Set();
     // Each frame is a complete snapshot. Coalesce output under backpressure

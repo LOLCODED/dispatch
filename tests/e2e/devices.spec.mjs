@@ -554,3 +554,12 @@ for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone'
     await page.keyboard.press('ControlOrMeta+Enter');
     await expect.poll(() => calls.find(([url]) => url === '/api/devices/chats')?.[1]).toMatchObject({ origin: shedOrigin, projectId: 'elsewhere:aa', input: 'Make the canyon deeper' });
   });
+
+test('A device’s own screen says where chats run and how to choose another device', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await openDevices(page, request, { devices: { ...clientDevices({ servers: [], chats: [] }), server: { name: 'Shed', origin: shedOrigin } }, shared: { state: 'local' } });
+  await visit(page, '/');
+  await page.getByRole('button', { name: 'Runs on Shed. Why?' }).click();
+  await expect(page.getByRole('menu')).toContainText('You are on Shed’s own screen');
+  await expect(page.getByRole('menu')).toContainText('Open dispatch on your own computer to choose where a chat runs.');
+  await page.screenshot({ path: testInfo.outputPath('own-screen.png'), animations: 'disabled' });
+});

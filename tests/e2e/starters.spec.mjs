@@ -64,3 +64,12 @@ test('a starter another device has is offered here and opens that device', { tag
   await expect.poll(() => page.evaluate(() => window.openedAddress)).toContain('/pair?show=starter');
   await expect(page.getByRole('button', { name: /on Den/ })).toHaveCount(0);
 });
+
+test('a starter on a device that is off stays listed and says why it cannot start', { tag: '@ui' }, async ({ page, request }) => {
+  const kit = { id: 'kit', name: 'Starter Kit', on: true, state: 'ready', added: true, starter: 'New sketch' };
+  await openDevices(page, request, { devices: clientDevices({ servers: [{ ...shed, online: false, connections: [kit] }] }) });
+  await page.goto('/');
+  const entry = page.getByRole('button', { name: 'New sketch on Shed' });
+  await expect(entry).toBeDisabled();
+  await expect(entry).toHaveAttribute('title', 'Shed is offline');
+});

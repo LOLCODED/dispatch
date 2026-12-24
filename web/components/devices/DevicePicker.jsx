@@ -4,6 +4,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { MissingConnection } from './Connections';
 import { DeviceIcon } from './DeviceIcon';
 import { accountText, lastSeen, useDevices } from '@/lib/devices';
+import { framed } from '@/lib/there.mjs';
 import { navigate } from '@/lib/workspace';
 import './devices.css';
 
@@ -15,10 +16,26 @@ function Option({ device, name, detail, chosen, onChoose }) {
 
 const serverDetail = server => server.online ? accountText(server) : `${lastSeen(server.seen)}. A chat waits until it is back.`;
 
-// Where the next message runs. It stays hidden until there is more than one place to choose from.
+// On another device's own screen there is nothing to choose, so it says where you are and how to choose.
+function DeviceHere({ device }) {
+  const where = framed ? `This chat is on ${device.name}` : `You are on ${device.name}’s own screen`;
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm" className="device-picker" data-server aria-label={`Runs on ${device.name}. Why?`} title={where}>
+      <DeviceIcon device={device}/><span>{device.name}</span><ChevronDown aria-hidden="true"/>
+    </Button></DropdownMenuTrigger>
+    <DropdownMenuContent align="start" className="device-menu">
+      <DropdownMenuLabel>{where}</DropdownMenuLabel>
+      <Option device={device} name={device.name} detail={framed ? 'Its next messages run there too' : 'Chats started here run here'} chosen onChoose={() => {}}/>
+      <DropdownMenuSeparator/>
+      <p className="device-hint">{framed ? 'Start a new chat to choose another device.' : 'Open dispatch on your own computer to choose where a chat runs.'}</p>
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
+// Where the next message runs. It stays hidden while this computer is the only place there is.
 export function DevicePicker({ value, onChange, disabled }) {
-  const { usable } = useDevices(), server = usable.find(item => item.origin === value);
-  if (!usable.length) return null;
+  const { usable, self, server: here } = useDevices(), server = usable.find(item => item.origin === value);
+  if (!usable.length) return here ? <DeviceHere device={{ ...here, staysOn: self.staysOn }}/> : null;
   const name = server?.name ?? 'This computer';
   return <DropdownMenu>
     <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm" className="device-picker" disabled={disabled} data-server={Boolean(server) || undefined} data-offline={server && !server.online || undefined} aria-label={`Runs on ${name}. Change device`} title={server ? `Runs on ${name} · ${serverDetail(server)}` : 'Runs on this computer'}>

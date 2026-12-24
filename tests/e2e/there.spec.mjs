@@ -57,3 +57,22 @@ test('Settings stay with the computer that shows the page', { tag: '@ui' }, asyn
     expect((await (await context.request.get(`${there}/api/workspace`)).json()).preferences.values['appearance.theme']).toBe('light');
   } finally { await end(); }
 });
+
+test('An open chat stays while its device is away, says so, and catches up by itself', { tag: '@ui' }, async ({ context }, testInfo) => {
+  const { server, laptop, here, end } = await twoDevices();
+  try {
+    const { id } = await server.tell({ ask: 'hold the build', project: true }); await laptop.until(async () => (await laptop.chat(id))?.progress.run, 'the laptop sees it');
+    const page = await context.newPage(); await page.setViewportSize({ width: 1280, height: 800 }); await page.goto(`${here}/shared/${id}`);
+    const chat = page.frameLocator('.there-chat iframe'), away = page.getByText('Shed is not answering.');
+    await expect(chat.locator('.run-state')).toBeVisible();
+    await expect(away).toHaveCount(0);
+    await server.kill();
+    await expect(away).toBeVisible();
+    await expect(chat.locator('main.run-page')).toContainText('hold the build');
+    await page.screenshot({ path: testInfo.outputPath('away.png'), animations: 'disabled' });
+    server.release(); await server.start();
+    await expect(away).toHaveCount(0);
+    await expect(chat.getByRole('button', { name: /^Runs on Shed/ })).toHaveAttribute('title', 'This chat is on Shed', { timeout: 20_000 });
+    await expect(chat.locator('.run-state')).not.toContainText(/Implementing|Working/, { timeout: 20_000 });
+  } finally { await end(); }
+});

@@ -1,4 +1,4 @@
-import { there } from '@/lib/there.mjs';
+import { followEvents } from '@/lib/event-stream';
 import { Problem } from '@/components/ui/notice';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/workspace';
@@ -24,24 +24,24 @@ export function TerminalStream({ ids, children }) {
   const key = [...ids].sort().join(',');
   useEffect(() => {
     if (!key) return;
-    const source = new EventSource(there('/api/terminals/stream?ids=' + key));
-    source.onmessage = event => {
+    const each = action => () => stream.listeners.forEach(listener => listener[action]());
+    const stop = followEvents('/api/terminals/stream?ids=' + key, { onLost: each('lost'), onBack: each('back'), onMessage: event => {
       const { id, frame, exit } = JSON.parse(event.data);
       if (exit) refresh();
       else {
         stream.frames.set(id, frame);
         stream.listeners.get(id)?.update(frame);
       }
-    };
-    source.onerror = () => stream.listeners.forEach(listener => listener.error());
-    return () => { source.close(); stream.frames.clear(); };
+    } });
+    return () => { stop(); stream.frames.clear(); };
   }, [key]);
   return <Stream.Provider value={stream}>{children}</Stream.Provider>;
 }
 
 export function Screen({ session, onFrame, easyPaste = false }) {
   const [frame, setFrame] = useState(null),
-    [problem, setProblem] = useState('');
+    [problem, setProblem] = useState(''),
+    [away, setAway] = useState(false);
   const el = useRef(),
     queue = useRef(Promise.resolve());
   const stream = useContext(Stream);
@@ -52,17 +52,14 @@ export function Screen({ session, onFrame, easyPaste = false }) {
   }
   useEffect(() => {
     const update = value => { setFrame(value); setProblem(''); };
-    const error = () => setProblem('Reconnecting…');
-    let source;
+    const lost = () => setAway(true), back = () => setAway(false);
+    let stop;
     if (stream) {
-      stream.listeners.set(session.id, { update, error });
+      stream.listeners.set(session.id, { update, lost, back });
       if (stream.frames.has(session.id)) update(stream.frames.get(session.id));
     }
     else {
-      source = new EventSource(there(path));
-      source.onmessage = event => update(JSON.parse(event.data));
-      source.onerror = error;
-      source.addEventListener('exit', () => { source.close(); refresh(); });
+      stop = followEvents(path, { onMessage: event => update(JSON.parse(event.data)), onLost: lost, onBack: back, onExit: refresh });
     }
     if (el.current.closest('[data-focused=true]') && !document.activeElement?.matches('input, textarea, [contenteditable]'))
       el.current.focus({ preventScroll: true });
@@ -81,7 +78,7 @@ export function Screen({ session, onFrame, easyPaste = false }) {
     return () => {
       clearTimeout(timer);
       resize.disconnect();
-      source?.close();
+      stop?.();
       stream?.listeners.delete(session.id);
     };
   }, [path, session.status, stream]);
@@ -146,6 +143,7 @@ export function Screen({ session, onFrame, easyPaste = false }) {
         ))}
         {frame && !frame.hidden && <b style={{ left: frame.cursor[1] + 'ch', top: frame.cursor[0] * 19 }} />}
       </div>
+      {away && <p className="muted" role="status">Reconnecting…</p>}
       <Problem>{problem}</Problem>
       {session.result && <p>{session.result}</p>}
     </>
