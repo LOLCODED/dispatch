@@ -87,7 +87,7 @@ test('Home opens a full chat, keeps its turns above the composer and leaves CLI 
   await expect(history).toContainText(first.summary);
   await expect(history).toContainText(second.summary);
   await expect(history).not.toContainText('Historical evidence');
-  await expect(page.getByRole('link', { name: 'Open turn 1' })).toHaveAttribute('href', '/chat/a11');
+  await expect(page.getByRole('link', { name: 'Open turn 1' })).toHaveAttribute('href', '/chat/a11?turn');
   await expect(page.getByText('Ready for review', { exact: true })).toHaveCount(0);
   await expect(reply).toBeVisible();
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('chat-light.png') });
