@@ -153,6 +153,17 @@ export function plainMessage(text) {
   return [prose, question].filter(Boolean).join('\n\n');
 }
 
+const sentences = text => text.replace(/\s+/g, ' ').split(/(?<=[.!?][*_]*)\s+/);
+
+// The question a report ends on, before its notes. Somebody is waiting for that answer, whatever else the report lists.
+export function closingQuestion(text) {
+  const lines = readMessage(text).prose.split('\n'), notes = lines.findIndex(line => notesHeading.test(line));
+  const last = (notes < 0 ? lines : lines.slice(0, notes)).join('\n').trim().split(/\n\s*\n/).at(-1);
+  if (fence.test(last)) return null;
+  const asked = sentences(last).findLast(sentence => /\?[*_"')\]]*$/.test(sentence));
+  return asked ? clip(asked.replace(/\*\*|__/g, '').replace(listItem, '').trim(), limits.item) : null;
+}
+
 // For finding a message again: its words and those of its results, without how they were written down.
 export function searchableMessage(text) {
   const { prose, question, remaining, proofs } = readMessage(text);

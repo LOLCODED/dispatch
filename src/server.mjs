@@ -5,7 +5,7 @@ import { ticketCatalog, ticketSources } from './ticket-sources.mjs';
 // First, so an outdated Node.js stops with its version before any later module can fail obscurely.
 import './node-version.mjs';
 import { randomBytes } from 'node:crypto';
-import { firstLines, plainMessage } from './agent-message.mjs';
+import { firstLines, plainMessage, closingQuestion } from './agent-message.mjs';
 import { verifyEvent, verifyTicketEvent } from './review-events.mjs';
 import { workspaceOf } from './workspaces.mjs';
 import { ticketOf } from './chat-tickets.mjs';
@@ -121,7 +121,7 @@ function runSummary(run, live) {
     ...(live.engine.desktop && { director: run.director === true, readOnly: run.readOnly, sharedFrom: run.shared?.previous, workspaceId: run.scope?.id, ...ticketOf(live, run), preview: Boolean(run.stepSummary?.browser), hasChecks: Boolean(run.checks?.length || run.artifacts?.length || run.reviews?.length || run.delivery?.pr), worktree: Boolean(run.baseSha && !run.shadow && run.kind !== 'answer'), provider: run.provider, execution: run.execution, nextExecution: run.nextExecution, excerpt: reviewExcerpt(run), reviewOutcome: reviewOutcome(run), linkedBlockers: linkedBlockers(run) }),
     id: run.id, mode: run.mode, kind: run.kind ?? 'change', title: run.title, summary: workerSummary(run), request: cap(run.input, requestLength), status: run.status, projectId: run.projectId, project: { name: run.project?.name },
     ticketId: run.ticketId, taskId: run.taskId, createdAt: run.createdAt, startedAt: run.startedAt, finishedAt: run.finishedAt, previousRunId: run.previousRunId, supersededBy: run.supersededBy,
-    resumable: Boolean(run.sessionId), question: cap(run.question && plainMessage(run.question), 2000), plan: run.plan === true, remaining: run.remaining && { items: run.remaining.items.slice(0, 12), resolution: run.remaining.resolution ?? null }, networkAsk: run.networkAsk ?? null, pendingRequest: pendingRequest(run),
+    resumable: Boolean(run.sessionId), question: cap(run.question && plainMessage(run.question), 2000), plan: run.plan === true, remaining: run.remaining && { items: run.remaining.items.slice(0, 12), resolution: run.remaining.resolution ?? null, asks: closingQuestion(run.summary) }, networkAsk: run.networkAsk ?? null, pendingRequest: pendingRequest(run),
     reason: cap(plainMessage(run.events?.findLast(event => event.kind === run.status)?.message), 240) || undefined, insights: runInsights(run), ...handoffView(run, live), worktreeRemovedAt: run.worktreeRemovedAt, delivery: deliveryView(run.delivery),
     repositories: repositoriesView(run), landedRunIds: run.landing?.items.map(item => item.runId), pushes: Boolean(run.landing?.push), landed: run.landed && { pushed: run.landed.pushed === true }, resolvesConflicts: Boolean(run.mergeIn),
   };

@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button';
 import { askOf } from '@/lib/board.mjs';
 import { useBoardAction } from '@/lib/board-actions';
 import { navigate, terminal } from '@/lib/workspace';
+import { ShownList } from '@/components/run/Shown';
 import { remainingQuestion } from '@/lib/question.mjs';
+import { isShown, waitingIds } from '@/lib/shown.mjs';
 import { actionRequest } from '../../../src/network-ask.mjs';
 import { readMessage } from '../../../src/agent-message.mjs';
 import { reviewableChange, reviewChange, reviewChecks } from '../../../src/run-review.mjs';
@@ -31,7 +33,13 @@ function answerParts(run, text, headline) {
   return { lead, detail: paragraphs.join('\n\n') };
 }
 
-export function DecisionSummary({ entry, run, question, request, children }) {
+// What the agent made to be looked at stays in sight; only the way there is folded away.
+function ShownHere({ run, onAnswer, onOpen }) {
+  const waiting = waitingIds(run), artifacts = (run.artifacts ?? []).filter(artifact => isShown(artifact) && !waiting.has(artifact.id));
+  return artifacts.length > 0 && <ShownList runId={run.id} artifacts={artifacts} onAnswer={onAnswer} onOpen={onOpen}/>;
+}
+
+export function DecisionSummary({ entry, run, question, request, onAnswer, onOpenArtifact, children }) {
   const [expanded, expand] = useState(false);
   const { busy, error, send } = useBoardAction();
   const { latest, key, state } = entry;
@@ -41,7 +49,7 @@ export function DecisionSummary({ entry, run, question, request, children }) {
   const stopped = terminal.has(run.status);
   const actionable = stopped && !run.supersededBy && ['decision', 'review', 'awaiting'].includes(state);
   const outcome = latest.reviewOutcome;
-  const message = readMessage(run.summary), text = message.prose, leftover = ask.text === remainingQuestion && !question && !request;
+  const message = readMessage(run.summary), text = message.prose, leftover = ask.text === remainingQuestion && !question && !request, asks = Boolean(ask.text) && ask.text === latest.remaining?.asks;
   const headline = leftover ? '' : question?.question || (delivery ? ask.text : linked[0]) ||
     (outcome === 'incomplete' ? 'Review incomplete' : '') || (state === 'decision' && !request && ask.text);
   const failed = reviewChecks(run).filter(check => check.status === 'failed' && !check.accepted);
@@ -58,6 +66,7 @@ export function DecisionSummary({ entry, run, question, request, children }) {
     <div className="brand"><Logo/>dispatch</div>
     {headline && <h2>{headline}</h2>}
     {lead && <AgentText className="decision-lead">{lead}</AgentText>}
+    <ShownHere run={run} onAnswer={onAnswer} onOpen={onOpenArtifact}/>
     {linked.slice(1).map(item => <p key={item}>{item}</p>)}
     {!request && detail && detail !== headline && <AgentText>{detail}</AgentText>}
     <MessageResults message={message}/>
@@ -74,8 +83,8 @@ export function DecisionSummary({ entry, run, question, request, children }) {
         const next = await send('/api/runs/' + run.id + '/followup', { input: 'Retry the read-only review. Identify any evidence still missing.' });
         if (next?.id) navigate('/runs/' + next.id);
       }}>Retry review</Button>}
-      {!leftover && <Button size="sm" variant="secondary" disabled={busy} onClick={() => update('', { done: true })}>Mark done</Button>}
-      {!leftover && <Button size="sm" variant="ghost" disabled={busy} onClick={() => update('/pause', {})}>Later</Button>}
+      {!leftover && !asks && <Button size="sm" variant="secondary" disabled={busy} onClick={() => update('', { done: true })}>Mark done</Button>}
+      {!leftover && !asks && <Button size="sm" variant="ghost" disabled={busy} onClick={() => update('/pause', {})}>Later</Button>}
     </div>}
     <Problem>{error}</Problem>
     <details onToggle={event => expand(event.currentTarget.open)}>

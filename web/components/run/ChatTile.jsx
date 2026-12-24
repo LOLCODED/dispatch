@@ -95,13 +95,14 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const scroll = useFollowScroll(summary, run.id), [opening, setOpened] = useState(null), opened = currentVersion(opening, [run, ...history], useGuideChanges());
   const openFile = file => { setOpened(file); onRead?.(); };
   const earlier = [run, ...history].find(item => item.shared)?.shared.previous;
+  const answerPage = showComposer ? (text, data) => { attachAnswer(`run:${run.id}`, data); setDraft(text); composerRef?.current?.focus?.(); } : undefined;
   const transcript = <>{earlier && <EarlierTurns from={earlier}/>}
-    <RunHistory onSubChat={onSubChat} direct={direct} worklog={state.desktop && activity} device={earlier && state.shared?.name} run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity} onAnswer={showComposer ? (text, data) => { attachAnswer(`run:${run.id}`, data); setDraft(text); composerRef?.current?.focus?.(); } : undefined}/></>;
+    <RunHistory onSubChat={onSubChat} direct={direct} worklog={state.desktop && activity} device={earlier && state.shared?.name} run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity} onAnswer={answerPage}/></>;
   useScrollShadow(scroll.ref);
   return <OpenFileContext value={openFile}><div className="chat-tile" data-direct={direct || undefined}>
     {opened && <OpenedFile {...opened} waiting={Boolean(request) || asking} onBack={() => setOpened(null)}/>}
     <section inert={Boolean(opened)} ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
-      {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request}>{transcript}</DecisionSummary> : transcript}
+      {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request} onAnswer={answerPage} onOpenArtifact={onOpenArtifact}>{transcript}</DecisionSummary> : transcript}
       {run.streamingMessage && <StreamingMessage agent={direct ? 'dispatch' : agent} text={run.streamingMessage}/>}
       {!decisionElsewhere && <PendingDecision onContinue={onContinue} run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
       {done && <HandoffOutcome run={run}/>}

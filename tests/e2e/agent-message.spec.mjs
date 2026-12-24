@@ -113,3 +113,20 @@ test('Only a chat opened for questions says it is read only', { tag: '@ui' }, as
   await opened(page, request, run({ summary: 'The form works.', conversational: true, ownerAccess: false }));
   await expect(main(page).getByText('Read only', { exact: true })).toBeVisible();
 });
+
+test('A result that ends on a question asks it, with what was made for it in sight', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const asks = 'Which look do you want: A, B or a mix?', looks = { id: 'looks', name: 'looks.html', extension: '.html', mimeType: 'text/html', size: 400, source: 'shown', check: 'Shown by the agent', caption: 'Two looks', capturedAt: at(3) };
+  const summary = `Two looks are ready in the page above.\n\n- **A. Glass:** clear on a phone.\n- **B. Print:** loud.\n\n**${asks}** I will write your pick down, then ask before building.\n\nDISPATCH_REMAINING:\n- Read the store rules before publishing.`;
+  await page.route(`/api/runs/${id}/artifacts/looks*`, route => route.fulfill({ contentType: 'text/html', body: `<button onclick="parent.postMessage({dispatch:'shown',type:'answer',text:'A. Glass'},'*')">Pick A</button><script>parent.postMessage({dispatch:'shown',type:'ready'},'*')</script>` }));
+  await opened(page, request, run({ kind: 'change', summary, artifacts: [looks], remaining: { items: ['Read the store rules before publishing.'], resolution: null, asks }, baseSha: 'a', headSha: 'b', revision: 'c', workspace: '/work', branch: 'looks', attempt: 1 }));
+  const card = page.locator('.decision-summary');
+  await expect(card.getByRole('heading', { name: asks })).toBeVisible();
+  await expect(page.locator('.run-state')).toContainText('Needs decision');
+  await expect(card.getByText(/This is finished/)).toHaveCount(0);
+  await expect(card.getByRole('button', { name: /Do them now|Save for later|Skip them|Later/ })).toHaveCount(0);
+  await expect(card.getByRole('region', { name: 'Still to check' })).toContainText('Read the store rules');
+  await card.locator('iframe.shown-page').contentFrame().getByRole('button', { name: 'Pick A' }).click();
+  await expect(page.locator('.run-composer textarea')).toHaveValue('A. Glass');
+  await expect(page.locator('.reveal')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('asks.png'), animations: 'disabled' });
+});

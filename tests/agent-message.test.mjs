@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { firstLines, lastLines, plainMessage, readMessage, searchableMessage } from '../src/agent-message.mjs';
+import { closingQuestion, firstLines, lastLines, plainMessage, readMessage, searchableMessage } from '../src/agent-message.mjs';
 import { blockedOutcome } from '../src/cli-stream.mjs';
 import { reviewExcerpt } from '../src/director-control.mjs';
 import { changeFacts, describeChange } from '../src/change-summary.mjs';
@@ -100,4 +100,11 @@ test('only the shared reader looks for result lines, so no screen or message can
   const files = ['src', 'web'].flatMap(folder => readdirSync(join(root, folder), { recursive: true }).filter(name => /\.(?:mjs|jsx?)$/.test(name)).map(name => join(folder, name)));
   const reading = files.filter(name => /(?:\/\^|split\(\/|match\(\/|search\(\/|startsWith\(')[^\n]{0,40}DISPATCH_(?:PROOF|REMAINING|COMMIT|BLOCKED|\()/.test(readFileSync(join(root, name), 'utf8')) && !allowed.has(name));
   assert.deepEqual(reading, []);
+});
+
+test('the question a report ends on is found before its notes, and nothing else counts as one', () => {
+  const report = 'Three looks are ready.\n\n- **A. Glass:** clear.\n- **B. Print:** loud.\n\n**Which look do you want: A, B or a mix?** I will write it into `PLAN.md`, then ask before building.\n\nDISPATCH_REMAINING:\n- You: pick a look.\n\nNotes for next time:\n- Is this kept?';
+  assert.equal(closingQuestion(report), 'Which look do you want: A, B or a mix?');
+  assert.equal(closingQuestion('Done in v1.2. Should `PLAN.md` be the only copy?'), 'Should `PLAN.md` be the only copy?');
+  for (const text of ['', 'Done.', 'Why did it fail? The key was missing.\n\nIt works now.', 'See https://example.com/?a=1 for more.', '```\nready?\n```']) assert.equal(closingQuestion(text), null, text);
 });

@@ -142,3 +142,9 @@ test('a task shows the worker summary once one exists and keeps the typed reques
   assert.equal(byKey.q1.title, 'a question');
   assert.deepEqual([byKey['task-t'].title, byKey['task-t'].request], ['Saved', 'Saved\nbody text']);
 });
+
+test('a finished task that ends on a question asks that, not what to do with work left over', () => {
+  const remaining = { items: ['Try a phone'], resolution: null }, asked = askOf(run('r', 'ready', { resumable: true, remaining: { ...remaining, asks: 'Which look?' } }));
+  assert.deepEqual([asked.kind, asked.text, asked.options], ['followup', 'Which look?', []]);
+  assert.deepEqual(askOf(run('r', 'ready', { remaining: { ...remaining, asks: null } })).options.map(option => option.label), ['Do them now', 'Save for later', 'Skip them']);
+});

@@ -330,6 +330,7 @@ test('the brief keeps operator-only steps out of blocked options', async t => {
   const run = await live.create({ projectId: project.id, input: 'Change the value' }); await settle(engine, run);
   assert.match(prompts[0], /two or three numbered options you can act on \("1\. Option — why"\), recommended first; operator-only steps go above\./);
   assert.match(prompts[0], /Steps only the operator can take \(access, networks, settings\) are no reason to block: finish the rest\. After DISPATCH_REMAINING: list work left unbuilt and operator steps, one per line\./);
+  assert.match(prompts[0], /the operator must choose, ask instead of guessing or ending: /);
 });
 
 test('a worker question persists, releases its slot, and resumes with the snapshotted model and fresh checks', async t => {
