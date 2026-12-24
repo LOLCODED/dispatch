@@ -8,6 +8,7 @@ import { attachAnswer } from '@/components/run/Shown';
 import { RunHistory } from '@/components/RunHistory';
 import { EarlierTurns } from '@/components/chats/ElsewhereTurns';
 import { Decision } from '@/components/Decision';
+import { PausedBar, pausedByRestart } from '@/components/run/PausedBar';
 import { composerMode, RunComposer } from '@/components/run/RunComposer';
 import { AgentPulse } from '@/components/run/AgentPulse';
 import { runningAppUrl } from '@/components/run/AppFrame';
@@ -82,7 +83,8 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const asking = asksQuestion(run, request, question);
   const showComposer = !run.supersededBy && !request && !asking && Boolean(!done || run.sessionId || draft.trim());
   const { state } = useWorkspace(), entry = useTaskEntry(run.id), landing = entry?.landing;
-  const summary = Boolean(state.desktop && !decisionElsewhere && entry?.latest.id === run.id &&
+  const paused = Boolean(state.desktop) && pausedByRestart(run);
+  const summary = Boolean(state.desktop && !paused && !decisionElsewhere && entry?.latest.id === run.id &&
     (request || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
   const scroll = useFollowScroll(summary);
@@ -102,7 +104,8 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
     <AnimatePresence>{!summary && !scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
     {(run.supersededBy || showComposer) && <div className="run-dock">
       {run.supersededBy && <Button variant="outline" asChild><Link href={`/runs/${run.supersededBy}`}>Back to the chat<ArrowUpRight aria-hidden="true"/></Link></Button>}
-      {showComposer && <RunComposer onContinue={onContinue} key={run.id} run={run} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} onUpdate={onUpdate}/>}
+      {paused && <PausedBar run={run}/>}
+      {showComposer && <RunComposer paused={paused} onContinue={onContinue} key={run.id} run={run} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} onUpdate={onUpdate}/>}
     </div>}
   </div>;
 }

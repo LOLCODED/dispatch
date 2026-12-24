@@ -50,7 +50,7 @@ function SubmitButton({ mode, command, question, disabled }) {
   return <IconButton type="submit" variant="default" label={label} icon={icon} disabled={disabled}/>;
 }
 
-export function RunComposer({ run, question, draft, setDraft, composerRef, onUpdate, onContinue }) {
+export function RunComposer({ run, question, draft, setDraft, composerRef, onUpdate, onContinue, paused = false }) {
   const pendingModel = useRef(null);
   const field = useId(), hint = field + '-hint';
   const [dictating, listen] = useState(false);
@@ -59,7 +59,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
   const { state } = useWorkspace(), { keybinds } = usePreferences(), command = question ? null : parseCommand(draft);
   const { busy, error, setError, perform, question: choice, setQuestion } = useAction(), drop = useReferenceDrop(setDraft);
   const attachments = useAttachments(`run:${run.id}`, setError), reading = attachments.documents.reading;
-  const mode = composerMode(run), locked = mode === 'handoff', canSend = mode === 'followup' || mode === 'interrupt', suggestion = mode === 'followup' && !(state.desktop && run.kind === 'answer') ? suggestedReply(run) : null;
+  const mode = composerMode(run), locked = mode === 'handoff', canSend = mode === 'followup' || mode === 'interrupt', suggestion = mode === 'followup' && !paused && !(state.desktop && run.kind === 'answer') ? suggestedReply(run) : null;
   const movable = state.desktop && mode === 'followup' && !question;
   const conversation = state.desktop && run.kind === 'answer' && mode === 'followup';
   const [preview, setPreview] = useState(null), [lookup, setLookup] = useState(null);
@@ -119,7 +119,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
     {preview && <ActionPreview result={preview} lookup={lookup} dismiss={() => setPreview(null)}/>}
     <form onSubmit={submit} onPaste={attachments.pasted.paste} className={`composer run-composer ${drop.over ? 'is-drop-target' : ''}`} {...drop.handlers}>
     <label className="sr-only" htmlFor={field}>{question ? 'Your answer' : 'Continue this ticket'}</label>
-    <CommandTextarea ref={composerRef} id={field} value={draft} accent={!question} onChange={change} onKeyDown={keys} placeholder={conversation ? 'Reply to dispatch…' : suggestion ?? placeholders[mode]} aria-describedby={suggestion ? hint : undefined} maxLength={12000} rows={2} disabled={locked}/>
+    <CommandTextarea ref={composerRef} id={field} value={draft} accent={!question} onChange={change} onKeyDown={keys} placeholder={conversation ? 'Reply to dispatch…' : paused ? 'Or say what to do instead…' : suggestion ?? placeholders[mode]} aria-describedby={suggestion ? hint : undefined} maxLength={12000} rows={2} disabled={locked}/>
     <AttachmentList attachments={attachments} busy={busy}/>
     {forget && <ForgetCard query={forget.query} matches={forget.matches} projects={state.projects} onDone={() => { setForget(null); setDraft(''); }}/>}
     {canPreview && lookup && choice?.kind === 'connection' && <div className="composer-actions">{choice.candidates.map(item =>

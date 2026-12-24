@@ -17,7 +17,7 @@ export class Engine {
       if (run.status === 'queued') this.event(run, 'recovery', 'Server restarted. Still queued; it had not started.');
       else if (!terminal.has(run.status)) {
         run.status = 'interrupted'; run.finishedAt = new Date().toISOString();
-        this.event(run, 'recovery', 'Server restarted. Run stopped for inspection; no automatic replay or publication.');
+        this.event(run, 'recovery', 'Paused when dispatch restarted. Nothing was replayed or published.');
       }
     }
     this.store.save();
@@ -109,7 +109,7 @@ export class Engine {
     this.stopping = true;
     for (const close of this.live?.clients ?? []) close();
     clearTimeout(this.queueHold);
-    for (const run of this.runs) if (!terminal.has(run.status) && (run.status !== 'queued' || this.active.has(run.id))) this.transition(run, 'interrupted', 'Server stopped. Inspect evidence and dispatch a fresh run to continue.');
+    for (const run of this.runs) if (!terminal.has(run.status) && (run.status !== 'queued' || this.active.has(run.id))) this.transition(run, 'interrupted', 'Paused when dispatch restarted.');
     for (const { controller } of this.active.values()) controller.abort();
     await Promise.allSettled([...this.active.values()].map(x => x.promise));
     this.store.flush();

@@ -65,3 +65,23 @@ test('A chat is one page: an earlier turn leads to the latest, and its sub-chats
   await page.getByRole('link', { name: 'Back to the chat' }).click();
   await expect(page).toHaveURL(/\/chat\/aa2$/);
 });
+
+for (const [size, viewport, colorScheme] of [['wide', { width: 1200, height: 800 }, 'dark'], ['phone', { width: 390, height: 820 }, 'light']]) test(`A chat paused by a restart keeps its page and offers Continue (${size})`, { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const said = 'I am moving the wall behind the plaza, which leaves room for a crowd.';
+  const paused = { ...base, id: 'ab1', title: 'Redo the start', input: 'Can we redo the start?', status: 'interrupted', events: [{ id: 'e', at, kind: 'message', message: said }, { id: 'i', at, kind: 'interrupted', message: 'Paused when dispatch restarted.' }], summary: said };
+  const next = { ...base, id: 'ab2', title: 'Redo the start', input: 'Continue.', status: 'implementing', previousRunId: 'ab1' }, sent = [];
+  await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme });
+  await show(page, request, [paused]);
+  await page.route('/api/runs/ab1/followup', route => { sent.push(route.request().postDataJSON().input); route.fulfill({ status: 201, json: next }); });
+  await page.goto('/chat/ab1');
+  const chat = page.getByLabel('Task conversation');
+  await expect(chat).toContainText('Can we redo the start?');
+  await expect(chat).toContainText('room for a crowd');
+  await expect(page.locator('.paused-bar')).toContainText('Paused when dispatch restarted');
+  await expect(page.getByRole('button', { name: 'Mark done' })).toHaveCount(0);
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`paused-${size}.png`) });
+  await expect(page.getByPlaceholder('Or say what to do instead…')).toBeVisible();
+  await page.locator('.paused-bar').getByRole('button', { name: 'Continue' }).click();
+  await expect(page).toHaveURL(/\/chat\/ab2$/);
+  expect(sent).toEqual(['Continue.']);
+});
