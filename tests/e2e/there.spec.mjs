@@ -23,7 +23,9 @@ for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone'
       const frame = away.frameLocator('.there-chat iframe'), pages = [own.locator('main.run-page'), frame.locator('main.run-page')];
       for (const main of pages) await expect(main.frameLocator('iframe.shown-page').getByText('Two looks')).toBeVisible();
       const names = main => main.locator('.run-heading, .run-body').getByRole('button').evaluateAll(items => items.map(item => item.getAttribute('aria-label') || item.textContent));
-      expect(await names(pages[1])).toEqual(await names(pages[0]));
+      const where = 'Runs on Shed. Why?', framed = await names(pages[1]);
+      expect(framed).toContain(where);
+      expect(framed.filter(name => name !== where)).toEqual(await names(pages[0]));
       const box = async main => { const { x, y, width, height } = await main.boundingBox(); return [x, y, width, height].map(Math.round); };
       expect(await box(pages[1])).toEqual(await box(pages[0]));
       await own.screenshot({ path: testInfo.outputPath(`there-${size}.png`) }); await away.screenshot({ path: testInfo.outputPath(`here-${size}.png`) });
