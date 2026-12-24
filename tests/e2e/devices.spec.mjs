@@ -535,3 +535,22 @@ for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone'
     await main.getByRole('button', { name: 'Send answer' }).click();
     await expect.poll(() => calls.filter(([kind]) => kind === 'act').at(-1)?.[1].answers).toEqual({ look: 'Clean' });
   });
+
+for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]])
+  test(`A new chat starts from a project whose repository only the server has (${size})`, { tag: '@ui' }, async ({ page, request }, testInfo) => {
+    await page.setViewportSize(viewport);
+    const thread = { ...sharedProfile.threads[0], project: null, filed: false, settled: true, repositories: ['player'] }, player = { id: 'elsewhere:aa', name: 'player', remote: 'example.com/team/player', origins: [shedOrigin] };
+    const { calls } = await openDevices(page, request, { devices: clientDevices({ chats: [] }), shared: { ...sharedProfile, threads: [thread], repositories: [player] } });
+    await page.goto('/');
+    if (size === 'phone') await page.getByRole('link', { name: 'Chats', exact: true }).click();
+    const section = page.locator('.chat-list').getByRole('region', { name: 'player' }).filter({ visible: true });
+    await section.getByRole('button', { name: 'player', exact: true }).hover();
+    await section.getByRole('button', { name: 'New chat in player' }).click();
+    await expect(composer(page).locator('.choice-note')).toHaveText('player');
+    await expect(composer(page).getByRole('button', { name: /^Runs on Shed/ })).toBeVisible();
+    expect(await fits(page)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`new-there-${size}.png`) });
+    await composer(page).getByRole('textbox').first().fill('Make the canyon deeper');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect.poll(() => calls.find(([url]) => url === '/api/devices/chats')?.[1]).toMatchObject({ origin: shedOrigin, projectId: 'elsewhere:aa', input: 'Make the canyon deeper' });
+  });

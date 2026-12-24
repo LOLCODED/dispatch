@@ -106,6 +106,17 @@ test('a removed computer can start nothing more and its running chats stop', slo
   assert.equal((await server.runs()).length, 1);
 });
 
+test('a chat about a repository that only the server has starts there', slow, async t => {
+  const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'); await laptop.join([home, 'run']); await laptop.keep();
+  laptop.live.projects.splice(0); laptop.engine.store.save();
+  const [player] = await laptop.until(async () => { const { repositories } = await laptop.shared(); return repositories?.length && repositories; }, 'the laptop knows where it is');
+  assert.deepEqual([player.name, player.origins], ['player', [origin]]);
+  const { status, body } = await laptop.call('/api/devices/chats', { origin: origin, input: 'Explain the player', kind: 'answer', projectId: player.id }); assert.equal(status, 201, JSON.stringify(body));
+  await over(laptop, body.id);
+  const thread = await laptop.until(async () => (await laptop.shared()).threads.find(item => item.id === body.chat), 'the answer arrives'); assert.deepEqual(thread.repositories, ['player']);
+  assert.equal((await laptop.call('/api/devices/chats', { origin: origin, input: 'Gone', projectId: 'elsewhere:none' })).status, 409);
+});
+
 test('two computers on one stored profile see and stop each other’s server chats; another profile sees nothing', slow, async t => {
   const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), tablet = await computer(t, server, 'Tablet'), other = await computer(t, server, 'Other');
   for (const device of [laptop, tablet]) { assert.equal((await device.join([home, 'run'])).status, 200); await device.keep(); await device.until(async () => (await device.shared()).syncedAt, 'level'); }

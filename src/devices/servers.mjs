@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { InputError } from '../engine.mjs';
-import { keeperId, syncVersion } from '../sync/keeper.mjs';
+import { syncVersion } from '../sync/keeper.mjs';
 import { SyncRemote } from '../sync/remote.mjs';
 import { appProfiles, serversPath } from './app-profiles.mjs';
 
@@ -223,8 +223,7 @@ export class Servers {
   holderOf(run) {
     const open = [...this.others.filter(item => !item.watch), ...this.rows().map(row => ({ origin: row.origin, run: row.progress?.run }))].find(item => item.run?.id === run);
     if (open) return open.origin;
-    const place = this.sync.records.get('turn', run)?.device, origin = place === keeperId ? this.sync.config?.origin : place?.startsWith(`${keeperId}:`) ? place.slice(keeperId.length + 1) : null;
-    return this.find(origin)?.origin ?? null;
+    return this.find(this.sync.originOf(this.sync.records.get('turn', run)?.device))?.origin ?? null;
   }
   file({ origin, ...input }) { return this.remote(this.usable(origin)).call('file', { ...input, profile: this.sync.identity.ensure().id }); }
 

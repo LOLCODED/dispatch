@@ -100,7 +100,8 @@ test('a contributed board queues one verified change and opens its run tile', { 
     await dragsAcross(page, 'Sample ticket');
     await page.route('/api/workspace', async route => route.fulfill({ json: { ...await (await route.fetch()).json(), desktop: true } }));
     await page.reload();
-    if (await page.locator('iframe[title="Sample ticket"]').count() === 0) await page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Sample ticket' }).click();
+    const toggle = page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Sample ticket' });
+    if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click();
     await expect(tile.getByText('Ticket 701')).toBeVisible();
     await fillsItsTile(page, 'Sample ticket');
   } finally {

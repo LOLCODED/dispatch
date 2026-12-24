@@ -43,12 +43,13 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   const draftKey = workspaceId ? 'desk.draft.' + workspaceId : 'desk.draft';
   const [input, write] = useState(() => preference(draftKey));
   const savedModel = usePreference('composer.model');
-  const [projectId, project] = useState(() => { const asked = new URLSearchParams(location.search).get('repository'); return state.projects.some(p => p.id === asked) ? asked : 'auto'; }),
+  const devices = useDevices(), { away } = devices;
+  const [projectId, project] = useState(() => { const asked = new URLSearchParams(location.search).get('repository'); return [...state.projects, ...away].some(p => p.id === asked) ? asked : 'auto'; }),
     [mode, setMode] = useState('auto'),
     [access, setAccess] = useState(''),
     [model, setModel] = useState(() => savedModel?.model ? savedModel : null);
   const pendingModel = useRef(null);
-  const devices = useDevices(), [device, setDevice] = useState(''), server = devices.usable.find(item => item.origin === device), placed = useRef(false);
+  const [device, setDevice] = useState(''), server = devices.usable.find(item => item.origin === device), placed = useRef(false);
   const chooseDevice = value => { placed.current = true; setDevice(value); setModel(value ? null : savedModel?.model ? savedModel : null); fail(''); }, usual = usualDevice(devices, projectId);
   useEffect(() => { if (usual && !placed.current) chooseDevice(usual); }, [usual]);
   const [busy, setBusy] = useState(false),
@@ -72,7 +73,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   const [dictating, listen] = useState(false);
   const [speechError, setSpeechError] = useState('');
   const attachments = useAttachments(draftKey, fail);
-  const selected = state.projects.find((p) => p.id === projectId);
+  const selected = state.projects.find((p) => p.id === projectId), placedAway = away.find(item => item.id === projectId);
   const effectiveAccess = access || (['worktrees', 'full'].includes(selected?.access) ? selected.access : state.accessMode);
   const elevated = effectiveAccess === 'full' && !['answer', 'search'].includes(mode);
   const models = (server ? server.models : state.modelCatalog?.models) ?? [];
@@ -282,7 +283,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         {mode !== 'search' && <AttachButton attachments={attachments} disabled={busy}/>}
         {reply && current && <RunModel key={current.id} run={current} disabled={busy || waiting}
           flushRef={pendingModel} onError={fail} onUpdate={refresh}/>}
-        {!reply && mode !== 'search' && <DevicePicker value={device} disabled={busy} onChange={chooseDevice}/>}
+        {!reply && mode !== 'search' && <DevicePicker value={device} disabled={busy} onChange={value => { if (placedAway && !placedAway.origins.includes(value)) project('auto'); chooseDevice(value); }}/>}
         {!reply && <Popover.Root open={advanced} onOpenChange={options}>
           <Popover.Trigger type="button" aria-label="Options" title={mode === 'search' ? 'Search history' : details + ' · Options'}>
             <SlidersHorizontal size={16}/>
@@ -315,6 +316,8 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
                   if (e.target.value.startsWith(starterPrefix)) { openStarter(e.target.value.slice(starterPrefix.length)); return; }
                   setConnection(undefined);
                   project(e.target.value);
+                  const next = away.find(item => item.id === e.target.value);
+                  if (next && !next.origins.includes(device)) chooseDevice(next.origins[0]);
                   setAccess('');
                   ask(null);
                   show(null);
@@ -326,6 +329,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
                     {p.name}
                   </option>
                 ))}
+                {away.map(item => <option key={item.id} value={item.id}>{item.name} · {devices.usable.find(server => server.origin === item.origins[0])?.name}</option>)}
                 {(state.starters ?? []).map(({ id, label }) => <option key={id} value={starterPrefix + id}>{label}…</option>)}
               </SearchSelect>
               <ModelPicker label="Model" title={details} models={models} value={model} disabled={busy}
@@ -357,12 +361,12 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
           </Popover.Content></Popover.Portal>
         </Popover.Root>}
         {!reply && mode !== 'search' && <>
-          {selected && <span className="choice-note" title={selected.name}>{selected.name}</span>}
+          {(selected ?? placedAway) && <span className="choice-note" title={(selected ?? placedAway).name}>{(selected ?? placedAway).name}</span>}
           {model && mode !== 'auto' && <span className="choice-note" title={details}>{displayModel}</span>}
           {elevated ? <span className="access-warning"><ShieldAlert size={15}/>Full access</span> :
             access && mode !== 'answer' && <span className="choice-note">{access === 'home' ? 'Home sandbox' : 'Worktrees only'}</span>}
         </>}
-        {!reply && mode !== 'search' && input.trim() && <button type="button" disabled={busy || dictating || attachments.documents.reading}
+        {!reply && !placedAway && mode !== 'search' && input.trim() && <button type="button" disabled={busy || dictating || attachments.documents.reading}
           aria-label="Save task" title="Save task for later" onClick={() => send({ input, kind: 'save', projectId, connectionId, execution: model ?? 'auto' })}><Bookmark size={16}/></button>}
         <span className="compose-space"/>
         <Dictate disabled={busy} onBusy={listen} onError={setSpeechError} onText={text => {
@@ -424,7 +428,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
           </div>
         </section>
       )}
-      {!reply && mode !== 'search' && <DeviceNote value={device} projects={projectId ? [projectId] : []}/>}
+      {!reply && mode !== 'search' && <DeviceNote value={device} projects={projectId ? [projectId] : []} remotes={placedAway && [placedAway.remote]}/>}
       <Problem>{speechError}</Problem>
       {error && (
         <p role="alert">

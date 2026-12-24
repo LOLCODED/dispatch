@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Check, Ellipsis, FolderPlus, Pencil, Plus, Settings
 import { ChatRow, NameField } from './ChatRow';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useDevices } from '@/lib/devices';
 import { deleteProject, moveSection, newChat, openProject, updateProject } from '@/lib/chat-list';
 import { preference, savePreference } from '@/lib/workspace';
 
@@ -54,6 +55,7 @@ function SettledChats({ chats, ...row }) {
 
 export function ChatSection({ section, projects, currentKey, filtering, update }) {
   const [collapsed, toggle] = useCollapsed(section.id), [limit, setLimit] = useState(firstRows), [renaming, rename] = useState(false);
+  const { away } = useDevices(), placed = section.elsewhere && away.find(item => item.name === section.name);
   const closed = collapsed && !filtering, project = Boolean(section.projectIds);
   const kept = section.chats.filter((chat, index) => filtering || index < limit || chat.needs || chat.working || chat.key === currentKey);
   const hidden = section.chats.length - kept.length, chips = !project || section.ticket || section.repositories.length > 1 || !section.projectIds.length;
@@ -61,9 +63,9 @@ export function ChatSection({ section, projects, currentKey, filtering, update }
     <header {...(project && !renaming ? dragProps(section, projects) : {})}>
       {renaming ? <NameField initial={section.name} label="Project name" onSave={name => updateProject(section.id, { name })} onClose={() => rename(false)}/> : <>
         <button type="button" className="chat-heading" aria-expanded={!closed} onClick={toggle}><strong>{section.name}</strong><small>{summary(section, closed)}</small></button>
-        {project && <span className="chat-actions">
-          <button type="button" aria-label={`New chat in ${section.name}`} title="New chat in this project" onClick={() => newChat(section)}><Plus aria-hidden="true"/></button>
-          <ProjectMenu section={section} projects={projects} onRename={() => rename(true)}/>
+        {(project || placed) && <span className="chat-actions">
+          <button type="button" aria-label={`New chat in ${section.name}`} title="New chat in this project" onClick={() => newChat(section, placed?.id)}><Plus aria-hidden="true"/></button>
+          {project && <ProjectMenu section={section} projects={projects} onRename={() => rename(true)}/>}
         </span>}
       </>}
     </header>

@@ -17,6 +17,7 @@ import { SyncRemote } from './remote.mjs';
 import { buildThreads, transcript } from './threads.mjs';
 
 const intervalMs = 5000, slowestMs = 60_000, batch = 50;
+const elsewhere = 'elsewhere:';
 const thisComputer = { id: 'here', name: 'This computer' };
 const projectReference = ({ id, name, ticket, title }) => ({ id, name, ticket: ticket ?? null, title: title ?? null });
 const excerpt = (value, limit) => String(value ?? '').slice(0, limit);
@@ -299,7 +300,7 @@ export class SyncService {
     const threads = this.threads().threads.map(({ latest, ...thread }) => ({ ...thread, latest: { ...latest, here: latest.device === this.device.id } }));
     if (!this.active) return { ...this.status(), ...(threads.length && { threads }) };
     const stored = this.identity.current?.name ?? null;
-    return { ...this.status(), threads, stored, device: this.device.id, openOn: this.peers?.openOn ?? [], workflows: this.workflows ?? [] };
+    return { ...this.status(), threads, repositories: this.placedRepositories(), stored, device: this.device.id, openOn: this.peers?.openOn ?? [], workflows: this.workflows ?? [] };
   }
 
   placeName(id) {
@@ -343,7 +344,19 @@ export class SyncService {
     const group = this.profile.portable.groups.find(item => item.id === workspaceId);
     return group ? projectReference(group) : null;
   }
+  // Where a device of this profile is reached, or null for one that is not a server.
+  originOf(device) { return device === keeperId ? this.config?.origin ?? null : device?.startsWith(`${keeperId}:`) ? device.slice(keeperId.length + 1) : null; }
+  // Repositories of the profile that a server has, so a chat about one can start there without a copy on this device.
+  placedRepositories() {
+    const copies = Map.groupBy(this.records.of('copy').filter(record => !record.body.deleted), record => record.body.remote);
+    return this.records.of('repository').filter(({ body }) => !body.deleted).map(({ id, body: { remote, settings } }) => ({ id: elsewhere + id, name: settings.name, remote, origins: (copies.get(remote) ?? []).map(copy => this.originOf(copy.device)).filter(Boolean) })).filter(item => item.origins.length);
+  }
   async repositoryFor(projectId, threadId) {
+    if (projectId?.startsWith(elsewhere)) {
+      const body = this.repositories.repository(projectId.slice(elsewhere.length));
+      if (!body) throw new InputError('That repository is no longer in this profile.', 409);
+      return { name: body.settings.name, remote: body.remote, place: body.place };
+    }
     const project = projectId && projectId !== 'auto' && this.live.projects.find(item => item.id === projectId);
     if (project) return { name: project.name, remote: await this.remotes.of(project.repositoryPath), place: await this.remotes.place(project.repositoryPath) };
     const known = threadId && (this.thread(threadId).turns.at(-1).repositories ?? []).find(item => item.remote);

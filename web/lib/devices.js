@@ -44,9 +44,16 @@ export function lastSeen(at) {
   return minutes < 48 * 60 ? `Last seen ${Math.round(minutes / 60)} hours ago` : `Last seen ${Math.round(minutes / 1440)} days ago`;
 }
 
+// Repositories this computer has no copy of, with the devices that can run a chat about them.
+function awayRepositories({ repositories = [] }, self, usable) {
+  const here = new Set(Object.values(self.repositories ?? {}));
+  return repositories.filter(item => !here.has(item.remote)).map(item => ({ ...item, origins: item.origins.filter(origin => usable.some(server => server.origin === origin)) })).filter(item => item.origins.length);
+}
+
 export function useDevices() {
   const { state } = useWorkspace(), { self = {}, nearby = [], servers = [], chats = [], copies = [], profiles = [], joining = null, server = null, asks = [] } = state.devices ?? {};
-  return { self, nearby, servers, chats, copies, profiles, joining, server, asks, shared: state.shared ?? {}, usable: servers.filter(item => item.access.includes('run') && item.runs !== 'off' && !item.revoked) };
+  const shared = state.shared ?? {}, usable = servers.filter(item => item.access.includes('run') && item.runs !== 'off' && !item.revoked);
+  return { self, nearby, servers, chats, copies, profiles, joining, server, asks, shared, usable, away: awayRepositories(shared, self, usable) };
 }
 
 // A device that already delivers each of these repositories through a working connection does not need another one for that.
@@ -58,7 +65,9 @@ export const missingOn = (self, server, remotes = []) => (self.connections ?? []
 
 // A new chat runs where the profile is kept, because everything in it is there and keeps going. A repository that only this
 // computer can reach, or a server that is off, leaves it here.
-export function usualDevice({ shared, usable, self }, projectId) {
+export function usualDevice({ shared, usable, self, away }, projectId) {
+  const placed = away.find(item => item.id === projectId);
+  if (placed) return placed.origins[0];
   const home = usable.find(server => server.origin === shared.origin && server.online && server.staysOn);
   return home && (!projectId || projectId === 'auto' || self.repositories?.[projectId]) ? home.origin : '';
 }
