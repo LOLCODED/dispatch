@@ -16,7 +16,7 @@ export function SavedForLater({ task, items }) {
   const start = async () => { const next = await send(`/api/tasks/${task.id}/start`); if (next?.id) navigate(`/runs/${next.id}`); };
   return <StillToCheck title="Saved for later" items={items}>
     <Button size="sm" variant="outline" disabled={busy} onClick={start}>Start in a new chat</Button>
-    <Button size="sm" variant="ghost" onClick={() => navigate(framed ? '/#tasks' : `/?task=${task.id}#tasks`)}>Open in All work</Button>
+    <Button size="sm" variant="ghost" onClick={() => navigate(framed ? '/#tasks' : `/?task=${task.id}#tasks`)}>Open in Work</Button>
     <Problem>{error}</Problem>
   </StillToCheck>;
 }

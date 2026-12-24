@@ -148,7 +148,7 @@ test('Opening a new reply from a server marks it as read there, without a compla
 });
 
 for (const [size, viewport] of [['wide', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]])
-  test(`Work saved on a server is listed under All work here, and starts from there (${size})`, { tag: '@ui' }, async ({ context }, testInfo) => {
+  test(`Work saved on a server is listed in Work here, and starts from there (${size})`, { tag: '@ui' }, async ({ context }, testInfo) => {
     const { server, laptop, here, there, end } = await twoDevices();
     try {
       const { id } = await server.tell({ ask: 'build it', project: true }), items = ['Add the sounds', 'Try it on a phone'];
@@ -159,17 +159,17 @@ for (const [size, viewport] of [['wide', { width: 1280, height: 800 }], ['phone'
       const page = await context.newPage(); await page.setViewportSize(viewport); await page.goto(`${here}/shared/${id}`);
       const card = page.frameLocator('.there-chat iframe').getByRole('region', { name: 'Saved for later' });
       await expect(card.getByRole('listitem')).toHaveText(items);
-      await card.getByRole('button', { name: 'Open in All work' }).click();
+      await card.getByRole('button', { name: 'Open in Work' }).click();
       await expect(page).toHaveURL(`${here}/#tasks`);
-      const list = page.getByRole('region', { name: 'Saved on Shed' });
-      await expect(list.getByRole('listitem')).toContainText('Build the work left over from');
+      const row = page.getByRole('list', { name: 'Work', exact: true }).getByRole('listitem').filter({ hasText: 'Build the work left over from' });
+      await expect(row).toHaveAttribute('data-group', 'saved'); await expect(row.locator('.work-place')).toContainText('Shed');
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(page.locator('.reveal')).toHaveCount(0);
       await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`elsewhere-${size}.png`) });
-      await list.getByRole('button', { name: /^Start / }).click();
+      await row.getByRole('button', { name: /^Start / }).click();
       await expect(page).toHaveURL(/\/shared\/[a-f0-9-]{36}$/);
       await expect(page.frameLocator('.there-chat iframe').getByRole('heading', { level: 1 })).toContainText('Build the work left over from');
-      await page.goto(`${here}/#tasks`); await expect(page.getByRole('heading', { name: 'All work' })).toBeVisible();
-      await expect(list).toHaveCount(0);
+      await page.goto(`${here}/#tasks`); await expect(page.getByRole('heading', { name: 'Work', exact: true })).toBeVisible();
+      await expect(row.and(page.locator('[data-group=saved]'))).toHaveCount(0);
     } finally { await end(); }
   });

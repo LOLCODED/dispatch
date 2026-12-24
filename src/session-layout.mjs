@@ -19,9 +19,23 @@ export function prune(groups, keep) {
   return groups.flatMap(group => {
     const tree = mapPanels(group.tree, id => keep(id) ? id : null);
     if (!tree) return [];
-    if (typeof tree === 'string') return [single(tree)];
     const ids = leaves(tree);
     return [{ ...group, tree, focus: ids.includes(group.focus) ? group.focus : ids[0] }];
+  });
+}
+
+const nameOf = session => session?.project || session?.name || 'Terminal';
+
+// A tab has a name of its own from the start, so closing its first terminal does not rename or close it.
+export function named(groups, sessionOf) {
+  const taken = new Set(groups.map(group => group.name).filter(Boolean));
+  return groups.map(group => {
+    if (group.name) return group;
+    const base = nameOf(sessionOf(leaves(group.tree)[0])).trim().slice(0, 70);
+    let name = base, count = 2;
+    while (taken.has(name)) name = `${base} ${count++}`;
+    taken.add(name);
+    return { ...group, name };
   });
 }
 

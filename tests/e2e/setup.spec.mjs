@@ -112,8 +112,8 @@ test('setup discovers models and the composer keeps an explicit model choice wit
   await page.goto('/');
   await selectChoice(page, 'Model', 'codex:test-sol');
   const effort = page.getByRole('slider', { name: 'Model reasoning' });
-  await expect(effort).toHaveAttribute('aria-valuetext', 'high');
-  await effort.focus(); await page.keyboard.press('Home'); await expect(effort).toHaveAttribute('aria-valuetext', 'low');
+  await expect(effort).toHaveAttribute('aria-valuetext', 'High');
+  await effort.focus(); await page.keyboard.press('Home'); await expect(effort).toHaveAttribute('aria-valuetext', 'Low');
   await page.reload(); await expect(page.getByLabel('Model', { exact: true })).toHaveAttribute('data-value', 'codex:test-sol');
   await expect(page.getByRole('slider', { name: 'Model reasoning' })).toHaveAttribute('data-value', 'low');
 });

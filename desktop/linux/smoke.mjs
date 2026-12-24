@@ -92,8 +92,7 @@ async function deleteProfile() {
 
 async function terminal(page) {
   await page.goto(new URL('/sessions?new=1', page.url()).href);
-  await page.getByRole('dialog').getByRole('radio', { name: /Shell/ }).click();
-  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Shell', exact: true }).click();
   const screen = page.getByRole('application', { name: 'shell terminal' });
   await screen.click();
   await page.keyboard.type('echo $((6*7))dispatch');
@@ -117,6 +116,13 @@ async function links(page) {
     return Boolean(detached);
   }), 'the detached page');
   await until(async () => (await windows()).length === 1, 'the detached window to close');
+  await click('/sessions?id=none&panel=terminal');
+  await until(async () => (await windows()).length === 2, 'the popped out terminal');
+  await until(() => app.evaluate(({ BaseWindow }) => {
+    const popped = BaseWindow.getAllWindows().map(window => window.contentView.children[0]?.webContents).find(contents => contents?.getURL().includes('panel=terminal'));
+    return Boolean(popped) && !popped.isLoading() && popped.executeJavaScript('window.close()', true).then(() => true, () => true);
+  }), 'the popped out page');
+  await until(async () => (await windows()).length === 1, 'the popped out window to close itself');
 }
 
 // A session without a notification service blocks the real call, so it is recorded instead.

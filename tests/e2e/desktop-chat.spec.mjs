@@ -322,9 +322,9 @@ test('Review sends only visible questions and keeps a failed submission retryabl
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'New chat', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('link', { name: 'Work', exact: true })).toHaveCount(0);
-  await expect(page.getByLabel('Search tasks')).toHaveCount(0);
-  await page.getByRole('link', { name: 'View all work' }).click();
-  await page.getByLabel('Search tasks').fill('Review');
+  await expect(page.getByLabel('Search work')).toHaveCount(0);
+  await page.getByRole('navigation', { name: 'Work', exact: true }).getByRole('link', { name: '4 Saved' }).click();
+  await page.getByLabel('Search work').fill('Review');
   await page.getByRole('button', { name: 'Review 2 on this page' }).click();
   await expect(page.getByText('Review CI — Task changed')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Review Review CI' })).toBeEnabled();
@@ -347,7 +347,7 @@ test('Home keeps the active reply, supports dictating a draft and opens workspac
   await page.goto('/');
   await expect(page.getByText('Recent conversation')).toHaveCount(0);
   await expect(page.getByText('Earlier answer')).toHaveCount(0);
-  await page.getByRole('link', { name: 'View all work' }).click();
+  await page.getByRole('navigation', { name: 'Work', exact: true }).getByRole('link', { name: /Done/ }).click();
   await expect(page.getByText('Review verdict')).toBeVisible();
   await page.getByRole('link', { name: 'New chat', exact: true }).click();
   const draft = page.getByLabel('Request', { exact: true });
@@ -384,18 +384,17 @@ test('New tab supports keyboard launch, native history, searchable folders and o
   await page.goto('/');
   await page.getByRole('link', { name: 'CLI', exact: true }).click();
   const launch = page.getByRole('button', { name: 'New tab' });
-  await expect(launch).toBeVisible();
+  await expect(launch).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('launcher-empty.png') });
-  await page.keyboard.press('Meta+t');
   const dialog = page.getByRole('dialog', { name: /New (tab|panel)/ });
-  await expect(dialog.getByRole('radio', { name: 'Codex' })).toBeFocused();
+  const menu = page.locator('.terminal-choices');
+  await expect(menu.getByRole('button', { name: 'Shell' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('launcher.png') });
-  await page.keyboard.press('ArrowDown');
-  await expect(dialog.getByRole('radio', { name: 'Claude Code' })).toBeChecked();
-  await page.keyboard.press('Enter');
+  await menu.getByRole('button', { name: 'Claude Code' }).click();
   await expect(page.getByRole('application', { name: 'claude terminal' })).toBeFocused();
   await page.getByRole('button', { name: 'New panel' }).click();
   await expect(dialog).toHaveAccessibleName('New panel');
+  await dialog.getByRole('radio', { name: 'Codex' }).check();
   await dialog.getByLabel('Terminal access').click();
   await page.getByRole('option', { name: 'Full access' }).click();
   await expect(dialog.getByText('CLI history')).toHaveCount(0);
@@ -407,7 +406,7 @@ test('New tab supports keyboard launch, native history, searchable folders and o
   await dialog.getByText('CLI history').click();
   await expect(page.getByRole('application')).toHaveCount(2);
   await expect(page.locator('.session-tab')).toHaveCount(1);
-  await expect(page.locator('.session-tab')).toContainText('claude + codex');
+  await expect(page.locator('.session-tab')).toContainText('Claude Code, Codex');
   expect(starts).toEqual([
     { projectId: '', profile: 'claude', access: 'standard', history: false },
     { projectId: 'bb', profile: 'codex', access: 'standard', history: true },
@@ -416,9 +415,10 @@ test('New tab supports keyboard launch, native history, searchable folders and o
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(page.getByRole('separator', { name: 'Pane size' })).toHaveAttribute('aria-orientation', 'horizontal');
   await page.screenshot({ path: test.info().outputPath('panels-mobile.png') });
-  await launch.click();
-  await expect(dialog.getByRole('radio', { name: 'Codex' })).toBeFocused();
+  await page.keyboard.press('Meta+t');
+  await expect(menu.getByRole('button', { name: 'Grok Build' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('launcher-mobile.png') });
+  await menu.getByRole('button', { name: 'More options' }).click();
   await dialog.getByText('Grok').click();
   await expect(dialog.getByLabel('Terminal access')).toHaveCount(0);
   await dialog.getByText('Start session').click();
@@ -469,7 +469,7 @@ test('Dragging plus chooses a new panel edge and honors click focus and hidden o
   await screens.last().click();
   await expect(page.locator('[data-pane-id="a"]')).toHaveAttribute('data-focused', 'true');
   await page.screenshot({ path: test.info().outputPath('panels-dark.png') });
-  await page.getByRole('button', { name: /^End 2 sessions/ }).click();
+  await page.getByRole('button', { name: 'Close tab · Server' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('Tests (shell), Server (shell)');
   await page.getByRole('button', { name: 'Keep running' }).click();
   expect(stopped).toEqual([]);
@@ -500,7 +500,7 @@ test('Session connections isolate sign-in from normal launches and tracked provi
   });
   await page.goto('/');
   await page.getByRole('link', { name: 'CLI', exact: true }).click();
-  await page.getByRole('button', { name: 'New tab' }).click();
+  await page.getByRole('button', { name: 'More options' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('radio', { name: 'Shell' })).toBeChecked();
   await expect(dialog.getByRole('radio', { name: /Codex/ })).toHaveCount(0);
@@ -540,23 +540,28 @@ test('Session tabs rename inline and only end a live process after confirmation'
   await page.goto('/');
   await page.getByRole('link', { name: 'CLI', exact: true }).click();
   const tab = id => page.locator('[data-session-tab="' + id + '"] button[aria-pressed]');
-  const input = page.getByRole('textbox', { name: 'Session name' });
+  const input = page.getByRole('textbox', { name: 'Tab name' });
   await tab('a').dblclick();
   await expect(input).toBeFocused();
   await page.keyboard.type('Local server');
   await page.screenshot({ path: test.info().outputPath('tab-rename.png') });
   await input.press('Enter');
   await expect(tab('a')).toContainText('Local server');
-  await expect.poll(() => state.preferences.values['desktop.sessions']?.all.terminals[0].name).toBe('Local server');
+  await expect.poll(() => state.preferences.values['desktop.sessions']?.all.groups[0].name).toBe('Local server');
   await tab('a').press('F2');
   await input.fill('Discard');
   await input.press('Escape');
   await expect(tab('a')).toBeFocused();
-  expect(writes).toEqual([{ id: 'a', name: 'Local server' }]);
-  await page.getByRole('button', { name: 'Close tab · Tests (shell)' }).click();
+  await page.getByRole('button', { name: 'Tab layout' }).click();
+  await page.getByRole('menuitem', { name: 'Rename this terminal' }).click();
+  await page.getByLabel('Terminal name').fill('Web');
+  await page.getByLabel('Terminal name').press('Enter');
+  await expect(page.locator('.pane-grip')).toContainText('Shell · Web');
+  expect(writes).toEqual([{ id: 'a', name: 'Web' }]);
+  await page.getByRole('button', { name: 'Close tab · Tests' }).click();
   await expect(tab('c')).toHaveCount(0);
   await expect(tab('a')).toHaveAttribute('aria-pressed', 'true');
-  const end = page.getByRole('button', { name: 'End session · Review (codex)' });
+  const end = page.getByRole('button', { name: 'Close tab · Review' });
   await end.click();
   const prompt = page.getByRole('alertdialog');
   await expect(prompt.getByRole('button', { name: 'Keep running' })).toBeFocused();
@@ -570,7 +575,7 @@ test('Session tabs rename inline and only end a live process after confirmation'
   await prompt.getByRole('button', { name: 'End session' }).click();
   await expect(tab('b')).toHaveCount(0);
   await expect(tab('a')).toHaveAttribute('aria-pressed', 'true');
-  expect(writes).toEqual([{ id: 'a', name: 'Local server' }, { id: 'c', close: true }, { id: 'b', close: true }]);
+  expect(writes).toEqual([{ id: 'a', name: 'Web' }, { id: 'c', close: true }, { id: 'b', close: true }]);
 });
 
 test('CLI ignores active work and old conversation tabs, and legacy links reopen Chat directly', { tag: '@ui' }, async ({ page, request }) => {
@@ -628,7 +633,7 @@ test('CLI restores split order, keeps terminal shortcuts out of the PTY and sear
   await sessions.click();
   await expect(page.getByRole('application', { name: 'grok terminal' })).toBeVisible();
   const panes = page.getByRole('application');
-  const tab = profile => page.getByRole('button', { name: new RegExp('Example · ' + profile) });
+  const tab = profile => page.getByRole('button', { name: new RegExp('^Example.*' + ({ claude: 'Claude Code', codex: 'Codex', grok: 'Grok Build' })[profile] + '$') });
   const area = page.locator('.session-panes');
   const box = await area.boundingBox();
   const drag = async (source, x, y, hint) => {
@@ -658,13 +663,13 @@ test('CLI restores split order, keeps terminal shortcuts out of the PTY and sear
   await expect(divider).toHaveAttribute('aria-valuenow', '60');
   await divider.dblclick();
   await expect(divider).toHaveAttribute('aria-valuenow', '50');
-  const grouped = page.locator('.session-tab').filter({ hasText: '2 panels' });
+  const grouped = page.locator('.session-tab').filter({ hasText: /, / });
   await expect(page.locator('.session-tab')).toHaveCount(2);
   const bounds = await panes.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect()));
   expect(bounds[1].left - bounds[0].right).toBeCloseTo(1, 0);
   await grouped.locator('button[aria-pressed]').dblclick();
-  await page.getByLabel('Session name').fill('Pair');
-  await page.getByLabel('Session name').press('Enter');
+  await page.getByLabel('Tab name').fill('Pair');
+  await page.getByLabel('Tab name').press('Enter');
   await expect(grouped).toContainText('Pair');
   await panes.first().press('Control+]');
   await expect(panes).toHaveCount(1);
@@ -705,7 +710,7 @@ test('CLI restores split order, keeps terminal shortcuts out of the PTY and sear
   await expect(panes).toHaveCount(2);
   await expect(tab('codex')).toBeVisible();
   await tab('codex').dragTo(grouped);
-  await expect(page.locator('.desk-tabs button').first()).toContainText('codex');
+  await expect(page.locator('.desk-tabs button').first()).toContainText('Codex');
   await page.getByRole('button', { name: 'Tab layout' }).click();
   await page.getByRole('menuitem', { name: 'Move focused panel to new tab' }).click();
   await expect(panes).toHaveCount(1);
@@ -807,7 +812,7 @@ test('Home adapts to current evidence and search exposes quiet work', { tag: '@u
   await page.getByLabel('Find work or commands').fill('Review PR 11');
   await expect(page.getByRole('link', { name: /Review PR 11/ })).toHaveAttribute('href', '/chat/10');
   await page.keyboard.press('Escape');
-  await page.getByRole('link', { name: 'View all work' }).click();
+  await page.getByRole('navigation', { name: 'Work', exact: true }).getByRole('link', { name: /Done/ }).click();
   await page.goBack();
   await expect(draft).toHaveValue('Check what needs my attention');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1035,9 +1040,60 @@ test('Composer discloses choices on demand and keeps elevated access visible', {
   await page.goto('/');
   await page.getByRole('button', { name: 'Options' }).click();
   await page.screenshot({ path: test.info().outputPath('options-mobile.png') });
-  await page.getByRole('combobox', { name: 'Worker access' }).click();
-  await page.getByRole('option', { name: 'Full access' }).click();
+  await expect(page.getByLabel('Request options').getByLabel('Repository', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('combobox', { name: 'Worker access' })).toHaveCount(0);
-  await expect(page.locator('.access-warning')).toHaveText('Full access');
+  const access = page.getByRole('button', { name: /^Worker access/ });
+  await access.click();
+  await page.getByRole('menuitem', { name: /^Full access/ }).click();
+  await expect(access).toHaveAccessibleName('Worker access · Full access'); await expect(access).toHaveAttribute('data-risk', 'true');
+});
+
+const terminals = async (page, state) => {
+  await page.route('/api/settings', route => { const { key, value } = route.request().postDataJSON(); state.preferences.values[key] = value; return route.fulfill({ json: {} }); });
+  await page.route(/\/api\/terminals\/[ab]$/, route => {
+    const id = route.request().url().at(-1);
+    if (route.request().method() === 'GET') return route.fulfill({ contentType: 'text/event-stream', body: ': attached\n\n' });
+    if (route.request().postDataJSON().close) state.sessions = state.sessions.filter(session => session.id !== id);
+    return route.fulfill({ json: {} });
+  });
+};
+
+test('A tab keeps its name when its first terminal ends, and a terminal pops out alone and comes back', { tag: '@ui' }, async ({ page, context, request }) => {
+  const state = await desktop(page, request);
+  state.sessions = [['a', 'claude'], ['b', 'shell']].map(([id, profile]) => ({ id, profile, name: 'Store', project: 'Store', status: 'running', activity: 'Quiet' }));
+  state.preferences.values['desktop.sessions'] = { all: { groups: [{ tree: { a: 'a', b: 'b', ratio: 50, vertical: false }, focus: 'a', name: 'Checkout' }], current: 'a' } };
+  await context.route('/api/workspace', route => route.fulfill({ json: state }));
+  await context.route(/\/sessions\?/, async route => route.fulfill({ response: await request.get('/') }));
+  await context.route(/\/api\/terminals\/[ab]$/, route => route.fulfill({ contentType: 'text/event-stream', body: ': attached\n\n' }));
+  await terminals(page, state);
+  await page.goto('/'); await page.getByRole('link', { name: 'CLI', exact: true }).click();
+  const tab = page.locator('.session-tab'), second = page.locator('[data-pane-id="b"]');
+  await expect(tab).toContainText('Checkout'); await expect(tab.locator('.tab-marks svg')).toHaveCount(2);
+  await page.screenshot({ path: test.info().outputPath('tab-holds-two.png') });
+  const [popup] = await Promise.all([context.waitForEvent('page'), second.getByRole('link', { name: 'Pop out' }).click()]);
+  await expect(popup.getByRole('application')).toHaveCount(1); await expect(popup.locator('.rail, .session-strip')).toHaveCount(0);
+  await popup.screenshot({ path: test.info().outputPath('popped-out.png') });
+  await expect(second).toContainText('In its own window'); await expect(second.getByRole('application')).toHaveCount(0);
+  await Promise.all([popup.waitForEvent('close'), popup.getByRole('button', { name: 'Put back in its tab' }).click()]);
+  await expect(second.getByRole('application')).toBeVisible();
+  await page.getByRole('button', { name: 'End session · Store (claude)' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'End session' }).click();
+  await expect(page.getByRole('application')).toHaveCount(1); await expect(tab).toContainText('Checkout');
+});
+
+test('AFK and effort are chosen in the message box and sent with the message', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request), sent = [], levels = ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode'].map(reasoningEffort => ({ reasoningEffort }));
+  state.modelCatalog = { models: [{ provider: 'claude', model: 'opus', displayName: 'Opus', supportedReasoningEfforts: levels }] };
+  state.modelDefault = { provider: 'claude', model: null, effort: null, source: 'provider' };
+  await page.route('/api/director/messages', route => { sent.push(route.request().postDataJSON()); return route.fulfill({ json: { message: 'Done' } }); });
+  await page.goto('/');
+  const draft = page.getByRole('textbox', { name: 'Request' }), afk = page.getByRole('button', { name: /^AFK/ }), model = page.getByLabel('Model', { exact: true });
+  await expect(afk).toHaveAttribute('aria-pressed', 'false'); await afk.click(); await expect(afk).toHaveAttribute('aria-pressed', 'true');
+  await model.click(); const slider = page.getByRole('slider', { name: 'Model reasoning' });
+  await slider.press('End'); await expect(slider).toHaveAttribute('aria-valuetext', 'Max');
+  await page.screenshot({ path: test.info().outputPath('effort.png') });
+  await page.getByRole('button', { name: 'Ultracode' }).click(); await expect(model).toContainText('Ultracode');
+  await page.keyboard.press('Escape'); await draft.fill('Build it'); await draft.press('Enter');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ afk: true, execution: { provider: 'claude', model: null, effort: 'ultracode' } });
 });

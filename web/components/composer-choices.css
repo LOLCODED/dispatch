@@ -1,0 +1,16 @@
+.desk .desk-actions button.composer-choice, .composer-pickers button.composer-choice { gap:7px; min-width:0; max-width:240px; padding-inline:9px; border-radius:var(--radius-round); font-size:var(--text-body); font-weight:500; }
+.composer-choice>span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.composer-choice>small { flex:none; color:var(--muted-foreground); font-size:var(--text-small); font-weight:400; }
+.composer-choice>svg { flex:none; width:16px; height:16px; }
+.composer-choice>svg:last-child { width:13px; height:13px; color:var(--muted-foreground); }
+.composer-choice[data-risk], .device-option[data-risk] :is(strong, svg:first-child) { color:var(--danger); }
+.desk .desk-actions button.afk-toggle, .composer-pickers button.afk-toggle { justify-content:center; width:35px; padding:0; border-radius:var(--radius-round); color:var(--muted-foreground); }
+.desk .desk-actions button.afk-toggle[aria-pressed=true], .desk .desk-actions button.afk-toggle[aria-pressed=true]:hover, .composer-pickers button.afk-toggle[aria-pressed=true] { background:var(--primary); color:var(--primary-foreground); }
+:is(.desk-compose, .run-composer)[data-afk] { border-color:var(--primary); }
+.menu-popup.search-select.model-menu { max-width:none; }
+.model-menu .effort-picker { border-top:1px solid var(--border); margin-top:5px; padding-top:12px; }
+.model-menu>footer { padding:7px 10px 5px; font-size:var(--text-small); color:var(--muted-foreground); }
+@media (max-width:540px) {
+  .composer-choice[data-risk]>span, .composer-choice>svg:last-child { display:none; }
+  .desk .desk-actions button.composer-choice, .composer-pickers button.composer-choice { max-width:150px; padding-inline:7px; }
+}

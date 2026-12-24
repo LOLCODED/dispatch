@@ -6,10 +6,12 @@ import { BrowserTile } from '@/components/run/LiveBrowser';
 import { lineReference } from '@/lib/diff.mjs';
 import { usePreferences } from '@/lib/preferences';
 import { matches as matchesKey, tileIndex, usesCommandModifier } from '@/lib/keybinds.mjs';
-import { leaves, single, restoreLayout, replacePanel, placePanel, prune } from '../../src/session-layout.mjs';
+import { leaves, named, single, restoreLayout, replacePanel, placePanel, prune } from '../../src/session-layout.mjs';
 import { preferenceNow, setPreference, usePreference } from '@/lib/server-preferences';
 import { validSessionLayout } from '../../src/preferences.mjs';
-import { SessionLauncher, modes } from '@/components/SessionLauncher';
+import { SessionLauncher } from '@/components/SessionLauncher';
+import { NewTabMenu, TerminalChoices } from '@/components/NewTabMenu';
+import { usePoppedOut, usePopouts } from '@/lib/popouts';
 import { SessionPanes, SessionTab, SessionPane, panelNames, panelIcons, evidence, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, MessageSquare, Columns2, GripVertical, Search, SquareTerminal } from 'lucide-react';
@@ -99,7 +101,9 @@ function SessionDesk({ workspace, embedded, detached }) {
   const [error, fail] = useState(''), [visible, display] = useState(true);
   const [browse, toggle] = useState(params.has('live')), controls = useListControls(sorts);
   const [target, setTarget] = useState(params.get('worktree'));
-  const [launch, configure] = useState(Boolean(target || params.has('new')));
+  const [launch, configure] = useState(Boolean(target)), [adding, add] = useState(params.has('new'));
+  const [renaming, startRename] = useState(null), { popped, bringBack } = usePopouts();
+  usePoppedOut(detached);
   const [zoom, maximize] = useState(null);
   const search = useRef(null), container = useRef(null);
   const hover = usePreference('runs.tileFocus') === 'hover', stroke = usePreference('runs.tileStroke') === 'on';
@@ -112,8 +116,8 @@ function SessionDesk({ workspace, embedded, detached }) {
   // sessions and saved terminal descriptors, preserving the remaining splits.
   const items = [...state.sessions, ...missing];
   const byId = new Map(items.map(s => [s.id, s]));
-  const groups = prune(layout.groups, id => byId.has(id));
-  if (!detached) for (const { id } of state.sessions) if (!openIds.has(id)) groups.push(single(id));
+  const kept = prune(layout.groups, id => byId.has(id)), loose = detached ? [] : state.sessions.filter(({ id }) => !openIds.has(id)).map(({ id }) => single(id));
+  const groups = named([...kept, ...loose], id => byId.get(id));
   const active = groups.find(g => leaves(g.tree).includes(layout.current)) ?? groups.at(-1);
   const current = active?.focus, panes = active ? leaves(active.tree) : [];
   const matches = filterSort(items, { query: controls.query, compare: controls.compare,
@@ -152,6 +156,7 @@ function SessionDesk({ workspace, embedded, detached }) {
     maximize(null);
     toggle(false);
     configure(false);
+    add(false);
     splitAt(null);
     setTarget(null);
     reopen(null);
@@ -192,10 +197,10 @@ function SessionDesk({ workspace, embedded, detached }) {
   useEffect(() => {
     if (!detached && layout.terminals?.some(t => nativeIds.has(t.id) && byId.get(t.id).name !== t.name)) save({});
   }, [state.sessions]);
-  async function rename(group, name) {
+  const rename = (group, name) => save({ groups: groups.map(g => g === group ? { ...g, name } : g) });
+  async function renameTerminal(id, name) {
     fail('');
-    if (typeof group.tree !== 'string') return save({ groups: groups.map(g => g === group ? { ...g, name } : g) });
-    const { id, disconnected } = byId.get(group.focus);
+    const { disconnected } = byId.get(id);
     if (disconnected) return save({ terminals: [...state.sessions, ...missing].map(t => t.id === id ? { ...t, name } : t) });
     try { await api('/api/terminals/' + id, { name }); refresh(); }
     catch (error) { fail(error.message); }
@@ -255,7 +260,7 @@ function SessionDesk({ workspace, embedded, detached }) {
       if (appShortcut(event, 't')) {
         event.preventDefault();
         toggle(false);
-        configure(true);
+        add(true);
       }
       if (appShortcut(event, 'f')) {
         event.preventDefault();
@@ -285,6 +290,7 @@ function SessionDesk({ workspace, embedded, detached }) {
     if (next) toggle(false);
     else { reopen(null); setTarget(null); splitAt(null); }
   }} state={state} workspaceId={scope?.id} opened={launched} restore={restore} initialFolder={restore?.runId ?? target} panel={placement}/>;
+  const choices = { state, workspaceId: scope?.id, projectId: byId.get(current)?.projectId, onOpened: launched, onMore: () => { add(false); configure(true); } };
   return <section ref={container} className={'desk desk-sessions' + (embedded ? ' embedded' : '')}>
     {!detached && <>
       <div className="desk-title">
@@ -293,7 +299,6 @@ function SessionDesk({ workspace, embedded, detached }) {
           <button aria-label="All sessions" aria-expanded={browse} title={`Search sessions (${appShortcutLabel('F')})`} onClick={() => { controls.setQuery(''); if (browse) toggle(false); else showSessions(); }}>
             <Search size={18}/>{items.length > 0 && <span>{items.length}</span>}
           </button>
-          {active && launcher}
         </div>
       </div>
       {browse && <div className="desk-tools" ref={search} onKeyDown={event => {
@@ -316,19 +321,19 @@ function SessionDesk({ workspace, embedded, detached }) {
         <Pager paged={page}/>
       </div>}
     </>}
-    {active && <div className="session-strip">
+    {active && !detached && <div className="session-strip">
       <div className="desk-tabs" aria-label="Open sessions">
         {groups.map((group, index) => {
           const ids = leaves(group.tree), sessions = ids.map(id => byId.get(id));
-          const name = group.name || (ids.length === 1 ? sessions[0].name : sessions.map(s => s.profile).join(' + '));
-          return <SessionTab key={ids[0]} sessions={sessions} name={name} active={active === group}
-            access={modes[sessions[0].access]} drag={!detached && dragProps(ids[0], ids.length > 1 ? 'group' : 'tab')}
+          return <SessionTab key={ids[0]} sessions={sessions} name={group.name} active={active === group}
+            drag={dragProps(ids[0], ids.length > 1 ? 'group' : 'tab')}
             insert={preview?.index === index ? preview.side : undefined}
             select={() => open(group.focus)} rename={name => rename(group, name)} close={() => close(ids)}/>;
         })}
+        <NewTabMenu open={adding} onOpenChange={add} {...choices}/>
       </div>
-      {!detached && <LayoutMenu index={groups.indexOf(active)} count={groups.length} tree={active.tree} narrow={narrow}
-        change={change} separate={() => separate(current)} move={move} browse={showSessions}/>}
+      <LayoutMenu rename={() => startRename(current)} index={groups.indexOf(active)} count={groups.length} tree={active.tree} narrow={narrow}
+        change={change} separate={() => separate(current)} move={move} browse={showSessions}/>
     </div>}
     <Problem>{error}</Problem>
     {active ? <div ref={surface} className={'session-panes tiles' + (stroke ? '' : ' no-stroke')}>
@@ -337,6 +342,8 @@ function SessionDesk({ workspace, embedded, detached }) {
         render={id => <SessionPane key={id} session={byId.get(id)} focused={current === id} hover={hover} preview={preview}
           restart={() => { reopen(byId.get(id)); configure(true); }}
           drag={dragProps(id, 'grip')} expand={panes.length > 1 ? () => expand(id) : null}
+          detached={Boolean(detached)} popped={popped.has(id)} bringBack={() => bringBack(id)}
+          renaming={renaming === id} rename={name => renameTerminal(id, name)} renamed={() => startRename(null)}
           add={!detached && { ...dragProps(id, 'add'), onClick: () => newPanel(id) }} close={() => close([id])}
           panel={layout.views?.[id] ?? (detached && new URLSearchParams(location.search).get('panel'))}
           switchTo={panel => focusPanel(id, { views: { ...layout.views, [id]: panel } })}
@@ -348,10 +355,11 @@ function SessionDesk({ workspace, embedded, detached }) {
       {detached ? <><strong>Session unavailable</strong><Link href="/sessions">Open CLI</Link></> : <>
         <strong>Open a terminal</strong>
         <span>Run a shell or start a coding agent.</span>
-        {launcher}
-        <Link href="/#tasks">View all work</Link>
+        <TerminalChoices {...choices}/>
+        <Link href="/#tasks">Work</Link>
       </>}
     </div>}
+    {!detached && launcher}
   </section>;
 }
 

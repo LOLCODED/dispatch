@@ -14,7 +14,7 @@ The service keeps the interface it loaded at startup. After rebuilding, quit wit
 
 The service uses a private random loopback port and HTTP authentication. Keep the contents of `~/Library/Application Support/LOLCODED/Dispatch`, including the connection file, database, logs and credentials, out of source control. To inspect settings from this checkout use `DISPATCH_NATIVE=1 node bin/dispatch.mjs settings list`.
 
-Enable the providers you use in Settings. You can start conversations, save work and read a configured ticket queue before connecting any repositories. For code changes, connect trusted repositories and confirm their bases and checks. Full access is the default for tracked changes on a new desktop install. It permits commands to reach your files, credentials and network. AFK controls answers on desktop. A workspace groups work and guides routing. Provider permissions control actual file access.
+Enable the providers you use in Settings. You can start conversations, save work and read a configured ticket queue before connecting any repositories. For code changes, connect trusted repositories and confirm their bases and checks. Full access is the default for tracked changes on a new desktop install. It permits commands to reach your files, credentials and network. The cup in the message box is AFK: see [Your guide](GUIDE.md). A workspace groups work and guides routing. Provider permissions control actual file access.
 
 ## Linux
 
@@ -39,21 +39,21 @@ Where a chat runs is a separate choice. All profiles on this computer use the sa
 
 ## Home
 
-Home shows the composer with your widgets below it. The heading says how many items need you, and the **Needs you** widget lists them. Paused, archived and completed tasks stay in **View all work**.
+Home shows the composer with your widgets below it. The heading says how many items need you, and the **Needs you** widget lists them. Four counts, **Needs you**, **Working**, **Saved** and **Done**, open **Work**.
 
 Use Command-K to find tasks, terminal sessions, plugins and settings across workspaces. Arrow keys select a match and Enter opens it. The sidebar can collapse to icons. Press / to focus the composer. Enter sends and Shift+Enter inserts a newline.
 
 - Send a request from Home to open Chat at `/chat/<id>`. Prior turns appear above the reply box. Reviews and decisions lead with the verdict and keep the transcript under **Conversation and activity**. Existing `/runs/<id>` links still work.
 - Under **Settings → Home → After dispatch**, choose **Stay on home** to keep the composer in place. You can continue a reply inline, start a **New topic** or choose **Open chat**. Briefings, searches, saved tasks and ticket previews stay on Home.
-- Use **Save task** or start with `/todo` to file a request. **View all work** keeps folders, search, status filters, sorting, history and batch controls. Task search includes repository names and short answer excerpts. **Review on this page** queues visible review requests individually and skips archived, parked and implementation tasks. A “Read-only” heading on line one or two also marks a saved review.
-- A chat you type uses the access picked under **Worker access**, with your plugins, MCP servers and shell commands. Its follow-ups keep it. Choose **Ask · read only**, or write “read only” or “don’t change anything”, to limit it. Workflow investigations, items started from a ticket queue and saved tasks that only investigate stay read-only, because they can carry other people’s text.
+- Use **Save task** or start with `/todo` to file a request. **Work** is one list of everything, from this computer and the devices it manages, with a tab per state, folders, search, sorting and batch controls. Each row names the device it is on. Search includes repository names and short answer excerpts. **Review on this page** queues visible review requests individually and skips archived, parked and implementation tasks. A “Read-only” heading on line one or two also marks a saved review.
+- A chat you type uses the access picked with the shield in the message box, with your plugins, MCP servers and shell commands. Its follow-ups keep it until you pick another one in the reply box, which counts from the next turn. Choose **Ask · read only**, or write “read only” or “don’t change anything”, to limit it. Workflow investigations, items started from a ticket queue and saved tasks that only investigate stay read-only, because they can carry other people’s text.
 - With Worktrees only or Home folder access, a plugin tool asks in the chat first: **Allow once**, **Always in this profile** or **Deny**. Review the always-allowed list with `dispatch settings get access.toolApprovals`.
 - Chats read saved checkouts and move edits into worktrees. The sandbox enforces this for Claude Code, and for Codex when the chat opens on the checkout. Elsewhere it is an instruction: if a saved checkout changed while the chat ran, the result says so.
 - **Result → Run details and usage** lists the access in effect, the plugins and MCP servers the CLI loaded, and anything it refused.
 - While an agent works, the chat lists its tool calls and browser steps with the latest screenshot. Afterwards the list folds into one line. **Activity** opens the full timeline as a panel beside the chat.
 - Questions and reviews skip worktrees, setup, validation and publication. A chat about a repository with the dispatch browser switched on can use it. A read-only chat gets it only when you ask, for example “use the browser”, and can look but not click or type. Network and tool access still depend on provider support. Missing evidence can leave a review inconclusive.
 - Review counts describe recorded replies, not distinct PRs or passing checks. Explicit verdicts can report findings or no findings. Missing evidence and unsuccessful attempts count as incomplete. Unrecognized wording stays unclassified. Check the report for qualifications.
-- **Save fix as task** saves a local task linked to a finding. Open it to review or edit the instructions before starting work. **Later** pauses a stopped task. **Mark done** removes it from the briefing. Neither action publishes a change. A finished answer that lists things still to check asks one question instead: **Do them now**, **Save for later** as a Todo task, which stays listed in the chat until you start it. **All work** lists it too, also for the devices this computer manages, or **Skip them**. **Settle** in the chat list closes the chat as always.
+- **Save fix as task** saves a local task linked to a finding. Open it to review or edit the instructions before starting work. **Later** pauses a stopped task. **Mark done** removes it from the briefing. Neither action publishes a change. A finished answer that lists things still to check asks one question instead: **Do them now**, **Save for later** as a Todo task, which stays listed in the chat until you start it. **Work** lists it too, also for the devices this computer manages, or **Skip them**. **Settle** in the chat list closes the chat as always.
 - In a task, drag a panel by its title, resize the split or detach a supported panel into another window. **Result** opens the full evidence drawer. Drafts and tab layouts are local to the WebView.
 
 ### Widgets
@@ -82,7 +82,7 @@ The shell runs on the current profile’s host with your account’s permissions
 - Drag **Terminal** by its title to move the panel. Drag a shell title to a pane edge to split or to the middle to swap. Drag a divider to resize. Focus a divider and use the arrow keys or Return to balance.
 - With a shell focused, use Ctrl+[ and Ctrl+] to cycle panes, or the configured numbered tile shortcuts to jump to a pane. Shift+Tab moves back to the toolbar. The CLI focus and outline preferences apply here too. Narrow panels stack the shells.
 - Click **Terminal** again or close the outer panel to hide it. Reopening reconnects to the running shells and restores the split in this viewer. Follow-ups can reuse shells in unchanged directories. If the agent moves to another directory, earlier shells remain accessible in CLI.
-- **Pop out** opens a separate viewer for one shell. Closing that viewer leaves the process running. Use the shell’s own **×** and confirm **End session** to end it in every window. Command-Q retains the normal local shutdown behavior.
+- **Pop out** opens only that shell in a window of its own. Its panel says so and brings it back. Closing the window leaves the process running. Use the shell’s own **×** and confirm **End session** to end it in every window. Command-Q retains the normal local shutdown behavior.
 
 ### Organize chats
 
@@ -131,7 +131,7 @@ Confirm the exact selection in Chat. A changed selection requires another confir
 
 ### Models and delegation
 
-The Home composer shows the starting model when known. Open its options to search by provider or model, browse a provider or set reasoning effort. **Detect action** routes the request. Use **Model defaults** in the composer options to save a starting model, including a lower-cost choice. Auto follows a saved repository preference, then the first available configured tier, then the provider default. It does not estimate difficulty. A repository discovered later can have its own preference.
+The message box shows the provider, model and effort. Click it to search by provider or model, browse a provider or set the effort with the bars. Effort can be set without naming a model. **Ultracode** (Claude) and **Ultra** (Codex) appear beside the bars where the model has them. **Detect action** routes the request. Use **Model defaults** in that menu to save a starting model, including a lower-cost choice. Auto follows a saved repository preference, then the first available configured tier, then the provider default. It does not estimate difficulty. A repository discovered later can have its own preference.
 
 Choose the next model in Chat, including during an answer. A compatible switch resumes the native session. A different provider or incompatible session starts fresh and receives up to four recent conversation excerpts. An incompatible switch between investigation and editing also carries the recent diagnosis into the worktree. Earlier turns stay visible in dispatch. An answer uses the access you picked, and is read-only only when you choose or ask for that. A change request in an adaptive conversation can acquire isolated worktrees. Explicitly read-only conversations stay read-only.
 
@@ -139,28 +139,28 @@ The Subagents setting allows supported providers to delegate. Each subagent is a
 
 ## CLI
 
-Choose **New tab** or press Command-T from the main desktop window. Pick a CLI with the arrow keys and press Return to start. **Connect** checks an installed tool for use in CLI tabs only. **Sign in** opens the provider’s own login command in your home folder with default permissions. **More providers** links to installation guides. Refresh the list after installing a CLI or signing in elsewhere.
+Click **+** beside the tabs or press Command-T, then pick a shell or a CLI: it starts at once in the folder shown below the list. **More options** in that menu opens the full launcher, with access, CLI history and sign-in. **Connect** checks an installed tool for use in CLI tabs only. **Sign in** opens the provider’s own login command in your home folder with default permissions. **More providers** links to installation guides. Refresh the list after installing a CLI or signing in elsewhere.
 
 dispatch checks enabled providers and those you connect in CLI. Checks run on demand and reuse results for up to a minute. Session connections last for the service lifetime and leave tracked provider settings and workflows unchanged. Grok Build and Cursor share one entry when they point to the same executable. Separate installations stay separate. **CLI manages sign-in** means the native tool handles authentication when opened. dispatch has not verified an account or model entitlement.
 
 Use **Folder** to search repositories and stopped tasks’ available Git worktrees, or choose your home folder. **CLI history** uses the provider's own resume picker for Codex and Claude Code with default access. Native input goes directly to the CLI outside tracked checks, delivery controls and queue limits. CLI lists native terminals. A linked terminal can show Diff, Preview, Files and Checks as evidence becomes available. Use **Open chat** for the conversation. Files shows the changed paths in the patch. A standalone CLI has no tracked diff or verification record.
 
-**New tab** starts a separate tab. Click **+** in a panel header to add a CLI beside it in the same tab. Drag **+** to any panel edge to pick the position before choosing a CLI. Cancelling leaves the layout intact. Repeat to split a panel again. Narrow windows stack panels automatically.
+A tab holds one or more terminals and has a name of its own, so ending its first terminal leaves the tab and the rest. Click **+** in a panel header to add a CLI beside it in the same tab. Drag **+** to any panel edge to pick the position before choosing a CLI. Cancelling leaves the layout intact. Repeat to split a panel again. Narrow windows stack panels automatically.
 
 - Drag a tab along the strip to reorder it, or to a panel edge to combine it with that tab. Command-F finds sessions by name, group, or provider. Drag a search result to an edge to add it.
 - Drag a panel title onto another panel to swap, onto an edge to split, or back to the strip to make a separate tab. Escape cancels a drag.
 - Resize at the dividing line. Double-click it to balance or use the arrow keys and Return while it has focus. Double-click a panel title to expand or restore it.
 - Ctrl+] and Ctrl+[ switch whole tabs. Chat and CLI use the same **Tiles** settings for mouse focus and focus outlines. The focus-by-number and full-screen shortcuts in **Keyboard** work within the selected group.
 
-Double-click a tab or focus it and press F2 to rename it. Return or clicking away saves the name. Escape cancels. Naming a group leaves its underlying task titles unchanged.
+Double-click a tab or focus it and press F2 to rename it. Return or clicking away saves the name. Escape cancels. **Rename this terminal** in the tab layout menu names one terminal.
 
-Use **×** on a panel for that session or on a tab for the entire group. dispatch lists live processes before ending them in all windows. **Pop out** opens a separate viewer. Closing that window leaves the terminal running. Only visible panels subscribe to output.
+Use **×** on a panel for that session or on a tab for the entire group. dispatch lists live processes before ending them in all windows. **Pop out** opens only that terminal in a window of its own, and **Put back in its tab** returns it. Closing that window leaves the terminal running. Only visible panels subscribe to output.
 
 Running and Quiet describe recent output. Input likely is inferred from visible prompts. Only process exit determines Completed or Exited. Tracked tasks use their recorded lifecycle.
 
 ### Session continuity
 
-Find conversations in **View all work** or with Command-K. Opening a conversation or detaching one of its panels leaves the CLI layout alone. **Open in CLI** returns to a linked live terminal. **Open worktree in CLI** opens the launcher for an available worktree.
+Find conversations in **Work** or with Command-K. Opening a conversation or detaching one of its panels leaves the CLI layout alone. **Open in CLI** returns to a linked live terminal. **Open worktree in CLI** opens the launcher for an available worktree.
 
 The desktop service saves workspace selection, named tab groups, panel order, selected views, focus and split proportions through `desktop.scope` and `desktop.sessions`. Older layouts migrate when opened on their original browser origin. After a port change a saved terminal appears disconnected. **Reopen** offers a new launch with default permissions and the saved folder. Use CLI history where supported. No terminal output or commands are saved in layout preferences.
 

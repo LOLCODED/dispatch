@@ -1,7 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Popover } from 'radix-ui';
-import { Cpu, ChevronDown } from 'lucide-react';
-import { providerIcon } from '@/components/ProviderIcon';
+import { ModelMenu } from '@/components/ModelMenu';
 import { ModelPicker } from '@/components/ModelPicker';
 import { api, useWorkspace } from '@/lib/workspace';
 import { canSwitchModel, runModel } from '@/lib/execution';
@@ -33,7 +31,7 @@ function useModelSwitch(run, onUpdate, onError, flushRef) {
   }
   useImperativeHandle(flushRef, () => flush);
   const choose = next => {
-    if (!next?.model) return;
+    if (!next?.provider) return;
     setChoice(next); onError('');
     staged.current = next;
     clearTimeout(timer.current);
@@ -44,22 +42,11 @@ function useModelSwitch(run, onUpdate, onError, flushRef) {
 
 export function RunModel({ run, disabled, onUpdate, onError, flushRef }) {
   const { state } = useWorkspace(), { value, choose } = useModelSwitch(run, onUpdate, onError, flushRef);
-  const picker = <ModelPicker label="Next turn model" defaultLabel={value.model ? null : 'CLI default'} value={value.model ? value : null} models={state.modelCatalog?.models ?? []} disabled={disabled || !canSwitchModel(run)} onChange={choose}/>;
-  if (!state.desktop) return picker;
-  const selected = state.modelCatalog?.models?.find(m => modelKey(m) === modelKey(value));
-  const Icon = value.provider ? providerIcon(value.provider) : Cpu, label = selected?.displayName || value.model || 'CLI default';
+  const models = state.modelCatalog?.models ?? [], locked = disabled || !canSwitchModel(run), label = 'Next turn model';
+  if (!state.desktop) return <ModelPicker label={label} defaultLabel={value.model ? null : 'CLI default'} value={value.model ? value : null} models={models} disabled={locked} onChange={choose}/>;
   const fresh = value.provider !== runModel(run).provider || state.providerContracts?.[value.provider]?.modelSwitch === false;
   const description = [value.provider, value.model || 'CLI default', value.effort].filter(Boolean).join(' · ');
-  return <Popover.Root>
-    <Popover.Trigger type="button" className="turn-model" aria-label={'Next turn model · ' + description} title={description}
-      disabled={disabled || !canSwitchModel(run)}>
-      <Icon size={16} aria-hidden="true"/><span>{label}</span><ChevronDown size={13}/>
-    </Popover.Trigger>
-    <Popover.Portal><Popover.Content className="turn-options" side="top" align="start" collisionPadding={10}
-      sideOffset={10} aria-label="Next turn settings">{picker}
-        {run.kind === 'answer' && <small className="muted">{fresh ?
-          'A new session will receive recent conversation excerpts with your next message.' :
-          'Applies to your next message. Changing providers starts a new session with recent excerpts.'}</small>}
-      </Popover.Content></Popover.Portal>
-  </Popover.Root>;
+  return <ModelMenu label={label} name={`${label} · ${description}`} title={description} value={value.model ? value : null} fallback={value} defaultLabel={value.model ? null : 'CLI default'} models={models} disabled={locked} onChange={choose}>
+    {run.kind === 'answer' && fresh && 'This starts a new session, which gets the recent conversation.'}
+  </ModelMenu>;
 }

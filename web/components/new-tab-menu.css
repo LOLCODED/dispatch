@@ -1,0 +1,9 @@
+.menu-popup.new-tab-menu { width:250px; padding:6px; border-radius:var(--radius-panel); }
+.terminal-choices { display:grid; }
+.terminal-choices>button { justify-content:flex-start; gap:12px; min-height:42px; padding-inline:12px; font-size:var(--text-body); font-weight:500; }
+.terminal-choices>p { margin:0; padding:10px 12px; font-size:var(--text-small); }
+.terminal-choices>footer { display:flex; align-items:center; gap:4px; margin-top:6px; padding-top:6px; border-top:1px solid var(--border); }
+.terminal-choices .select-trigger { flex:1; min-width:0; min-height:36px; padding-inline:12px; border:0; background:transparent; box-shadow:none; font-size:var(--text-body); }
+.session-empty .terminal-choices { width:min(280px, 90%); padding:6px; border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--card); text-align:left; }
+.tab-marks { display:inline-flex; flex:none; gap:5px; }
+.session-pane .session-away { height:100%; align-content:center; margin:0; }

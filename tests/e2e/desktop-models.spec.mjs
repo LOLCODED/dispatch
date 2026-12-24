@@ -14,18 +14,19 @@ async function openCatalog(page, request, count = 400) {
   await page.route('/api/workspace', route => route.fulfill({ json: state }));
   await page.goto('/');
   await page.getByRole('link', { name: 'New chat', exact: true }).click();
-  await page.getByRole('button', { name: 'Options', exact: true }).click();
   const trigger = page.getByLabel('Model', { exact: true });
   await trigger.click();
   const search = page.getByRole('combobox', { name: 'Search models' });
   await expect(search).toBeFocused();
-  return { trigger, search, popup: page.locator('.search-select').filter({ has: search }) };
+  return { trigger, search, popup: page.locator('.model-menu') };
 }
 
 test('Home keeps large catalogs compact and lets me browse a provider or search across all providers', { tag: '@ui' }, async ({ page, request }, testInfo) => {
   const { trigger, search, popup } = await openCatalog(page, request);
   const choices = popup.getByRole('option');
-  await expect(trigger).toContainText('Provider default · Star 399');
+  await expect(trigger).toContainText('Star 399'); await expect(trigger).toContainText('High');
+  await expect(popup.getByRole('option', { name: 'Provider default · Star 399' })).toBeVisible();
+  await expect(popup.locator('.select-group-heading svg')).toHaveCount(2);
   await expect(popup.getByRole('group', { name: 'Codex', exact: true }).getByRole('option')).toHaveCount(3);
   await expect(popup.locator('[data-value="codex:star-399"]')).toBeVisible();
   await expect(popup.getByRole('option', { name: 'Moon' })).toBeVisible();
@@ -58,10 +59,10 @@ test('Model search supports keyboard selection, reasoning adjustments and narrow
   await search.press('Enter');
   await expect(trigger).toHaveAttribute('data-value', 'codex:star-320');
   const slider = page.getByRole('slider', { name: 'Model reasoning' });
-  await expect(slider).toHaveAttribute('aria-valuetext', 'high');
+  await expect(slider).toHaveAttribute('aria-valuetext', 'High');
   await slider.press('Home');
-  await expect(slider).toHaveAttribute('aria-valuetext', 'low');
-  await trigger.click();
+  await expect(slider).toHaveAttribute('aria-valuetext', 'Low');
+  await page.keyboard.press('Escape'); await trigger.click();
   await expect(popup.locator('[data-value="codex:star-320"]')).toHaveAttribute('aria-selected', 'true');
   const bounds = await popup.boundingBox();
   expect(bounds.x).toBeGreaterThanOrEqual(0);
@@ -91,7 +92,6 @@ test('a chat sends an immediate follow-up only after the model change is saved',
   await page.goto('/chat/a60');
   await page.getByPlaceholder('Reply to dispatch…').fill('Continue the review');
   await page.getByRole('button', { name: /Next turn model ·/ }).click();
-  await page.getByLabel('Next turn model', { exact: true }).click();
   await page.getByRole('option', { name: 'second' }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -114,7 +114,7 @@ test('Home starts with the saved composer model and keeps one-off Auto choices l
     return route.fulfill({ json: { message: 'Done' } });
   });
   await page.goto('/');
-  const options = page.getByRole('button', { name: 'Options', exact: true });
+  const options = page.getByLabel('Model', { exact: true });
   await expect(options).toHaveAttribute('title', /Composer default.*compact/);
   const draft = page.getByRole('textbox', { name: 'Request' });
   await draft.fill('Summarize the notes');
@@ -122,7 +122,6 @@ test('Home starts with the saved composer model and keeps one-off Auto choices l
   await expect(draft).toHaveValue('');
   await options.click();
   await expect(page.getByRole('link', { name: 'Model defaults' })).toHaveAttribute('href', '/setup/integrations#models');
-  await page.getByLabel('Model', { exact: true }).click();
   await page.getByRole('option', { name: /First tier · regular/ }).click();
   await page.keyboard.press('Escape');
   await draft.fill('Summarize the notes again');

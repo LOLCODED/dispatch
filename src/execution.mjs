@@ -4,9 +4,16 @@ import { providerCatalog, providerName } from './providers.mjs';
 export const modelPreferenceKey = 'execution.model';
 const tierLimit = 8;
 
+// A reasoning level for whichever model the CLI itself is set to, as long as one of its models has that level.
+function cliDefault({ provider, effort }, models) {
+  if (!models.some(model => model.provider === provider && model.supportedReasoningEfforts?.some(option => option.reasoningEffort === effort))) throw new InputError('Choose a reasoning level this provider supports.');
+  return { provider, model: null, effort };
+}
+
 export function modelChoice(value, models) {
   if (value === null) return null;
   if (!value || typeof value !== 'object' || typeof value.provider !== 'string' || !models.some(model => model.provider === value.provider)) throw new InputError('Choose a model from an enabled provider. Refresh models in Settings if it is missing.');
+  if (value.model == null && value.effort) return cliDefault(value, models);
   const model = models.find(model => model.provider === value.provider && model.model === value.model);
   if (!model) throw new InputError('This model is unavailable. Refresh models in Setup and choose again.');
   const effort = value.effort ?? model.defaultReasoningEffort ?? null;

@@ -147,5 +147,35 @@ for (const [size, viewport, colorScheme] of [['wide', { width: 1440, height: 900
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`saved-${size}.png`) });
   await note.getByRole('button', { name: 'Start in a new chat' }).click(); await expect.poll(() => started.length).toBe(1);
-  await note.getByRole('button', { name: 'Open in All work' }).click(); await expect(page).toHaveURL(/task=task-1#tasks$/);
+  await note.getByRole('button', { name: 'Open in Work' }).click(); await expect(page).toHaveURL(/task=task-1#tasks$/);
+});
+
+test('A chat waiting for a decision opens at its end, also when a picture arrives late', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const lines = Array.from({ length: 60 }, (_, line) => `Finding ${line} about the form.`).join('\n\n'), svg = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="500"><rect width="600" height="500" fill="teal"/></svg>';
+  const picture = { id: 'pic', name: 'form.svg', extension: '.png', mimeType: 'image/png', size: 400, source: 'shown', check: 'Shown by the agent', caption: 'The form', capturedAt: at(3) };
+  await page.route(`/api/runs/${id}/artifacts/pic*`, async route => { await new Promise(resolve => setTimeout(resolve, 800)); return route.fulfill({ contentType: 'image/svg+xml', body: svg }); });
+  await opened(page, request, run({ kind: 'change', summary: `${lines}\n\n**Which form do you want: A or B?**`, artifacts: [picture], remaining: { items: ['Try it'], resolution: null, asks: 'Which form do you want: A or B?' }, baseSha: 'a', headSha: 'b', revision: 'c', workspace: '/work', branch: 'form', attempt: 1 }));
+  await expect(page.locator('.decision-summary')).toBeVisible();
+  const gap = () => page.evaluate(() => { let node = document.querySelector('.decision-summary'); while (node && !(node.scrollHeight > node.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(node).overflowY))) node = node.parentElement; return node ? Math.round(node.scrollHeight - node.clientHeight - node.scrollTop) : -1; });
+  await page.waitForTimeout(1500);
+  await expect.poll(gap).toBeLessThan(4); expect(await gap()).toBeGreaterThanOrEqual(0);
+  await page.screenshot({ path: testInfo.outputPath('at-end.png') });
+});
+
+test('A reply can turn AFK on and change what the next turn may touch', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const item = run({ kind: 'change', summary: 'Done.', access: 'worktrees', baseSha: 'a', headSha: 'b', workspace: '/work', branch: 'form', attempt: 1 }), sent = [];
+  await page.route(`/api/runs/${id}/turn`, route => { const patch = route.request().postDataJSON(); sent.push(patch); Object.assign(item, 'access' in patch ? { nextAccess: patch.access } : patch); return route.fulfill({ json: item }); });
+  await opened(page, request, item);
+  const box = page.locator('.run-composer'), access = box.getByRole('button', { name: /^Worker access/ }), afk = box.getByRole('button', { name: /^AFK/ });
+  await expect(access).toHaveAccessibleName('Worker access · Worktrees only');
+  await access.click(); await page.screenshot({ path: testInfo.outputPath('access.png'), animations: 'disabled' });
+  await page.getByRole('menuitem', { name: /^Full access/ }).click();
+  await expect(access).toHaveAccessibleName('Worker access · Full access');
+  await afk.click(); await expect(afk).toHaveAttribute('aria-pressed', 'true');
+  expect(sent).toEqual([{ access: 'full' }, { afk: true }]);
+  await page.screenshot({ path: testInfo.outputPath('reply.png'), animations: 'disabled' });
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await page.screenshot({ path: testInfo.outputPath('collapsed.png'), animations: 'disabled' });
+  await page.getByRole('button', { name: 'Expand sidebar' }).click();
+  await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible();
 });

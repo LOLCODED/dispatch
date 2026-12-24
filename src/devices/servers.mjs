@@ -171,13 +171,13 @@ export class Servers {
   }
 
   // Only this one chat goes to the server: what you typed, and for a reply the first request and recent turns.
-  async submit({ id = randomUUID(), origin, input, chat, kind = 'auto', projectId, workspaceId, access, execution, files, images }) {
+  async submit({ id = randomUUID(), origin, input, chat, kind = 'auto', projectId, workspaceId, access, afk, execution, files, images }) {
     this.usable(origin);
     if (typeof input !== 'string' || !input.trim() || input.length > 12_000) throw new InputError('Enter a request of up to 12,000 characters.');
     if (!['auto', 'answer', 'change'].includes(kind)) throw new InputError('Task kind must be change or answer.');
     if (this.row(id)) return { id, chat: this.row(id).thread ?? id };
     const shared = chat ? await this.sync.contextFor(chat) : null, title = shared?.title ?? input.trim().split('\n')[0].slice(0, 96);
-    const body = { input: input.trim(), title, kind, chat: shared?.thread ?? null, ...(shared && { shared: shared.context }), repository: this.made?.repository(projectId) ?? await this.sync.repositoryFor(projectId, shared?.thread), project: this.sync.groupFor(workspaceId), access, execution, files, images };
+    const body = { input: input.trim(), title, kind, chat: shared?.thread ?? null, ...(shared && { shared: shared.context }), repository: this.made?.repository(projectId) ?? await this.sync.repositoryFor(projectId, shared?.thread), project: this.sync.groupFor(workspaceId), access, afk, execution, files, images };
     this.insert.run(id, origin, shared?.thread ?? null, JSON.stringify(body), Date.now());
     this.schedule(0);
     return { id, chat: shared?.thread ?? id };

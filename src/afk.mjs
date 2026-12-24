@@ -1,9 +1,15 @@
 import { answerOptions, blockedQuestionOf } from '../web/lib/question.mjs';
+import { InputError } from './engine.mjs';
 
 export const afkLimit = 3;
 const away = 'The operator is away and asked not to be asked.';
 
 export const afkBrief = ` ${away} Never ask a question or stop for a decision: when a requirement or choice is unclear, take the option you would recommend, name it and why in your final report, and keep going. Finish with DISPATCH_BLOCKED: only when nothing more can be done without the operator (access, credentials), after finishing everything else.`;
+
+export function afkChoice(value) {
+  if (typeof value !== 'boolean') throw new InputError('AFK is on or off.');
+  return value;
+}
 
 export function recommended(options) {
   const choices = answerOptions(options);

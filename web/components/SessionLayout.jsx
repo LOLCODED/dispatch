@@ -3,14 +3,18 @@ import { Tooltip } from '@/components/IconButton';
 import { Link, useWorkspace } from '@/lib/workspace';
 import { useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@/lib/tiles';
-import { ArrowUpRight, GitCompare, FolderOpen, ListChecks, MessageSquare, Globe, ShieldAlert, GripVertical, Plus, SquareTerminal, Columns2, LayoutPanelLeft, Rows2, X } from 'lucide-react';
+import { closePopout } from '@/lib/popouts';
+import { profileIcon, profileName } from '@/lib/terminal-profiles';
+import { IconButton } from '@/components/IconButton';
+import { Button } from '@/components/ui/button';
+import { GitCompare, FolderOpen, ListChecks, MessageSquare, Globe, ShieldAlert, GripVertical, Plus, SquareTerminal, Columns2, LayoutPanelLeft, Pencil, PictureInPicture2, Rows2, Undo2, X } from 'lucide-react';
 import { AlertDialog } from 'radix-ui';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 
-export function CloseSessions({ sessions, name, close }) {
+export function CloseSessions({ sessions, name, close, tab = false }) {
   const live = sessions.filter(s => s.status === 'running' && !s.disconnected);
   const action = live.length ? live.length === 1 ? 'End session' : 'End ' + live.length + ' sessions' : 'Close tab';
-  const label = action + ' · ' + name + (sessions.length === 1 ? ' (' + sessions[0].profile + ')' : '');
+  const label = tab ? 'Close tab · ' + name : action + ' · ' + name + ' (' + sessions[0].profile + ')';
   const dismiss = <button className="session-dismiss" aria-label={label}
     title={label} onClick={live.length ? undefined : close}><X size={15}/></button>;
   if (!live.length) return dismiss;
@@ -19,7 +23,7 @@ export function CloseSessions({ sessions, name, close }) {
     <AlertDialog.Portal>
       <AlertDialog.Overlay className="jump-overlay"/>
       <AlertDialog.Content className="session-launcher session-end">
-        <AlertDialog.Title>{sessions.length > 1 ? 'Close ' : 'End '}{name}?</AlertDialog.Title>
+        <AlertDialog.Title>{tab ? 'Close ' : 'End '}{name}?</AlertDialog.Title>
         <AlertDialog.Description>This stops {live.map(s => s.name + ' (' + s.profile + ')').join(', ')} in every window. Unsaved work may be lost.</AlertDialog.Description>
         <footer>
           <AlertDialog.Cancel>Keep running</AlertDialog.Cancel>
@@ -30,45 +34,51 @@ export function CloseSessions({ sessions, name, close }) {
   </AlertDialog.Root>;
 }
 
-export function SessionTab({ sessions, name, active, insert, drag, select, rename, close, access }) {
+function RenameField({ label, name, rename, done }) {
+  return <input className="session-rename" aria-label={label} defaultValue={name} maxLength={80}
+    autoFocus onFocus={event => event.target.select()}
+    onBlur={event => {
+      const next = event.target.value.trim();
+      done();
+      if (next && next !== name) rename(next);
+    }}
+    onKeyDown={event => {
+      if (event.nativeEvent.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Escape') event.currentTarget.value = '';
+      event.currentTarget.blur();
+    }}/>;
+}
+
+const Mark = ({ profile }) => { const Icon = profileIcon(profile); return <Icon size={14} aria-hidden="true"/>; };
+
+export function SessionTab({ sessions, name, active, insert, drag, select, rename, close }) {
   const [editing, edit] = useState(false);
   const tab = useRef(null);
-  const grouped = sessions.length > 1;
   const activity = ['Waiting', 'Input likely', 'Running'].find(a => sessions.some(s => s.activity === a)) ?? sessions[0].activity;
-  const title = grouped ? name : name + ' · ' + sessions[0].profile;
-  const hint = [title, grouped ? sessions.map(s => s.name + ' (' + s.profile + ')').join(', ') : access,
+  const inside = sessions.map(session => profileName(session.profile)).join(', ');
+  const hint = [name, inside, activity,
     'Double-click or press F2 to rename', drag && 'Drag to split or move'].filter(Boolean).join(' · ');
   return <div className="session-tab" data-session-tab={sessions[0].id} data-insert={insert} data-active={active}>
     <button ref={tab} {...drag} aria-pressed={active} title={hint} aria-keyshortcuts="F2"
       onClick={event => { if (event.detail < 2) select(); }}
       onDoubleClick={() => edit(true)}
       onKeyDown={event => { if (event.key === 'F2') { event.preventDefault(); edit(true); } }}>
-      <i data-activity={activity}/><span className="session-label">{title}</span>
-      <span className="session-status">{grouped ? sessions.length + ' panels' : activity}</span>
+      <i data-activity={activity}/><span className="session-label">{name}</span>
+      <span className="tab-marks">{sessions.slice(0, 5).map(session => <Mark key={session.id} profile={session.profile}/>)}</span><span className="sr-only">{inside}</span>
     </button>
-    {editing && <input className="session-rename" aria-label="Session name" defaultValue={name} maxLength={80}
-      autoFocus onFocus={event => event.target.select()}
-      onBlur={event => {
-        const next = event.target.value.trim();
-        edit(false);
-        if (next && next !== name) rename(next);
-      }}
-      onKeyDown={event => {
-        if (event.nativeEvent.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (event.key === 'Escape') event.currentTarget.value = '';
-        tab.current.focus();
-      }}/>}
-    <CloseSessions sessions={sessions} name={name} close={close}/>
+    {editing && <RenameField label="Tab name" name={name} rename={rename} done={() => { edit(false); tab.current?.focus(); }}/>}
+    <CloseSessions tab sessions={sessions} name={name} close={close}/>
   </div>;
 }
 
-export function LayoutMenu({ index, count, tree, narrow, change, separate, move, browse }) {
+export function LayoutMenu({ index, count, tree, narrow, change, separate, move, browse, rename }) {
   return <DropdownMenu>
     <DropdownMenuTrigger aria-label="Tab layout" title="Tab layout · Drag a tab to an edge to split"><LayoutPanelLeft size={17}/></DropdownMenuTrigger>
-    <DropdownMenuContent align="end">
+    <DropdownMenuContent align="end" onCloseAutoFocus={event => { if (document.activeElement?.matches('.session-rename')) event.preventDefault(); }}>
       <DropdownMenuItem onSelect={browse}><Columns2 size={15}/>Choose session to split…</DropdownMenuItem>
+      <DropdownMenuItem onSelect={rename}><Pencil size={15}/>Rename this terminal</DropdownMenuItem>
       {typeof tree !== 'string' && <>
         {!narrow && <DropdownMenuItem onSelect={() => change({ ...tree, vertical: !tree.vertical })}>
           {tree.vertical ? <Columns2 size={15}/> : <Rows2 size={15}/>}{tree.vertical ? 'Side by side' : 'Stack'}
@@ -216,13 +226,14 @@ export const evidence = { diff: 'Diff', browser: 'Preview', files: 'Files', chec
 export const panelNames = { terminal: 'Terminal', ...evidence };
 export const panelIcons = { terminal: SquareTerminal, diff: GitCompare, browser: Globe, files: FolderOpen, checks: ListChecks };
 
-export function SessionPane({ session, shell, children, restart, focused, focus, visible, panel, switchTo, drag, expand, add, close, preview, hover }) {
+export function SessionPane({ session, shell, children, restart, focused, focus, visible, panel, switchTo, drag, expand, add, close, preview, hover, popped, bringBack, detached, renaming, rename, renamed }) {
   const { state } = useWorkspace();
   const id = !shell && session.runId;
   const run = id && state.runs.find(item => item.id === id);
   const available = { terminal: true, diff: run?.worktree, browser: run?.preview, files: run?.worktree, checks: run?.hasChecks };
   const selected = Object.hasOwn(available, panel) && available[panel] ? panel : 'terminal';
   const title = session.name + ' · ' + session.profile;
+  const away = popped && !detached;
   function enter(event) {
     if (event.pointerType !== 'mouse' || event.buttons || document.querySelector('[role="dialog"],[role="alertdialog"],.session-rename')) return;
     if (document.activeElement?.matches('textarea, input, [contenteditable=true]')) return;
@@ -234,10 +245,11 @@ export function SessionPane({ session, shell, children, restart, focused, focus,
     data-pane-id={session.id} data-focused={focused} aria-label={title} tabIndex={-1}
     onPointerEnter={hover ? enter : undefined} onPointerDown={focus} onFocus={focus}>
     <header className="desk-tools session-toolbar">
-      {(shell || expand) && <span className="pane-grip tile-title" {...(expand && drag)}
+      <span className="pane-grip tile-title" {...(expand && drag)}
         title={[title, shell, session.activity, expand && 'Drag to move or double-click to expand'].filter(Boolean).join(' · ')}
-        onDoubleClick={expand}>{expand && <GripVertical size={14}/>}<i data-activity={session.activity}/><span>{shell ? session.name : title}</span></span>}
-      {!shell && !session.disconnected && (!expand || run) && Object.entries(panelNames).map(([key, label]) => {
+        onDoubleClick={expand}>{expand && <GripVertical size={14}/>}<i data-activity={session.activity}/><Mark profile={session.profile}/><span>{shell ? session.name : `${profileName(session.profile)} · ${session.name}`}</span></span>
+      {renaming && <RenameField label="Terminal name" name={session.name} rename={rename} done={renamed}/>}
+      {!shell && !session.disconnected && run && Object.entries(panelNames).map(([key, label]) => {
         const Icon = panelIcons[key];
         return available[key] && <Tooltip key={key} label={label}>
           <button aria-label={label} aria-pressed={selected === key} onClick={() => switchTo(key)}>
@@ -251,13 +263,16 @@ export function SessionPane({ session, shell, children, restart, focused, focus,
         <Link href={'/chat/' + id} aria-label="Open chat"><MessageSquare size={16}/></Link>
       </Tooltip>}
       {add && <button aria-label={shell ? "Add shell" : "New panel"} title={(shell ? "Add shell" : "New panel") + " · Drag to an edge to split"} {...add}><Plus size={17}/></button>}
-      {!session.disconnected && <a href={selected === 'terminal' ? '/sessions?id=' + session.id + '&panel=terminal' : '/chat/' + id + '?panel=' + selected} aria-label="Pop out" title="Pop out" target="_blank" rel="noreferrer"><ArrowUpRight size={16}/></a>}
-      {(shell || expand) && <CloseSessions sessions={[session]} name={session.name} close={close}/>}
+      {detached ? <IconButton label="Put back in its tab" icon={Undo2} onClick={() => closePopout(session.id)}/> : !session.disconnected && !away && <a href={selected === 'terminal' ? '/sessions?id=' + session.id + '&panel=terminal' : '/chat/' + id + '?panel=' + selected} aria-label="Pop out" title="Pop out" target="_blank" rel="noreferrer"><PictureInPicture2 size={16}/></a>}
+      {!detached && <CloseSessions sessions={[session]} name={session.name} close={close}/>}
     </header>
     {session.disconnected ? <div className="desk-empty">
       <SquareTerminal size={26}/><strong>{title}</strong>
       <span>Terminal disconnected. No commands were replayed.</span>
       <button onClick={restart}>Reopen…</button>
+    </div> : away ? <div className="desk-empty session-away">
+      <PictureInPicture2 size={26} aria-hidden="true"/><strong>In its own window</strong>
+      <Button type="button" variant="outline" size="sm" onClick={bringBack}>Bring it back</Button>
     </div> : visible && (selected === 'terminal' ? <Screen key={session.id} session={session}/> :
       children(selected))}
     {preview?.target === session.id && <div className="session-drops">

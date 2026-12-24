@@ -5,6 +5,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, Eraser, ListChecks, ListPlus, Square } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { RunModel } from '@/components/run/RunModel';
+import { AccessMenu } from '@/components/AccessMenu';
+import { AfkToggle } from '@/components/AfkToggle';
 import { CommandTextarea } from '@/components/CommandTextarea';
 import { referenceType } from '@/components/run/Artifacts';
 import { useAction } from '@/lib/use-action';
@@ -46,6 +48,22 @@ const placeholders = {
   unavailable: 'Draft your next instruction — reference diff lines or drop screenshots here…',
   handoff: 'Chat reopens when the push, landing or pull request finishes.',
 };
+
+// AFK counts at once, so turning it on also answers a question that is open.
+function TurnChoices({ run, busy, onUpdate, onContinue, onError }) {
+  const { state } = useWorkspace(), afk = run.afk ?? state.afk === true;
+  const change = async patch => {
+    try {
+      const next = await api(`/api/runs/${run.id}/turn`, patch);
+      onUpdate(next);
+      if (next.id !== run.id) (onContinue ?? (id => navigate(`/runs/${id}`)))(next.id);
+    } catch (failure) { onError(failure.message); }
+  };
+  return <>
+    {(run.kind === 'change' || !openedReadOnly(run)) && run.access && <AccessMenu value={run.nextAccess} usual={run.access} only={run.project?.access === 'worktrees' ? 'worktrees' : null} disabled={busy} onChange={access => change({ access })}/>}
+    <AfkToggle on={afk} disabled={busy} onChange={on => change({ afk: on })}/>
+  </>;
+}
 
 function SubmitButton({ mode, command, question, disabled }) {
   const [label, icon] = command?.name === 'todo' ? ['Save task to Todo', ListPlus] : command ? ['Forget', Eraser] : mode === 'interrupt' ? ['Interrupt', Square] : [question ? 'Answer' : 'Continue', ArrowUpRight];
@@ -98,7 +116,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
     if (command) { if (!command.text) { navigate('/brain'); return; } perform(async () => { const result = await api('/api/brain/forget', { text: command.text, projectId: run.projectId }); setForget({ query: command.text, matches: result.matches }); }); return; }
     if (!canSend || !draft.trim() || reading) return;
     if (server && movable) return perform(async () => {
-      const sent = await api('/api/devices/chats', { origin: device, input: draft, chat: run.id, kind: run.conversational || run.kind === 'answer' ? 'auto' : 'change', ...attachments.payload() });
+      const sent = await api('/api/devices/chats', { origin: device, input: draft, chat: run.id, kind: run.conversational || run.kind === 'answer' ? 'auto' : 'change', afk: run.afk, ...attachments.payload() });
       setDraft('');
       attachments.clear();
       window.dispatchEvent(new Event('dispatch-refresh'));
@@ -121,7 +139,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
   const change = event => { setDraft(event.target.value); setSavedTask(''); };
   return <>
     {preview && <ActionPreview result={preview} lookup={lookup} dismiss={() => setPreview(null)}/>}
-    <form onSubmit={submit} onPaste={attachments.pasted.paste} className={`composer run-composer ${drop.over ? 'is-drop-target' : ''}`} {...drop.handlers}>
+    <form onSubmit={submit} onPaste={attachments.pasted.paste} className={`composer run-composer ${drop.over ? 'is-drop-target' : ''}`} data-afk={state.desktop && (run.afk ?? state.afk) || undefined} {...drop.handlers}>
     <label className="sr-only" htmlFor={field}>{question ? 'Your answer' : 'Continue this ticket'}</label>
     <CommandTextarea ref={composerRef} id={field} value={draft} commands={question ? noCommands : chatCommands(run)} onChange={change} onKeyDown={keys} placeholder={conversation ? 'Reply to dispatch…' : paused ? 'Or say what to do instead…' : suggestion ?? placeholders[mode]} aria-describedby={suggestion ? hint : undefined} maxLength={12000} rows={2} disabled={locked}/>
     <AttachmentList attachments={attachments} busy={busy}/>
@@ -132,6 +150,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
       <div className="composer-pickers">
         {state.desktop && !question && <DevicePicker value={device} onChange={setDevice} disabled={busy} working={!movable}/>}
         {run.kind !== 'landing' && !server && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError} flushRef={pendingModel}/>}
+        {state.desktop && run.kind !== 'landing' && !run.supersededBy && !server && <TurnChoices run={run} busy={busy || locked} onUpdate={onUpdate} onContinue={onContinue} onError={setError}/>}
         {conversation && !server && openedReadOnly(run) && <small className="muted" title="This chat was opened for questions only, so it cannot change anything.">Read only</small>}
       </div>
       <div className="composer-actions">

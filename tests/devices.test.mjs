@@ -84,9 +84,12 @@ test('the server refuses until its owner allows chats, caps their access, and st
   assert.match((await laptop.chat(refused.id)).progress.blocked.message, /does not run chats for others/);
   assert.equal((await server.runs()).length, 0);
   await server.set('devices.runs', 'worktrees');
-  const { id } = await laptop.send('hold with full access', { access: 'full', kind: 'change', projectId: laptop.project.id });
+  const { id } = await laptop.send('hold with full access', { access: 'full', afk: true, kind: 'change', projectId: laptop.project.id });
   await phase(laptop, id, 'running');
   assert.equal((await server.runs())[0].access, 'worktrees');
+  assert.equal((await server.runs())[0].afk, true);
+  const { defaults } = (await laptop.devices()).servers[0];
+  assert.deepEqual([typeof defaults.access, defaults.afk], ['string', false]);
   await server.set('devices.runs', 'off');
   await over(laptop, id);
   assert.equal((await server.runs())[0].status, 'cancelled');

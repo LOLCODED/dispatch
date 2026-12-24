@@ -202,3 +202,9 @@ test('Claude derives the MCP allow list from the supplied tools and reports tool
 test('the dispatch MCP server is always loaded so Claude Code sees tool schemas before the first call', () => {
   assert.deepEqual(claudeMcpConfig({ command: '/node', args: ['bridge.mjs'], env: {} }), { mcpServers: { dispatch: { type: 'stdio', alwaysLoad: true, command: '/node', args: ['bridge.mjs'], env: {} } } });
 });
+
+test('Ultracode is an effort of the larger models, and brings its agents even while subagents are off', () => {
+  const args = claudeArgs({ sessionId: 's', execution: { model: 'opus', effort: 'ultracode' } });
+  assert.equal(args[args.indexOf('--effort') + 1], 'ultracode'); assert.ok(!args.includes('Workflow'));
+  assert.ok(claudeArgs({ sessionId: 's', execution: { model: 'opus', effort: 'max' } }).includes('Workflow'));
+});

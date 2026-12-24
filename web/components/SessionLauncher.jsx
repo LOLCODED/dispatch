@@ -1,32 +1,26 @@
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from 'radix-ui';
-import { ArrowUpRight, Asterisk, Check, ChevronDown, CodeXml, CornerDownLeft, Folder, History, LockKeyhole, RefreshCw, MousePointer2, Orbit, Pi, Plus, Shield, SquareTerminal, Terminal, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, CornerDownLeft, Folder, History, LockKeyhole, RefreshCw, Shield, X } from 'lucide-react';
 import { SearchSelect } from '@/components/SearchSelect';
 import { Select } from '@/components/Select';
-import { appShortcutLabel } from '@/lib/shell.mjs';
+import { canStart, displayName, profileIcon, startTerminal, terminalProfiles } from '@/lib/terminal-profiles';
 import { api, terminal } from '@/lib/workspace';
 
 export const modes = { standard: 'CLI defaults', full: 'Full access', workspace: 'Workspace', 'read-only': 'Read only' };
-const profiles = [
-  ['codex', 'Codex', Terminal], ['claude', 'Claude Code', Asterisk], ['grok', 'Grok Build', Orbit],
-  ['cursor', 'Cursor', MousePointer2], ['opencode', 'OpenCode', CodeXml], ['pi', 'Pi', Pi], ['shell', 'Shell', SquareTerminal],
-];
+const profiles = terminalProfiles.map(([id, label]) => [id, label, profileIcon(id)]);
 
 const guides = {
   codex: 'https://developers.openai.com/codex/cli/', claude: 'https://code.claude.com/docs/en/quickstart',
   cursor: 'https://cursor.com/cli', grok: 'https://docs.grok.com/build/overview',
   opencode: 'https://opencode.ai/docs/', pi: 'https://pi.dev/',
 };
-const canStart = result => ['ready', 'native'].includes(result?.state);
 const actions = { login: 'Sign in', connect: 'Connect', error: 'Retry check' };
-const displayName = (result, label) => result.unified ? 'Grok Build / Cursor' : label;
 
 export function SessionLauncher({ open, onChange, state, workspaceId, initialFolder, restore, opened, panel }) {
   const [busy, starting] = useState(false);
   const launched = useRef(false);
   return <Dialog.Root open={open} onOpenChange={next => { if (!busy) onChange(next); }}>
-    <Dialog.Trigger className="new-session" title={`New tab (${appShortcutLabel('T')})`}><Plus size={18}/>New tab</Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Overlay className="jump-overlay"/>
       <Dialog.Content className="session-launcher" aria-describedby={undefined}
@@ -89,11 +83,7 @@ function LaunchOptions({ state, workspaceId, initialFolder, restore, opened, bus
     fail('');
     try {
       const target = worktree ? { runId: folder.slice(4) } : { projectId: folder };
-      const session = await api('/api/terminals', login
-        ? { workspaceId, profile: login, access: 'standard', login: true }
-        : { ...target, workspaceId, profile, access, history: resume });
-      opened(session);
-      window.dispatchEvent(new Event('dispatch-refresh'));
+      opened(await startTerminal(login ? { workspaceId, profile: login, login: true } : { ...target, workspaceId, profile, access, history: resume }));
     } catch (error) { fail(error.message); }
     finally { starting(false); }
   }

@@ -41,13 +41,16 @@ function useFollowScroll(summary, turn) {
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    if (summary) { element.scrollTop = 0; return; }
     const follow = () => { if (pinned.current && !gliding.current) element.scrollTop = element.scrollHeight; };
     follow();
     const mutations = new MutationObserver(follow), resize = new ResizeObserver(follow);
     mutations.observe(element, { childList: true, subtree: true, characterData: true });
     resize.observe(element);
-    return () => { mutations.disconnect(); resize.disconnect(); };
+    // Pictures arrive after the text. A summary stops following once it is touched, so unfolding a part of it does not jump.
+    element.addEventListener('load', follow, true);
+    const release = () => { if (summary) pinned.current = false; };
+    for (const touch of ['pointerdown', 'keydown']) element.addEventListener(touch, release);
+    return () => { mutations.disconnect(); resize.disconnect(); element.removeEventListener('load', follow, true); for (const touch of ['pointerdown', 'keydown']) element.removeEventListener(touch, release); };
   }, [summary]);
   const onScroll = event => { if (gliding.current) return; const element = event.currentTarget, atEnd = element.scrollHeight - element.scrollTop - element.clientHeight < 64; pinned.current = atEnd; setFollowing(atEnd); };
   const followLatest = () => { pinned.current = true; setFollowing(true); ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: prefersReducedMotion() ? 'instant' : 'smooth' }); };
@@ -109,7 +112,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
       {landing && <LandingTurn landing={landing}/>}
       {working && !request && <AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/>}
     </section>
-    <AnimatePresence>{!summary && !scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
+    <AnimatePresence>{!scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
     {(run.supersededBy || showComposer) && <div className="run-dock" inert={Boolean(opened)}>
       {run.supersededBy && <Button variant="outline" asChild><Link href={`/runs/${run.supersededBy}`}>Back to the chat<ArrowUpRight aria-hidden="true"/></Link></Button>}
       {paused && <PausedBar run={run}/>}

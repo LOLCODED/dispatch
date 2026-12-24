@@ -10,14 +10,15 @@ import { blockedOutcome, browserPointer, browserTool, runJsonLines } from './cli
 import { claudeLimits, claudeUsageText } from './provider-limits.mjs';
 import { permissionTool } from './dispatch-tools.mjs';
 
-const efforts = ['low', 'medium', 'high', 'xhigh', 'max'].map(reasoningEffort => ({ reasoningEffort }));
+// Ultracode is a session mode of Claude Code that its --effort flag also accepts, though --help does not list it.
+const ultracode = 'ultracode', efforts = ['low', 'medium', 'high', 'xhigh', 'max', ultracode].map(reasoningEffort => ({ reasoningEffort }));
 // Claude Code resolves these documented aliases to the newest model the account can use.
 const aliases = [['fable', 'Fable', efforts], ['opus', 'Opus', efforts], ['sonnet', 'Sonnet', efforts], ['haiku', 'Haiku', []]];
 // A dispatch_question call waits for the user; larger values overflow Node timers and fire at once.
 const unboundedToolTimeoutMs = 2 ** 31 - 1;
 const mutating = ['Bash', 'Edit', 'Write', 'NotebookEdit'];
 // Plan mode waits for an approval nobody gives in a dispatch turn, and session messaging reaches agents outside the ticket's one owner.
-const subagentTools = ['Agent', 'Task', 'ListAgents', 'SendMessage'];
+const subagentTools = ['Agent', 'Task', 'ListAgents', 'SendMessage', 'Workflow'];
 const excluded = ['AskUserQuestion', 'WebFetch', 'WebSearch', 'EnterPlanMode', 'ExitPlanMode'];
 const sandboxNetwork = network => network?.hosts?.length || network?.localPorts ? { network: { ...(network.hosts?.length ? { allowedDomains: network.hosts } : {}), ...(network.localPorts ? { allowLocalBinding: true } : {}) } } : {};
 const filesystem = (writableRoots, reads, protectedRoots) => writableRoots.length || reads || protectedRoots.length ? { filesystem: { ...(writableRoots.length ? { allowWrite: writableRoots } : {}), ...(protectedRoots.length ? { denyWrite: protectedRoots } : {}), ...(reads ?? {}) } } : {};
@@ -36,7 +37,7 @@ export function claudeArgs({ desktop = false, sessionId, resume, execution, read
   if (execution?.effort) args.push('--effort', execution.effort);
   const allowed = [...(readOnly ? ['Read', 'Grep', 'Glob'] : []), ...(mcpConfig ? mcpTools.map(name => `mcp__dispatch__${name}`) : [])];
   const sandboxed = !readOnly && !fullAccess;
-  args.push('--permission-mode', readOnly ? 'dontAsk' : fullAccess ? 'bypassPermissions' : 'acceptEdits', '--disallowedTools', ...(desktop && fullAccess && !readOnly ? excluded.filter(name => !['WebFetch','WebSearch'].includes(name)) : excluded), ...(subagents ? [] : subagentTools), ...(readOnly ? mutating : []));
+  args.push('--permission-mode', readOnly ? 'dontAsk' : fullAccess ? 'bypassPermissions' : 'acceptEdits', '--disallowedTools', ...(desktop && fullAccess && !readOnly ? excluded.filter(name => !['WebFetch','WebSearch'].includes(name)) : excluded), ...(subagents || execution?.effort === ultracode ? [] : subagentTools), ...(readOnly ? mutating : []));
   if (sandboxed) args.push('--settings', JSON.stringify(sandbox(writableRoots, network, reads, protectedRoots)));
   if (sandboxed && (writableRoots.length || protectedRoots.length)) args.push('--add-dir', ...writableRoots, ...protectedRoots);
   if (readOnly && readableRoots.length) args.push('--add-dir', ...readableRoots);

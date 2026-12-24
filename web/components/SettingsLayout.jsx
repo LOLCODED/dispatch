@@ -17,7 +17,7 @@ export function SettingsLayout({ title, description, actions, className = '', ch
   const path = usePath(), { state } = useWorkspace();
   return <main className={`settings-page ${className}`}>
     <nav className="settings-nav" aria-label="Settings">
-      <Link href="/" className="back-link"><ArrowLeft size={14} aria-hidden="true"/>All work</Link>
+      <Link href="/" className="back-link"><ArrowLeft size={14} aria-hidden="true"/>{state.desktop ? 'Home' : 'All work'}</Link>
       {sections.filter(section => !section.desktop || state.desktop).map(({ href, label, icon: Icon, current }) => <Link key={href} href={href} className="settings-link" aria-current={current(path) ? 'page' : undefined}><Icon size={15} aria-hidden="true"/>{label}</Link>)}
     </nav>
     <motion.div className="settings-content" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>

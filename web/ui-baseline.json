@@ -30,7 +30,7 @@
     "web/components/work/DecisionGroup.jsx": 2,
     "web/components/work/FolderBar.jsx": 1,
     "web/components/work/RoutePreview.jsx": 3,
-    "web/components/work/TaskBoard.jsx": 3,
+    "web/components/work/TaskBoard.jsx": 2,
     "web/pages/Brain.jsx": 2,
     "web/pages/Home.jsx": 12,
     "web/pages/Integrations.jsx": 1,
@@ -58,7 +58,6 @@
     "web/components/work/Composer.jsx": 1,
     "web/components/work/EditComposer.jsx": 1,
     "web/components/work/FolderBar.jsx": 1,
-    "web/components/work/TaskBoard.jsx": 1,
     "web/pages/Home.jsx": 1,
     "web/pages/Projects.jsx": 1,
     "web/pages/Run.jsx": 2,
@@ -70,9 +69,9 @@
   },
   "fixed-text-size": {
     "web/chats.css": 12,
-    "web/desktop.css": 76,
+    "web/desktop.css": 74,
     "web/profile-panel.css": 6,
-    "web/styles.css": 254
+    "web/styles.css": 253
   },
   "fixed-radius": {
     "web/chats.css": 9,

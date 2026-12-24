@@ -478,6 +478,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.method === 'POST' && path === '/api/models/enabled') return json(res, 200, live.setModelEnabled(await jsonBody(req)));
       const modelPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/model$/);
       if (req.method === 'POST' && modelPath) return json(res, 200, viewRun(live.switchModel(modelPath[1], await jsonBody(req))));
+      const turnPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/turn$/);
+      if (req.method === 'POST' && turnPath) return json(res, 200, viewRun(await live.setTurn(turnPath[1], await jsonBody(req))));
       const usagePath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/usage-recovery$/);
       if (req.method === 'POST' && usagePath) return json(res, 201, viewRun(await live.recoverUsage(usagePath[1], await jsonBody(req))));
       if (req.method === 'GET' && path === '/api/projects') return json(res, 200, live.projects);

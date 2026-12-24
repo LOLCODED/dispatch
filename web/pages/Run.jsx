@@ -183,6 +183,6 @@ function RunWorkspace({ run, setRun, mode }) {
 
 export function Run({ id }) {
   const { state, loaded } = useWorkspace(), { run, chat, setRun, error } = useChatRun(id, state.runs), { layout } = usePreferences();
-  if (!run || !loaded) return <main className="page"><Link href="/">← All work</Link><h1>{loaded && !state.runs.some(item => item.id === id) ? 'Run not found' : 'Loading your run…'}</h1>{error && <p className="error">{error}</p>}</main>;
+  if (!run || !loaded) return <main className="page"><Link href="/">← {state.desktop ? 'Home' : 'All work'}</Link><h1>{loaded && !state.runs.some(item => item.id === id) ? 'Run not found' : 'Loading your run…'}</h1>{error && <p className="error">{error}</p>}</main>;
   return <RunWorkspace key={`${chat}/${layout}`} run={run} setRun={setRun} mode={layout}/>;
 }

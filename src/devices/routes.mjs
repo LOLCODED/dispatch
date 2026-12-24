@@ -17,9 +17,9 @@ function manage({ link, servers }, { origin, ...input }) {
 }
 
 async function runHere({ servers, live }, id) {
-  const row = servers.take(id), { input, kind, shared, access, execution, files, images } = row.body;
+  const row = servers.take(id), { input, kind, shared, access, afk, execution, files, images } = row.body;
   try {
-    const run = await live.create({ input, projectId: 'auto', kind: kind === 'auto' ? undefined : kind, execution: execution ?? 'auto', files, images, ...(access && kind !== 'answer' && { access }) },
+    const run = await live.create({ input, projectId: 'auto', kind: kind === 'auto' ? undefined : kind, execution: execution ?? 'auto', files, images, afk, ...(access && kind !== 'answer' && { access }) },
       { director: true, conversational: kind === 'auto', ownerAccess: kind !== 'answer', ...(shared && { shared }) });
     live.engine.store.save();
     return { run: run.id };

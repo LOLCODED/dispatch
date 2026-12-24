@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { afkAnswers } from './afk.mjs';
 import { InputError } from './engine.mjs';
 import { terminal } from './catalog.mjs';
 import { providerName } from './providers.mjs';
@@ -31,6 +32,12 @@ export class Interactions {
       this.pending.set(run.id, { request, finish, cancel: abort }); signal.addEventListener('abort', abort, { once: true });
       if (signal.aborted) abort();
     });
+  }
+  // Only what the agent asked. An approval that protects something stays with the owner.
+  answerAway(run) {
+    const { request } = this.pending.get(run.id) ?? {};
+    if (request?.kind !== 'question' || request.source || request.review) return;
+    this.answer(run.id, { requestId: request.id, answers: afkAnswers(request.questions).chosen });
   }
   cancel(run) { this.pending.get(run.id)?.cancel(); }
   answer(id, input) {

@@ -30,7 +30,7 @@ Version 2 is a desktop app for macOS and Linux that replaces a pile of terminals
 
 Setup takes a few short steps, for a first computer, one that joins others, or a server. See [the desktop guide](docs/DESKTOP.md).
 
-dispatch also runs in the browser as a single local service, with its own data and the task board shown below. The app has the same board under **View all work**.
+dispatch also runs in the browser as a single local service, with its own data and the task board shown below. The app shows the same work as one list under **Work**.
 
 ## Why dispatch
 

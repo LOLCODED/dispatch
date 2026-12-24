@@ -22,7 +22,7 @@ function validBody(body) {
   return validShared(body?.shared) && typeof body?.input === 'string' && body.input.trim() && body.input.length <= 12_000 && typeof body.title === 'string' && JSON.stringify(body).length <= bodyLimit;
 }
 
-const requestFields = ({ input, title, kind, chat, shared, repository, project, access, execution, files, images }) => ({ input, title, kind, chat, shared, repository, project, access, execution, files, images });
+const requestFields = ({ input, title, kind, chat, shared, repository, project, access, afk, execution, files, images }) => ({ input, title, kind, chat, shared, repository, project, access, afk, execution, files, images });
 
 // Runs chats other devices send to this one, once that is allowed. A chat's id becomes the run's id and is
 // written down before anything starts, so a retry, a repeated delivery or a crash can never start the same work twice.
@@ -99,7 +99,7 @@ export class HostRuns {
     if (await this.resume(body, remote)) return;
     const automatic = body.kind === 'auto', action = automatic ? intent(body.input) : body.kind;
     const answer = action !== 'change' || automatic && widgetRequest(body.input, this.live.savedProjects().map(project => project.name));
-    const input = { input: body.input, projectId: await this.projectFor(body), kind: answer ? 'answer' : 'change', execution: this.execution(body.execution), ...(body.access && !answer && { access: body.access }), files: body.files, images: body.images };
+    const input = { input: body.input, projectId: await this.projectFor(body), kind: answer ? 'answer' : 'change', execution: this.execution(body.execution), ...(body.access && !answer && { access: body.access }), afk: body.afk, files: body.files, images: body.images };
     const options = { director: true, conversational: automatic || Boolean(body.shared), ownerAccess: body.kind !== 'answer', remote, ...(body.shared && { shared: body.shared }) };
     await this.live.create(input, options).catch(error => {
       // Nobody is here to choose how it is delivered, so the change stays on the server until someone asks for more.
@@ -109,12 +109,13 @@ export class HostRuns {
   }
 
   // The same provider session, when the last reply ran here. Otherwise a new one that knows what was said.
-  async resume({ shared, input, execution, files, images }, remote) {
+  async resume({ shared, input, afk, execution, files, images }, remote) {
     const last = shared && this.engine.runs.find(run => run.id === shared.previous);
     if (!last?.sessionId || !this.continues(last, remote) || last.supersededBy || !terminal.has(last.status) || !existsSync(last.workspace)) return false;
     try {
       const model = this.execution(execution);
       if (model !== 'auto') this.live.switchModel(last.id, model);
+      if (afk !== undefined) last.afk = afk;
       await this.live.followup(last.id, { input, files, images }, { remote });
       return true;
     } catch (error) {
@@ -128,7 +129,7 @@ export class HostRuns {
 
   execution(value) {
     if (!value?.provider) return 'auto';
-    const known = this.live.modelCatalog?.models?.some(item => item.provider === value.provider && item.model === value.model);
+    const known = this.live.modelCatalog?.models?.some(item => item.provider === value.provider && (value.model == null || item.model === value.model));
     // Another agent would mean another account, so a choice that is not available here is refused, never replaced.
     if (!known) throw Object.assign(new InputError(`${providerName(value.provider)} with ${value.model ?? 'its default model'} is not available on ${this.thisDevice.name}. Choose another model and send it again.`, 409), { refused: true });
     return { provider: value.provider, model: value.model, ...(value.effort && { effort: value.effort }) };

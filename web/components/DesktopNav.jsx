@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { Button } from '@/components/ui/button';
 import { useDevices } from '@/lib/devices';
-import { Library, MessageSquare, Plus, SquareTerminal, Workflow, Search, Settings, PanelLeft, Puzzle, X, CircleUserRound, Server, Undo2, ChevronsUpDown, LogOut } from 'lucide-react';
+import { Library, MessageSquare, Plus, SquareTerminal, Workflow, Search, Settings, PanelLeft, PanelLeftOpen, Puzzle, X, CircleUserRound, Server, Undo2, ChevronsUpDown, LogOut } from 'lucide-react';
 import { needsAttention, workflowKey } from '../../src/workflow-definition.mjs';
 import { Logo } from './Logo';
 import { extensionPath } from './ExtensionFrame';
@@ -46,7 +46,7 @@ function Palette({ state, plugins, close }) {
   const controls = useListControls(sorts);
   const [index, select] = useState(0);
   const rows = [
-    ...[['/', 'New chat'], ...pages, ['/#tasks', 'View all work'], ['/sessions?new=1', 'New CLI tab'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
+    ...[['/', 'New chat'], ...pages, ['/#tasks', 'Work'], ['/sessions?new=1', 'New CLI tab'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
       .map(([href, label]) => ({ href, label, kind: 'Go to', keywords: href === '/sessions' ? ['sessions', 'terminals'] : [] })),
     ...(state.starters ?? []).map(({ id, label, connector }) => ({ href: `/?new=${id}`, label, kind: connector })),
     ...plugins.map(view => ({ href: extensionPath(view), label: view.title, kind: 'Plugin' })),
@@ -127,6 +127,7 @@ export function DesktopNav({ path }) {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
+  const fold = value => { savePreference('desk.collapsed', value ? 'yes' : 'no'); collapse(value); };
   const current = path === '/director' || path.startsWith('/runs/') || path.startsWith('/chat/') ? '/' : path === '/activity' ? '/workflows' : path;
   const item = ([href, label, Icon]) => <Link key={href} href={href} title={label} aria-label={label}
     aria-current={(href === '/setup' ? /^\/(setup|brain|admin)/.test(current) : href === current) ? 'page' : undefined}>
@@ -136,10 +137,7 @@ export function DesktopNav({ path }) {
   return <aside className="rail" data-collapsed={collapsed}>
     <div className="brand">
       <Link href="/" aria-label="dispatch home"><Logo/><span>dispatch<span className="brand-period">.</span></span></Link>
-      <button aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => {
-        savePreference('desk.collapsed', collapsed ? 'no' : 'yes');
-        collapse(!collapsed);
-      }}><PanelLeft size={16}/></button>
+      {!collapsed && <button aria-label="Collapse sidebar" onClick={() => fold(true)}><PanelLeft size={16}/></button>}
     </div>
     <nav aria-label="Workspace">
       <Link href="/" title="New chat" aria-label="New chat" aria-current={current === '/' && !path.startsWith('/chat/') ? 'page' : undefined}
@@ -155,6 +153,7 @@ export function DesktopNav({ path }) {
     <ProjectDialog/>
     <StarterDialog/>
     <nav className="rail-foot" aria-label="Settings and plugins">
+      {collapsed && <Button variant="ghost" className="rail-expand" aria-label="Expand sidebar" title="Expand sidebar" onClick={() => fold(false)}><PanelLeftOpen size={18}/></Button>}
       {plugins.map(view => item([extensionPath(view), view.title, Puzzle]))}
       {item(['/setup', 'Settings', Settings])}
       <ProfileControl hosted={state.hosted}/>

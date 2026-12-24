@@ -65,6 +65,7 @@ export class DeviceDetails {
     return {
       platform: process.platform, providers: this.providers, connections: this.connections,
       models: (modelCatalog?.models ?? []).slice(0, 200).map(modelFields), repositories: [...new Set(remotes.filter(Boolean))].slice(0, 500), deliveries: this.deliveries(remotes),
+      defaults: { model: this.live.modelDefault, access: this.live.accessMode, afk: this.live.afk },
     };
   }
 }

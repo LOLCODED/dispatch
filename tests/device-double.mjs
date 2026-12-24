@@ -109,7 +109,7 @@ async function serve(dir, repo) {
   if (repo && !live.projects.length) await live.saveProject({ repositoryPath: repo, baseBranch: 'main', confirmed: true, validation: [unitCheck], name: 'player' });
   const { port, server } = await listen(engine, { origin }), behave = { kit: {}, host: {} };
   process.on('message', async message => {
-    if (message.list) return process.send({ runs: engine.runs.map(({ id, status, access, input, sessionId }) => ({ id, status, access, input, sessionId })) });
+    if (message.list) return process.send({ runs: engine.runs.map(({ id, status, access, afk, input, sessionId }) => ({ id, status, access, afk, input, sessionId })) });
     if (message.ask) { const run = await live.create({ input: message.ask, kind: 'answer', projectId: message.project ? live.projects[0].id : 'auto' }, { director: true, conversational: true }); return process.send({ id: run.id }); }
     if (message.show) { const run = engine.get(message.show); const { id } = await live.shown.keep(run, { html: message.html, caption: 'Pick one' }); return process.send({ id }); }
     if (message.starter) { if (!live.registry.get('kit')) await addStarter(live, dir, behave); for (const part of ['kit', 'host']) Object.assign(behave[part], message.starter[part]); return process.send({ projects: live.projects.map(({ id, name, repositoryPath }) => ({ id, name, path: repositoryPath })) }); }

@@ -2,28 +2,26 @@ import { Problem } from '@/components/ui/notice';
 import { Dictate } from '@/components/Dictate';
 import { WorkflowEditor } from '@/components/WorkflowEditor';
 import { workflowRequest } from '../../src/workflow-definition.mjs';
-import { Popover } from 'radix-ui';
 import { usePreferences } from '@/lib/preferences';
 import { usePreference } from '@/lib/server-preferences';
 import { ActionPreview, previewAction } from '@/components/ActionPreview';
-import { ModelPicker } from '@/components/ModelPicker';
+import { ModelMenu } from '@/components/ModelMenu';
+import { AccessMenu } from '@/components/AccessMenu';
+import { AfkToggle } from '@/components/AfkToggle';
+import { RequestOptions } from '@/components/work/RequestOptions';
 import { RunModel } from '@/components/run/RunModel';
 import { modelKey, providerName } from '@/lib/providers.mjs';
-import { SearchSelect } from '@/components/SearchSelect';
-import { Select } from '@/components/Select';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { EditComposer } from '@/components/work/EditComposer';
-import { TaskBoard } from '@/components/work/TaskBoard';
-import { AllWork, Briefing } from '@/components/work/Briefing';
+import { WorkCounts } from '@/components/work/WorkCounts';
+import { WorkList } from '@/components/work/WorkList';
+import { Briefing } from '@/components/work/Briefing';
 import { AttachButton, AttachmentList, savedTaskImages, useAttachments } from '@/components/work/Attachments';
 import { WorkspacePicker, useDesktopWorkspace } from '@/components/DesktopWorkspace';
-import { ArrowLeft, ArrowUp, ArrowUpRight, ChevronDown, Search, SlidersHorizontal, GitBranch, Shield, ShieldAlert, Bookmark, WandSparkles } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Search, Bookmark } from 'lucide-react';
 import { AgentText } from '@/components/AgentText';
 import { api, Link, navigate, preference, savePreference, terminal, useWorkspace } from '@/lib/workspace';
 import { boardView } from '@/lib/board.mjs';
 import { desktopBrief } from '../../src/briefing.mjs';
-import { SavedElsewhere } from '@/components/work/SavedElsewhere';
-import { useSavedElsewhere } from '@/lib/saved-elsewhere';
 import { sentWork } from '../../src/chat-projects.mjs';
 import { WidgetGrid } from '@/components/widgets/WidgetGrid';
 import { DiskAlert, useLowDisk } from '@/components/work/DiskAlert';
@@ -36,9 +34,7 @@ import { useReducedMotionConfig } from 'motion/react';
 import { DeviceNote, DevicePicker } from '@/components/devices/DevicePicker';
 import { awayItem, useDevices, usualDevice } from '@/lib/devices';
 import { MissingRemotes } from '@/components/starters/MissingRemotes';
-import { openStarter } from '@/lib/starters';
 import { onCompose, useHomeWidgets } from '@/lib/widgets';
-const starterPrefix = 'new:';
 const commandsFor = (reply, mode) => mode === 'search' ? [] : reply ? chatCommands(reply) : ['todo', 'widget', ...(mode === 'auto' ? ['workflow'] : []), 'forget'];
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 function Composer({ state, workspace, taskRef, children, quiet }) {
@@ -53,6 +49,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   const [chosen, project] = useState(() => { const asked = new URLSearchParams(location.search).get('repository'); return state.projects.some(p => p.id === asked) || awayItem(away, asked) ? asked : 'auto'; }),
     [mode, setMode] = useState('auto'),
     [access, setAccess] = useState(''),
+    [awayNow, setAfk] = useState(null),
     [model, setModel] = useState(() => savedModel?.model ? savedModel : null);
   const placedAway = awayItem(away, chosen), projectId = placedAway?.id ?? chosen;
   const pendingModel = useRef(null);
@@ -74,22 +71,21 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   }, [current?.id, current?.status]);
   const waiting = topic && (!current || !terminal.has(current.status));
   const reply = waiting ? topic : current?.resumable && !current.supersededBy ? current : null;
-  const [advanced, options] = useState(false),
-    [response, show] = useState(null),
+  const [response, show] = useState(null),
     [question, ask] = useState(null);
   const [dictating, listen] = useState(false);
   const [speechError, setSpeechError] = useState('');
   const attachments = useAttachments(draftKey, fail);
   const selected = state.projects.find((p) => p.id === projectId);
-  const effectiveAccess = access || (['worktrees', 'full'].includes(selected?.access) ? selected.access : state.accessMode);
-  const elevated = effectiveAccess === 'full' && !['answer', 'search'].includes(mode);
+  const usualAccess = server ? server.defaults?.access : ['worktrees', 'full'].includes(selected?.access) ? selected.access : state.accessMode;
+  const afk = awayNow ?? (server ? server.defaults?.afk : state.afk) === true;
   const models = (server ? server.models : state.modelCatalog?.models) ?? [];
   const learned = state.modelSuggestions?.[projectId];
   const fallback = learned?.mode === 'auto' ? learned : state.modelDefault;
-  const effectiveModel = model ?? (server ? null : fallback);
+  const effectiveModel = model ?? (server ? server.defaults?.model ?? null : fallback);
   const displayModel = models.find(m => modelKey(m) === modelKey(effectiveModel))?.displayName || effectiveModel?.model;
   const source = learned?.mode === 'auto' ? 'Repository preference' : fallback?.source === 'tier' ? 'First tier' : 'Provider default';
-  const origin = !model ? source : model === savedModel ? 'Composer default' : 'Selected here';
+  const origin = !model ? server ? `${server.name}’s default` : source : model === savedModel ? 'Composer default' : 'Selected here';
   const details = [origin, effectiveModel?.provider && providerName(effectiveModel.provider), displayModel, effectiveModel?.effort].filter(Boolean).join(' · ');
   function edit(value) {
     write(value);
@@ -129,7 +125,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         return;
       }
       if (server && !reply) {
-        const sent = await api('/api/devices/chats', { origin: device, input: request.input, kind: mode === 'search' ? 'auto' : mode, projectId: request.projectId, workspaceId, access: request.access, execution: request.execution, ...attachments.payload() });
+        const sent = await api('/api/devices/chats', { origin: device, input: request.input, kind: mode === 'search' ? 'auto' : mode, projectId: request.projectId, workspaceId, access: request.access, afk: request.afk, execution: request.execution, ...attachments.payload() });
         edit('');
         attachments.clear();
         refresh();
@@ -206,6 +202,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         kind: widgetCommand(input) ? 'auto' : mode,
         execution: model ?? 'auto',
         ...(access && mode !== 'answer' && { access }),
+        ...(awayNow !== null && { afk: awayNow }),
       });
   }
   async function pause(paused) {
@@ -280,7 +277,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
           )}
         </section>
       )}
-    <form className="desk-compose" onSubmit={submit}>
+    <form className="desk-compose" data-afk={!reply && afk || undefined} onSubmit={submit}>
       <div className="composer-ask" data-tips={tips || undefined}>
       <CommandTextarea
         commands={commandsFor(reply, mode)}
@@ -295,7 +292,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
             ? 'Continue this conversation…'
             : mode === 'search'
               ? 'Search tasks, branches and pull requests…'
-              : 'What should I handle?'
+              : afk ? 'What should I finish while you’re away?' : 'What should I handle?'
         }
         value={input}
         onChange={(e) => edit(e.target.value)}
@@ -311,88 +308,28 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         {reply && current && <RunModel key={current.id} run={current} disabled={busy || waiting}
           flushRef={pendingModel} onError={fail} onUpdate={refresh}/>}
         {!reply && mode !== 'search' && <DevicePicker value={device} disabled={busy} onChange={value => { if (placedAway && !placedAway.origins.includes(value)) project('auto'); chooseDevice(value); }}/>}
-        {!reply && <Popover.Root open={advanced} onOpenChange={options}>
-          <Popover.Trigger type="button" aria-label="Options" title={mode === 'search' ? 'Search history' : details + ' · Options'}>
-            <SlidersHorizontal size={16}/>
-            <span className="composer-model-name">{mode === 'auto' ? displayModel || (server ? 'Default model' : 'Options') : mode === 'search' ? 'Search' : mode === 'answer' ? 'Read only' : 'Delegate'}</span>
-            <ChevronDown size={13}/>
-          </Popover.Trigger>
-          <Popover.Portal><Popover.Content side="top" align="start" collisionPadding={10} sideOffset={10}
-            className="desk composer-options" aria-label="Request options">
-          {!workspace.scope && state.projects.length > 0 && <WorkspacePicker workspace={workspace}/>}
-          <Select
-            icon={WandSparkles} aria-label="Action" title="Action"
-            value={mode}
-            onChange={(e) => {
-              setMode(e.target.value);
-              ask(null);
-              show(null);
-            }}
-          >
-            <option value="auto">Detect action</option>
-            <option value="answer">Ask · read only</option>
-            <option value="change">Delegate</option>
-            <option value="search">Search history</option>
-          </Select>
-          {mode !== 'search' && (
-            <>
-              <SearchSelect searchLabel="Find repository" icon={GitBranch} title="Repository"
-                aria-label="Repository"
-                value={projectId}
-                onChange={(e) => {
-                  if (e.target.value.startsWith(starterPrefix)) { openStarter(e.target.value.slice(starterPrefix.length)); return; }
-                  setConnection(undefined);
-                  project(e.target.value);
-                  const next = away.find(item => item.id === e.target.value);
-                  if (next && !next.origins.includes(device)) chooseDevice(next.origins[0]);
-                  setAccess('');
-                  ask(null);
-                  show(null);
-                }}
-              >
-                <option value="auto">No repository required</option>
-                {state.projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-                {away.map(item => <option key={item.id} value={item.id}>{item.name} · {devices.usable.find(server => server.origin === item.origins[0])?.name}</option>)}
-                {(state.starters ?? []).map(({ id, label }) => <option key={id} value={starterPrefix + id}>{label}…</option>)}
-              </SearchSelect>
-              <ModelPicker label="Model" title={details} models={models} value={model} disabled={busy}
-                defaultLabel={server ? `${server.name}’s own default` : [source, models.find(m => modelKey(m) === modelKey(fallback))?.displayName || fallback?.model || (fallback?.provider && providerName(fallback.provider))].filter(Boolean).join(' · ')}
-                onChange={value => { setModel(value); ask(null); }}/>
-              <small className="col-span-full px-2.5 pb-1">
-                {model ? origin + '. ' : 'Auto follows saved preferences, regardless of task difficulty. '}
-                <Link className="underline underline-offset-2" href="/setup/integrations#models">Model defaults</Link>
-              </small>
-              {mode !== 'answer' && (
-                <Select
-                  icon={elevated ? ShieldAlert : Shield} data-risk={elevated} title="Worker access" aria-label="Worker access"
-                  value={access}
-                  onChange={(e) => {
-                    setAccess(e.target.value);
-                    ask(null);
-                  }}
-                >
-                  <option value="">
-                    Default · {['worktrees', 'full'].includes(selected?.access) ? selected.access : state.accessMode}
-                  </option>
-                  <option value="full">Full access</option>
-                  <option value="home">Home sandbox</option>
-                  <option value="worktrees">Worktrees only</option>
-                </Select>
-              )}
-            </>
-          )}
-          </Popover.Content></Popover.Portal>
-        </Popover.Root>}
         {!reply && mode !== 'search' && <>
-          {(selected ?? placedAway) && <span className="choice-note" title={(selected ?? placedAway).name}>{(selected ?? placedAway).name}</span>}
-          {model && mode !== 'auto' && <span className="choice-note" title={details}>{displayModel}</span>}
-          {elevated ? <span className="access-warning"><ShieldAlert size={15}/>Full access</span> :
-            access && mode !== 'answer' && <span className="choice-note">{access === 'home' ? 'Home sandbox' : 'Worktrees only'}</span>}
+          <ModelMenu label="Model" title={details} models={models} value={model} fallback={effectiveModel} disabled={busy}
+            defaultLabel={server ? `${server.name}’s own default` : [source, models.find(m => modelKey(m) === modelKey(fallback))?.displayName || fallback?.model || (fallback?.provider && providerName(fallback.provider))].filter(Boolean).join(' · ')}
+            onChange={value => { setModel(value); ask(null); }}>
+            <Link className="underline underline-offset-2" href="/setup/integrations#models">Model defaults</Link>
+          </ModelMenu>
+          {mode !== 'answer' && <AccessMenu value={access} usual={usualAccess} only={selected?.access === 'worktrees' ? 'worktrees' : null} disabled={busy}
+            onChange={value => { setAccess(value === usualAccess ? '' : value); ask(null); }}/>}
+          <AfkToggle on={afk} disabled={busy} onChange={setAfk}/>
         </>}
+        {!reply && <RequestOptions workspace={workspace} state={state} mode={mode} projectId={projectId} away={away} servers={devices.usable}
+          onMode={value => { setMode(value); ask(null); show(null); }}
+          onRepository={value => {
+            setConnection(undefined);
+            project(value);
+            const next = away.find(item => item.id === value);
+            if (next && !next.origins.includes(device)) chooseDevice(next.origins[0]);
+            setAccess('');
+            ask(null);
+            show(null);
+          }}/>}
+        {!reply && mode !== 'search' && (selected ?? placedAway) && <span className="choice-note" title={(selected ?? placedAway).name}>{(selected ?? placedAway).name}</span>}
         {!reply && !placedAway && mode !== 'search' && input.trim() && <button type="button" disabled={busy || dictating || attachments.documents.reading}
           aria-label="Save task" title="Save task for later" onClick={() => send({ input, kind: 'save', projectId, connectionId, execution: model ?? 'auto' })}><Bookmark size={16}/></button>}
         <span className="compose-space"/>
@@ -464,33 +401,8 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         </p>
       )}
     </form>
-    {quiet && <AllWork/>}
+    {quiet && <WorkCounts state={state} scope={workspace.scope}/>}
   </>;
-}
-
-function WorkList({ state, view, attention, taskRef }) {
-  const [editing, edit] = useState(null), [filter, choose] = useState('');
-  const focus = new URLSearchParams(location.search).get('task'), elsewhere = useSavedElsewhere();
-  const onlyElsewhere = !state.runs.length && !state.tasks.length && elsewhere.some(device => device.tasks.length);
-  const keys = attention ? new Set(desktopBrief(view).decisions.map(entry => entry.key)) : null;
-  return <div className="desk-body">
-    <Link href="/" className="back-link"><ArrowLeft size={14}/>Back to Home</Link>
-    <div className="desk-title">
-      <h1>{attention ? 'Needs attention' : 'All work'}</h1>
-      {attention ? <AllWork/> : <Select aria-label="Filter work" value={filter} onChange={event => choose(event.target.value)}>
-        <option value="">All statuses</option>
-        {Object.entries({ decision: 'Needs decision', active: 'Active', queued: 'Queued', reviewing: 'Reviewing',
-          review: 'Ready for review', awaiting: 'Awaiting review', todo: 'Saved', completed: 'Completed', archived: 'Archived' })
-          .map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-      </Select>}
-    </div>
-    {editing && <EditComposer key={editing.id} target={editing} taskRef={taskRef} onDone={() => edit(null)}/>}
-    <section id="tasks">
-      {!attention && !focus && ['', 'todo'].includes(filter) && <SavedElsewhere devices={elsewhere}/>}
-      {!onlyElsewhere && <TaskBoard runs={state.runs} tasks={state.tasks} board={state.board} onEdit={edit} filter={filter}
-        focus={focus} attention={keys}/>}
-    </section>
-  </div>;
 }
 
 export function Home() {
@@ -521,13 +433,13 @@ export function Home() {
   }, []);
   return <main className="desk home">
     {(scope || board) && <div className="desk-tools home-scope"><WorkspacePicker workspace={workspace}/></div>}
-    {board ? <WorkList key={route + scope?.id} state={state} view={view} attention={location.hash === '#attention'} taskRef={taskRef}/> :
+    {board ? <WorkList key={route + scope?.id} state={state} scope={scope} asked={location.hash === '#attention' ? 'needs' : new URLSearchParams(location.search).get('show')} taskRef={taskRef}/> :
       <div className="home-center" data-widgets={widgets.length > 0 || undefined}>
         <DiskAlert disk={lowDisk}/>
-        <Composer key={`${scope?.id ?? 'all'}:${chat}`} state={state} workspace={workspace} taskRef={taskRef} quiet={!brief.decisions.length && !widgets.length}>
-          <Briefing brief={brief} connected={connected} listed={widgets.some(item => item.id === 'needs')} elsewhere={sentWork(state.devices?.chats).asking.length}/>
+        <Composer key={`${scope?.id ?? 'all'}:${chat}`} state={state} workspace={workspace} taskRef={taskRef} quiet={!widgets.length}>
+          <Briefing brief={brief} connected={connected} elsewhere={sentWork(state.devices?.chats).asking.length}/>
         </Composer>
-        <WidgetGrid items={widgets} state={state} view={view} brief={brief}>{widgets.length > 0 && <AllWork/>}</WidgetGrid>
+        <WidgetGrid items={widgets} state={state} view={view} brief={brief}>{widgets.length > 0 && <WorkCounts state={state} scope={scope}/>}</WidgetGrid>
       </div>}
   </main>;
 }

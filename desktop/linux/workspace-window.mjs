@@ -92,6 +92,7 @@ export class WorkspaceWindow {
       page.failed = true;
       if (page === this.page) this.host.unreachable(this, description);
     });
+    webContents.on('destroyed', () => { if (page === this.page && !this.window.isDestroyed()) this.window.close(); });
     webContents.setWindowOpenHandler(({ url }) => {
       if (sameOrigin(url, page.origin)) this.host.detach(page, url);
       else if (externalAddress(url)) shell.openExternal(url);
