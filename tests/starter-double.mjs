@@ -13,6 +13,7 @@ export function starterDouble({ behave = {} } = {}) {
         const path = join(folder, name.toLowerCase().replaceAll(' ', '-'));
         if (existsSync(path)) throw new Error(`There is already a folder named ${basename(path)}. Choose another name.`);
         if (behave.fails) throw new Error(behave.fails);
+        if (behave.hangs) await new Promise(() => {});
         mkdirSync(path); writeFileSync(join(path, 'sketch.txt'), name);
         return behave.answer ?? { path, prompt: `Start ${name}. ${idea}`.trim() };
       } } },
@@ -21,7 +22,7 @@ export function starterDouble({ behave = {} } = {}) {
 }
 
 export function hostDouble({ remote, behave = {} }) {
-  const calls = [];
+  const calls = [], names = new Set();
   return { calls, connector: {
     id: 'codehost', name: 'Code Host', settings: { address: { label: 'Address', type: 'string', default: '' }, repository: { label: 'Repository', type: 'string', default: '' } },
     actions: {
@@ -29,7 +30,11 @@ export function hostDouble({ remote, behave = {} }) {
       make: { label: 'Create private repositories', access: 'write', hooks: { 'repository.create': async (request, ctx) => {
         calls.push({ request, settings: ctx.settings });
         if (behave.fails) throw new Error(behave.fails);
-        return { url: remote, settings: { repository: '' } };
+        if (names.has(request.name)) throw new Error(`There is already a repository called ${request.name} on Code Host.`);
+        names.add(request.name);
+        // The address is only a name here: what is pushed to it lands in the folder.
+        if (behave.address) await git(request.workspace, ['config', `url.${remote}.pushInsteadOf`, behave.address]);
+        return { url: behave.address ?? remote, settings: { repository: '' } };
       } } },
     },
   } };

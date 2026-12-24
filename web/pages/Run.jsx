@@ -9,6 +9,7 @@ import { ExtensionFrame } from '@/components/ExtensionFrame';
 import { WidgetTile, chatWidgets } from '@/components/widgets/WidgetTile';
 import { GroupOffer } from '@/components/chats/GroupOffer';
 import { RunHeader } from '@/components/run/RunHeader';
+import { MissingRemotes } from '@/components/starters/MissingRemotes';
 import { UsageRecovery } from '@/components/run/UsageRecovery';
 import { TileLayout } from '@/components/run/TileLayout';
 import { ChatTile, hasPendingDecision } from '@/components/run/ChatTile';
@@ -168,6 +169,7 @@ function RunWorkspace({ run, setRun, mode }) {
   return <main className={`run-page ${drawer ? 'has-drawer' : ''}`} data-run-id={run.id}>
     <RunHeader run={run} labels={state.labels} elapsed={totalElapsed} done={done} tiles={tiles} available={available} layout={layout} compact={compact} drawer={drawer} onDrawer={setDrawer} onCancel={cancel}/>
     {state.desktop && <GroupOffer key={run.id} runId={run.id}/>}
+    <MissingRemotes only={[run.projectId]} placement="bar"/>
     <UsageRecovery run={run} onUpdate={setRun}/>
     {reviewing && <RunReview run={run} onChecks={available.includes('checks') ? showChecks : null} decision={Boolean(question)} onContinue={!run.supersededBy && !run.handingOff && !run.worktreeRemovedAt && run.sessionId ? continueTask : null}/>}
     {error && <p className="error run-error" role="alert">{error}</p>}

@@ -94,14 +94,14 @@ export class Door {
   // Someone who reaches this address learns its name, so it can be picked from a list.
   whoami() { return { id: this.device.id, name: this.device.name, staysOn: this.device.staysOn, version: syncVersion }; }
 
-  async hello(device) {
+  async hello(device, profile, { made } = {}) {
     this.grants.touch.run(Date.now(), device.id);
-    const has = item => device.access.includes(item), main = this.main();
+    const has = item => device.access.includes(item), main = this.main(), home = this.homeOf(device, profile);
     return {
       version: syncVersion, me: { id: device.id, name: device.name, access: device.access.filter(item => permissions.includes(item)) },
       server: { pages: true, name: this.device.name, staysOn: this.device.staysOn, account: this.device.account, runs: this.device.runs, ...(has('run') && main && await this.service(main).perform(device, 'describe', {})) },
       profiles: this.kept().filter(({ id }) => has(id)).map(({ id, name, detail }) => ({ id, name, detail })),
-      ...(has('manage') && { asks: this.access.requests.list() }),
+      ...(has('manage') && { asks: this.access.requests.list(), ...(made?.length && home && { made: await this.service(home).perform({ ...device, access: ['manage'] }, 'made', { ids: made }) }) }),
     };
   }
 
@@ -185,7 +185,7 @@ export class Door {
     if (action === 'repository') { this.need(device, 'run'); return this.service(this.mayOpen(device, profile)).perform({ ...device, access: ['profile', ...device.access.filter(item => ['run', 'manage'].includes(item))] }, action, data); }
     if (action === 'connection') { this.need(device, 'manage'); const { id, as } = this.runner(device, profile); return this.service(id).perform({ ...as, access: [...as.access, 'manage'] }, action, data); }
     const actions = {
-      hello: () => this.hello(device), meet: () => this.meet(device, profile), rename: () => this.rename(device, data), leave: () => ({ left: this.revoke(device.id) }),
+      hello: () => this.hello(device, profile, data), meet: () => this.meet(device, profile), rename: () => this.rename(device, data), leave: () => ({ left: this.revoke(device.id) }),
       take: () => this.take(device, data), release: () => this.release(device, profile),
       devices: () => { this.need(device, 'manage'); return data.action === 'screen' ? this.access.screenFor(device, data.show, this.homeOf(device, profile)) : this.access.control(data); },
     };

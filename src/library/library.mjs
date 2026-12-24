@@ -152,7 +152,7 @@ export class Library {
   async publish(project, confirmed) {
     const host = this.live.starters.hostFor(null);
     if (!confirmed || !host) throw new InputError(`${project.name} has no Git address yet, so another device cannot get it.`, 409);
-    if (!await git(project.repositoryPath, ['remote', 'get-url', 'origin']).catch(() => null)) await this.live.starters.publish(host, project);
+    if (!await git(project.repositoryPath, ['remote', 'get-url', 'origin']).catch(() => null)) await this.live.starters.remotes.publish(host, project);
     this.sync.remotes.forget();
     const remote = await this.sync.remotes.of(project.repositoryPath);
     if (!remote) throw new InputError(`${project.name} still has no address another device can use.`, 409);

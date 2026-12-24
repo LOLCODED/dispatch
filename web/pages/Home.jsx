@@ -32,7 +32,8 @@ import { chatCommands, parseCommand } from '@/lib/commands.mjs';
 import { widgetCommand } from '../../src/widget-layout.mjs';
 import { useReducedMotionConfig } from 'motion/react';
 import { DeviceNote, DevicePicker } from '@/components/devices/DevicePicker';
-import { useDevices, usualDevice } from '@/lib/devices';
+import { awayItem, useDevices, usualDevice } from '@/lib/devices';
+import { MissingRemotes } from '@/components/starters/MissingRemotes';
 import { openStarter } from '@/lib/starters';
 import { onCompose, useHomeWidgets } from '@/lib/widgets';
 const starterPrefix = 'new:';
@@ -47,10 +48,11 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   const [input, write] = useState(() => preference(draftKey));
   const savedModel = usePreference('composer.model');
   const devices = useDevices(), { away } = devices;
-  const [projectId, project] = useState(() => { const asked = new URLSearchParams(location.search).get('repository'); return [...state.projects, ...away].some(p => p.id === asked) ? asked : 'auto'; }),
+  const [chosen, project] = useState(() => { const asked = new URLSearchParams(location.search).get('repository'); return state.projects.some(p => p.id === asked) || awayItem(away, asked) ? asked : 'auto'; }),
     [mode, setMode] = useState('auto'),
     [access, setAccess] = useState(''),
     [model, setModel] = useState(() => savedModel?.model ? savedModel : null);
+  const placedAway = awayItem(away, chosen), projectId = placedAway?.id ?? chosen;
   const pendingModel = useRef(null);
   const [device, setDevice] = useState(''), server = devices.usable.find(item => item.origin === device), placed = useRef(false);
   const chooseDevice = value => { placed.current = true; setDevice(value); setModel(value ? null : savedModel?.model ? savedModel : null); fail(''); }, usual = usualDevice(devices, projectId);
@@ -76,7 +78,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
   const [dictating, listen] = useState(false);
   const [speechError, setSpeechError] = useState('');
   const attachments = useAttachments(draftKey, fail);
-  const selected = state.projects.find((p) => p.id === projectId), placedAway = away.find(item => item.id === projectId);
+  const selected = state.projects.find((p) => p.id === projectId);
   const effectiveAccess = access || (['worktrees', 'full'].includes(selected?.access) ? selected.access : state.accessMode);
   const elevated = effectiveAccess === 'full' && !['answer', 'search'].includes(mode);
   const models = (server ? server.models : state.modelCatalog?.models) ?? [];
@@ -451,7 +453,8 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
           </div>
         </section>
       )}
-      {!reply && mode !== 'search' && <DeviceNote value={device} projects={projectId ? [projectId] : []} remotes={placedAway && [placedAway.remote]}/>}
+      {!reply && mode !== 'search' && <DeviceNote value={device} projects={projectId ? [projectId] : []} remotes={placedAway && [placedAway.remote].filter(Boolean)}/>}
+      {!reply && mode !== 'search' && <MissingRemotes only={[projectId, placedAway?.made]}/>}
       <Problem>{speechError}</Problem>
       {error && (
         <p role="alert">

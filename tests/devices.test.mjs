@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { ProfileKeeper } from '../src/sync/keeper.mjs';
 import { ProfileIdentity } from '../src/sync/identity.mjs';
 import { RecordStore } from '../src/sync/records.mjs';
+import { git } from '../src/local-tools.mjs';
 import { computer, home, origin, sendTo, serverProcess } from './device-double.mjs';
 
 const slow = { timeout: 90_000 };
@@ -389,4 +390,58 @@ test('a moment without an answer is not a device that is off', slow, async t => 
   assert.equal(servers.overview()[0].online, false);
   servers.known.clear();
   assert.equal(servers.overview()[0].online, true);
+});
+
+const started = async (t, access, { keep = true, starter = {} } = {}) => {
+  const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'); await laptop.join(access); if (keep) await laptop.keep();
+  await server.tell({ starter }); await laptop.until(async () => (await laptop.devices()).servers[0]?.online, 'the server answers');
+  const create = input => laptop.call('/api/devices/made', { action: 'create', origin, connector: 'kit', name: 'Paper Boat', idea: 'Fold it.', confirmed: true, ...input });
+  return { server, laptop, create, made: async () => (await laptop.devices()).made, there: async () => (await server.tell({ starter: {} })).projects };
+};
+
+for (const [what, keep] of [['that keeps the profile', true], ['that keeps another profile', false]])
+  test(`something new is made from this computer on a server ${what}, and its chat runs in it there`, slow, async t => {
+    const { server, laptop, create, made, there } = await started(t, [home, 'run', 'manage'], { keep });
+    const { status, body } = await create(); assert.equal(status, 200, JSON.stringify(body)); assert.equal(body.prompt, 'Start Paper Boat. Fold it.'); assert.ok(body.project.path.startsWith(server.dir));
+    const [row] = await made(); assert.deepEqual([row.id, row.name, row.origin, row.remote, row.problem], [body.project.id, 'Paper Boat', origin, null, null]);
+    assert.ok(!laptop.live.projects.some(({ name }) => name === 'Paper Boat')); assert.equal((await server.runs()).length, 0);
+    const { id } = await laptop.send('Change the value', { projectId: row.id, kind: 'change' }); await over(laptop, id);
+    const boat = (await there()).find(({ name }) => name === 'Paper Boat'), changed = await laptop.call('/api/devices/diff', { origin, run: id }); assert.match(changed.body.diff ?? JSON.stringify(changed.body), /changed there/); assert.match(row.id, new RegExp(boat.id));
+  });
+
+test('a private repository made there gets its address here, and the profile lists it', slow, async t => {
+  const { laptop, create, made } = await started(t, [home, 'run', 'manage'], { starter: { host: { address: 'https://code.example/me/paper-boat.git' } } }), { body } = await create({ host: true }), address = 'code.example/me/paper-boat'; assert.equal(body.problem, null);
+  await laptop.until(async () => (await made())[0].remote === address, 'its address is known');
+  const listed = await laptop.until(async () => (await laptop.shared()).repositories.find(({ remote }) => remote === address), 'the profile lists it'); assert.deepEqual([listed.name, listed.origins], ['Paper Boat', [origin]]);
+  const { id } = await laptop.send('Explain it', { projectId: body.project.id }); await over(laptop, id);
+  const thread = await laptop.until(async () => (await laptop.shared()).threads.find(item => item.id === id), 'the answer arrives'); assert.deepEqual(thread.repositories, ['Paper Boat']);
+});
+
+test('a private repository that failed there is remembered here and there, and tried again from here', slow, async t => {
+  const { server, laptop, create, made } = await started(t, [home, 'run', 'manage'], { starter: { host: { fails: 'The token may not create repositories.' } } });
+  const { body } = await create({ host: true }), id = body.project.id; assert.match((await made())[0].problem.message, /may not create/);
+  await server.kill(); await laptop.until(async () => !(await laptop.devices()).servers[0].online, 'the server is away'); assert.equal((await laptop.call('/api/devices/made', { id, action: 'retry' })).status, 502); assert.match((await made())[0].problem.message, /may not create/);
+});
+
+test('a note settled on the server itself, and a repository taken off there, reach this computer', slow, async t => {
+  const { server, laptop, create, made } = await started(t, [home, 'run', 'manage'], { starter: { host: { fails: 'No.' } } }); const { body } = await create({ host: true }), id = body.project.id;
+  const again = await laptop.call('/api/devices/made', { id, action: 'retry' }); assert.equal(again.body.problem.message, 'No.');
+  await server.tell({ starter: { host: { fails: null } } }); assert.deepEqual((await laptop.call('/api/devices/made', { id, action: 'retry' })).body, { problem: null }); assert.equal((await made())[0].problem, null);
+  await server.tell({ rest: 'Paper Boat' }); await laptop.until(async () => !(await made()).length, 'it is gone here');
+  assert.equal((await laptop.call('/api/devices/chats', { origin, input: 'Hello', projectId: id })).status, 409);
+});
+
+test('a refusal there is said here, and a server that goes away in the middle leaves no guess', slow, async t => {
+  const { server, laptop, create, made } = await started(t, [home, 'run', 'manage']); await create();
+  const taken = await create(); assert.notEqual(taken.status, 200); assert.match(taken.body.error, /already a folder named paper-boat/); assert.match((await create({ name: '../out' })).body.error, /name of up to 60/);
+  laptop.network.loseReply = path => path.endsWith('/api/starters'); const lost = await create({ name: 'Kite' }); assert.equal(lost.status, 502); assert.match(lost.body.error, /not known whether Kite was made/);
+  laptop.network.loseReply = null; assert.match((await create({ name: 'Kite' })).body.error, /already a folder named kite/);
+  await server.tell({ starter: { kit: { hangs: true } } }); const cut = create({ name: 'Drum' }); await new Promise(resolve => setTimeout(resolve, 300)); await server.kill(); assert.match((await cut).body.error, /not known whether Drum was made/);
+  const off = await create({ name: 'Drum' }); assert.equal(off.status, 502); assert.match(off.body.error, /Could not reach/); assert.equal((await made()).length, 1);
+});
+
+test('only a device that manages the server makes something there or hears about it', slow, async t => {
+  const { server, laptop, create, made } = await started(t, [home, 'run']); const refused = await create(); assert.equal(refused.status, 403); assert.deepEqual(await made(), []);
+  const [player] = (await server.tell({ starter: {} })).projects; laptop.engine.store.state.madeThere = [{ id: player.id, origin, name: 'Guess', remote: null, problem: null }];
+  await new Promise(resolve => setTimeout(resolve, 200)); assert.equal((await made())[0].name, 'Guess');
 });

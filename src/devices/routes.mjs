@@ -69,7 +69,7 @@ async function keepOn({ sync, servers }, { keepOn: origin }) {
 }
 
 const actions = {
-  manage, diff: ({ servers }, input) => servers.diff(input), repository: ({ copies }, input) => copies.add(input), connection: setConnection, share: ({ link }, input) => link.call('share', { on: input.on === true, address: input.address }), nearby: lookAround, profile: keepOn, open: openProfile, name: nameProfile,
+  manage, diff: ({ servers }, input) => servers.diff(input), repository: ({ copies }, input) => copies.add(input), connection: setConnection, share: ({ link }, input) => link.call('share', { on: input.on === true, address: input.address }), nearby: lookAround, profile: keepOn, open: openProfile, name: nameProfile, made: ({ servers }, input) => servers.made.act(input),
   join: ({ joining }, input) => joining.join(input), joining: ({ joining }) => joining.cancel(), forget: ({ servers }, { origin }) => servers.forget(origin), screen: screenAddress,
 };
 
@@ -101,7 +101,7 @@ function currentView(devices, profile, openOn) {
 export async function overview(devices, { away = false } = {}) {
   const { servers, joining, sync, device, link, network } = devices, { asks, openOn, problem } = await link.status(), profiles = appProfiles(sync.engine.dataDir), repositories = await sync.remotesByProject();
   return {
-    self: selfView(devices, profiles.filter(profile => !profile.keptOn), problem, repositories), copies: devices.copies.list(), nearby: network.nearby, asks, servers: servers.overview(), chats: servers.chats(), joining: joining.status().joining,
+    self: selfView(devices, profiles.filter(profile => !profile.keptOn), problem, repositories), copies: devices.copies.list(), nearby: network.nearby, asks, servers: servers.overview(), made: servers.made.list(), chats: servers.chats(), joining: joining.status().joining,
     profiles: profiles.map(profile => profile.current ? currentView(devices, profile, openOn) : profile), ...(away && { server: { name: device.name, origin: device.address } }),
   };
 }

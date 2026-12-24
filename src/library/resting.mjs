@@ -25,6 +25,7 @@ export async function rest(live, project) {
   await regroup(live, group => ({ ...group, projectIds: group.projectIds.filter(item => item !== id) }));
   state.restingProjects = [...(state.restingProjects ?? []).filter(item => item.project.id !== id), { project, groups }];
   live.projects.splice(live.projects.indexOf(project), 1);
+  live.starters.remotes.forget(id);
   live.engine.store.save();
 }
 

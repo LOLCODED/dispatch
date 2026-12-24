@@ -3,6 +3,7 @@ import { History, Monitor, Puzzle, Search, TriangleAlert } from 'lucide-react';
 import { SearchInput } from '@/components/ListControls';
 import { AddRepository } from '@/components/library/AddRepository';
 import { RepositoryRow } from '@/components/library/RepositoryRow';
+import { MissingRemotes } from '@/components/starters/MissingRemotes';
 import { Button } from '@/components/ui/button';
 import { Notice, NoticeAction, Problem } from '@/components/ui/notice';
 import { isHere, libraryView, needOf } from '@/lib/library.mjs';
@@ -53,6 +54,7 @@ export function Library() {
       <Filters data={data} value={filter} onChange={choose}/><AddRepository items={data.items} home={data.home} busy={Boolean(busy)} onAdd={(address, more) => perform('add', null, { address, ...more })}/></header>
     {error && <Problem onDismiss={clearError}>{error}</Problem>}
     {taken && <TakenOff item={taken} onUndo={() => perform('bring', taken.id, taken.kind === 'plugin' ? { kind: 'plugin', allow: true } : undefined)} onDismiss={() => setTaken(null)}/>}
+    <MissingRemotes/>
     <Section urgent rows={needs} {...shared}/>
     <Section kind={kind} rows={rows} {...shared}/>
     {!needs.length && !rows.length && <p className="library-empty">{emptyText(query.trim(), filter)}</p>}

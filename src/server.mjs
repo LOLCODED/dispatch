@@ -43,6 +43,7 @@ import { primaryId } from './devices/catalog.mjs';
 import { HostRuns } from './devices/host-runs.mjs';
 import { remoteFileRoute } from './devices/remote-files.mjs';
 import { Joining } from './devices/joining.mjs';
+import { MadeThere } from './devices/made-there.mjs';
 import { devicesRoute, overview as devicesOverview } from './devices/routes.mjs';
 import { Servers } from './devices/servers.mjs';
 import { ProfileKeeper } from './sync/keeper.mjs';
@@ -376,7 +377,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
           projects:live.projects.filter(p=>live.connectors.active(p,connector.id) && live.connectors.allows(p,connector.id,'workflow.scan')).map(p=>p.id)
-        }))}), extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets, suggests }) => ({ id, name, delivers, tickets, suggests })), starters: live.starters.list(), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: isAway(req, front) ? Boolean(thisDevice?.staysOn && !thisDevice.setUp) : setupNeeded(engine.store.state) && (!devices || firstStart(devices)), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
+        }))}), extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets, suggests }) => ({ id, name, delivers, tickets, suggests })), starters: live.starters.list(), missingRemotes: live.starters.remotes.list(), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: isAway(req, front) ? Boolean(thisDevice?.staysOn && !thisDevice.setUp) : setupNeeded(engine.store.state) && (!devices || firstStart(devices)), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
       if (path.startsWith('/api/board/')) { const result = await boardRoute(board, req, path); if (result) { sync?.boardChanged(result[1]); return json(res, ...result); } }
       const browserPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/browser\/(watch|control)$/);
       if (browserPath && req.method === 'POST') {
@@ -496,6 +497,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         return json(res, added.created ? 201 : 200, added);
       }
       if (req.method === 'POST' && path === '/api/starters') return json(res, 201, await live.starters.create(await jsonBody(req)));
+      if (req.method === 'POST' && path === '/api/starters/remote') return json(res, 200, await live.starters.remotes.act(await jsonBody(req)));
       if (req.method === 'POST' && path === '/api/projects/create') {
         if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
         return json(res, 201, await live.createRepository(await body(req)));
@@ -626,7 +628,7 @@ function connectDevices({ engine, live, sync, thisDevice, terminals, headless, r
   const { send } = options, profiles = new LocalServices({ dataDir: engine.dataDir, resources });
   const servers = new Servers({ engine, sync, send, everyMs: options.everyMs }), joining = new Joining({ device: thisDevice, servers, send, everyMs: options.everyMs });
   const runs = new HostRuns({ live, thisDevice, sync, clone: options.clone });
-  servers.runs = runs;
+  Object.assign(servers, { runs, made: new MadeThere({ engine, servers }) });
   const keeper = new ProfileKeeper({ db: engine.store.db, records: sync.records, identity: sync.identity, runs, details: sync.details, sync });
   const door = thisDevice.root === engine.dataDir ? new Door({ device: thisDevice, profiles, keeper, send, headless }) : null;
   const copies = new LocalCopies({ live, sync, clone: options.clone }), library = new Library({ live, sync, copies, servers });

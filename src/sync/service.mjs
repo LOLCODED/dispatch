@@ -41,6 +41,7 @@ export class SyncService {
     this.details = new DeviceDetails(live, this.remotes);
     this.profile = new ProfileRecords({ live, sync: this, remotes: this.remotes });
     this.repositories = new LibraryRecords({ live, sync: this });
+    live.remotesChanged = () => this.remotes.forget();
     live.workflowLimit = policy => this.profile.limitFor(policy);
   }
 

@@ -5,6 +5,7 @@ import { settle } from '@/lib/motion';
 import { Brain, Check, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, GitPullRequest, Link2, Package, Pencil, Plug, Plus, ScrollText, Search, ShieldCheck, SkipForward, Ticket, Undo2 } from 'lucide-react';
 import { SettingsLayout } from '@/components/SettingsLayout';
 import { SettingsTabs } from '@/components/SettingsTabs';
+import { MissingRemotes } from '@/components/starters/MissingRemotes';
 import { FolderBrowser } from '@/components/FolderBrowser';
 import { connectorIcon } from '@/components/ConnectorIcon';
 import { IconButton } from '@/components/IconButton';
@@ -51,6 +52,7 @@ export function Projects() {
   return <SettingsLayout title="Repositories" description={state.hosted ? 'Checkouts on this server and the checks each result must pass.' : 'Local checkouts dispatch can work on, and the checks each result must pass.'} actions={actions}>
     {adding && <BatchAdd hosted={state.hosted} projects={state.projects} onAdded={count => { setAdding(false); setNotice(`Added ${count} ${count === 1 ? 'repository' : 'repositories'}. Open one to adjust its checks.`); }}/>}
     {notice && <p className="muted" role="status">{notice}</p>}
+    <MissingRemotes/>
     <section className="panel">{projects.length ? <ol className="project-list">{projects.map((project, index) => <ProjectRow key={project.id} project={project} index={index}/>)}</ol> : <p className="empty">Connect a local Git repository or a plain folder to start working on tickets.</p>}</section>
   </SettingsLayout>;
 }

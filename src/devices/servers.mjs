@@ -55,6 +55,7 @@ export class Servers {
     const left = await this.remote(server).call('leave', {}).then(() => true, error => Boolean(error.revoked));
     this.save(this.list().filter(item => item.origin !== origin));
     this.known.delete(origin);
+    this.made?.forget(origin);
     return { left };
   }
 
@@ -84,12 +85,13 @@ export class Servers {
   }
 
   async meet(server) {
-    const { origin } = server, before = this.known.get(origin);
+    const { origin } = server, before = this.known.get(origin), made = this.made?.ids(origin);
     try {
-      const answer = await this.remote(server).call('hello', {});
+      const answer = await this.remote(server).call('hello', { made });
       if (answer.version !== syncVersion) throw new InputError('It runs a different version of dispatch. Update both.', 409);
       this.known.set(origin, { ...answer, online: true, seen: Date.now(), problem: null });
       this.rememberServer(origin, answer);
+      this.made?.learn(origin, made, answer.made);
       if (!answer.me.access.includes('run')) return;
       for (const row of this.rows().filter(item => item.origin === origin && item.state === 'waiting')) await this.deliver(server, row);
       await this.follow(server);
@@ -175,7 +177,7 @@ export class Servers {
     if (!['auto', 'answer', 'change'].includes(kind)) throw new InputError('Task kind must be change or answer.');
     if (this.row(id)) return { id, chat: this.row(id).thread ?? id };
     const shared = chat ? await this.sync.contextFor(chat) : null, title = shared?.title ?? input.trim().split('\n')[0].slice(0, 96);
-    const body = { input: input.trim(), title, kind, chat: shared?.thread ?? null, ...(shared && { shared: shared.context }), repository: await this.sync.repositoryFor(projectId, shared?.thread), project: this.sync.groupFor(workspaceId), access, execution, files, images };
+    const body = { input: input.trim(), title, kind, chat: shared?.thread ?? null, ...(shared && { shared: shared.context }), repository: this.made?.repository(projectId) ?? await this.sync.repositoryFor(projectId, shared?.thread), project: this.sync.groupFor(workspaceId), access, execution, files, images };
     this.insert.run(id, origin, shared?.thread ?? null, JSON.stringify(body), Date.now());
     this.schedule(0);
     return { id, chat: shared?.thread ?? id };
