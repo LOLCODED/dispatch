@@ -120,7 +120,7 @@ function RunWorkspace({ run, setRun, mode }) {
     if (state.desktop && !layout.isOpen('chat')) layout.open('chat');
   }, [run.id, state.desktop]);
   useEffect(() => { if (widgetVersion && !compact) layout.open('widget'); }, [widgetVersion]);
-  const openGuide = key => { setGuideKey(key); layout.show('guide'); if (compact) layout.enterFull('guide'); };
+  const openGuide = key => { setGuideKey(key); layout.enterFull('guide'); };
   useGuideArrival(guideVersion, () => { setGuideKey(null); if (!compact) layout.open('guide'); });
   const live = useLiveDiff(run.id, run, Boolean(run.baseSha) && (watchDiff || layout.isOpen('diff') || layout.isOpen('files')));
   useEffect(() => setHasChanges(Boolean(live.diff?.diff?.trim())), [live.diff]);

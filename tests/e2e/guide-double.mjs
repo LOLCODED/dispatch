@@ -17,7 +17,7 @@ export const guideHtml = `<header><p class="kicker">Orders</p><h1>Export your or
 // A scripted agent that makes the guide it was asked for, then changes it when asked to.
 export async function writeGuide({ prompt, tools }) {
   const again = prompt.includes('Make the guide say Save');
-  const call = async args => { const result = await tools.call('dispatch_guide', { asked: again ? 'make the guide say save' : 'write a guide', ...args }); if (result.isError) throw new Error(result.content[0].text); return result.content[0].text; };
+  const call = async args => { const result = await tools.call('dispatch_guide', { wants: 'document', asked: again ? 'make the guide say save' : 'write a guide', ...args }); if (result.isError) throw new Error(result.content[0].text); return result.content[0].text; };
   const brief = await call({});
   if (again) return call({ id: /([a-f0-9-]{36}) “Export/.exec(brief)[1], edits: [{ find: '<h3>Press Download</h3>', replace: '<h3>Press Download to save</h3>' }], preview: true }).then(() => call({ id: /([a-f0-9-]{36}) “Export/.exec(brief)[1], edits: [{ find: '<h3>Press Download</h3>', replace: '<h3>Press Download to save</h3>' }] }));
   await call({ title: 'Export your orders', html: guideHtml, preview: true });

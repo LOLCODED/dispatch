@@ -9,15 +9,19 @@ export const guideTool = {
   description: 'Make a guide: a finished, mostly visual document the operator gives to someone else (whoever asked for the work, a colleague, a customer). It opens beside the chat and downloads as HTML or PDF, and can hold a practice copy of a screen that the reader is led through. Only when the operator asks, in any words or language, for something to give, send or show to people: instructions, a how-to, a handout, a one-pager. Not for: a question or explanation for the operator, a message or summary to paste, or documentation, help pages and files that belong in the product or repository. A ticket that mentions a guide, or finishing a change, is not a request. If unsure, do the rest and offer a guide in one closing sentence. Call with only asked first; it tells you how to write one. To change a guide, give its id with new html or edits.',
   inputSchema: { type: 'object', properties: {
     asked: { type: 'string', maxLength: 300, description: 'The operator’s own words that ask for this, copied exactly from their message. dispatch refuses anything they did not write.' },
+    wants: { type: 'string', enum: ['explanation', 'document'], description: 'What those words ask for. explanation: the operator wants to understand something themselves (explain to me, walk me through, how does it work, in any language). document: something to hand to someone else, or a guide, handout or PDF they name.' },
     title: { type: 'string', maxLength: 100 }, html: { type: 'string' }, path: { type: 'string', maxLength: 1000, description: 'An .html file outside the repository, instead of html.' },
     lang: { type: 'string', pattern: '^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$', description: 'Language of the guide, e.g. en or fr.' },
     id: { type: 'string', description: 'The guide to change.' },
     edits: { type: 'array', minItems: 1, maxItems: 30, items: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find', 'replace'], additionalProperties: false } },
     preview: { type: 'boolean', description: 'Only you see it, with what is wrong.' },
-  }, required: ['asked'], additionalProperties: false },
+  }, required: ['asked', 'wants'], additionalProperties: false },
 };
 
+export const guideAsk = ' When the operator asks, in any words or language, for a how-to, handout, one-pager or instructions to give to other people, make it with dispatch_guide, not as a repository file or chat text. Not a guide: anything explained to the operator ("explain to me", "how does it work"), which you answer in chat; README or in-app help; short messages.';
+
 const plain = text => String(text ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
+const explainInChat = 'No guide was made: the operator wants to understand this themselves. Explain it in your answer. You may offer a guide in one closing sentence.';
 const notAsked = 'The operator did not write those words, so no guide was made. Copy the part of their message that asks for one. If they did not ask, do not make one: offer it in one closing sentence.';
 const shot = /\b(src|poster)\s*=\s*(["'])shot:([a-f0-9-]{36})\2/gi;
 
@@ -54,9 +58,10 @@ export class Guides {
   constructor(live, { look = inspect } = {}) { this.live = live; this.look = look; this.seen = new WeakMap(); this.refusals = new WeakMap(); }
   turns(run) { return conversationOf(run, this.live.engine.runs); }
 
-  async call(run, { asked, title, html, path, lang = 'en', id, edits, preview }) {
+  async call(run, { asked, wants, title, html, path, lang = 'en', id, edits, preview }) {
     const turns = this.turns(run);
     if (!operatorWrote(turns, asked)) throw new InputError(notAsked);
+    if (wants === 'explanation') return explainInChat;
     const kept = currentGuides(turns);
     if (html === undefined && path === undefined && !edits) return `${guideBrief}${kept.length ? `\nGuides in this chat: ${kept.map(({ guide }) => `${guide.key} “${guide.title}”`).join(', ')}. To change one, give its id with html, or with edits of its text.` : ''}`;
     const earlier = this.earlier(kept, { id, title, edits }), named = title?.trim() || earlier?.guide.title;

@@ -68,5 +68,8 @@ test('on a phone the guide takes the screen and Chat leads back', { tag: '@run' 
   await page.locator('.guide-card').getByRole('button', { name: /Export your orders/ }).click();
   await expect(page.getByRole('region', { name: 'Export your orders' })).toBeVisible();
   await page.locator('.guide-bar').getByRole('button', { name: 'Chat' }).click();
-  await expect(page.locator('.guide-card')).toBeVisible();
+  await page.locator('.guide-card .guide-open').click();
+  const right = async part => { const { x, width } = await page.locator(part).last().boundingBox(); return Math.round(x + width); };
+  await expect.poll(() => right('.guide-view iframe')).toBe(390);
+  expect(await right('.guide-bar button')).toBeLessThanOrEqual(390);
 });

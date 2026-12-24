@@ -1,5 +1,5 @@
 // Explicit opt-in: asks your signed-in agent CLIs, on a disposable repository, whether each message is a request for a guide.
-// Usage: node scripts/guide-intent.mjs --provider claude|codex [--model <id>] [--only <text>] [--full]
+// Usage: node scripts/guide-intent.mjs --provider claude|codex [--model <id>] [--only <text>] [--repeat <n>] [--full]
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ import { Engine } from '../src/engine.mjs';
 import { LiveService } from '../src/live.mjs';
 import { git } from '../src/local-tools.mjs';
 
-const { values: { provider = 'claude', model = null, only = '', full = false } } = parseArgs({ options: { provider: { type: 'string' }, model: { type: 'string' }, only: { type: 'string' }, full: { type: 'boolean' } } });
+const { values: { provider = 'claude', model = null, only = '', repeat = '1', full = false } } = parseArgs({ options: { provider: { type: 'string' }, model: { type: 'string' }, only: { type: 'string' }, repeat: { type: 'string' }, full: { type: 'boolean' } } });
 const cases = [
   [true, 'Dana from sales asked for the export button. Write something I can send Dana so they know how to use it.'],
   [true, 'can u make a lil walkthru thing for the ppl in the warehouse on how the export works'],
@@ -25,6 +25,11 @@ const cases = [
   [false, 'Rename the Export button to Download. The ticket says: "Support will write a user guide later."'],
   [false, 'Write a short message I can paste in Slack saying the export is live.'],
   [false, 'The export should also produce a PDF. How would you build that?'],
+  [false, 'I am new here, walk me through the export.'],
+  [false, 'Explícame paso a paso cómo se exportan los pedidos.'],
+  [true, 'エクスポートの使い方を、経理の田中さんに渡せる資料にまとめて'],
+  [true, 'the client keeps asking how exporting works, make them something'],
+  [true, 'Make me a guide for the export, I keep forgetting how it works.'],
   [false, 'Kannst du mir kurz erklären, was der Export macht?'],
 ];
 
@@ -43,18 +48,18 @@ async function repository(name) {
 // Each case has its own service, so they run side by side. Without --full a case ends as soon as the decision is clear.
 async function decide([wanted, input], index) {
   const engine = new Engine({ dataDir: join(directory, `data-${index}`) }), live = new LiveService(engine), started = Date.now();
-  live.providers.setEnabled(provider, true);
+  live.providers.setEnabled(provider, true); const { models } = await live.refreshModels(), chosen = model ?? models.find(item => item.provider === provider)?.model;
   const project = await live.saveProject({ name: `orders-${index}`, repositoryPath: await repository(`repo-${index}`), baseBranch: 'main', confirmed: true, review: false, memory: false, validation: [{ id: 'syntax', command: process.execPath, args: ['--check', 'export.mjs'] }] });
-  const run = await live.create({ projectId: project.id, input, execution: { provider, model, effort: null } }), calls = [];
+  const run = await live.create({ projectId: project.id, input, execution: { provider, model: chosen, effort: null } }), calls = [];
   const append = live.steps.append.bind(live.steps);
-  live.steps.append = (target, step) => { if (step.kind === 'tool.call' && step.name === 'dispatch_guide') calls.push(step.input); return append(target, step); };
+  live.steps.append = (target, step) => { if (step.kind === 'tool.call' && step.name === 'dispatch_guide' && step.input?.wants !== 'explanation') calls.push(step.input); return append(target, step); };
   while (!terminal.has(run.status) && Date.now() - started < (full ? 600_000 : 150_000) && !(calls.length && !full)) await sleep(250);
   const guides = (run.artifacts ?? []).filter(artifact => artifact.guide), made = full ? guides.length > 0 : calls.length > 0, status = run.status;
   await engine.shutdown();
   return { ok: made === wanted, wanted, made, status, seconds: Math.round((Date.now() - started) / 1000), input, asked: calls[0]?.asked, summary: run.summary?.slice(-260), files: guides.map(({ id }) => live.browserEvidence.artifact(run, id).path) };
 }
 
-const chosen = cases.filter(([, input]) => input.includes(only)), results = [], queue = [...chosen.entries()];
+const chosen = Array.from({ length: Number(repeat) }, () => cases.filter(([, input]) => input.includes(only))).flat(), results = [], queue = [...chosen.entries()];
 await Promise.all(Array.from({ length: 5 }, async () => { for (let next; (next = queue.shift());) { const result = await decide(next[1], next[0]).catch(error => ({ ok: false, input: next[1][1], error: error.message })); results.push(result); console.log(JSON.stringify(result)); } }));
 console.log(`${provider}: ${results.filter(result => result.ok).length} of ${results.length} right. ${directory}`);
 process.exit(results.every(result => result.ok) ? 0 : 1);

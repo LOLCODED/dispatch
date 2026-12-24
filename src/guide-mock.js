@@ -9,9 +9,9 @@
   spot.id = 'dispatch-spot'; spot.popover = 'manual';
   const style = document.createElement('style');
   style.textContent = `#dispatch-spot{position:fixed;inset:auto;margin:0;padding:0;border:0;overflow:visible;background:none;pointer-events:none;border-radius:8px;outline:3px solid #7fae12;outline-offset:3px;box-shadow:0 0 0 9999px rgb(18 24 16/.3)}
-#dispatch-spot::before{content:"";position:absolute;inset:-6px;border-radius:12px;border:3px solid #b7d94d;animation:dispatch-pulse 1.5s ease-out infinite}#dispatch-spot[data-nudge]{animation:dispatch-nudge .3s}
+#dispatch-spot::before{content:"";position:absolute;inset:-6px;border-radius:12px;border:3px solid #b7d94d;animation:dispatch-pulse 1.5s ease-out 6}#dispatch-spot[data-nudge]{animation:dispatch-nudge .3s}
 #dispatch-spot b{position:absolute;top:calc(100% + 46px);left:var(--say,0);width:max-content;max-width:240px;padding:8px 14px;border:2px solid #202718;border-radius:10px;background:#b7d94d;color:#202718;font:700 15px/1.3 system-ui,sans-serif}#dispatch-spot[data-above] b{top:auto;bottom:calc(100% + 46px)}
-#dispatch-spot svg{position:absolute;left:50%;width:34px;height:34px;margin-left:-17px;top:calc(100% + 10px);animation:dispatch-bob 1s ease-in-out infinite alternate}#dispatch-spot[data-above] svg{top:auto;bottom:calc(100% + 12px);rotate:180deg}
+#dispatch-spot svg{position:absolute;left:50%;width:34px;height:34px;margin-left:-17px;top:calc(100% + 10px);animation:dispatch-bob 1s ease-in-out 10 alternate}#dispatch-spot[data-above] svg{top:auto;bottom:calc(100% + 12px);rotate:180deg}
 @keyframes dispatch-pulse{to{inset:-20px;opacity:0}}@keyframes dispatch-bob{to{translate:0 7px}}@keyframes dispatch-nudge{33%{translate:-6px}66%{translate:6px}}
 @media(prefers-reduced-motion:reduce){#dispatch-spot,#dispatch-spot *,#dispatch-spot::before{animation:none!important}}`;
   spot.innerHTML = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M17 3 30 18h-8v13H12V18H4z" fill="#b7d94d" stroke="#202718" stroke-width="2" stroke-linejoin="round"/></svg><b></b>';

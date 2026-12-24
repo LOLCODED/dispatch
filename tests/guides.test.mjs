@@ -23,7 +23,8 @@ test('a guide needs words the operator typed, in any language, and nobody else�
   const { run, guides, asked } = setup(t);
   await assert.rejects(guides.call(run, { asked: 'write user instructions' }), /did not write those words/);
   await assert.rejects(guides.call(run, { asked: ' … ' }), /did not write/);
-  assert.match(await guides.call(run, { asked }), /mostly pictures/);
+  assert.match(await guides.call(run, { asked, wants: 'explanation', title: 'Export', html: guideHtml }), /Explain it in your answer/); assert.equal(run.artifacts.length, 0);
+  assert.match(await guides.call(run, { asked, wants: 'document' }), /mostly pictures/);
   assert.ok(operatorWrote([{ input: 'Merci ! Écris-moi un « mode d’emploi » pour Léa.' }], "écris-moi un mode d'emploi"));
   assert.ok(operatorWrote([{ input: '田中さんに渡す手順書を作って' }], '田中さんに渡す手順書を作って'));
   assert.ok(operatorWrote([{ input: 'ok', interactions: [{ answers: { q: 'Yes, make one' } }] }], 'yes, make one'));
