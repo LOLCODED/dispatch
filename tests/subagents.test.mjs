@@ -2,6 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { finishSubagents, observeSubagent } from '../src/subagents.mjs';
 
+test('a subagent keeps its provider and the model it really uses', () => {
+  const run = { execution: { provider: 'claude' } }, observe = event => observeSubagent(run, event, String);
+  observe({ id: 'a', name: 'Agent', phase: 'started', input: { description: 'Look', model: 'fable' } });
+  observe({ id: 'b', name: 'Agent', phase: 'started', input: { description: 'Check', provider: 'codex', model: 'gpt-5', effort: 'high' } });
+  observe({ id: 'a', name: 'Agent', phase: 'status', model: 'claude-fable-5-2' });
+  assert.deepEqual(run.subagents.map(({ provider, model, effort, status }) => [provider, model, effort, status]), [['claude', 'claude-fable-5-2', undefined, 'running'], ['codex', 'gpt-5', 'high', 'running']]);
+});
+
 test('the conversation projects only provider-reported delegation and brief child activity', () => {
   const run = {};
   const observe = event => observeSubagent(run, event, String);

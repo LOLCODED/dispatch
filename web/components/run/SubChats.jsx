@@ -2,11 +2,14 @@ import { useMemo, useState } from 'react';
 import { ArrowLeft, Check, ChevronRight, CircleHelp, CircleSlash, Clock, LoaderCircle, MessagesSquare, TriangleAlert } from 'lucide-react';
 import { AgentText } from '@/components/AgentText';
 import { IconButton, Tooltip } from '@/components/IconButton';
+import { AuthorLogo, ProviderMark } from '@/components/ProviderIcon';
 import { AgentPulse } from '@/components/run/AgentPulse';
 import { StepList } from '@/components/run/WorkLog';
 import { Button } from '@/components/ui/button';
 import { useFollowLatest } from '@/lib/follow-latest';
 import { useRunSteps } from '@/lib/steps';
+import { modelName, providerName } from '@/lib/providers.mjs';
+import { useWorkspace } from '@/lib/workspace';
 import { subChat } from '@/lib/sub-chats.mjs';
 import './sub-chats.css';
 
@@ -21,6 +24,16 @@ function State({ status }) {
   return <Tooltip label={label}><span className="sub-chat-state" data-status={status} role="img" aria-label={label}><Icon size={14} aria-hidden="true"/></span></Tooltip>;
 }
 
+// Which provider and model a helper uses; older ones never recorded it.
+function Using({ agent, full = false }) {
+  const { state } = useWorkspace();
+  if (!agent.provider) return null;
+  const model = modelName(agent.model, agent.provider, state.modelCatalog?.allModels);
+  return <span className="sub-chat-using" title={[providerName(agent.provider), agent.model, agent.effort].filter(Boolean).join(' · ')}>
+    {full ? <AuthorLogo provider={agent.provider}/> : <ProviderMark provider={agent.provider}/>}{(full ? [providerName(agent.provider), model, agent.effort] : [model]).filter(Boolean).join(' · ')}
+  </span>;
+}
+
 export function SubChatRows({ run, onOpen, selected = null }) {
   const agents = run.subagents ?? [], [all, showAll] = useState(false), hidden = all ? 0 : Math.max(0, agents.length - recent);
   if (!agents.length) return null;
@@ -29,7 +42,7 @@ export function SubChatRows({ run, onOpen, selected = null }) {
     <ul aria-label="Sub-chats">{agents.slice(hidden).map(agent => <li key={agent.id} data-nested={agent.parentId ? true : undefined}>
       <State status={agent.status}/>
       <Button variant="ghost" size="sm" aria-current={selected === agent.id || undefined} onClick={() => onOpen(run.id, agent.id)}>
-        <span>{agent.title}</span>{agent.status === 'running' && agent.tool && <small>{agent.tool}</small>}<ChevronRight size={14} aria-hidden="true"/>
+        <span>{agent.title}</span>{agent.status === 'running' && agent.tool && <small>{agent.tool}</small>}<Using agent={agent}/><ChevronRight size={14} aria-hidden="true"/>
       </Button>
     </li>)}</ul>
   </div>;
@@ -39,7 +52,7 @@ function SubChat({ run, agent, onBack }) {
   const { steps, error } = useRunSteps(run.id, run.stepCount ?? 0), { task, parts } = useMemo(() => subChat(steps, agent.id), [steps, agent.id]);
   const working = agent.status === 'running', feed = useFollowLatest(steps.length, { initial: working });
   return <section className="sub-chat" aria-label={agent.title}>
-    <header><IconButton label="All sub-chats" icon={ArrowLeft} onClick={onBack}/><strong>{agent.title}</strong><State status={agent.status}/></header>
+    <header><IconButton label="All sub-chats" icon={ArrowLeft} onClick={onBack}/><strong>{agent.title}</strong><State status={agent.status}/><Using agent={agent} full/></header>
     <div className="sub-chat-body" tabIndex={0} ref={feed.ref} onScroll={feed.onScroll}>
       {task && <div className="message operator"><AgentText results={false}>{task}</AgentText></div>}
       {parts.map((part, index) => part.steps ? <div className="work-log" key={part.key}><StepList steps={part.steps} live={working && index === parts.length - 1}/></div> : <article className="message assistant-message" key={part.key}><AgentText>{part.text}</AgentText></article>)}

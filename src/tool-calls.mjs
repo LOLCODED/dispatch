@@ -30,7 +30,7 @@ export class DispatchToolCalls {
     const connectors = readOnly && contract.readOnlyTools !== true ? [] : this.connectorTools(run, readOnly);
     const director = this.live.engine?.desktop && run.director && (!readOnly || contract.readOnlyTools === true);
     const discovery = mayRequestWorktrees(run) && (!readOnly || contract.readOnlyTools || contract.discovery) && this.live.router.saved.length;
-    return [...(director ? [directorTool] : []), ...(director && !readOnly && run.remote?.stored !== false ? [widgetsTool] : []), ...toolSet({ show: Boolean(this.live.shown) && (!readOnly || contract.readOnlyTools === true), discovery, risk: !readOnly && riskEnabled(run.project), question: contract.questions === 'tool' && !readOnly && !this.live.afk, memory: run.project?.memory !== false && !readOnly, browser: browser && (!readOnly || contract.readOnlyTools === true), http: !readOnly && run.kind !== 'answer' && Boolean(this.live.httpCall) && httpApps(run).length > 0, sql: Boolean(this.live.databases?.available(run.project).length) && (!readOnly || contract.readOnlyTools === true), service: !readOnly && run.kind !== 'answer' && Boolean(this.live.services) && (browser || [run, ...(run.linked ?? [])].some(owner => owner.project?.services?.length)), ci: !readOnly && Boolean(this.live.ci?.available(run)), settings: !readOnly && Boolean(this.live.settingsTool), database: !readOnly && run.kind === 'change' && Boolean(this.live.taskDatabases) && Boolean(perTask(run.project)), review: !readOnly && run.kind !== 'answer', repository: !readOnly && run.kind === 'change' && Boolean(this.live.repositories), permission: !readOnly && contract.permissionPrompts === 'tool' && Boolean(this.live.sensitiveWrites), ...(run.remote && ownerOnly) }), ...connectors];
+    return [...(director ? [directorTool] : []), ...(director && !readOnly && run.remote?.stored !== false ? [widgetsTool] : []), ...toolSet({ agents: Boolean(this.live.helpers?.others(run).length) && (!readOnly || contract.readOnlyTools === true), show: Boolean(this.live.shown) && (!readOnly || contract.readOnlyTools === true), discovery, risk: !readOnly && riskEnabled(run.project), question: contract.questions === 'tool' && !readOnly && !this.live.afk, memory: run.project?.memory !== false && !readOnly, browser: browser && (!readOnly || contract.readOnlyTools === true), http: !readOnly && run.kind !== 'answer' && Boolean(this.live.httpCall) && httpApps(run).length > 0, sql: Boolean(this.live.databases?.available(run.project).length) && (!readOnly || contract.readOnlyTools === true), service: !readOnly && run.kind !== 'answer' && Boolean(this.live.services) && (browser || [run, ...(run.linked ?? [])].some(owner => owner.project?.services?.length)), ci: !readOnly && Boolean(this.live.ci?.available(run)), settings: !readOnly && Boolean(this.live.settingsTool), database: !readOnly && run.kind === 'change' && Boolean(this.live.taskDatabases) && Boolean(perTask(run.project)), review: !readOnly && run.kind !== 'answer', repository: !readOnly && run.kind === 'change' && Boolean(this.live.repositories), permission: !readOnly && contract.permissionPrompts === 'tool' && Boolean(this.live.sensitiveWrites), ...(run.remote && ownerOnly) }), ...connectors];
   }
   connectorTools(run, readOnly) {
     const service = this.live.connectors;
@@ -46,7 +46,7 @@ export class DispatchToolCalls {
     const tool = tools.find(item => item.name === name);
     if (!tool) return { content: textContent({ error: 'Unknown dispatch tool.' }), isError: true };
     // A permission request carries the whole file the agent wants to write.
-    if (tool.kind !== 'permission' && JSON.stringify(args ?? {}).length > (['widgets', 'show', 'guide', 'question'].includes(tool.kind) ? limits.widget : limits.args)) return { content: textContent({ error: 'Tool arguments are too large.' }), isError: true };
+    if (tool.kind !== 'permission' && JSON.stringify(args ?? {}).length > (['widgets', 'show', 'guide', 'question', 'agent'].includes(tool.kind) ? limits.widget : limits.args)) return { content: textContent({ error: 'Tool arguments are too large.' }), isError: true };
     const callId = randomUUID(), started = Date.now();
     this.live.steps?.append(run, { kind: 'tool.call', callId, name, server: 'dispatch', input: args ?? {} });
     try {
@@ -71,6 +71,7 @@ export class DispatchToolCalls {
   dispatch(run, tool, args, options) {
     if (tool.kind === 'browser-review') return this.review(run, args, options);
     if (tool.kind === 'question') return this.question(run, args, options);
+    if (tool.kind === 'agent') return this.live.helpers.call(run, args, options);
     if (tool.kind === 'show') return this.live.shown.call(run, args);
     if (tool.kind === 'guide') return this.live.guides.call(run, args);
     if (tool.kind === 'risk') return this.live.riskChecks.call(run, args, options);

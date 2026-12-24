@@ -5,6 +5,8 @@
 .sub-chats li>button { display:flex; align-items:center; gap:10px; flex:1; min-width:0; padding:0 8px; font-size:inherit; font-weight:400; justify-content:flex-start; }
 .sub-chats li>button>span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sub-chats li>button>small { flex:none; color:var(--muted-foreground); font-family:var(--mono); }
+.sub-chat-using { display:inline-flex; flex:none; align-items:center; gap:6px; margin-left:auto; color:var(--muted-foreground); font-size:var(--text-small); font-weight:400; }
+.sub-chat-using + svg { margin-left:0 !important; }
 .sub-chats li>button>svg { flex:none; margin-left:auto; color:var(--muted-foreground); }
 .sub-chat-state { display:inline-flex; flex:none; color:var(--state,var(--muted-foreground)); }
 .sub-chat-state[data-status=running] { --state:var(--active); }

@@ -12,8 +12,8 @@ const steps = [
   step(6, { kind: 'tool.call', callId: 'm', name: 'Read', input: { file_path: 'release.md' } }),
 ];
 const agents = [
-  { id: 'a', title: 'Check browser support', status: 'running', tool: 'Bash', toolCount: 2 },
-  { id: 'b', title: 'Verify the upgrade path', status: 'waiting', toolCount: 0 },
+  { id: 'a', title: 'Check browser support', status: 'running', tool: 'Bash', toolCount: 2, provider: 'claude', model: 'claude-fable-5-2' },
+  { id: 'b', title: 'Verify the upgrade path', status: 'waiting', toolCount: 0, provider: 'codex', model: 'gpt-6-luna', effort: 'high' },
   { id: 'c', parentId: 'b', title: 'Review migration scripts', status: 'completed', tool: 'Read', toolCount: 1 },
 ];
 
@@ -38,9 +38,13 @@ for (const [size, viewport, colorScheme] of [['wide', { width: 1440, height: 900
   await expect(rows.getByRole('img', { name: 'Working' })).toBeVisible();
   await expect(chat.getByLabel('Work log')).not.toContainText('npm run browsers');
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`main-${size}.png`) });
+  await expect(rows.getByRole('listitem').nth(0)).toContainText('Fable 5.2'); await expect(rows.getByRole('listitem').nth(0).getByRole('img', { name: 'Claude Code' })).toBeVisible();
+  await expect(rows.getByRole('listitem').nth(1)).toContainText('gpt-6-luna'); await expect(rows.getByRole('listitem').nth(1).getByRole('img', { name: 'Codex' })).toBeVisible();
+  await expect(rows.getByRole('listitem').nth(2).locator('.sub-chat-using')).toHaveCount(0);
   await rows.getByRole('button', { name: /Check browser support/ }).click();
   const sub = page.getByRole('region', { name: 'Check browser support' });
   await expect(sub).toContainText('List the browsers we support');
+  await expect(sub.locator('header')).toContainText('Claude Code · Fable 5.2');
   await expect(sub).toContainText('npm run browsers');
   await expect(sub).toContainText('All three browsers pass.');
   if (size === 'wide') await expect(chat).toBeVisible();

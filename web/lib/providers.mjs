@@ -9,6 +9,16 @@ export const providers = [
 
 export const providerName = id => providers.find(provider => provider.id === id)?.name ?? 'Agent';
 
+const capital = word => word.charAt(0).toUpperCase() + word.slice(1);
+// "claude-fable-5-2" reads as "Fable 5.2"; the catalog's own name wins where it lists the model.
+export function modelName(model, provider, models = []) {
+  const listed = models.find(item => item.model === model && item.provider === provider);
+  if (listed?.displayName) return listed.displayName;
+  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(model ?? '');
+  if (claude) return `${capital(claude[1])} ${claude.slice(2).filter(Boolean).join('.')}`;
+  return /^[a-z]+$/.test(model ?? '') ? capital(model) : model ?? '';
+}
+
 export const modelKey = model => model ? `${model.provider ?? 'codex'}:${model.model}` : '';
 
 export function providerConnected(provider, catalog, settings) {

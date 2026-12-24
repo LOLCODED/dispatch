@@ -1,0 +1,4 @@
+.provider-logo { flex:none; }
+.provider-mark { display:inline-flex; flex:none; color:var(--foreground); }
+.message-author .provider-logo { color:var(--foreground); }
+.assistant-message .message-author:has(.provider-logo)::before { content:none; }

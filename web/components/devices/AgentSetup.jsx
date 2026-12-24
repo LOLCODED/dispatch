@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Bot, Download, LogIn, Plug, Power, RefreshCw } from 'lucide-react';
-import { providerIcons } from '@/components/Connections';
+import { Download, LogIn, Plug, Power, RefreshCw } from 'lucide-react';
+import { providerIcon } from '@/components/ProviderIcon';
 import { connectorIcon } from '@/components/ConnectorIcon';
 import { IconButton } from '@/components/IconButton';
 import { agentSteps, AgentWork, connectionSteps } from './AgentWork';
@@ -36,7 +36,7 @@ function SetupList({ title, source, steps, iconOf, looking, place, updates = fal
 }
 
 // Agents on the machine this page belongs to.
-export const AgentSetup = ({ place, onAgents }) => <SetupList title={`Agents on ${place}`} source="/api/providers/setup" steps={agentSteps} iconOf={({ id }) => providerIcons[id] ?? Bot} looking="Looking for installed agents…" place={place} updates onItems={onAgents}/>;
+export const AgentSetup = ({ place, onAgents }) => <SetupList title={`Agents on ${place}`} source="/api/providers/setup" steps={agentSteps} iconOf={({ id }) => providerIcon(id)} looking="Looking for installed agents…" place={place} updates onItems={onAgents}/>;
 
 export const ConnectionSetup = ({ place }) => <SetupList title={`Connections on ${place}`} source="/api/connectors/setup" steps={connectionSteps} iconOf={({ icon }) => connectorIcon(icon, Plug)} looking="Checking connections…" place={place}>
   <p className="muted">Agents that run on {place} work with the account you sign in here, within what you allow it.</p>

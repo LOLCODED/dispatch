@@ -2,6 +2,7 @@ import { SearchSelect } from '@/components/SearchSelect';
 import { useId, useMemo } from 'react';
 import { Slider } from 'radix-ui';
 import { Brain, Sparkles } from 'lucide-react';
+import { providerIcon } from '@/components/ProviderIcon';
 import { navigate } from '@/lib/workspace';
 import { modelKey, providerName } from '@/lib/providers.mjs';
 
@@ -57,7 +58,7 @@ export function ModelPicker({ value, onChange, models, label = 'Model', title, d
   };
   return <div className="model-picker">
     <label className="sr-only" htmlFor={id}>{label}</label>
-    <SearchSelect id={id} title={title} icon={Sparkles} disabled={disabled} value={key} onChange={chooseModel} searchLabel="Search models"
+    <SearchSelect id={id} title={title} icon={value?.provider ? providerIcon(value.provider) : Sparkles} disabled={disabled} value={key} onChange={chooseModel} searchLabel="Search models"
       options={options} groupLimit={3} filterLabel="Model providers"/>
     {selected && <EffortSlider label={label} selected={selected} value={value} disabled={disabled} onChange={onChange}/>}
   </div>;

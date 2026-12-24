@@ -1,4 +1,5 @@
 import { redact } from './redact.mjs';
+import { AgentHelpers } from './agent-helpers.mjs';
 import { delegationBrief, finishSubagents, observeSubagent } from './subagents.mjs';
 import { reviewRequest } from './briefing.mjs';
 import { requestedProjects, namedRoute, workspaceBrief, workspaceMembers, workspaceOf, workspaceProjects, workspaceRoute } from './workspaces.mjs';
@@ -213,7 +214,7 @@ export class LiveService {
     this.browserEvidence = new BrowserEvidence(engine.dataDir); this.memory = new Memory(engine.dataDir); this.homePath = homeFolder(engine.dataDir);
     this.brain = new Brain(engine.store, { memory: this.memory, connectorIds: () => this.registry.ids() }); this.tickets = new TicketActions(this);
     this.migrateConnectors();
-    this.steps = new StepLog(engine.dataDir, { store: engine.store }); this.toolCalls = new DispatchToolCalls(this); this.widgets = new Widgets(this);
+    this.steps = new StepLog(engine.dataDir, { store: engine.store }); this.toolCalls = new DispatchToolCalls(this); this.helpers = new AgentHelpers(this); this.widgets = new Widgets(this);
     this.shown = new Shown(this); this.guides = new Guides(this); this.browserLive = new BrowserLive(this); this.browsers = new Map(); this.devServers = new Map(); this.browserSession = browserSession; this.profileRoot = join(resolve(engine.dataDir), 'browser-profiles');
     engine.onTransition = (run, status, message) => { if (run.mode !== 'live') return; if (terminal.has(status)) finishSubagents(run); this.steps.append(run, { kind: 'status', status, message }); if (status !== 'ready' || run.kind === 'answer') this.emit(`run.${status}`, run, message); };
     this.steps.recover(engine.runs);
@@ -1144,7 +1145,9 @@ export class LiveService {
   }
   delegation(run) {
     const provider = run.execution?.provider ?? 'codex';
-    return this.subagents && (provider === 'claude' || provider === 'codex' && this.engine.desktop && this.runAccess(run) === 'full') ? delegationBrief : '';
+    const own = this.subagents && (provider === 'claude' || provider === 'codex' && this.engine.desktop && this.runAccess(run) === 'full') ? delegationBrief : '';
+    const others = this.helpers.others(run);
+    return own + (others.length && this.offeredTools(run).has('dispatch_agent') ? ` When the operator wants another provider for a part (here: ${others.map(providerName).join(', ')}), use dispatch_agent.` : '');
   }
   // The prompt names only the dispatch tools this turn's provider receives; a provider without them would go looking.
   offeredTools(run) {
@@ -1381,6 +1384,7 @@ export class LiveService {
   // A CLI without a sandbox can only keep a chat inside its chosen access by staying read-only.
   readOnlyTurn(run) { return readOnlyChat(run) || Boolean(this.sandboxRefusal(run, run.execution?.provider ?? 'codex')); }
   chatTurnAccess(run) { return chatSandbox(this.turnAccess(run), chatCheckouts(this, run).map(project => project.repositoryPath).filter(path => existsSync(path))); }
+  turnReach(run, readOnly) { return readOnly ? { readOnly: true } : run.kind === 'answer' ? this.chatTurnAccess(run) : this.turnAccess(run); }
   async workerTurn(run, adapter, prompt, signal, { readOnly = false, images = [] } = {}) {
     const attachments = [], seen = new Set();
     for (let current = run; current && !seen.has(current.id); current = current.previousRunId ? this.engine.runs.find(item => item.id === current.previousRunId) : null) {
@@ -1401,7 +1405,7 @@ export class LiveService {
     run.workerTurns.push(turn); e.store.saveSoon();
     if (!this.engine.desktop && !readOnly && this.afk && run.access !== 'full') this.log(run, 'access', 'AFK is on, so this turn runs with full access.');
     this.steps.append(run, { kind: 'turn.start', provider: run.execution?.provider ?? 'codex', model: run.execution?.model ?? null, promptCharacters: prompt.length, tools: turn.tools, toolCharacters: turn.toolCharacters, resumed: turn.resumed });
-    const result = await adapter.run({ workspace: run.workspace, sessionId: run.sessionId, prompt, images, signal, interactive: !readOnly, ...(this.engine.desktop && {desktop:true}), ...(readOnly ? { readOnly: true } : run.kind === 'answer' ? this.chatTurnAccess(run) : this.turnAccess(run)), subagents: this.subagents, execution: run.execution, onLimits: limits => this.observeLimits(run.execution?.provider ?? 'codex', limits),
+    const result = await adapter.run({ workspace: run.workspace, sessionId: run.sessionId, prompt, images, signal, interactive: !readOnly, ...(this.engine.desktop && {desktop:true}), ...this.turnReach(run, readOnly), subagents: this.subagents, execution: run.execution, onLimits: limits => this.observeLimits(run.execution?.provider ?? 'codex', limits),
       tools: tools.length ? { list: tools, call: (name, args) => this.toolCalls.call(run, name, args, { tools, signal, readOnly }) } : undefined, onTool: event => this.recordTool(run, event),
       ...(!readOnly && { onToolApproval: async request => (await this.sensitiveWrites.call(run, request, { signal })).behavior === 'allow' }),
       onEnvironment: update => { recordEnvironment(run, update, redact); e.store.saveSoon(); },
@@ -1412,7 +1416,7 @@ export class LiveService {
         return this.afk ? this.answerAway(run, questions) : this.interactions.request(run, { kind: 'question', questions: await this.shown.questions(run, questions) }, signal);
       },
       onMemory: args => { const result = this.memoryTool(run, args); e.store.saveSoon(); return result; },
-      onSpawn: pid => { run.workerPid = pid; e.store.save(); }, onSession: id => { run.sessionId = id; e.store.save(); }, onEvent: (kind, message) => this.log(run, kind, message) }).finally(() => this.browserEvidence.forget(run));
+      onSpawn: pid => { run.workerPid = pid; e.store.save(); }, onSession: id => { run.sessionId = id; e.store.save(); }, onEvent: (kind, message) => this.log(run, kind, message) }).finally(() => { this.browserEvidence.forget(run); return this.helpers.stop(run); });
     finishSubagents(run);
     await this.removePlaceholders(run, signal);
     const usage = this.turnUsage(run, result, resumedFrom);

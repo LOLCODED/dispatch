@@ -11,6 +11,7 @@ import { AgentText } from '@/components/AgentText';
 import { WorkLog } from '@/components/run/WorkLog';
 import { ShownList } from '@/components/run/Shown';
 import { isShown, waitingIds } from '@/lib/shown.mjs';
+import { AuthorLogo } from '@/components/ProviderIcon';
 import { SubChatRows } from '@/components/run/SubChats';
 import { Speaker } from '@/components/chats/ElsewhereTurns';
 
@@ -74,16 +75,16 @@ function ActivityEntry({ entry, runId, onOpenArtifact }) {
 const spoken = text => plainMessage(text).replace(/\s+/g, ' ');
 const summaryShown = cycle => cycle.events.some(event => event.kind === 'message' && spoken(event.message) === spoken(cycle.summary));
 
-function AgentMessage({ agent, text, className = 'message assistant-message' }) {
+function AgentMessage({ agent, provider, text, className = 'message assistant-message' }) {
   const { prose, proofs, remaining, question } = readMessage(text);
   return <>
-    {(prose || proofs.length > 0 || remaining.length > 0) && <article className={className}><span className="message-author">{agent}</span><AgentText>{text}</AgentText></article>}
+    {(prose || proofs.length > 0 || remaining.length > 0) && <article className={className}><span className="message-author"><AuthorLogo provider={provider}/>{agent}</span><AgentText>{text}</AgentText></article>}
     {question && <article className="agent-question" aria-label="Agent question"><span className="question-eyebrow">{agent} needs your call</span><p>{parseBlockedQuestion(question).question}</p></article>}
   </>;
 }
 
 function Turn({ cycle, index, current, single, onOpenArtifact, activity, direct, device, worklog, onAnswer, onSubChat }) {
-  const agent = direct ? 'dispatch' : agentName(cycle);
+  const agent = direct ? 'dispatch' : agentName(cycle), provider = direct ? null : cycle.execution?.provider ?? cycle.provider;
   const attachments = cycle.artifacts.filter(isMessageAttachment);
   return <section className="history-turn" id={`turn-${cycle.id}`} aria-label={`Turn ${index + 1}`}>
     {!direct && !single && <div className="turn-heading"><h3>Turn {index + 1}{!current && ' · Historical evidence'}</h3>{!current && <Link href={`/runs/${cycle.id}?turn`}>Open run</Link>}</div>}
@@ -93,11 +94,11 @@ function Turn({ cycle, index, current, single, onOpenArtifact, activity, direct,
       <p>{cycle.input}</p>{attachments.length > 0 && <EvidenceGroup runId={cycle.id} artifacts={attachments} onOpen={onOpenArtifact}/>}</div>
     {direct && !current && <Link className="turn-link" href={`/chat/${cycle.id}?turn`} aria-label={`Open turn ${index + 1}`} title={new Date(cycle.createdAt).toLocaleString()}><Time at={cycle.createdAt}/></Link>}
     <div className="timeline">{bundles(cycle).filter(bundle => activity && !direct || bundle.type !== 'activity').map((bundle, position) => bundle.type === 'shown' ? <ShownList key={bundle.artifacts[0].id} runId={cycle.id} artifacts={bundle.artifacts} onAnswer={current ? onAnswer : undefined} onOpen={onOpenArtifact}/> : bundle.type === 'message'
-      ? <AgentMessage key={bundle.entry.id} agent={agent} text={bundle.entry.message}/>
+      ? <AgentMessage key={bundle.entry.id} agent={agent} provider={provider} text={bundle.entry.message}/>
       : <details className="activity-bundle" key={position}><summary>Activity · {bundle.entries.length} {bundle.entries.length === 1 ? 'update' : 'updates'}</summary><div>{bundle.entries.map(entry => <ActivityEntry key={entry.id} entry={entry} runId={cycle.id} onOpenArtifact={onOpenArtifact}/>)}</div></details>)}</div>
     {worklog && <WorkLog run={cycle} live={activeStatuses.has(cycle.status)} onOpenArtifact={onOpenArtifact}/>}
     {onSubChat && <SubChatRows run={cycle} onOpen={onSubChat}/>}
-    {cycle.summary && !activeStatuses.has(cycle.status) && !summaryShown(cycle) && <AgentMessage agent={agent} text={cycle.summary} className="result-summary"/>}
+    {cycle.summary && !activeStatuses.has(cycle.status) && !summaryShown(cycle) && <AgentMessage agent={agent} provider={provider} text={cycle.summary} className="result-summary"/>}
   </section>;
 }
 

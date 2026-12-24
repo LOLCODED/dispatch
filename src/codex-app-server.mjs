@@ -24,11 +24,11 @@ function agentReporter(onTool) {
     onTool({ id, name: 'Agent', phase: 'completed', agentStatus, isError: agentStatus === 'failed',
       output: agentStatus === 'failed' ? 'Failed' : agentStatus === 'stopped' ? 'Stopped' : 'Completed' });
   };
-  const start = (id, label, resume = false) => {
+  const start = (id, label, { resume = false, model, reasoningEffort } = {}) => {
     if (children.has(id) && (!resume || children.get(id) === 'running')) return;
     children.set(id, 'running');
     onTool({ id, name: 'Agent', phase: 'started', agentStatus: 'running',
-      input: { description: label || 'Codex agent', subagent_type: 'Codex' } });
+      input: { description: label || 'Codex agent', subagent_type: 'Codex', ...(model && { model }), ...(reasoningEffort && { effort: reasoningEffort }) } });
   };
   return (item, owner, description) => {
     const valid = id => typeof id === 'string' && id.length > 0 && id.length <= 200 && id !== owner;
@@ -43,9 +43,9 @@ function agentReporter(onTool) {
     for (const id of item.receiverThreadIds) {
       if (!valid(id)) continue;
       const state = item.agentsStates?.[id]?.status;
-      if (item.tool === 'spawnAgent' && item.status === 'completed' && state !== 'notFound') start(id, description);
+      if (item.tool === 'spawnAgent' && item.status === 'completed' && state !== 'notFound') start(id, description, item);
       if ((item.tool === 'resumeAgent' || item.tool === 'followupTask') && item.status === 'completed' && state === 'running')
-        start(id, description, true);
+        start(id, description, { ...item, resume: true });
       if (state === 'completed') finish(id, 'completed');
       if (state === 'errored') finish(id, 'failed');
       if (state === 'interrupted' || state === 'shutdown') finish(id, 'stopped');
@@ -217,7 +217,7 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
       const config = { 'features.multi_agent': subagents, 'sandbox_workspace_write.network_access': false };
       const thread = await rpc(sessionId ? 'thread/resume' : 'thread/start', { ...(sessionId ? { threadId: sessionId, excludeTurns: true } : {}), ...(execution?.model ? { model: execution.model } : {}), cwd: workspace, sandbox, approvalPolicy, approvalsReviewer: 'user', config: { ...config, ...(execution?.effort ? { model_reasoning_effort: execution.effort } : {}) } });
       if (typeof thread?.thread?.id !== 'string' || sessionId && thread.thread.id !== sessionId) throw new Error('Codex did not resume the expected session.');
-      threadId = thread.thread.id; onSession?.(threadId);
+      threadId = thread.thread.id; onSession?.(threadId, thread.model);
       const turn = await rpc('turn/start', { threadId, ...(execution?.model ? { model: execution.model } : {}), ...(execution?.effort ? { effort: execution.effort } : {}), input: [{ type: 'text', text: prompt, text_elements: [] }, ...images.map(path => ({ type: 'localImage', path }))], cwd: workspace, approvalPolicy, sandboxPolicy: fullAccess ? { type: 'dangerFullAccess' } : inspecting ? { type: 'readOnly', networkAccess: false } : { type: 'workspaceWrite', writableRoots: [workspace, ...writableRoots], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true } });
       if (typeof turn?.turn?.id !== 'string' || turnId && turn.turn.id !== turnId) throw new Error('Codex did not start the expected turn.');
       turnId = turn.turn.id;

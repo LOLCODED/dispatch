@@ -76,7 +76,7 @@ function taskReporter(onTool) {
 }
 
 export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrowser, onLimits, onTool, onEnvironment }) {
-  const state = { session: null, result: null, mismatch: false, summary: '', progress: '', tools: new Map(), progressAt: 0 };
+  const state = { session: null, result: null, mismatch: false, summary: '', progress: '', tools: new Map(), models: new Map(), progressAt: 0 };
   const toolUse = (block, parentId) => {
     state.tools.set(block.id, block.name);
     if (browserTool(block.name)) onBrowser?.({ phase: 'started', label: block.name, pointer: browserPointer(block.name, block.input) });
@@ -95,7 +95,7 @@ export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrow
     if (event.type === 'system' && event.task_id) reportTask(event);
     if (event.type === 'system' && event.subtype === 'init') {
       if (event.session_id !== sessionId) { state.mismatch = true; return; }
-      state.session = event.session_id; onSession?.(event.session_id); onEnvironment?.(claudeEnvironment(event));
+      state.session = event.session_id; onSession?.(event.session_id, event.model); onEnvironment?.(claudeEnvironment(event));
     }
     if (event.type === 'rate_limit_event' && event.rate_limit_info && !event.parent_tool_use_id && (!event.session_id || event.session_id === sessionId)) {
       state.rateLimit = event.rate_limit_info;
@@ -105,6 +105,10 @@ export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrow
     if (event.type === 'stream_event' && !parentId) {
       if (event.event?.type === 'message_start') state.progress = '';
       if (event.event?.delta?.type === 'text_delta') { state.progress = (state.progress + event.event.delta.text).slice(-100000); if (Date.now() - state.progressAt >= progressEveryMs) { state.progressAt = Date.now(); onProgress?.(state.progress); } }
+    }
+    if (event.type === 'assistant' && parentId && event.message?.model && state.models.get(parentId) !== event.message.model) {
+      state.models.set(parentId, event.message.model);
+      onTool?.({ phase: 'status', id: parentId, name: 'Agent', model: event.message.model });
     }
     if (event.type === 'assistant') for (const block of event.message?.content ?? []) {
       if (block.type === 'text' && block.text.trim() && !parentId) { state.summary = block.text; onProgress?.(''); onEvent?.('message', block.text); }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bot, ChevronDown, Code, Folder, FolderPlus, MousePointer2, Sparkles, Terminal, Ticket, Trash2, X } from 'lucide-react';
+import { ChevronDown, Folder, FolderPlus, Ticket, Trash2, X } from 'lucide-react';
+import { providerIcon } from '@/components/ProviderIcon';
 import { ConnectionRow, connectionStatus } from '@/components/ConnectionRow';
 import { addedElsewhere, ConnectionDevices } from '@/components/devices/Connections';
 import { connectorIcon } from '@/components/ConnectorIcon';
@@ -10,7 +11,6 @@ import { useDevices } from '@/lib/devices';
 import { providers } from '@/lib/providers.mjs';
 import { api, useWorkspace } from '@/lib/workspace';
 
-export const providerIcons = { codex: Terminal, claude: Sparkles, cursor: MousePointer2, opencode: Code, pi: Bot };
 export const agentProviders = providers.filter(provider => provider.id !== 'local-models');
 
 const refreshWorkspace = () => window.dispatchEvent(new Event('dispatch-refresh'));
@@ -51,7 +51,7 @@ export function useConnections(perform) {
 
 export function ProviderList({ connections, busy, onToggle }) {
   const { state } = useWorkspace();
-  return <ul className="row-list connection-list">{agentProviders.map(provider => <ConnectionRow key={provider.id} icon={providerIcons[provider.id]} name={provider.name} setup={provider.setup} enabled={state.providerSettings?.[provider.id] === true} connection={connections?.[provider.id]} busy={busy} onToggle={enabled => onToggle(provider.id, enabled)}/>)}</ul>;
+  return <ul className="row-list connection-list">{agentProviders.map(provider => <ConnectionRow key={provider.id} icon={providerIcon(provider.id)} name={provider.name} setup={provider.setup} enabled={state.providerSettings?.[provider.id] === true} connection={connections?.[provider.id]} busy={busy} onToggle={enabled => onToggle(provider.id, enabled)}/>)}</ul>;
 }
 
 function ConnectorActions({ connector, busy, onAction }) {

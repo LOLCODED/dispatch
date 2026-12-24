@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { Bot, Check, CircleUserRound, Link2 } from 'lucide-react';
-import { providerIcons } from '@/components/Connections';
+import { Check, CircleUserRound, Link2 } from 'lucide-react';
+import { providerIcon } from '@/components/ProviderIcon';
 import { DeviceIcon } from '@/components/devices/DeviceIcon';
 import { settle } from '@/lib/motion';
 
@@ -10,7 +10,7 @@ const ready = agent => ['ready', 'native'].includes(agent.state);
 function DeviceNode({ device, note, agents, here }) {
   return <motion.div layout className="setup-node" data-device {...pop}>
     <DeviceIcon device={device}/><span><strong>{device.name}</strong><small>{note}</small></span>
-    {agents?.length > 0 && <ul aria-label={`Agents on ${device.name}`}>{agents.map(agent => { const Icon = providerIcons[agent.id] ?? Bot; return <motion.li key={agent.id} data-ready={ready(agent) || undefined} title={agent.name} {...pop}><Icon aria-hidden="true"/><span className="sr-only">{agent.name}{ready(agent) ? ', ready' : ''}</span></motion.li>; })}</ul>}
+    {agents?.length > 0 && <ul aria-label={`Agents on ${device.name}`}>{agents.map(agent => { const Icon = providerIcon(agent.id); return <motion.li key={agent.id} data-ready={ready(agent) || undefined} title={agent.name} {...pop}><Icon aria-hidden="true"/><span className="sr-only">{agent.name}{ready(agent) ? ', ready' : ''}</span></motion.li>; })}</ul>}
     {here && <small className="setup-here">You are here</small>}
   </motion.div>;
 }

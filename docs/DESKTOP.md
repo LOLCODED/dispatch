@@ -135,7 +135,7 @@ The Home composer shows the starting model when known. Open its options to searc
 
 Choose the next model in Chat, including during an answer. A compatible switch resumes the native session. A different provider or incompatible session starts fresh and receives up to four recent conversation excerpts. An incompatible switch between investigation and editing also carries the recent diagnosis into the worktree. Earlier turns stay visible in dispatch. An answer uses the access you picked, and is read-only only when you choose or ask for that. A change request in an adaptive conversation can acquire isolated worktrees. Explicitly read-only conversations stay read-only.
 
-The Subagents setting allows supported providers to delegate. Each subagent is a sub-chat: a row in the turn that started it, which opens in a panel beside the chat. Claude Code reports what a subagent says and does; Codex reports only its task and state. A subagent without a final result at the end of the turn is marked as ended without a result. Native CLI tabs keep the provider’s own interface.
+The Subagents setting allows supported providers to delegate. Each subagent is a sub-chat: a row in the turn that started it, which opens in a panel beside the chat. Claude Code reports what a subagent says and does; Codex reports only its task and state for its own subagents. A part handed to another provider shows everything that provider reports. A subagent without a final result at the end of the turn is marked as ended without a result. Native CLI tabs keep the provider’s own interface.
 
 ## CLI
 

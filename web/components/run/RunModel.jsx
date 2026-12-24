@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Popover } from 'radix-ui';
 import { Cpu, ChevronDown } from 'lucide-react';
+import { providerIcon } from '@/components/ProviderIcon';
 import { ModelPicker } from '@/components/ModelPicker';
 import { api, useWorkspace } from '@/lib/workspace';
 import { canSwitchModel, runModel } from '@/lib/execution';
@@ -46,13 +47,13 @@ export function RunModel({ run, disabled, onUpdate, onError, flushRef }) {
   const picker = <ModelPicker label="Next turn model" defaultLabel={value.model ? null : 'CLI default'} value={value.model ? value : null} models={state.modelCatalog?.models ?? []} disabled={disabled || !canSwitchModel(run)} onChange={choose}/>;
   if (!state.desktop) return picker;
   const selected = state.modelCatalog?.models?.find(m => modelKey(m) === modelKey(value));
-  const label = selected?.displayName || value.model || 'CLI default';
+  const Icon = value.provider ? providerIcon(value.provider) : Cpu, label = selected?.displayName || value.model || 'CLI default';
   const fresh = value.provider !== runModel(run).provider || state.providerContracts?.[value.provider]?.modelSwitch === false;
   const description = [value.provider, value.model || 'CLI default', value.effort].filter(Boolean).join(' · ');
   return <Popover.Root>
     <Popover.Trigger type="button" className="turn-model" aria-label={'Next turn model · ' + description} title={description}
       disabled={disabled || !canSwitchModel(run)}>
-      <Cpu size={16}/><span>{label}</span><ChevronDown size={13}/>
+      <Icon size={16} aria-hidden="true"/><span>{label}</span><ChevronDown size={13}/>
     </Popover.Trigger>
     <Popover.Portal><Popover.Content className="turn-options" side="top" align="start" collisionPadding={10}
       sideOffset={10} aria-label="Next turn settings">{picker}
