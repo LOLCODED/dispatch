@@ -33,12 +33,12 @@ function DeviceHere({ device }) {
 }
 
 // Where the next message runs. It stays hidden while this computer is the only place there is.
-export function DevicePicker({ value, onChange, disabled }) {
+export function DevicePicker({ value, onChange, disabled, working = false }) {
   const { usable, self, server: here } = useDevices(), server = usable.find(item => item.origin === value);
   if (!usable.length) return here ? <DeviceHere device={{ ...here, staysOn: self.staysOn }}/> : null;
-  const name = server?.name ?? 'This computer';
+  const name = server?.name ?? 'This computer', where = server ? `Runs on ${name} · ${serverDetail(server)}` : 'Runs on this computer';
   return <DropdownMenu>
-    <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm" className="device-picker" disabled={disabled} data-server={Boolean(server) || undefined} data-offline={server && !server.online || undefined} aria-label={`Runs on ${name}. Change device`} title={server ? `Runs on ${name} · ${serverDetail(server)}` : 'Runs on this computer'}>
+    <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm" className="device-picker" disabled={disabled || working} data-server={Boolean(server) || undefined} data-offline={server && !server.online || undefined} aria-label={`Runs on ${name}. Change device`} title={working ? `${where}. You can change it once this answer is done.` : where}>
       <DeviceIcon device={server}/><span>{name}{server && <small>{server.online ? accountText(server) : 'Offline'}</small>}</span><ChevronDown aria-hidden="true"/>
     </Button></DropdownMenuTrigger>
     <DropdownMenuContent align="start" className="device-menu">

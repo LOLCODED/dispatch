@@ -19,6 +19,7 @@ const dismissBrowser = id => { try { sessionStorage.setItem(browserDismissedKey(
 // The live browser reacts once per visit when browsing starts; the layout decides whether it takes the run area. While it holds the run area, the agent's next message may hand it back. Leaving it yourself sticks for the run, even after returning to the page.
 export function useBrowserFocus({ runId, driving, said, decision, layout, compact, policy, busy }) {
   const taken = useRef(false), holding = useRef(null);
+  useEffect(() => { taken.current = false; holding.current = null; }, [runId]);
   useEffect(() => {
     if (!holding.current) return;
     if (layout.full === 'browser') { holding.current.shown = true; return; }

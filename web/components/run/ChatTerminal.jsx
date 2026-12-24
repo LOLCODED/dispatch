@@ -50,7 +50,7 @@ export function useChatTerminal(run, layout, compact, covered) {
   const [picker, choose] = useState(null);
   const [error, fail] = useState('');
   const [busy, wait] = useState(false);
-  const pending = useRef(null), button = useRef(null), panel = useRef(null);
+  const kept = useRef(run.id), pending = useRef(null), button = useRef(null), panel = useRef(null);
   const endpoint = '/api/runs/' + run.id + '/shells';
   const shown = layout.full ? layout.full === 'terminal' : compact ? layout.visible[0] === 'terminal' : layout.isOpen('terminal');
   const active = sessions.find(s => s.id === group?.focus);
@@ -122,6 +122,10 @@ export function useChatTerminal(run, layout, compact, covered) {
     if (state.desktop && saved?.open && !run.supersededBy && !run.worktreeRemovedAt) request(null, true);
     return () => { pending.current = null; };
   }, []);
+  useEffect(() => {
+    if (kept.current !== run.id && group) save(group, shown);
+    kept.current = run.id;
+  }, [run.id]);
   useEffect(() => {
     if (!sessions.length) return;
     if (current.length === sessions.length) setSessions(current);

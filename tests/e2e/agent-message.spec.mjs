@@ -61,3 +61,55 @@ test('An answer being written sits where it stays once it is done', { tag: '@ui'
   expect(Math.abs(writing - column)).toBeLessThanOrEqual(2);
   expect(writing).toBeGreaterThan(300);
 });
+
+const replied = '20000000-0000-4000-8000-000000000002', long = Array.from({ length: 40 }, (_, line) => `Line ${line + 1} of the answer.`).join('\n\n');
+async function answering(page, request, answer) {
+  const first = run({ input: 'Check the refund form', conversational: true, ownerAccess: true, readOnly: false, summary: answer, events: [{ id: 1, kind: 'message', at: at(4), message: answer }] });
+  const next = { ...first, id: replied, previousRunId: id, input: 'And the reason field?', status: 'implementing', finishedAt: null, summary: '', createdAt: at(5), events: [] };
+  await opened(page, request, first);
+  await openDevices(page, request, { devices: clientDevices({ chats: [] }), shared: { state: 'local' }, desktop: { runs: [first] } });
+  await page.route(`/api/runs/${id}/followup`, route => route.fulfill({ json: next }));
+  await page.route(`/api/runs/${replied}/events`, route => route.fulfill({ contentType: 'text/event-stream', body: `retry: 60000\ndata: ${JSON.stringify(next)}\n\n` }));
+  await page.route(`/api/runs/${replied}/history`, async route => { await new Promise(done => setTimeout(done, 1500)); await route.fulfill({ json: [first] }); });
+  await visit(page, `/chat/${id}`);
+}
+const watchPage = page => page.evaluate(() => {
+  const seen = window.seen = { tops: [], shifts: [], loading: 0, turns: 9 }, area = document.querySelector('.conversation');
+  document.querySelector('.run-page').marked = document.querySelector('.history-turn').marked = true;
+  const look = () => {
+    seen.tops.push(Math.round(area.scrollTop)); seen.turns = Math.min(seen.turns, document.querySelectorAll('.history-turn').length); seen.loading += document.body.innerText.includes('Loading your run') ? 1 : 0;
+    const sent = document.querySelectorAll('.history-turn .operator')[1]; if (sent) seen.shifts.push(Math.round(new DOMMatrix(getComputedStyle(sent).transform).m42));
+    requestAnimationFrame(look);
+  };
+  look();
+});
+
+for (const [size, answer] of [['short', 'The form works.'], ['long', long]]) test(`A reply moves up into a ${size} chat, and nothing on the page starts over`, { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await answering(page, request, answer);
+  await expect(main(page).getByRole('button', { name: /^Runs on This computer/ })).toBeEnabled();
+  await expect(main(page)).not.toContainText(/read.only/i);
+  await page.getByPlaceholder('Reply to dispatch…').fill('And the reason field?');
+  await watchPage(page);
+  await page.getByPlaceholder('Reply to dispatch…').press('Enter');
+  await expect(page).toHaveURL(new RegExp(replied));
+  await expect(main(page).locator('.operator')).toHaveCount(2);
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: testInfo.outputPath(`${size}-moving.png`) });
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: testInfo.outputPath(`${size}-settled.png`) });
+  const seen = await page.evaluate(() => ({ ...window.seen, kept: Boolean(document.querySelector('.run-page').marked && document.querySelector('.history-turn').marked), gap: (area => area.scrollHeight - area.clientHeight - area.scrollTop)(document.querySelector('.conversation')) }));
+  expect(seen).toMatchObject({ kept: true, loading: 0, turns: 1 });
+  expect(seen.gap).toBeLessThan(2);
+  const path = size === 'long' ? seen.tops : seen.shifts;
+  expect(new Set(path).size).toBeGreaterThan(4);
+  const picker = main(page).getByRole('button', { name: /^Runs on This computer/ });
+  await expect(picker).toBeDisabled();
+  await expect(main(page).locator('.run-composer textarea')).toBeFocused();
+  await expect(picker).toHaveAttribute('title', /once this answer is done/);
+});
+
+test('Only a chat opened for questions says it is read only', { tag: '@ui' }, async ({ page, request }) => {
+  await opened(page, request, run({ summary: 'The form works.', conversational: true, ownerAccess: false }));
+  await expect(main(page).getByText('Read only', { exact: true })).toBeVisible();
+});

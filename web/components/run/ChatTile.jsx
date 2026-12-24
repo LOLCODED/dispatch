@@ -1,5 +1,6 @@
 import { DecisionSummary } from './DecisionSummary';
 import { useEffect, useRef, useState } from 'react';
+import { useTurnGlide } from '@/lib/turn-glide';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDown, ArrowUpRight } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -35,20 +36,20 @@ function currentActivity(run, labels) {
 }
 
 // Follows content growth (including smoothed streaming text) only while the reader is at the end.
-function useFollowScroll(summary) {
-  const ref = useRef(null), pinned = useRef(true), [following, setFollowing] = useState(true);
+function useFollowScroll(summary, turn) {
+  const ref = useRef(null), pinned = useRef(true), gliding = useTurnGlide(ref, turn, summary), [following, setFollowing] = useState(true);
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
     if (summary) { element.scrollTop = 0; return; }
-    const follow = () => { if (pinned.current) element.scrollTop = element.scrollHeight; };
+    const follow = () => { if (pinned.current && !gliding.current) element.scrollTop = element.scrollHeight; };
     follow();
     const mutations = new MutationObserver(follow), resize = new ResizeObserver(follow);
     mutations.observe(element, { childList: true, subtree: true, characterData: true });
     resize.observe(element);
     return () => { mutations.disconnect(); resize.disconnect(); };
   }, [summary]);
-  const onScroll = event => { const element = event.currentTarget, atEnd = element.scrollHeight - element.scrollTop - element.clientHeight < 64; pinned.current = atEnd; setFollowing(atEnd); };
+  const onScroll = event => { if (gliding.current) return; const element = event.currentTarget, atEnd = element.scrollHeight - element.scrollTop - element.clientHeight < 64; pinned.current = atEnd; setFollowing(atEnd); };
   const followLatest = () => { pinned.current = true; setFollowing(true); ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: prefersReducedMotion() ? 'instant' : 'smooth' }); };
   return { ref, following, onScroll, followLatest };
 }
@@ -91,7 +92,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const summary = Boolean(state.desktop && !paused && !decisionElsewhere && entry?.latest.id === run.id &&
     (request || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
-  const scroll = useFollowScroll(summary), [opening, setOpened] = useState(null), opened = currentVersion(opening, [run, ...history], useGuideChanges());
+  const scroll = useFollowScroll(summary, run.id), [opening, setOpened] = useState(null), opened = currentVersion(opening, [run, ...history], useGuideChanges());
   const openFile = file => { setOpened(file); onRead?.(); };
   const earlier = [run, ...history].find(item => item.shared)?.shared.previous;
   const transcript = <>{earlier && <EarlierTurns from={earlier}/>}

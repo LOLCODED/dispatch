@@ -25,7 +25,7 @@ import { RunReview } from '@/components/run/RunReview';
 import { Lightbox } from '@/components/run/Artifacts';
 import { attachImage } from '@/components/work/Attachments';
 import { appendReference } from '@/components/run/RunComposer';
-import { useRunStream, useNow, useRunHistory, useLiveDiff, useDraft } from '@/lib/run-hooks';
+import { useChatHistory, useChatRun, useNow, useLiveDiff, useDraft } from '@/lib/run-hooks';
 import { conversationElapsed, runDurations, runElapsed } from '@/lib/run-time.mjs';
 import { useTiles, useMediaQuery } from '@/lib/tiles';
 import { usePreference } from '@/lib/server-preferences';
@@ -72,7 +72,7 @@ function useTileShortcuts(available, layout, compact, keybinds, shells) {
 // The result lives in the drawer, so a run that finishes while watched opens it once; closing it sticks. On a phone the drawer covers the chat, so it only opens on request.
 function useOpenOnFinish(done, compact, reviewing, setDrawer) {
   const wasDone = useRef(done);
-  useEffect(() => { if (done && !wasDone.current && !compact && !reviewing) setDrawer(current => current ?? 'auto'); wasDone.current = done; }, [done, compact, reviewing, setDrawer]);
+  useEffect(() => { if (done && !wasDone.current && !compact && !reviewing) setDrawer(current => current ?? 'auto'); if (!done && wasDone.current) setDrawer(current => current === 'auto' ? null : current); wasDone.current = done; }, [done, compact, reviewing, setDrawer]);
   useEffect(() => { if ((compact || reviewing) && hashStep(location.hash, '') === null) setDrawer(current => current === 'auto' ? null : current); }, [compact, reviewing, setDrawer]);
 }
 
@@ -85,7 +85,7 @@ function useLatestTurn(run, runs) {
 }
 
 function RunWorkspace({ run, setRun, mode }) {
-  const { state } = useWorkspace(), { history } = useRunHistory(run.id), policy = layoutPolicy(mode);
+  const { state } = useWorkspace(), history = useChatHistory(run), policy = layoutPolicy(mode);
   useLatestTurn(run, state.runs);
   const done = terminal.has(run.status), reviewing = reviewableChange(run), now = useNow(!done), compact = useMediaQuery('(max-width: 899px)');
   const browsed = (run.stepSummary?.browser ?? 0) > 0, driving = ['implementing', 'repairing'].includes(run.status) && browsed;
@@ -179,7 +179,7 @@ function RunWorkspace({ run, setRun, mode }) {
 }
 
 export function Run({ id }) {
-  const { state, loaded } = useWorkspace(), { run, setRun, error } = useRunStream(id), { layout } = usePreferences();
+  const { state, loaded } = useWorkspace(), { run, chat, setRun, error } = useChatRun(id, state.runs), { layout } = usePreferences();
   if (!run || !loaded) return <main className="page"><Link href="/">← All work</Link><h1>{loaded && !state.runs.some(item => item.id === id) ? 'Run not found' : 'Loading your run…'}</h1>{error && <p className="error">{error}</p>}</main>;
-  return <RunWorkspace key={layout} run={run} setRun={setRun} mode={layout}/>;
+  return <RunWorkspace key={`${chat}/${layout}`} run={run} setRun={setRun} mode={layout}/>;
 }

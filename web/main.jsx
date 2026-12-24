@@ -63,7 +63,7 @@ function route(path, finishSetup, desktop) {
   if (run) {
     const panel = desktop && path.startsWith('/chat/') && new URLSearchParams(location.search).get('panel');
     if (['chat', 'diff', 'browser', 'files', 'checks'].includes(panel)) return <DetachedPanel key={path} id={run[1]} panel={panel}/>;
-    return <Run key={run[1]} id={run[1]}/>;
+    return <Run id={run[1]}/>;
   }
   if (path === '/admin') return <Admin/>;
   if (path === '/admin/projects') return <Projects/>;

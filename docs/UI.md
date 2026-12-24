@@ -79,6 +79,8 @@ Every icon that is a control or carries meaning says what it is on hover and on 
 
 ## Search and choices
 
+- A reply continues the page: `useChatRun` keeps the turn on screen until the next one arrives, and `useTurnGlide` moves the conversation up. Key nothing in a chat page by the run id unless it must start over with each turn.
+- A control that cannot be used right now stays in place, disabled, and its title says when it can. A label about access shows only what is true for that chat.
 - `followEvents` in `web/lib/event-stream.js` is the only way to open a live stream. It opens it again after a restart and reports only an interruption that lasts.
 - `SearchInput` is the only search field. `ListControls` adds sorting and `Pager` adds pages.
 - `OptionList` when each choice needs its own explanation or size, such as what to delete.

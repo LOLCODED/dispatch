@@ -37,6 +37,7 @@ export function composerMode(run) {
   return run.sessionId ? 'interrupt' : 'starting';
 }
 
+const openedReadOnly = run => run.ownerAccess === false || run.ownerAccess !== true && !run.conversational;
 const noCommands = [];
 const placeholders = {
   followup: 'Add a detail, answer a question, or ask for a change…',
@@ -103,6 +104,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
       window.dispatchEvent(new Event('dispatch-refresh'));
       navigate(`/shared/${sent.chat}`);
     });
+    const typing = document.activeElement === composerRef.current;
     perform(async () => {
       if (canPreview && !attachments.any && await checkAction(draft, undefined, true)) return;
       await pendingModel.current?.();
@@ -112,6 +114,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
       onUpdate(next);
       if (onContinue) onContinue(next.id);
       else navigate(`/runs/${next.id}`);
+      if (typing) requestAnimationFrame(() => composerRef.current?.focus());
     });
   };
   const keys = event => { submitOnShortcut(event, keybinds.send); acceptSuggestion(event, suggestion, draft, setDraft); };
@@ -127,11 +130,9 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
       <button type="button" key={item.id} disabled={busy} onClick={() => perform(() => checkAction(lookup.input, item.id))}>{item.name}</button>)}</div>}
     <div className="composer-bar">
       <div className="composer-pickers">
-        {movable && <DevicePicker value={device} onChange={setDevice} disabled={busy}/>}
+        {state.desktop && !question && <DevicePicker value={device} onChange={setDevice} disabled={busy} working={!movable}/>}
         {run.kind !== 'landing' && !server && <RunModel run={run} disabled={busy || locked} onUpdate={onUpdate} onError={setError} flushRef={pendingModel}/>}
-        {conversation && !server && <small className="muted" title={run.conversational
-          ? 'This turn investigates with read-only access. A change request can acquire a worktree. Connected actions have their own permissions.'
-          : 'This conversation was opened for read-only questions.'}>{run.conversational ? 'Read-only turn' : 'Read only'}</small>}
+        {conversation && !server && openedReadOnly(run) && <small className="muted" title="This chat was opened for questions only, so it cannot change anything.">Read only</small>}
       </div>
       <div className="composer-actions">
         {canPreview && actionLabel && !preview && !draft && !choice && !attachments.any &&
