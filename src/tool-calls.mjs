@@ -57,7 +57,7 @@ export class DispatchToolCalls {
     } catch (error) {
       const message = String(error.message ?? error).slice(0, 2000);
       this.live.steps?.append(run, { kind: 'tool.result', callId, name, output: message, isError: true, durationMs: Date.now() - started });
-      return { content: textContent({ error: message }), isError: true };
+      return { content: Array.isArray(error.content) ? error.content : textContent({ error: message }), isError: true };
     }
   }
   // A connector's tool may hand over files for the operator to see. A file that cannot be shown leaves its answer as it is.

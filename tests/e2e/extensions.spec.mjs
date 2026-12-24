@@ -4,7 +4,7 @@ import { exportRun } from './ui-helpers.mjs';
 async function fillsItsTile(page, title) {
   const frame = page.locator(`iframe[title="${title}"]`), body = page.locator('.tile-body', { has: frame });
   await expect.poll(async () => { const [inner, outer] = [await frame.boundingBox(), await body.boundingBox()]; return Math.abs(inner.height - outer.height) + Math.abs(inner.width - outer.width); }).toBeLessThan(2);
-  expect((await frame.boundingBox()).height).toBeGreaterThan(200);
+  await expect.poll(async () => (await frame.boundingBox())?.height ?? 0).toBeGreaterThan(200);
 }
 
 async function dragsAcross(page, title) {

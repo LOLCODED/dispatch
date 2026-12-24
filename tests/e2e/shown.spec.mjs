@@ -10,6 +10,27 @@ async function start(page, request, input) {
 }
 const answersOf = async (request, run) => (await exportRun(request, run.id)).interactions[0].answers;
 
+// Moves, undoes, resizes and adds pieces the way a person does, with the real pointer.
+async function arrange(page, decision) {
+  const board = decision.locator('iframe').contentFrame(), at = async locator => { const box = await locator.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
+  const drag = async (locator, dx, dy) => { const { x, y } = await at(locator); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 5 }); await page.mouse.up(); };
+  const coins = board.getByText('Coins', { exact: true }), health = board.getByText('Health', { exact: true });
+  await coins.scrollIntoViewIfNeeded();
+  const before = await at(coins);
+  await drag(coins, 60, 80);
+  expect((await at(coins)).y).toBeGreaterThan(before.y + 40);
+  await board.getByRole('button', { name: 'Undo' }).click();
+  expect(await at(coins)).toEqual(before);
+  await drag(coins, 70, 3);
+  await health.click();
+  await drag(board.locator('[data-edge=e]'), 60, 0);
+  await drag(board.locator('#palette button'), 80, 200);
+  await board.getByRole('button', { name: 'Use this layout' }).click();
+  await expect(decision.getByRole('textbox')).toHaveValue('Moved Coins; resized Health; added Badge');
+  await expect(decision.getByRole('list', { name: 'Attached documents' })).toContainText('page-answer.json');
+  await decision.getByRole('button', { name: 'Next question' }).click();
+}
+
 test('a question shows a picture for each answer, and a playable page fills in the next one', { tag: '@run' }, async ({ page, request }) => {
   const run = await start(page, request, 'Show me the looks'), decision = page.getByRole('region', { name: /^Answer / });
   await expect(page.getByLabel('jump.mjs')).toContainText('player.velocity = height;');
@@ -20,6 +41,7 @@ test('a question shows a picture for each answer, and a playable page fills in t
   await page.keyboard.press('Escape');
   await decision.getByRole('button', { name: /^B?\s*Cool canyon/ }).click();
   await decision.getByRole('button', { name: 'Next question' }).click();
+  await arrange(page, decision);
   const tuner = decision.locator('iframe').contentFrame();
   await decision.getByRole('button', { name: 'Full screen' }).click();
   await tuner.getByRole('slider').fill('12');
@@ -27,8 +49,12 @@ test('a question shows a picture for each answer, and a playable page fills in t
   await expect(decision.getByRole('textbox')).toHaveValue('Jump height 12');
   expect(await answersOf(request, run)).toBeUndefined();
   await decision.locator('button[type=submit]').click();
-  await expect.poll(() => answersOf(request, run)).toEqual({ look: 'Cool canyon', jump: 'Jump height 12' });
-  await expect(page.locator('.living-history .shown')).toHaveCount(4);
+  await expect.poll(() => answersOf(request, run)).toEqual({ look: 'Cool canyon', hud: 'Moved Coins; resized Health; added Badge', jump: 'Jump height 12' });
+  await expect(page.locator('.living-history .shown')).toHaveCount(5);
+  const { artifacts } = await exportRun(request, run.id), sent = artifacts.find(artifact => artifact.name === 'page-answer.json');
+  const layout = await (await request.get(`/api/runs/${run.id}/artifacts/${sent.id}`)).json(), piece = name => layout.pieces.find(item => item.name === name);
+  expect([layout.width, piece('Coins').y, piece('Coins').changed, piece('Health').x, piece('Badge').changed]).toEqual([1200, 100, 'moved', 600, 'added']);
+  expect(piece('Health').width).toBeGreaterThan(250);
 });
 
 test('the browser is live, and the operator takes it over while the agent waits', { tag: '@run' }, async ({ page, request }) => {

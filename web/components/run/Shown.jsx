@@ -3,6 +3,7 @@ import { FileCode2, Maximize2, Minimize2 } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
 import { artifactUrl } from '@/components/run/Artifacts';
+import { attachFile } from '@/components/work/Attachments';
 import { frameTokens } from '@/lib/frame-appearance';
 import { highlight, languageFor } from '@/lib/highlight.mjs';
 import { shownKind } from '@/lib/shown.mjs';
@@ -10,6 +11,7 @@ import { useTheme } from '@/lib/theme';
 import './shown.css';
 
 const answerLimit = 4000, tallest = 2000;
+export const attachAnswer = (key, data) => data ? attachFile(key, 'page-answer.json', data) : null;
 
 // A sealed page that wears dispatch's colours. It can only ask to be this tall and offer an answer.
 function PageFrame({ src, title, full, onAnswer }) {
@@ -20,7 +22,7 @@ function PageFrame({ src, title, full, onAnswer }) {
     if (event.origin !== 'null' || event.source !== frame.current?.contentWindow || data?.dispatch !== 'shown') return;
     if (data.type === 'ready') dress();
     if (data.type === 'height' && Number.isFinite(data.height)) setHeight(Math.min(tallest, Math.max(80, data.height)));
-    if (data.type === 'answer' && typeof data.text === 'string' && data.text.trim() && navigator.userActivation?.isActive) onAnswer?.(data.text.trim().slice(0, answerLimit));
+    if (data.type === 'answer' && typeof data.text === 'string' && data.text.trim() && navigator.userActivation?.isActive) onAnswer?.(data.text.trim().slice(0, answerLimit), typeof data.data === 'string' ? data.data : null);
   });
   useEffect(() => { window.addEventListener('message', receive); return () => window.removeEventListener('message', receive); }, []);
   useEffect(() => { const request = requestAnimationFrame(dress); return () => cancelAnimationFrame(request); }, [resolved]);
@@ -49,7 +51,7 @@ export function Shown({ runId, artifact, siblings = [artifact], onAnswer, onOpen
     const leave = event => { if (event.key === 'Escape') { event.stopPropagation(); setFull(false); } };
     window.addEventListener('keydown', leave, true); return () => window.removeEventListener('keydown', leave, true);
   }, [full]);
-  const answer = onAnswer && (text => { onAnswer(text); setFull(false); });
+  const answer = onAnswer && ((text, data) => { onAnswer(text, data); setFull(false); });
   return <figure className="shown" data-kind={kind} data-full={full || undefined}>
     {(caption || page || kind === 'code') && <figcaption>
       {kind === 'code' && <><FileCode2 size={14} aria-hidden="true"/><code>{artifact.name}</code></>}<span>{caption}</span>

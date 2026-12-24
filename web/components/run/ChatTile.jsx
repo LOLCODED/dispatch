@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDown, ArrowUpRight } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
+import { attachAnswer } from '@/components/run/Shown';
 import { RunHistory } from '@/components/RunHistory';
 import { EarlierTurns } from '@/components/chats/ElsewhereTurns';
 import { Decision } from '@/components/Decision';
@@ -88,7 +89,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const scroll = useFollowScroll(summary);
   const earlier = [run, ...history].find(item => item.shared)?.shared.previous;
   const transcript = <>{earlier && <EarlierTurns from={earlier}/>}
-    <RunHistory direct={direct} worklog={state.desktop && activity} device={earlier && state.shared?.name} run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity} onAnswer={showComposer ? text => { setDraft(text); composerRef?.current?.focus?.(); } : undefined}/></>;
+    <RunHistory direct={direct} worklog={state.desktop && activity} device={earlier && state.shared?.name} run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity} onAnswer={showComposer ? (text, data) => { attachAnswer(`run:${run.id}`, data); setDraft(text); composerRef?.current?.focus?.(); } : undefined}/></>;
   useScrollShadow(scroll.ref);
   return <div className="chat-tile" data-direct={direct || undefined}>
     <section ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">

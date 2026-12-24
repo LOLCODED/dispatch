@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { InputError } from './engine.mjs';
 import { redact } from './redact.mjs';
+import { checkPage, PageRefused } from './page-check.mjs';
 import { pageGuide } from './shown-page.mjs';
 
 const media = {
@@ -26,8 +27,8 @@ export const showItemSchema = { type: 'object', properties: {
 }, additionalProperties: false };
 
 export const showTool = {
-  name: 'dispatch_show', kind: 'show', description: 'Show the operator something in the chat instead of describing it or naming a file: a picture, GIF, video, sound, lines of code, or a page you made in HTML (comparison, diagram, prototype, playable demo). They cannot open file paths. Call with guide: true before your first page.',
-  inputSchema: { type: 'object', properties: { items: { type: 'array', minItems: 1, maxItems: limits.items, items: showItemSchema }, guide: { type: 'boolean' } }, additionalProperties: false },
+  name: 'dispatch_show', kind: 'show', description: 'Show the operator something in the chat instead of describing it or naming a file: a picture, GIF, video, sound, lines of code, or a page you made in HTML (comparison, diagram, prototype, playable demo). They cannot open file paths. Call with guide: true before your first page, and with preview: true to see a page yourself before they do.',
+  inputSchema: { type: 'object', properties: { items: { type: 'array', minItems: 1, maxItems: limits.items, items: showItemSchema }, guide: { type: 'boolean' }, preview: { type: 'boolean' } }, additionalProperties: false },
 };
 
 const localReference = /(\b(?:src|href|poster)\s*=\s*)(["'])([^"'#?:]+)(?:[?#][^"']*)?\2|(\burl\(\s*)(["']?)([^"')#?:]+)(?:[?#][^"')]*)?\5\s*\)/gi;
@@ -64,11 +65,31 @@ const filesIn = text => [...new Set([...String(text).matchAll(mentioned)].map(ma
 
 // Keeps a copy of what the agent wants the operator to see. The file's content never goes back to the agent, so this widens nothing it may read.
 export class Shown {
-  constructor(live) { this.live = live; }
+  constructor(live, { check = checkPage } = {}) { this.live = live; this.check = check; this.refusals = new WeakMap(); }
 
-  async call(run, { items, guide }) {
+  // A page with something hidden or broken goes back to the agent, at most twice in a row: then the operator sees it anyway.
+  async checked(run, text) {
+    const result = await this.check(text), refused = this.refusals.get(run) ?? 0;
+    if (!result.problems.length || refused >= 2) { this.refusals.delete(run); return; }
+    this.refusals.set(run, refused + 1);
+    throw new PageRefused(result);
+  }
+
+  async preview(run, items) {
+    const content = [];
+    for (const item of items) {
+      const { extension, text } = typeof item?.html === 'string' ? await this.page(item.html) : await this.file(run, item ?? {});
+      if (extension !== '.html') throw new InputError('Only pages have a preview.');
+      const { checked, problems, pictures } = await this.check(text);
+      content.push({ type: 'text', text: !checked ? 'This device has no browser to look at the page with.' : `Only you see this: the page in a chat and on a phone. ${problems.length ? `Fix:\n- ${problems.join('\n- ')}` : 'dispatch found nothing hidden or broken.'} Look at it as the operator will: is the main thing first, does every piece read well, is anything crowded?` }, ...pictures);
+    }
+    return { content };
+  }
+
+  async call(run, { items, guide, preview }) {
     if (guide === true) return pageGuide;
     if (!Array.isArray(items) || !items.length || items.length > limits.items) throw new InputError(`Give 1 to ${limits.items} items to show.`);
+    if (preview === true) return this.preview(run, items);
     const kept = [];
     for (const item of items) kept.push(await this.keep(run, item));
     return `Shown to the operator: ${kept.map(item => item.name).join(', ')}.`;
@@ -92,6 +113,7 @@ export class Shown {
     const kept = shownIn(run);
     if (kept.length >= limits.kept) throw new InputError('This chat already shows as many things as it can keep.', 409);
     const source = typeof item?.html === 'string' ? await this.page(item.html) : await this.file(run, item ?? {});
+    if (source.extension === '.html') await this.checked(run, source.text);
     if (kept.reduce((sum, artifact) => sum + artifact.size, 0) + source.size > limits.keptBytes) throw new InputError('This chat has no room for more files. Show something smaller.', 409);
     const id = randomUUID(), folder = this.live.browserEvidence.directory(run), path = join(folder, id + source.extension);
     await mkdir(folder, { recursive: true });

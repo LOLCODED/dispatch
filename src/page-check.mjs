@@ -1,0 +1,39 @@
+import { spawn } from 'node:child_process';
+import { join } from 'node:path';
+import { root } from './app-assets.mjs';
+import { InputError } from './engine.mjs';
+import { localEnvironment } from './local-tools.mjs';
+
+const script = join(root, 'scripts', 'check-page.mjs'), timeoutMs = 40_000, listed = 14;
+
+function run(html) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [script], { cwd: root, env: localEnvironment(), stdio: ['pipe', 'pipe', 'ignore'], timeout: timeoutMs }), parts = [];
+    child.stdout.on('data', part => parts.push(part));
+    child.on('error', reject); child.stdin.on('error', () => {});
+    child.on('close', code => { try { if (code) throw new Error('The check did not finish.'); resolve(JSON.parse(Buffer.concat(parts).toString())); } catch (error) { reject(error); } });
+    child.stdin.end(html);
+  });
+}
+
+// One line for each thing that is wrong, with the views it is wrong in.
+export function pageProblems(looks) {
+  const found = new Map();
+  for (const { name, problems } of looks) for (const { what, on } of problems) { const line = [what, on].filter(Boolean).join(': '); found.set(line, new Set([...found.get(line) ?? [], name])); }
+  const lines = [...found].map(([line, views]) => views.size === looks.length ? line : `${line} (${[...views].join(', ')})`);
+  return lines.length > listed ? [...lines.slice(0, listed), `and ${lines.length - listed} more`] : lines;
+}
+
+// Looks at a page before the operator does. Without a browser on this device the page is shown unchecked.
+export async function checkPage(html, { look = run } = {}) {
+  const looks = await look(html).catch(() => null);
+  if (!looks) return { checked: false, problems: [], pictures: [] };
+  return { checked: true, problems: pageProblems(looks), pictures: looks.filter(view => view.shot).map(view => ({ type: 'image', data: view.shot, mimeType: 'image/jpeg' })) };
+}
+
+export class PageRefused extends InputError {
+  constructor({ problems, pictures }) {
+    super(`Not shown yet. dispatch opened the page unseen and found:\n- ${problems.join('\n- ')}\nFix these and call again. The pictures are the page in a chat and on a phone.`);
+    this.content = [{ type: 'text', text: this.message }, ...pictures];
+  }
+}

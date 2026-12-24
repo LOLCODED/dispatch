@@ -32,6 +32,18 @@ export function attachImage(key, image) {
   return null;
 }
 
+// A file made by a page takes the place of the one it made before, so pressing its button twice sends the latest.
+export function attachFile(key, name, text) {
+  const list = `${key}:documents`, bytes = new TextEncoder().encode(text), others = (keptAttachments.get(list) ?? []).filter(file => file.name !== name);
+  const problem = contextFileProblem([{ name, size: bytes.length }], others.length);
+  if (problem) return problem;
+  let binary = '';
+  for (let start = 0; start < bytes.length; start += 32_768) binary += String.fromCharCode(...bytes.subarray(start, start + 32_768));
+  keptAttachments.set(list, [...others, { id: `made:${name}:${Date.now()}`, name, size: bytes.length, data: btoa(binary) }]);
+  for (const shown of shownLists) if (shown.key === list) shown.show();
+  return null;
+}
+
 function useDocuments(key, setError) {
   const [files, setFiles] = useKeptList(`${key}:documents`), [reading, setReading] = useState(false), pending = useRef(false);
   const add = async selected => {

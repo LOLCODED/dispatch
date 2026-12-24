@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { BrowserEvidence } from '../src/browser-evidence.mjs';
 import { bridgeQuestions } from '../src/dispatch-tools.mjs';
+import { frameThemes } from '../src/frame-tokens.mjs';
+import { checkPage } from '../src/page-check.mjs';
 import { DispatchToolCalls } from '../src/tool-calls.mjs';
 import { packPage, Shown } from '../src/shown.mjs';
 import { shownPage } from '../src/shown-page.mjs';
@@ -17,7 +19,7 @@ function setup(t) {
   writeFileSync(join(workspace, 'shots/look.png'), 'picture'); writeFileSync(join(workspace, 'shots/clip.mp4'), 'video'); writeFileSync(join(dir, 'outside.mjs'), 'secret'); writeFileSync(join(dir, 'outside.png'), 'far');
   writeFileSync(join(workspace, 'app.mjs'), 'one\ntwo\nthree\nfour');
   const evidence = new BrowserEvidence(join(dir, 'data')), run = { id: 'a'.repeat(36), workspace, attempt: 1, artifacts: [] };
-  const shown = new Shown({ browserEvidence: evidence, engine: { store: { saveSoon() {} } } });
+  const shown = new Shown({ browserEvidence: evidence, engine: { store: { saveSoon() {} } } }, { check: async () => ({ checked: true, problems: [], pictures: [] }) });
   return { dir, workspace, run, shown, read: artifact => readFileSync(join(evidence.directory(run), artifact.id + artifact.extension), 'utf8') };
 }
 
@@ -70,4 +72,27 @@ test('a connector tool hands over files to show, and a missing one does not brea
   assert.deepEqual([await ask(), run.artifacts.length], [{ count: 2, shown: 'Shown to the operator: look.png.' }, 1]);
   files[0] = { path: 'gone.png' };
   assert.deepEqual(await ask(), { count: 2, shown: 'Not shown: There is no file at gone.png.' });
+});
+
+test('a page with problems goes back to the agent with its picture, twice at most', async t => {
+  const { run, shown } = setup(t), picture = { type: 'image', data: 'x', mimeType: 'image/jpeg' };
+  shown.check = async () => ({ checked: true, problems: ['Text is cut off'], pictures: [picture] });
+  const calls = new DispatchToolCalls({ shown }), show = more => calls.call(run, 'dispatch_show', { items: [{ html: '<p>x</p>' }], ...more }, { tools: [{ name: 'dispatch_show', kind: 'show' }] });
+  assert.deepEqual([(await show({ preview: true })).content[1], run.artifacts.length], [picture, 0]);
+  const refused = await show();
+  assert.deepEqual([refused.isError, refused.content[1], /cut off/.test(refused.content[0].text)], [true, picture, true]);
+  assert.deepEqual([(await show()).isError, (await show()).isError, run.artifacts.length, (await show()).isError], [true, false, 1, true]);
+});
+
+test('the check sees what a person could not see, read or press', { timeout: 60_000 }, async () => {
+  const good = await checkPage('<h1>Two looks</h1><div class="grid"><div class="card">One</div><div class="card">Two</div></div><button class="primary">Use this</button>');
+  assert.deepEqual([good.checked, good.problems, good.pictures.length], [true, [], 2]);
+  const { problems } = await checkPage(`<div style="width:900px">Wide</div><p style="color:#222;background:#333">Dark</p><div style="width:40px;overflow:hidden;white-space:nowrap">A long label</div>
+    <div style="position:relative;height:40px"><button>Under</button><div style="position:absolute;inset:0;background:var(--card)"></div></div><img src="https://example.com/a.png"><script>missing()</script>`);
+  for (const wanted of [/scrolls sideways/, /hard to read.*Dark/, /cut off.*A long label/, /covered.*Under/, /did not load/, /missing is not defined/]) assert.ok(problems.some(line => wanted.test(line)), `${wanted} in ${problems.join(' | ')}`);
+});
+
+test('the colours used for the check are the ones dispatch has', () => {
+  const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8'), block = start => css.slice(css.indexOf(start), css.indexOf('}', css.indexOf(start)));
+  for (const [theme, start] of [['light', '\n:root {'], ['dark', '\n.dark {']]) for (const [name, value] of Object.entries(frameThemes[theme])) if (block(start).includes(`--${name}:`)) assert.ok(block(start).includes(`--${name}:${value};`), `${theme} ${name}`);
 });

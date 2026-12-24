@@ -7,7 +7,7 @@ import { api, preference, savePreference } from '@/lib/workspace';
 import { ChoiceQuestion } from '@/components/ChoiceQuestion';
 import { artifactUrl, PointerImage } from '@/components/run/Artifacts';
 import { AppFrame } from '@/components/run/AppFrame';
-import { ShownList } from '@/components/run/Shown';
+import { attachAnswer, ShownList } from '@/components/run/Shown';
 import { answerFrom, artifactsOf, shownKind } from '@/lib/shown.mjs';
 import { AttachButton, AttachmentList, useAttachments } from '@/components/work/Attachments';
 
@@ -38,7 +38,7 @@ export function Decision({ runId, request, onAnswered, agent, screenshot = null,
   useEffect(() => { savePreference(draftKey, JSON.stringify({ answers, other, questionIndex })); }, [draftKey, answers, other, questionIndex]);
   const question = request.questions?.[questionIndex];
   const reference = text => { setAnswers(current => ({ ...current, [question.id]: '__other__' })); setOther(current => ({ ...current, [question.id]: [current[question.id], text].filter(Boolean).join('\n') })); };
-  const offer = text => { const { choice, written } = answerFrom(text, question.options); if (choice) setAnswers(current => ({ ...current, [question.id]: choice })); else { setAnswers(current => ({ ...current, [question.id]: '__other__' })); setOther(current => ({ ...current, [question.id]: written })); } };
+  const offer = (text, data) => { setError(attachAnswer(draftKey, data) ?? ''); const { choice, written } = answerFrom(text, question.options); if (choice) setAnswers(current => ({ ...current, [question.id]: choice })); else { setAnswers(current => ({ ...current, [question.id]: '__other__' })); setOther(current => ({ ...current, [question.id]: written })); } };
   const shows = artifactsOf(question.shows, artifacts), picture = ({ showId }) => showId ? <OptionPicture runId={runId} artifact={artifacts.find(artifact => artifact.id === showId)}/> : null;
   const pictures = artifactsOf((question.options ?? []).map(option => option.showId), artifacts).filter(artifact => shownKind(artifact) === 'image');
   const enlarge = ({ showId }) => onOpenArtifact?.({ runId, artifact: artifacts.find(artifact => artifact.id === showId), items: pictures });
