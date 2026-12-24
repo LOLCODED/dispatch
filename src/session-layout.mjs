@@ -50,6 +50,18 @@ export function restoreLayout(saved) {
   return { ...rest, groups, current };
 }
 
+const holding = (groups, id) => groups.find(group => leaves(group.tree).includes(id));
+
+// Another window changed the tabs. This one takes them over but stays on its own tab, even when a panel in it is gone.
+export function adoptLayout(here, shared) {
+  const own = holding(here.groups, here.current), ids = own ? leaves(own.tree) : [];
+  const next = holding(shared.groups, here.current) ?? shared.groups.find(group => leaves(group.tree).some(id => ids.includes(id)));
+  return { ...shared, current: next?.focus ?? null };
+}
+
+// A window with one tab leaves the tab that the main window has open alone.
+export const keepCurrent = (groups, current) => (holding(groups, current) ?? groups[0])?.focus ?? null;
+
 export function placePanel(groups, source, target, edge, wholeTab = false) {
   const origin = groups.find(g => leaves(g.tree).includes(source));
   const moving = wholeTab && origin ? origin.tree : source;

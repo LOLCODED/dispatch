@@ -154,7 +154,7 @@ A tab holds one or more terminals and has a name of its own, so ending its first
 
 Double-click a tab or focus it and press F2 to rename it. Return or clicking away saves the name. Escape cancels. **Rename this terminal** in the tab layout menu names one terminal.
 
-Use **×** on a panel for that session or on a tab for the entire group. dispatch lists live processes before ending them in all windows. **Pop out** opens only that terminal in a window of its own, and **Put back in its tab** returns it. Closing that window leaves the terminal running. Only visible panels subscribe to output.
+Use **×** on a panel for that session or on a tab for the entire group. dispatch lists live processes before ending them in all windows. **Pop out this tab**, at the end of the tab strip, moves the tab with all its panels to a window of its own. You can also drag the tab out of the window and let go. Drag a panel out to give only that one a window. In the new window you can still add, split, swap and resize panels. **Put back in the main window**, or closing the window, returns the tab, and the terminals keep running. The window closes by itself when its last terminal ends. Only visible panels subscribe to output.
 
 Running and Quiet describe recent output. Input likely is inferred from visible prompts. Only process exit determines Completed or Exited. Tracked tasks use their recorded lifecycle.
 

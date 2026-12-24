@@ -885,7 +885,7 @@ test('A worktree terminal opens recorded files and checks without fetching hidde
   await expect(page.getByText('Changed files', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Checks', exact: true }).click();
   await expect(page.getByText('Retry test')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Pop out' })).toHaveAttribute('href', '/chat/aaa?panel=checks');
+  await expect(page.getByRole('link', { name: 'Pop out', exact: true })).toHaveAttribute('href', '/chat/aaa?panel=checks');
   expect(loads).toEqual(['diff']);
 });
 
@@ -1051,37 +1051,69 @@ test('Composer discloses choices on demand and keeps elevated access visible', {
   await expect(access).toHaveAccessibleName('Worker access · Full access'); await expect(access).toHaveAttribute('data-risk', 'true');
 });
 
-const terminals = async (page, state) => {
-  await page.route('/api/settings', route => { const { key, value } = route.request().postDataJSON(); state.preferences.values[key] = value; return route.fulfill({ json: {} }); });
-  await page.route(/\/api\/terminals\/[ab]$/, route => {
+async function poppable(page, context, request) {
+  const state = await desktop(page, request);
+  state.sessions = [['a', 'claude', 'Store'], ['b', 'shell', 'Store'], ['c', 'codex', 'Notes']].map(([id, profile, name]) => ({ id, profile, name, project: name, status: 'running', activity: 'Quiet' }));
+  state.preferences.values['desktop.sessions'] = { all: { groups: [{ tree: { a: 'a', b: 'b', ratio: 50, vertical: false }, focus: 'a', name: 'Checkout' }, { tree: 'c', focus: 'c', name: 'Notes' }], current: 'a' } };
+  await page.unroute('/api/workspace').catch(() => {});
+  await context.route('/api/workspace', route => route.fulfill({ json: state }));
+  await context.route(/\/sessions\?/, async route => route.fulfill({ response: await request.get('/') }));
+  await context.route('/api/settings', route => { const { key, value } = route.request().postDataJSON(); state.preferences.values[key] = value; return route.fulfill({ json: {} }); });
+  await context.route(/\/api\/terminals\/[abc]$/, route => {
     const id = route.request().url().at(-1);
     if (route.request().method() === 'GET') return route.fulfill({ contentType: 'text/event-stream', body: ': attached\n\n' });
     if (route.request().postDataJSON().close) state.sessions = state.sessions.filter(session => session.id !== id);
     return route.fulfill({ json: {} });
   });
-};
-
-test('A tab keeps its name when its first terminal ends, and a terminal pops out alone and comes back', { tag: '@ui' }, async ({ page, context, request }) => {
-  const state = await desktop(page, request);
-  state.sessions = [['a', 'claude'], ['b', 'shell']].map(([id, profile]) => ({ id, profile, name: 'Store', project: 'Store', status: 'running', activity: 'Quiet' }));
-  state.preferences.values['desktop.sessions'] = { all: { groups: [{ tree: { a: 'a', b: 'b', ratio: 50, vertical: false }, focus: 'a', name: 'Checkout' }], current: 'a' } };
-  await context.route('/api/workspace', route => route.fulfill({ json: state }));
-  await context.route(/\/sessions\?/, async route => route.fulfill({ response: await request.get('/') }));
-  await context.route(/\/api\/terminals\/[ab]$/, route => route.fulfill({ contentType: 'text/event-stream', body: ': attached\n\n' }));
-  await terminals(page, state);
   await page.goto('/'); await page.getByRole('link', { name: 'CLI', exact: true }).click();
-  const tab = page.locator('.session-tab'), second = page.locator('[data-pane-id="b"]');
-  await expect(tab).toContainText('Checkout'); await expect(tab.locator('.tab-marks svg')).toHaveCount(2);
-  await page.screenshot({ path: test.info().outputPath('tab-holds-two.png') });
-  const [popup] = await Promise.all([context.waitForEvent('page'), second.getByRole('link', { name: 'Pop out' }).click()]);
-  await expect(popup.getByRole('application')).toHaveCount(1); await expect(popup.locator('.rail, .session-strip')).toHaveCount(0);
-  await popup.screenshot({ path: test.info().outputPath('popped-out.png') });
-  await expect(second).toContainText('In its own window'); await expect(second.getByRole('application')).toHaveCount(0);
-  await Promise.all([popup.waitForEvent('close'), popup.getByRole('button', { name: 'Put back in its tab' }).click()]);
-  await expect(second.getByRole('application')).toBeVisible();
-  await page.getByRole('button', { name: 'End session · Store (claude)' }).click();
+  return { state, saved: () => state.preferences.values['desktop.sessions'].all, tab: name => page.locator('.session-tab').filter({ hasText: name }) };
+}
+
+test('A tab pops out with its split, is changed there and comes back the same', { tag: '@ui' }, async ({ page, context, request }) => {
+  const { saved, tab } = await poppable(page, context, request), screens = page.getByRole('application');
+  await expect(tab('Checkout').locator('.tab-marks svg')).toHaveCount(2); await expect(screens).toHaveCount(2);
+  await expect(page.locator('[data-pane-id] [aria-label="Pop out"]')).toHaveCount(0);
+  const [popup] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Pop out this tab' }).click()]);
+  await expect(popup.getByRole('application')).toHaveCount(2); await expect(popup.locator('.rail')).toHaveCount(0); await expect(popup.locator('.session-tab')).toHaveCount(1);
+  await expect(page.getByText('In its own window', { exact: true })).toBeVisible(); await expect(screens).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('main.png') }); await popup.screenshot({ path: test.info().outputPath('popped-out.png') });
+  await popup.locator('[data-pane-id="b"] .pane-grip').dragTo(popup.locator('[data-pane-id="a"]'), { targetPosition: { x: 8, y: 200 } });
+  await expect(popup.getByRole('application').first()).toHaveAccessibleName('shell terminal');
+  await expect.poll(() => saved().groups[0].tree).toMatchObject({ a: 'b', b: 'a' });
+  await tab('Notes').locator('button').first().click();
+  await expect(screens).toHaveCount(1); await expect(popup.getByRole('application')).toHaveCount(2);
+  await popup.getByRole('separator', { name: 'Pane size' }).press('ArrowRight');
+  await expect.poll(() => saved().groups[0].tree.ratio).toBe(55); expect(saved().current).toBe('c');
+  await expect(tab('Notes')).toHaveAttribute('data-active', 'true');
+  await Promise.all([popup.waitForEvent('close'), popup.getByRole('button', { name: 'Put back in the main window' }).click()]);
+  await tab('Checkout').locator('button').first().click();
+  await expect(screens).toHaveCount(2); await expect(screens.first()).toHaveAccessibleName('shell terminal');
+  await expect(page.getByRole('separator', { name: 'Pane size' })).toHaveAttribute('aria-valuenow', '55');
+  await page.getByRole('button', { name: 'End session · Store (shell)' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'End session' }).click();
-  await expect(page.getByRole('application')).toHaveCount(1); await expect(tab).toContainText('Checkout');
+  await expect(screens).toHaveCount(1); await expect(tab('Checkout')).toHaveCount(1);
+});
+
+test('A tab or a panel dragged out of the window opens in its own, and closes with its last terminal', { tag: '@ui' }, async ({ page, context, request }) => {
+  const { saved, tab } = await poppable(page, context, request), { height } = page.viewportSize();
+  const dragOut = async source => {
+    await source.hover(); await page.mouse.down(); await page.mouse.move(600, 400, { steps: 5 }); await page.mouse.move(600, height + 60, { steps: 5 });
+    await expect(page.locator('.session-drops')).toHaveText('Open in its own window');
+    const [popup] = await Promise.all([context.waitForEvent('page'), page.mouse.up()]);
+    return popup;
+  };
+  const notes = await dragOut(tab('Notes').locator('button').first());
+  await expect(notes.getByRole('application')).toHaveAccessibleName('codex terminal');
+  await expect(page.getByRole('application')).toHaveCount(2); await expect(tab('Notes').locator('.tab-popped')).toHaveCount(1);
+  await notes.getByRole('button', { name: 'End session · Notes (codex)' }).click();
+  await Promise.all([notes.waitForEvent('close'), notes.getByRole('alertdialog').getByRole('button', { name: 'End session' }).click()]);
+  await expect(tab('Notes')).toHaveCount(0);
+  const shell = await dragOut(page.locator('[data-pane-id="b"] .pane-grip'));
+  await expect(shell.getByRole('application')).toHaveAccessibleName('shell terminal');
+  await expect(page.getByRole('application')).toHaveCount(1); expect(saved().groups.map(group => group.tree)).toEqual(['a', 'b']);
+  await page.locator('.session-tab').last().locator('button').first().click();
+  await Promise.all([shell.waitForEvent('close'), page.getByRole('button', { name: 'Bring it back' }).click()]);
+  await expect(page.getByRole('application')).toHaveAccessibleName('shell terminal');
 });
 
 test('AFK and effort are chosen in the message box and sent with the message', { tag: '@ui' }, async ({ page, request }) => {

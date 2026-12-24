@@ -1,4 +1,10 @@
 // Where a page may go. Everything else opens in the browser, or nowhere.
+// Where a page asked for its new window, such as a tab dropped outside. Wayland places windows itself and ignores this.
+export function windowPlace(features = '') {
+  const { left, top, width, height } = Object.fromEntries([...features.matchAll(/(left|top|width|height)=(-?\d+)/g)].map(([, name, value]) => [name, Number(value)]));
+  return [left, top, width, height].every(Number.isFinite) ? { x: left, y: top, width, height } : {};
+}
+
 export function sameOrigin(address, origin) {
   try {
     const url = new URL(address);

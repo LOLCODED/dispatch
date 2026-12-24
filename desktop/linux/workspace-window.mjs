@@ -1,7 +1,7 @@
 import { BaseWindow, nativeTheme, session, shell, WebContentsView } from 'electron';
 import { join } from 'node:path';
 import { appProfiles, switcherProfiles } from '../../src/devices/app-profiles.mjs';
-import { externalAddress, sameOrigin, shellShortcut } from './navigation.mjs';
+import { externalAddress, sameOrigin, shellShortcut, windowPlace } from './navigation.mjs';
 import { askService } from './profile-removal.mjs';
 import { primaryId, profileDirectory, selectedProfile } from './profiles.mjs';
 import { runningEndpoint } from './service.mjs';
@@ -24,9 +24,9 @@ export class WorkspaceWindow {
   panel = null;
   profile = null;
 
-  constructor(host) {
+  constructor(host, place) {
     this.host = host;
-    this.window = new BaseWindow({ width: 1200, height: 800, minWidth: 360, minHeight: 480, title: 'dispatch', icon: join(host.resources, 'icon.png'), backgroundColor: '#141715' });
+    this.window = new BaseWindow({ width: 1200, height: 800, minWidth: 360, minHeight: 480, title: 'dispatch', icon: join(host.resources, 'icon.png'), backgroundColor: '#141715', ...place });
     this.window.on('resize', () => this.layout());
     this.window.on('focus', () => { (this.panel ?? this.page?.view)?.webContents.focus(); host.focused(this); });
     this.window.on('close', event => { if (host.keepOpen(this)) { event.preventDefault(); this.window.hide(); } });
@@ -93,8 +93,8 @@ export class WorkspaceWindow {
       if (page === this.page) this.host.unreachable(this, description);
     });
     webContents.on('destroyed', () => { if (page === this.page && !this.window.isDestroyed()) this.window.close(); });
-    webContents.setWindowOpenHandler(({ url }) => {
-      if (sameOrigin(url, page.origin)) this.host.detach(page, url);
+    webContents.setWindowOpenHandler(({ url, features }) => {
+      if (sameOrigin(url, page.origin)) this.host.detach(page, url, windowPlace(features));
       else if (externalAddress(url)) shell.openExternal(url);
       return { action: 'deny' };
     });

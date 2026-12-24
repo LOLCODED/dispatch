@@ -101,6 +101,23 @@ async function terminal(page) {
   await shot(page, 'terminal');
 }
 
+async function popOut(page) {
+  const tab = page.locator('.session-tab button').first(), { height } = await page.evaluate(() => ({ height: innerHeight }));
+  await tab.hover();
+  await page.mouse.down();
+  await page.mouse.move(400, 300, { steps: 5 });
+  await page.mouse.move(400, height + 80, { steps: 5 });
+  await shot(page, 'tab-dragged-out');
+  await page.mouse.up();
+  const popped = await until(async () => (await pages()).find(item => item.page.url().includes('/sessions?tab='))?.page, 'the tab in its own window');
+  await until(async () => (await popped.getByRole('application', { name: 'shell terminal' }).textContent()).includes('42dispatch'), 'the terminal in its own window');
+  await page.getByText('In its own window', { exact: true }).waitFor();
+  await shot(popped, 'tab-popped-out');
+  await dismiss(popped.getByRole('button', { name: 'Put back in the main window' }));
+  await until(async () => (await windows()).length === 1, 'the tab to return');
+  await page.getByRole('application', { name: 'shell terminal' }).waitFor();
+}
+
 async function links(page) {
   await app.evaluate(({ shell }) => { globalThis.opened = []; shell.openExternal = async address => { globalThis.opened.push(address); }; });
   const click = href => page.evaluate(address => { const link = Object.assign(document.createElement('a'), { href: address, target: '_blank' }); document.body.append(link); link.click(); link.remove(); }, href);
@@ -179,7 +196,7 @@ async function start() {
 
 async function smoke() {
   const first = await start();
-  for (const step of [switchProfiles, offlineDevice, deleteProfile, links, attention, terminal, closeToTray, quit]) {
+  for (const step of [switchProfiles, offlineDevice, deleteProfile, links, attention, terminal, popOut, closeToTray, quit]) {
     const began = Date.now();
     await step(first);
     console.log(`${step.name}: ${Date.now() - began} ms`);

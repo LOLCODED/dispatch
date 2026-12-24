@@ -17,4 +17,4 @@
 @media (max-width:540px) { .session-empty { --tile:calc(50% - 6px); } }
 @media (prefers-reduced-motion:reduce) { .desk .terminal-grid .terminal-tile { transition:none; transform:none !important; } }
 .tab-marks { display:inline-flex; flex:none; gap:5px; }
-.session-pane .session-away { height:100%; align-content:center; margin:0; }
+.tab-popped { color:var(--success); }

@@ -6,13 +6,13 @@ import { BrowserTile } from '@/components/run/LiveBrowser';
 import { lineReference } from '@/lib/diff.mjs';
 import { usePreferences } from '@/lib/preferences';
 import { matches as matchesKey, tileIndex, usesCommandModifier } from '@/lib/keybinds.mjs';
-import { leaves, named, single, restoreLayout, replacePanel, placePanel, prune } from '../../src/session-layout.mjs';
+import { adoptLayout, keepCurrent, leaves, named, single, restoreLayout, replacePanel, placePanel, prune } from '../../src/session-layout.mjs';
 import { preferenceNow, setPreference, usePreference } from '@/lib/server-preferences';
 import { validSessionLayout } from '../../src/preferences.mjs';
 import { SessionLauncher } from '@/components/SessionLauncher';
 import { NewTabMenu, TerminalTiles } from '@/components/NewTabMenu';
-import { usePoppedOut, usePopouts } from '@/lib/popouts';
-import { SessionPanes, SessionTab, SessionPane, panelNames, panelIcons, evidence, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
+import { dropTab, tabAddress, usePoppedOut, usePopouts } from '@/lib/popouts';
+import { PoppedTab, TabWindowButton, SessionPanes, SessionTab, SessionPane, panelNames, panelIcons, evidence, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, MessageSquare, Columns2, GripVertical, Search, SquareTerminal } from 'lucide-react';
 import { api, Link, preference, savePreference, navigate, useWorkspace } from '@/lib/workspace';
@@ -89,7 +89,7 @@ export function DetachedPanel({ id, panel }) {
   </main>;
 }
 
-function SessionDesk({ workspace, embedded, detached }) {
+function SessionDesk({ workspace, embedded, detached, tabId }) {
   const { scope, state } = workspace;
   const key = scope?.id || 'all';
   const params = new URLSearchParams(location.search);
@@ -97,13 +97,12 @@ function SessionDesk({ workspace, embedded, detached }) {
   const linkedTerminal = state.sessions.find(s => s.runId === requested && s.status === 'running');
   const destination = linkedTerminal?.id ?? requested;
   const [restore, reopen] = useState(null), [placement, splitAt] = useState(null);
-  const [layout, update] = useState(() => detached ? { groups: [single(detached)], current: detached } : readLayout(key));
+  const [layout, update] = useState(() => detached ? { groups: [single(detached)], current: detached } : tabId ? { ...readLayout(key), current: tabId } : readLayout(key));
   const [error, fail] = useState(''), [visible, display] = useState(true);
   const [browse, toggle] = useState(params.has('live')), controls = useListControls(sorts);
   const [target, setTarget] = useState(params.get('worktree'));
   const [launch, configure] = useState(Boolean(target)), [adding, add] = useState(params.has('new'));
   const [renaming, startRename] = useState(null), { popped, bringBack } = usePopouts();
-  usePoppedOut(detached);
   const [zoom, maximize] = useState(null);
   const search = useRef(null), container = useRef(null);
   const hover = usePreference('runs.tileFocus') === 'hover', stroke = usePreference('runs.tileStroke') === 'on';
@@ -116,10 +115,21 @@ function SessionDesk({ workspace, embedded, detached }) {
   // sessions and saved terminal descriptors, preserving the remaining splits.
   const items = [...state.sessions, ...missing];
   const byId = new Map(items.map(s => [s.id, s]));
-  const kept = prune(layout.groups, id => byId.has(id)), loose = detached ? [] : state.sessions.filter(({ id }) => !openIds.has(id)).map(({ id }) => single(id));
+  const kept = prune(layout.groups, id => byId.has(id)), loose = detached || tabId ? [] : state.sessions.filter(({ id }) => !openIds.has(id)).map(({ id }) => single(id));
   const groups = named([...kept, ...loose], id => byId.get(id));
-  const active = groups.find(g => leaves(g.tree).includes(layout.current)) ?? groups.at(-1);
+  const { current: own } = adoptLayout(layout, { groups });
+  const active = groups.find(g => g.focus === own) ?? (tabId ? undefined : groups.at(-1));
   const current = active?.focus, panes = active ? leaves(active.tree) : [];
+  const inWindow = Boolean(detached || tabId), strip = tabId ? groups.filter(g => g === active) : groups, away = !inWindow && panes.some(id => popped.has(id));
+  usePoppedOut(inWindow ? panes : []);
+  const shared = usePreference('desktop.sessions')[key], [follows, follow] = useState(Boolean(tabId)), opened = useRef(false);
+  // The last change of a window can arrive just after the news that it closed.
+  useEffect(() => { if (popped.size) follow(true); }, [popped.size]);
+  useEffect(() => { if (!detached && follows && shared?.groups) update(here => adoptLayout(here, shared)); }, [shared, follows]);
+  useEffect(() => {
+    if (tabId && active) { opened.current = true; if (!panes.includes(params.get('tab'))) history.replaceState(null, '', `/sessions?tab=${current}&in=${key}`); }
+    else if (opened.current) window.close();
+  }, [current, Boolean(active)]);
   const matches = filterSort(items, { query: controls.query, compare: controls.compare,
     matches: (s, q) => textMatches([s.name, s.profile, s.activity, s.project,
       groups.find(g => g.name && leaves(g.tree).includes(s.id))?.name], q) });
@@ -132,7 +142,7 @@ function SessionDesk({ workspace, embedded, detached }) {
       if (next.names) next.names = Object.fromEntries(Object.entries(next.names).filter(([id]) => ids.has(id)));
       next.terminals = (patch.terminals ?? [...state.sessions, ...missing]).filter(t => ids.has(t.id))
         .map(({ id, profile, name, projectId, runId }) => ({ id, profile, name, projectId, runId }));
-      setPreference('desktop.sessions', { ...preferenceNow('desktop.sessions'), [key]: next }).then(ok => {
+      setPreference('desktop.sessions', { ...preferenceNow('desktop.sessions'), [key]: tabId ? { ...next, current: keepCurrent(next.groups, preferenceNow('desktop.sessions')[key]?.current) } : next }).then(ok => {
         if (!ok) fail('Could not save the layout to the desktop service.');
       });
     }
@@ -188,7 +198,7 @@ function SessionDesk({ workspace, embedded, detached }) {
   useEffect(() => {
     container.current?.querySelector('[data-session-tab][data-active=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [current]);
-  const { surface, preview, narrow, dragProps } = useSessionLayout({ panes, tabs: groups.map(g => leaves(g.tree)[0]), drop });
+  const { surface, preview, narrow, dragProps } = useSessionLayout({ panes, tabs: strip.map(g => leaves(g.tree)[0]), popOut: !inWindow, drop });
   function showSessions() {
     toggle(true);
     requestAnimationFrame(() => search.current?.querySelector('input')?.focus());
@@ -215,7 +225,7 @@ function SessionDesk({ workspace, embedded, detached }) {
       } catch (error) { fail(error.message); break; }
     }
     const next = prune(groups, id => !removed.has(id));
-    const remaining = next.find(g => leaves(g.tree).some(id => panes.includes(id))) ?? next[groups.indexOf(active)] ?? next.at(-1);
+    const kept = next.find(g => leaves(g.tree).some(id => panes.includes(id))), remaining = tabId ? kept : kept ?? next[groups.indexOf(active)] ?? next.at(-1);
     save({ groups: next, current: remaining?.focus ?? null });
     maximize(null);
     refresh();
@@ -232,8 +242,14 @@ function SessionDesk({ workspace, embedded, detached }) {
     save({ groups: next, current: remaining?.focus ?? id });
     maximize(null);
   }
+  function popOut(id, kind, place) {
+    if (kind === 'grip') separate(id);
+    else save({});
+    dropTab(tabAddress(id, key), place);
+  }
   function drop(id, kind, position) {
-    if (position.separate) return separate(id, position.index);
+    if (position.out) return popOut(id, kind, position.out);
+    if (position.separate) return separate(id, tabId ? -1 : position.index);
     if (position.index != null) return move(groups.findIndex(g => leaves(g.tree)[0] === id), position.index);
     if (kind === 'add') return newPanel(position.target, position.edge);
     const group = groups.find(g => leaves(g.tree).includes(id));
@@ -259,14 +275,15 @@ function SessionDesk({ workspace, embedded, detached }) {
       if (launch || document.querySelector('[role="dialog"],[role="alertdialog"]') || event.target.closest?.('.session-rename')) return;
       if (appShortcut(event, 't')) {
         event.preventDefault();
+        if (tabId) return newPanel(current);
         toggle(false);
         add(true);
       }
-      if (appShortcut(event, 'f')) {
+      if (!tabId && appShortcut(event, 'f')) {
         event.preventDefault();
         showSessions();
       }
-      if (event.ctrlKey && [']','['].includes(event.key) && groups.length) {
+      if (!tabId && event.ctrlKey && [']','['].includes(event.key) && groups.length) {
         event.preventDefault();
         open(groups[(groups.indexOf(active) + (event.key === ']' ? 1 : -1) + groups.length) % groups.length].focus);
         return;
@@ -292,7 +309,7 @@ function SessionDesk({ workspace, embedded, detached }) {
   }} state={state} workspaceId={scope?.id} opened={launched} restore={restore} initialFolder={restore?.runId ?? target} panel={placement}/>;
   const choices = { state, workspaceId: scope?.id, projectId: byId.get(current)?.projectId, onOpened: launched, onMore: () => { add(false); configure(true); } };
   return <section ref={container} className={'desk desk-sessions' + (embedded ? ' embedded' : '')}>
-    {!detached && <>
+    {!inWindow && <>
       <div className="desk-title">
         {!embedded && <div className="desk-tools"><h2>CLI</h2>{workspace.groups.length > 0 && <WorkspacePicker workspace={workspace}/>}</div>}
         <div className="desk-tools session-actions">
@@ -323,25 +340,26 @@ function SessionDesk({ workspace, embedded, detached }) {
     </>}
     {active && !detached && <div className="session-strip">
       <div className="desk-tabs" aria-label="Open sessions">
-        {groups.map(group => {
-          const ids = leaves(group.tree), sessions = ids.map(id => byId.get(id));
-          return <SessionTab key={ids[0]} sessions={sessions} name={group.name} active={active === group}
-            drag={dragProps(ids[0], ids.length > 1 ? 'group' : 'tab')}
+        {strip.map(group => {
+          const ids = leaves(group.tree), sessions = ids.map(id => byId.get(id)), out = !tabId && ids.some(id => popped.has(id));
+          return <SessionTab key={ids[0]} sessions={sessions} name={group.name} active={active === group} popped={out}
+            drag={tabId || out ? undefined : dragProps(ids[0], ids.length > 1 ? 'group' : 'tab')}
             select={() => open(group.focus)} rename={name => rename(group, name)} close={() => close(ids)}/>;
         })}
-        <NewTabMenu open={adding} onOpenChange={add} {...choices}/>
+        {!tabId && <NewTabMenu open={adding} onOpenChange={add} {...choices}/>}
       </div>
-      <LayoutMenu rename={() => startRename(current)} index={groups.indexOf(active)} count={groups.length} tree={active.tree} narrow={narrow}
-        change={change} separate={() => separate(current)} move={move} browse={showSessions}/>
+      {!away && <LayoutMenu rename={() => startRename(current)} index={strip.indexOf(active)} count={strip.length} tree={active.tree} narrow={narrow}
+        change={change} separate={() => separate(current)} move={move} browse={tabId ? undefined : showSessions}/>}
+      <TabWindowButton tab={tabId && current} layout={{ key, current }} away={away} prepare={() => save({})}/>
     </div>}
     <Problem>{error}</Problem>
-    {active ? <div ref={surface} className={'session-panes tiles' + (stroke ? '' : ' no-stroke')}>
-      {preview?.separate && <div className="session-drops"><div data-area="whole"><span>{preview.label}</span></div></div>}
+    {away ? <PoppedTab bringBack={() => bringBack(current)}/> : active ? <div ref={surface} className={'session-panes tiles' + (stroke ? '' : ' no-stroke')}>
+      {(preview?.separate || preview?.out) && <div className="session-drops"><div data-area="whole"><span>{preview.label}</span></div></div>}
       <SessionPanes tree={zoom && panes.includes(zoom) ? zoom : active.tree} narrow={narrow} change={change}
         render={id => <SessionPane key={id} session={byId.get(id)} focused={current === id} hover={hover} preview={preview}
           restart={() => { reopen(byId.get(id)); configure(true); }}
           drag={dragProps(id, 'grip')} expand={panes.length > 1 ? () => expand(id) : null}
-          detached={Boolean(detached)} popped={popped.has(id)} bringBack={() => bringBack(id)}
+          detached={Boolean(detached)}
           renaming={renaming === id} rename={name => renameTerminal(id, name)} renamed={() => startRename(null)}
           add={!detached && { ...dragProps(id, 'add'), onClick: () => newPanel(id) }} close={() => close([id])}
           panel={layout.views?.[id] ?? (detached && new URLSearchParams(location.search).get('panel'))}
@@ -350,7 +368,7 @@ function SessionDesk({ workspace, embedded, detached }) {
           {panel => <WorkPanel key={byId.get(id).runId} id={byId.get(id).runId} panel={panel}/>}
         </SessionPane>}/>
     </div> : <div className="desk-empty session-empty">
-      {detached ? <><SquareTerminal size={36} strokeWidth={1.5}/><strong>Session unavailable</strong><Link href="/sessions">Open CLI</Link></> : <>
+      {inWindow ? <><SquareTerminal size={36} strokeWidth={1.5}/><strong>Session unavailable</strong><Link href="/sessions">Open CLI</Link></> : <>
         <strong>Open a terminal</strong>
         <TerminalTiles {...choices}/>
       </>}
@@ -368,7 +386,7 @@ export function Sessions({ embedded = false }) {
     return () => window.removeEventListener('popstate', read);
   }, []);
   const params = new URLSearchParams(location.search);
-  const detached = !embedded && params.get('id');
+  const detached = !embedded && params.get('id'), tabId = !embedded && !detached && params.get('tab'), place = params.get('in');
   const open = params.get('open'), target = detached || open, panel = params.get('panel');
   // Resolve old task deep links before mounting the terminal manager, which
   // would otherwise save its layout or change the selected workspace.
@@ -381,6 +399,6 @@ export function Sessions({ embedded = false }) {
   const outside = !redirect && open && workspace.scope && native && !workspace.state.sessions.some(item => item.id === native.id);
   useEffect(() => { if (outside) workspace.choose(''); }, [outside]);
   if (redirect) return null;
-  const source = detached || outside ? { ...workspace, scope: null, state: { ...state, projects: workspace.projects, sessions: state.sessions ?? [] } } : workspace;
-  return <SessionDesk key={query + (source.scope?.id || 'all')} workspace={source} embedded={embedded} detached={detached}/>;
+  const source = detached || tabId || outside ? { ...workspace, scope: tabId && place !== 'all' ? { id: place } : null, state: { ...state, projects: workspace.projects, sessions: state.sessions ?? [] } } : workspace;
+  return <SessionDesk key={query + (source.scope?.id || 'all')} workspace={source} embedded={embedded} detached={detached} tabId={tabId}/>;
 }

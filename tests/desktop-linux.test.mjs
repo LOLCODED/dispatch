@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { logoPng } from '../desktop/linux/icon.mjs';
-import { externalAddress, sameOrigin, shellShortcut } from '../desktop/linux/navigation.mjs';
+import { externalAddress, sameOrigin, shellShortcut, windowPlace } from '../desktop/linux/navigation.mjs';
 import { panelAction } from '../desktop/linux/panel-actions.mjs';
 import { addProfile, dataRoot, deviceScreen, dropProfile, emptyCatalog, forgetScreen, localProfiles, primaryId, profileDirectory, readCatalog, renameProfile, saveCatalog, selectedProfile, serverOrigin } from '../desktop/linux/profiles.mjs';
 import { discard, outcome, refusal, removalReport, restoreStaged, retire } from '../desktop/linux/profile-removal.mjs';
@@ -157,4 +157,9 @@ test('icons are valid PNG files', () => {
   assert.equal(png.subarray(1, 4).toString(), 'PNG');
   assert.equal(png.readUInt32BE(16), 16);
   assert.ok(readFileSync(new URL('../desktop/linux/package.json', import.meta.url), 'utf8').includes('dispatch-desktop.desktop'));
+});
+
+test('a window opens where a page asks for it, and anywhere without a full place', () => {
+  assert.deepEqual(windowPlace('popup,width=1000,height=700,left=-40,top=20'), { x: -40, y: 20, width: 1000, height: 700 });
+  assert.deepEqual([windowPlace(''), windowPlace(undefined), windowPlace('noopener,width=10')], [{}, {}, {}]);
 });

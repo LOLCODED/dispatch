@@ -60,19 +60,19 @@ class Desktop {
     return `http://127.0.0.1:${endpoint.port}`;
   }
 
-  async open(wanted, window, address) {
+  async open(wanted, window, address, place) {
     const profile = this.catalog.profiles.find(({ id }) => id === wanted.id) ?? selectedProfile(this.catalog);
     const origin = await this.origin(profile);
     if (this.quitting) return;
-    const target = window && this.windows.has(window) ? window : this.addWindow();
+    const target = window && this.windows.has(window) ? window : this.addWindow(place);
     target.show(profile, origin, address);
     this.remember(profile);
   }
 
   openFromMenu(profile) { this.open(profile, this.recent()).catch(error => this.fail(error)); }
 
-  addWindow() {
-    const window = new WorkspaceWindow(this);
+  addWindow(place) {
+    const window = new WorkspaceWindow(this, place);
     this.windows.add(window);
     return window;
   }
@@ -95,8 +95,8 @@ class Desktop {
 
   closed(window) { this.windows.delete(window); }
 
-  detach(page, url) {
-    this.open(this.catalog.profiles.find(({ id }) => id === page.profileId), null, url).catch(error => this.fail(error));
+  detach(page, url, place) {
+    this.open(this.catalog.profiles.find(({ id }) => id === page.profileId), null, url, place).catch(error => this.fail(error));
   }
 
   unreachable(window, description) {
