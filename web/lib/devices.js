@@ -25,6 +25,7 @@ export function readAddress(text) {
 export const hostOf = origin => new URL(origin).host;
 export const readyProviders = device => (device.providers ?? []).filter(provider => provider.ready).map(provider => provider.name);
 export const connectionOn = (server, id) => server.connections?.find(connection => connection.id === id);
+export const runsChats = server => server.access.includes('run') && server.runs !== 'off' && !server.revoked;
 export const manages = server => server.access.includes('manage');
 export const switchConnection = (origin, id, on) => api('/api/devices/connection', { origin, id, on });
 const connectionStates = { off: 'Off', missing: 'Not installed', login: 'Not signed in', ready: 'Connected', check: 'Needs attention' };
@@ -45,15 +46,19 @@ export function lastSeen(at) {
 }
 
 // Repositories this computer has no copy of, with the devices that can run a chat about them.
-function awayRepositories({ repositories = [] }, self, usable) {
+function awayRepositories({ repositories = [] }, made, self, usable) {
   const here = new Set(Object.values(self.repositories ?? {}));
-  return repositories.filter(item => !here.has(item.remote)).map(item => ({ ...item, origins: item.origins.filter(origin => usable.some(server => server.origin === origin)) })).filter(item => item.origins.length);
+  const known = repositories.map(item => ({ ...item, made: made.find(row => row.remote === item.remote && item.origins.includes(row.origin))?.id }));
+  const alone = made.filter(({ id }) => !known.some(item => item.made === id)).map(({ id, name, remote, origin }) => ({ id, name, remote, origins: [origin] }));
+  return [...known, ...alone].filter(item => !here.has(item.remote)).map(item => ({ ...item, origins: item.origins.filter(origin => usable.some(server => server.origin === origin)) })).filter(item => item.origins.length);
 }
+// One that was made on another device keeps its first id after the profile lists it too.
+export const awayItem = (away, id) => away.find(item => item.id === id || item.made === id);
 
 export function useDevices() {
-  const { state } = useWorkspace(), { self = {}, nearby = [], servers = [], chats = [], copies = [], profiles = [], joining = null, server = null, asks = [] } = state.devices ?? {};
-  const shared = state.shared ?? {}, usable = servers.filter(item => item.access.includes('run') && item.runs !== 'off' && !item.revoked);
-  return { self, nearby, servers, chats, copies, profiles, joining, server, asks, shared, usable, away: awayRepositories(shared, self, usable) };
+  const { state } = useWorkspace(), { self = {}, nearby = [], servers = [], chats = [], copies = [], made = [], profiles = [], joining = null, server = null, asks = [] } = state.devices ?? {};
+  const shared = state.shared ?? {}, usable = servers.filter(runsChats);
+  return { self, nearby, servers, chats, copies, made, profiles, joining, server, asks, shared, usable, away: awayRepositories(shared, made, self, usable) };
 }
 
 // A device that already delivers each of these repositories through a working connection does not need another one for that.

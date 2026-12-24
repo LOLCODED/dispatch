@@ -11,8 +11,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { Engine } from '../src/engine.mjs';
 import { LiveService } from '../src/live.mjs';
+import { rest } from '../src/library/resting.mjs';
 import { git } from '../src/local-tools.mjs';
 import { createServer } from '../src/server.mjs';
+import { hostDouble, starterDouble } from './starter-double.mjs';
 import { liveFixture, settle, temporaryRepository, unitCheck, workerDouble } from './live-double.mjs';
 
 export const home = '00000000-0000-4000-8000-000000000001';
@@ -26,7 +28,7 @@ export function sendTo(server, state = {}) {
   return (address, { method = 'GET', headers = {}, body, signal } = {}) => new Promise((resolve, reject) => {
     if (state.offline || !server.port) return reject(Object.assign(new Error('offline'), { cause: { code: 'ECONNREFUSED' } }));
     const url = new URL(address), req = request({ host: '127.0.0.1', port: server.port, path: url.pathname + url.search, method, headers: { ...headers, host } }, async res => {
-      if (url.pathname.startsWith('/api/sync/there/')) return resolve(new Response(Readable.toWeb(res), { status: res.statusCode, headers: Object.entries(res.headers).flatMap(([name, value]) => [value].flat().map(item => [name, item])) }));
+      if (url.pathname.startsWith('/api/sync/there/') && !state.loseReply?.(url.pathname)) return resolve(new Response(Readable.toWeb(res), { status: res.statusCode, headers: Object.entries(res.headers).flatMap(([name, value]) => [value].flat().map(item => [name, item])) }));
       let text = ''; for await (const chunk of res) text += chunk;
       if (state.loseReply?.(url.pathname)) return reject(new Error('connection lost'));
       resolve({ ok: res.statusCode < 300, status: res.statusCode, json: async () => JSON.parse(text) });
@@ -91,15 +93,27 @@ export async function computer(t, server, name) {
   return { ...setup, http, call, devices, shared, until, join: join_, keep, chat, send, ask, network, name };
 }
 
+// Something this device can start, in a folder of its own, with a code host for its private repository.
+async function addStarter(live, dir, behave) {
+  const work = join(dir, 'work'), remote = join(dir, 'remote.git'), [player] = live.projects;
+  mkdirSync(work); await git(dir, ['init', '--bare', '-b', 'main', remote]);
+  live.registry.add(starterDouble({ behave: behave.kit })); live.registry.add(hostDouble({ remote, behave: behave.host }).connector);
+  live.setGlobalConnector({ id: 'kit', enabled: true, actions: { start: true } }); live.setGlobalConnector({ id: 'codehost', actions: { make: true } });
+  live.setConnector(player.id, { codehost: { enabled: true, actions: { push: true }, settings: { address: 'https://code.example', repository: 'me/other' } } });
+  live.starters.setFolder('kit', work);
+}
+
 async function serve(dir, repo) {
   mkdirSync(join(dir, 'data'), { recursive: true });
   const engine = new Engine({ dataDir: join(dir, 'data'), desktop: true }), live = new LiveService(engine, { adapter: workerDouble(answering('server', dir)), connectors: [codeHost, boardDouble()] });
   if (repo && !live.projects.length) await live.saveProject({ repositoryPath: repo, baseBranch: 'main', confirmed: true, validation: [unitCheck], name: 'player' });
-  const { port, server } = await listen(engine, { origin });
+  const { port, server } = await listen(engine, { origin }), behave = { kit: {}, host: {} };
   process.on('message', async message => {
     if (message.list) return process.send({ runs: engine.runs.map(({ id, status, access, input, sessionId }) => ({ id, status, access, input, sessionId })) });
     if (message.ask) { const run = await live.create({ input: message.ask, kind: 'answer', projectId: message.project ? live.projects[0].id : 'auto' }, { director: true, conversational: true }); return process.send({ id: run.id }); }
     if (message.show) { const run = engine.get(message.show); const { id } = await live.shown.keep(run, { html: message.html, caption: 'Pick one' }); return process.send({ id }); }
+    if (message.starter) { if (!live.registry.get('kit')) await addStarter(live, dir, behave); for (const part of ['kit', 'host']) Object.assign(behave[part], message.starter[part]); return process.send({ projects: live.projects.map(({ id, name, repositoryPath }) => ({ id, name, path: repositoryPath })) }); }
+    if (message.rest) { await rest(live, live.projects.find(({ name }) => name === message.rest)); return process.send({ rested: true }); }
     if (message.panels) { live.setConnector(live.projects[0].id, { sample: { enabled: true } }); return process.send({ on: true }); }
     if (message.chats) return process.send({ chats: server.devices.servers.chats() });
     await live.settingsRegistry.set(message.key, message.value);

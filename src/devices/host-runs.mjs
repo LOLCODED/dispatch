@@ -137,7 +137,7 @@ export class HostRuns {
   async projectFor({ projectId, repository }) {
     if (projectId) return projectId;
     if (!repository) return 'auto';
-    const found = await this.sync.projectOf(repository.remote);
+    const found = this.live.projects.find(({ id }) => id === repository.project) ?? await this.sync.projectOf(repository.remote);
     if (found) return found.id;
     throw Object.assign(new InputError(`${repository.name} is not on this device.`, 409), { blocked: { reason: 'repository', name: repository.name, clone: validPlace(repository.place) } });
   }

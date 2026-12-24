@@ -2,7 +2,7 @@ import { newChat } from '@/lib/chat-list';
 import { savePreference, preference } from '@/lib/workspace';
 
 const openEvent = 'dispatch-open-starter';
-export const openStarter = id => window.dispatchEvent(new CustomEvent(openEvent, { detail: id }));
+export const openStarter = (id, origin = null) => window.dispatchEvent(new CustomEvent(openEvent, { detail: { id, origin } }));
 export function onOpenStarter(open) {
   const receive = event => open(event.detail);
   window.addEventListener(openEvent, receive);

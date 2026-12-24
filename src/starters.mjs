@@ -1,19 +1,17 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { active, permitted } from './connectors/settings.mjs';
 import { commitIdentity } from './commit-identity.mjs';
 import { InputError } from './engine.mjs';
 import { localPath } from './folders.mjs';
-import { withHost } from './library/hosts.mjs';
 import { git } from './local-tools.mjs';
 import { insideRepository } from './new-repository.mjs';
+import { PrivateRemotes, withoutCredentials } from './private-remotes.mjs';
 
-const pushTimeoutMs = 120_000;
 const isFolder = path => existsSync(path) && statSync(path).isDirectory();
 const within = (parent, path) => { const inner = relative(parent, path); return Boolean(inner) && !isAbsolute(inner) && inner.split(sep)[0] !== '..'; };
 const shortPath = path => within(homedir(), path) ? join('~', relative(homedir(), path)) : path;
-const withoutCredentials = text => String(text).replace(/\/\/[^/\s@]+@/g, '//');
 
 function named(value) {
   const name = typeof value === 'string' ? value.trim() : '';
@@ -28,7 +26,7 @@ function ideaOf(value) {
 
 // A connector can start a new repository of its kind: it makes the folder, dispatch adds it and opens a chat there.
 export class Starters {
-  constructor(live) { this.live = live; }
+  constructor(live) { this.live = live; this.remotes = new PrivateRemotes(live); }
   get service() { return this.live.connectors; }
   get folders() { return this.live.engine.store.state.starterFolders ?? {}; }
   setFolder(id, value) {
@@ -100,17 +98,7 @@ export class Starters {
     const parent = await this.parentFolder(input.folder, connector), made = await this.make(connector, { name, idea, parent });
     const project = await this.add(connector, made.path, name);
     this.setFolder(connector.id, parent);
-    const problem = host ? await this.publish(host, project).then(() => null, error => withoutCredentials(error.message).slice(0, 800)) : null;
-    return { project: { id: project.id, name: project.name, path: project.repositoryPath }, prompt: made.prompt, problem };
-  }
-
-  async publish({ connector, project: like }, project) {
-    const path = project.repositoryPath, origin = await git(path, ['remote', 'get-url', 'origin']).catch(() => null);
-    const made = await this.service.invoke(like, connector.id, 'repository.create', [{ workspace: path, name: basename(path), remote: origin }]);
-    const { actions, settings } = like.connectors[connector.id];
-    this.live.setConnector(project.id, withHost(this.live.registry, project.connectors, connector.id, { enabled: true, actions, settings: { ...settings, ...made?.settings } }));
-    if (!origin) await git(path, ['remote', 'add', 'origin', made.url]);
-    try { await git(path, ['push', '-u', 'origin', project.baseBranch], { timeoutMs: pushTimeoutMs }); }
-    catch (error) { throw new Error(`The private repository was made, but the first push did not go through: ${(error.result?.output ?? error.message).trim().slice(-400)}`); }
+    const problem = host ? await this.remotes.publish(host, project).then(() => null, error => error.message) : null;
+    return { project: { id: project.id, name: project.name, path: project.repositoryPath }, prompt: made.prompt, problem, missing: this.remotes.noteOf(project) };
   }
 }

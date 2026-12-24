@@ -20,7 +20,11 @@ export class SyncRemote {
         method: data ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
         headers: { ...(data && { 'content-type': 'application/json' }), ...(this.token && { authorization: `Bearer ${this.token}` }), ...(this.profile && { 'x-dispatch-profile': this.profile }) }, ...(data && { body: JSON.stringify(data) }),
       });
-    } catch (error) { throw Object.assign(new InputError(`Could not reach ${new URL(this.origin).host}. Check the address and your network.`, 502), { unsent: neverConnected.has(error?.cause?.code) }); }
+    } catch (error) { throw this.unreachable(error); }
+    return this.read(response);
+  }
+  unreachable(error) { return Object.assign(new InputError(`Could not reach ${new URL(this.origin).host}. Check the address and your network.`, 502), { unsent: neverConnected.has(error?.cause?.code) }); }
+  async read(response) {
     const result = await response.json().catch(() => null);
     if (response.ok && result) return result;
     throw Object.assign(new InputError(result?.error ?? 'That device gave an unexpected reply.', [401, 403, 409, 429].includes(response.status) ? response.status : 502), { revoked: response.status === 401, unsupported: response.status === 404, refused: response.status < 500 });
@@ -29,9 +33,10 @@ export class SyncRemote {
   async visit(path, options) {
     const headers = { ...options.headers, authorization: `Bearer ${this.token}`, ...(this.profile && { 'x-dispatch-profile': this.profile }) };
     try { return await this.send(`${this.origin}/api/sync/there${path}`, { ...options, headers, redirect: 'error' }); } catch (error) {
-      throw new InputError(`Could not reach ${new URL(this.origin).host}. Check the address and your network.`, 502);
+      throw this.unreachable(error);
     }
   }
+  async post(path, input) { return this.read(await this.visit(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) })); }
   pair(input) { return this.call('pair', input); }
   ask(input) { return this.call('ask', input); }
   asked() { return this.call('asked'); }

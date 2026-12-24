@@ -52,6 +52,12 @@ export class DeviceDetails {
     return Object.fromEntries(projects.map((project, index) => [remotes[index], connectors.deliveryConnector(project)?.id]).filter(([remote, id]) => remote && id).slice(0, 500));
   }
 
+  // What became of repositories another device had made here. It names only the ones it was told about before.
+  async made(ids) {
+    const { projects, starters } = this.live, found = projects.filter(({ id }) => Array.isArray(ids) && ids.includes(id));
+    return Promise.all(found.map(async project => ({ id: project.id, name: project.name, remote: await this.remotes.of(project.repositoryPath), problem: starters.remotes.noteOf(project) })));
+  }
+
   async read() {
     await this.live.connectorPlugins.loadAll();
     await Promise.all([this.refreshProviders(), this.refreshConnections()]);

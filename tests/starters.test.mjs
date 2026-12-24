@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { validateConnector } from '../src/connectors/contract.mjs';
 import { connectionSwitches } from '../src/connectors/setup.mjs';
 import { git } from '../src/local-tools.mjs';
+import { rest } from '../src/library/resting.mjs';
+import { Store } from '../src/store.mjs';
 import { readyDelivery } from '../src/when-ready.mjs';
 import { liveFixture, settle } from './live-double.mjs';
 import { hostDouble, starterDouble } from './starter-double.mjs';
@@ -83,6 +85,65 @@ test('a remote that fails leaves the new repository usable and says why', async 
   assert.match((await gone.create({ host: true })).problem, /was made, but the first push/);
   gone.live.setGlobalConnector({ id: 'codehost', actions: { make: false } });
   assert.match((await gone.create({ name: 'Kite', host: true })).problem, /switched off/);
+});
+
+const note = live => live.starters.remotes.list();
+const settleNote = (live, project, action) => live.starters.remotes.act({ project, action });
+
+test('a private repository that was refused is remembered, and made when it is tried again', async t => {
+  const behave = { fails: 'https://me:secret@code.example refused. The token may not create repositories.' }, { live, create, useHost, code, remote } = await fixture(t, { host: behave }); useHost();
+  const { project, missing } = await create({ host: true }), { problem } = note(live)[0];
+  assert.deepEqual(problem, { host: 'Code Host', connector: 'codehost', action: 'make', made: false, permitted: true, message: 'https://code.example refused. The token may not create repositories.' }); assert.deepEqual(missing, problem);
+  live.engine.store.save(); assert.doesNotMatch(JSON.stringify(live.engine.store.state.missingRemotes), /secret/);
+  assert.equal((await settleNote(live, project.id, 'retry')).problem.message, problem.message);
+  live.setGlobalConnector({ id: 'codehost', actions: { make: false } }); assert.equal(note(live)[0].problem.permitted, false);
+  live.setGlobalConnector({ id: 'codehost', actions: { make: true } }); behave.fails = null;
+  assert.deepEqual(await settleNote(live, project.id, 'retry'), { problem: null }); assert.deepEqual(note(live), []);
+  assert.equal(await git(remote, ['rev-parse', 'main']), await git(project.path, ['rev-parse', 'HEAD'])); assert.equal(code.calls.length, 3);
+  assert.deepEqual(live.projects.find(item => item.id === project.id).connectors.codehost.settings, { address: 'https://code.example', repository: '' });
+});
+
+test('a retry after a failed push only pushes, and never replaces what the remote has', async t => {
+  const { live, dir, create, useHost, code, remote, repo } = await fixture(t, { remoteReady: false }); useHost();
+  const { project } = await create({ host: true }); assert.equal(note(live)[0].problem.made, true); assert.match(note(live)[0].problem.message, /was made, but the first push/);
+  await git(dir, ['init', '--bare', '-b', 'main', remote]); await git(repo, ['push', remote, 'HEAD:refs/heads/main']);
+  const theirs = await git(remote, ['rev-parse', 'main']); assert.match((await settleNote(live, project.id, 'retry')).problem.message, /first push did not go through/); assert.equal(await git(remote, ['rev-parse', 'main']), theirs);
+  await git(remote, ['update-ref', '-d', 'refs/heads/main']); assert.deepEqual(await settleNote(live, project.id, 'retry'), { problem: null });
+  assert.equal(code.calls.length, 1); assert.equal(await git(remote, ['rev-parse', 'main']), await git(project.path, ['rev-parse', 'HEAD']));
+  assert.deepEqual(live.projects.find(item => item.id === project.id).connectors.codehost.settings, { address: 'https://code.example', repository: '' });
+});
+
+test('a repository the host already has is refused, until the owner names its address', async t => {
+  const behave = {}, { live, create, useHost, remote, code, folder } = await fixture(t, { host: behave }); useHost();
+  await create({ host: true }); mkdirSync(join(folder, 'again'));
+  const { project } = await create({ host: true, folder: join(folder, 'again') }); assert.match(note(live)[0].problem.message, /already a repository called paper-boat/);
+  assert.match((await settleNote(live, project.id, 'retry')).problem.message, /already a repository/); assert.equal(await git(project.path, ['remote']), '');
+  const own = remote.replace('remote.git', 'own.git'); await git(folder, ['init', '--bare', '-b', 'main', own]); await git(project.path, ['remote', 'add', 'origin', own]);
+  const before = code.calls.length; assert.deepEqual(await settleNote(live, project.id, 'retry'), { problem: null }); assert.equal(code.calls.length, before);
+  assert.equal(await git(own, ['rev-parse', 'main']), await git(project.path, ['rev-parse', 'HEAD']));
+});
+
+test('a stop in the middle leaves a note too', async t => {
+  let kept, engine; const behave = { get fails() { kept = Object.values(new Store(engine.dataDir).state.missingRemotes); return null; } }, made = await fixture(t, { host: behave }); engine = made.engine; made.useHost();
+  await made.create({ host: true }); assert.deepEqual(kept.map(({ message, made: done }) => [message, done]), [['dispatch stopped before this was finished.', undefined]]); assert.deepEqual(note(made.live), []);
+});
+
+test('the note stays in place while it is tried again, and nothing else starts meanwhile', async t => {
+  const seen = [], behave = { fails: 'No.' }, { live, create, useHost } = await fixture(t, { host: behave }); useHost();
+  behave.during = () => { seen.push(note(live).map(({ problem }) => [problem.busy, problem.message])); };
+  const { project } = await create({ host: true }), retry = settleNote(live, project.id, 'retry');
+  behave.during = async () => { seen.push(note(live).map(({ problem }) => [problem.busy, problem.message])); for (const action of ['retry', 'dismiss']) await assert.rejects(settleNote(live, project.id, action), /already being made/); };
+  assert.equal((await retry).problem.busy, undefined); assert.deepEqual(seen, [[], [[true, 'Trying again.']]]);
+});
+
+test('the note survives a restart, and goes when it is dismissed, pushed by hand or its repository is taken off', async t => {
+  const { live, engine, dir, create, useHost, remote } = await fixture(t, { remoteReady: false }); useHost();
+  const first = await create({ host: true }), second = await create({ name: 'Kite', host: true }), third = await create({ name: 'Drum', host: true }); assert.equal(note(live).length, 3);
+  assert.match(new Store(engine.dataDir).state.missingRemotes[first.project.id].message, /first push/);
+  assert.deepEqual(await settleNote(live, first.project.id, 'dismiss'), { problem: null }); assert.deepEqual(note(live).map(({ name }) => name), ['Kite', 'Drum']);
+  await git(dir, ['init', '--bare', '-b', 'main', remote]); await git(second.project.path, ['push', 'origin', 'main']); assert.deepEqual(note(live).map(({ name }) => name), ['Drum']);
+  await rest(live, live.projects.find(({ id }) => id === third.project.id)); assert.deepEqual(note(live), []); assert.deepEqual(engine.store.state.missingRemotes, {});
+  await assert.rejects(settleNote(live, third.project.id, 'retry'), /no longer on this device/); await assert.rejects(settleNote(live, first.project.id, 'force'), /Choose to try again/);
 });
 
 test('the contract refuses a starter without its hook, a read action or an unknown switch', () => {
