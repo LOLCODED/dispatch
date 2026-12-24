@@ -1,4 +1,8 @@
+import { useState } from 'react';
 import { Square } from 'lucide-react';
+import { Lightbox } from '@/components/run/Artifacts';
+import { ShownList } from '@/components/run/Shown';
+import { isShown, waitingIds } from '@/lib/shown.mjs';
 import { AgentPulse } from '@/components/run/AgentPulse';
 import { Decision } from '@/components/Decision';
 import { IconButton } from '@/components/IconButton';
@@ -34,12 +38,27 @@ function Failed({ chat, run }) {
   return <Notice kind="problem" title={`${chat.device} did not run this.`} actions={<>{!started && chat.mine && <NoticeAction kind="problem" onClick={here}>Run on this computer</NoticeAction>}{chat.mine && <NoticeAction kind="problem" secondary onClick={() => run(async () => { await act(chat, 'cancel'); refresh(); navigate('/'); })}>Remove</NoticeAction>}</>}>{blocked?.message}</Notice>;
 }
 
+function RemoteDecision({ chat, run, agent, onOpen }) {
+  const { id, question, shown = [] } = chat.progress.run;
+  if (chat.watch) return <Notice kind="decision" title={`${agent} needs your answer on ${chat.device}.`}>{question.questions[0].question}</Notice>;
+  return <Decision key={question.id} runId={id} request={question} artifacts={shown} screenshot={shown.find(item => item.id === question.screenshotId) ?? null} agent={agent} onAnswered={() => {}} onOpenArtifact={onOpen} send={body => run(() => act(chat, 'answer', body))}/>;
+}
+
 function Running({ chat, run }) {
-  const { run: turn } = chat.progress, agent = providerName(turn.provider), answer = body => run(() => act(chat, 'answer', body));
-  if (turn.question) return <Decision key={turn.question.id} runId={chat.id} request={turn.question} agent={agent} onAnswered={() => {}} send={answer}/>;
+  const { run: turn } = chat.progress, agent = providerName(turn.provider), [preview, open] = useState(null);
+  const waiting = waitingIds({ interactions: turn.question ? [{ ...turn.question, status: 'pending' }] : [] }), shown = chat.watch ? [] : (turn.shown ?? []).filter(item => isShown(item) && !waiting.has(item.id));
+  return <>
+    {shown.length > 0 && <ShownList runId={turn.id} artifacts={shown} onOpen={open}/>}
+    {turn.question ? <RemoteDecision chat={chat} run={run} agent={agent} onOpen={open}/> : <Working chat={chat} run={run} agent={agent}/>}
+    <Lightbox preview={preview} onClose={() => open(null)} onNavigate={open}/>
+  </>;
+}
+
+function Working({ chat, run, agent }) {
+  const { run: turn } = chat.progress;
   return <>
     {turn.writing && <article className="message assistant-message streaming-message"><span className="message-author">{agent} · writing</span><AgentText streaming>{turn.writing}</AgentText></article>}
-    <div className="remote-running"><AgentPulse agent={agent} activity={plainMessage(turn.activity) || turn.label}/><IconButton label={`Stop on ${chat.device}`} icon={Square} size="icon-sm" onClick={() => run(() => act(chat, 'stop'))}/></div>
+    <div className="remote-running"><AgentPulse agent={agent} activity={plainMessage(turn.activity) || turn.label}/>{!chat.watch && <IconButton label={`Stop on ${chat.device}`} icon={Square} size="icon-sm" onClick={() => run(() => act(chat, 'stop'))}/>}</div>
     {!chat.online && <Notice kind="note" title={`${chat.device} cannot be reached from here.`}>The chat keeps running there. This catches up when the connection is back.</Notice>}
   </>;
 }

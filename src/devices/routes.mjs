@@ -48,7 +48,7 @@ async function chatAction(devices, id, { action, origin, ...input }) {
   const { servers } = devices;
   if (action === 'move') return origin ? servers.move(id, origin) : runHere(devices, id);
   if (action === 'cancel') return servers.cancel(id);
-  if (['answer', 'clone', 'choose', 'stop'].includes(action)) return servers.act(id, { ...input, kind: action });
+  if (['answer', 'message', 'clone', 'choose', 'stop'].includes(action)) return servers.act(id, { ...input, kind: action });
   throw new InputError('Choose what to do with this chat.');
 }
 

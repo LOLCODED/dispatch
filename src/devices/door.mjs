@@ -11,7 +11,7 @@ import { deviceName, digest, Grants, permissions } from './grants.mjs';
 import { whoami } from './network.mjs';
 
 const onlineMs = 30_000, checkMs = 20_000, chosenCookie = '__Host-dispatch-profile';
-const forProfile = new Set(['push', 'changes', 'erase', 'slot']), forRuns = new Set(['run', 'runs', 'command', 'diff']);
+const forProfile = new Set(['push', 'changes', 'erase', 'slot']), forRuns = new Set(['run', 'runs', 'command', 'diff', 'file']);
 const bearer = req => /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
 const refused = 'This device has not been allowed to do that.';
 

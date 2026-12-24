@@ -41,6 +41,11 @@ function sendPlayable(req, res, { path, mimeType }) {
   createReadStream(path, { start, end }).on('error', () => res.destroy()).pipe(res);
 }
 
+export function artifactHeaders(file, inline) {
+  const type = file.mimeType ?? types[extname(file.name)] ?? 'application/octet-stream', playable = /^(?:video|audio)\//.test(type);
+  return { 'Content-Type': type, 'Content-Disposition': `${inline && (playable || inlineTypes.test(type)) ? 'inline' : 'attachment'}; filename="${safeName(file.name)}"` };
+}
+
 // Evidence routes: steps, exports and artifacts. Returns true when the request was handled.
 export async function evidenceRoute({ live, engine, viewRun, traceViewer }, req, res, url, path) {
   if (req.method !== 'GET') return false;
@@ -76,8 +81,7 @@ export async function evidenceRoute({ live, engine, viewRun, traceViewer }, req,
     if (!file) throw new InputError('Artifact not found', 404);
     if (url.searchParams.has('page') && file.source === 'shown' && file.extension === '.html') { res.writeHead(200, shownPageHeaders); res.end(shownPage(readFileSync(file.path, 'utf8'))); return true; }
     if (/^(?:video|audio)\//.test(file.mimeType ?? '') && url.searchParams.has('inline')) { sendPlayable(req, res, file); return true; }
-    const type = file.mimeType ?? types[extname(file.name)] ?? 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': type, 'Content-Disposition': `${url.searchParams.has('inline') && inlineTypes.test(type) ? 'inline' : 'attachment'}; filename="${safeName(file.name)}"` });
+    res.writeHead(200, artifactHeaders(file, url.searchParams.has('inline')));
     res.end(readFileSync(file.path)); return true;
   }
   return false;

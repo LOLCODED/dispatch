@@ -39,6 +39,7 @@ import { processStarted, sameProcess } from './process-identity.mjs';
 import { snapshotAppAssets, root } from './app-assets.mjs';
 import { primaryId } from './devices/catalog.mjs';
 import { HostRuns } from './devices/host-runs.mjs';
+import { remoteFileRoute } from './devices/remote-files.mjs';
 import { Joining } from './devices/joining.mjs';
 import { devicesRoute, overview as devicesOverview } from './devices/routes.mjs';
 import { Servers } from './devices/servers.mjs';
@@ -582,6 +583,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);
         return json(res, 200, engine.cancel(cancel[1]));
       }
+      if (devices && await remoteFileRoute(devices, req, res, url, path)) return;
       if (await evidenceRoute({ live, engine, viewRun, traceViewer }, req, res, url, path)) return;
       const clientRoute = (desktop && /^\/(?:director|library|sessions|activity|workflows|chats|(?:projects|shared)\/[a-f0-9-]+)$/.test(path)) || /^\/(?:welcome|setup(?:\/keyboard|\/integrations|\/profiles|\/devices)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
       const clientAsset = /^\/assets\/[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(path);
@@ -616,7 +618,8 @@ const isAway = (req, front) => front || req.headers['x-dispatch-away'] === '1';
 function connectDevices({ engine, live, sync, thisDevice, terminals, headless, resources, options = {} }) {
   const { send } = options, profiles = new LocalServices({ dataDir: engine.dataDir, resources });
   const servers = new Servers({ engine, sync, send, everyMs: options.everyMs }), joining = new Joining({ device: thisDevice, servers, send, everyMs: options.everyMs });
-  const runs = new HostRuns({ live, thisDevice, projectOf: remote => sync.projectOf(remote), remotes: sync.remotes, storedProfile: () => sync.identity.current, clone: options.clone });
+  const runs = new HostRuns({ live, thisDevice, sync, clone: options.clone });
+  servers.runs = runs;
   const keeper = new ProfileKeeper({ db: engine.store.db, records: sync.records, identity: sync.identity, runs, details: sync.details, sync });
   const door = thisDevice.root === engine.dataDir ? new Door({ device: thisDevice, profiles, keeper, send, headless }) : null;
   const copies = new LocalCopies({ live, sync, clone: options.clone }), library = new Library({ live, sync, copies, servers });

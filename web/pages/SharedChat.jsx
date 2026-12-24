@@ -39,6 +39,20 @@ function Composer({ id, latest, remotes }) {
   </form>;
 }
 
+// Words for an agent that is still working there. Sending them ends its turn and carries on from them.
+function Redirect({ chat }) {
+  const { busy, error, perform } = useAction(), { keybinds } = usePreferences(), [input, setInput] = useState('');
+  const send = event => {
+    event.preventDefault();
+    if (!busy && input.trim()) perform(async () => { await api(`/api/devices/chats/${chat.id}`, { action: 'message', input }); setInput(''); refresh(); });
+  };
+  return <div className="run-dock"><form className="composer run-composer" onSubmit={send}>
+    <CommandTextarea aria-label="Reply" accent={false} placeholder="Redirect the agent. Sending stops this turn and continues with your note…" maxLength={12000} value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => submitOnShortcut(event, keybinds.send)}/>
+    <div className="composer-bar"><div className="composer-actions"><IconButton type="submit" variant="default" label="Interrupt and send" icon={ArrowUpRight} disabled={busy || !input.trim()}/></div></div><Problem>{error}</Problem>
+  </form></div>;
+}
+const steerable = chat => chat?.online && !chat.watch && chat.state === 'sent' && chat.progress?.phase === 'running' && chat.progress.run && !chat.progress.run.question;
+
 const Heading = ({ title, children }) => <header className="run-heading"><Link href="/" className="back-link" aria-label="Back to Home"><ArrowLeft size={15} aria-hidden="true"/></Link><h1>{title}</h1>{children}</header>;
 
 function Conversation({ chat, sent, diffOf, onDiff }) {
@@ -47,6 +61,7 @@ function Conversation({ chat, sent, diffOf, onDiff }) {
   return <div className="chat-tile" data-direct>
     <section ref={end} tabIndex={0} className="conversation" aria-label="Task conversation">{turns.length > 0 && <ElsewhereTurns turns={turns} diffOf={diffOf} onDiff={onDiff}/>}{sent.map(item => <RemoteTurn key={item.id} chat={item}/>)}</section>
     {chat && !sent.length && <div className="run-dock"><LocalCopies chat={chat}/><Composer key={chat.id} id={chat.id} latest={chat.latest} remotes={remotes}/></div>}
+    {steerable(sent.at(-1)) && <Redirect chat={sent.at(-1)}/>}
   </div>;
 }
 

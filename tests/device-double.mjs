@@ -63,6 +63,7 @@ export async function serverProcess(t, { repository = true, runs = 'home' } = {}
   state.release = () => writeFileSync(join(dir, 'release'), '');
   state.control = async data => (await caller(() => state.port, { authorization: operator })('/api/host/devices', data)).body;
   state.set = (key, value) => new Promise(resolve => { state.child.once('message', resolve); state.child.send({ key, value }); });
+  state.tell = message => new Promise(resolve => { state.child.once('message', resolve); state.child.send(message); });
   state.runs = () => new Promise(resolve => { state.child.once('message', ({ runs }) => resolve(runs)); state.child.send({ list: true }); });
   t.after(async () => { if (state.port) await state.kill(); rmSync(dir, { recursive: true, force: true }); if (state.repo) rmSync(state.repo.dir, { recursive: true, force: true }); });
   await state.start();
@@ -72,7 +73,7 @@ export async function serverProcess(t, { repository = true, runs = 'home' } = {}
 }
 
 export async function computer(t, server, name) {
-  const network = {}, setup = await liveFixture(t, { desktop: true, services: { connectors: [codeHost] }, project: { name: 'player' }, behavior: async () => ({ sessionId: `${name}-session`, outcome: 'completed', summary: `${name} answered` }) });
+  const network = {}, setup = await liveFixture(t, { desktop: true, services: { connectors: [codeHost] }, project: { name: 'player' }, behavior: async ({ prompt, signal }) => { while (/\bhold and think\b/.test(prompt) && !network.release && !signal.aborted) await sleep(20); return { sessionId: `${name}-session`, outcome: 'completed', summary: `${name} answered` }; } });
   await git(setup.project.repositoryPath, ['remote', 'add', 'origin', remote]);
   const { server: http, port, close } = await listen(setup.engine, { sync: { send: sendTo(server, network), everyMs: 40 } });
   t.after(close);
@@ -90,9 +91,12 @@ async function serve(dir, repo) {
   mkdirSync(join(dir, 'data'), { recursive: true });
   const engine = new Engine({ dataDir: join(dir, 'data'), desktop: true }), live = new LiveService(engine, { adapter: workerDouble(answering('server', dir)), connectors: [codeHost] });
   if (repo && !live.projects.length) await live.saveProject({ repositoryPath: repo, baseBranch: 'main', confirmed: true, validation: [unitCheck], name: 'player' });
-  const { port } = await listen(engine, { origin });
+  const { port, server } = await listen(engine, { origin });
   process.on('message', async message => {
     if (message.list) return process.send({ runs: engine.runs.map(({ id, status, access, input, sessionId }) => ({ id, status, access, input, sessionId })) });
+    if (message.ask) { const run = await live.create({ input: message.ask, kind: 'answer', projectId: message.project ? live.projects[0].id : 'auto' }, { director: true, conversational: true }); return process.send({ id: run.id }); }
+    if (message.show) { const run = engine.get(message.show); const { id } = await live.shown.keep(run, { html: message.html, caption: 'Pick one' }); return process.send({ id }); }
+    if (message.chats) return process.send({ chats: server.devices.servers.chats() });
     await live.settingsRegistry.set(message.key, message.value);
     process.send({ saved: true });
   });

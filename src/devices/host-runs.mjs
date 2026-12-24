@@ -1,27 +1,19 @@
-import { existsSync } from 'node:fs';
-import { lastLines, plainMessage } from '../agent-message.mjs';
-import { labels, terminal } from '../catalog.mjs';
+import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs';
+import { terminal } from '../catalog.mjs';
 import { intent } from '../director-control.mjs';
 import { InputError } from '../engine.mjs';
 import { shareable, turnBody } from '../sync/collect.mjs';
 import { providerName } from '../providers.mjs';
 import { widgetRequest } from '../widget-layout.mjs';
 import { addWithoutCommands } from './local-copies.mjs';
+import { OwnChats, Visitors } from './own-chats.mjs';
 import { cloneRepository, validPlace } from './repositories.mjs';
+import { runView } from './run-view.mjs';
 
-const idShape = /^[a-f0-9-]{36}$/, bodyLimit = 7_500_000;
+const idShape = /^[a-f0-9-]{36}$/, bodyLimit = 7_500_000, filePart = 4_000_000;
 const read = row => row && { ...row, body: JSON.parse(row.body), blocked: row.blocked ? JSON.parse(row.blocked) : null };
-const quiet = new Set(['message', 'raw', 'tool', 'files', 'setup']);
 const interrupted = 'That device restarted before this chat began, so it was not started again. Send it again.';
 const cloneFailed = 'That device could not clone the repository.';
-
-function runView(run) {
-  const pending = run.interactions?.find(item => item.status === 'pending'), latest = run.events.filter(event => !quiet.has(event.kind)).at(-1);
-  return {
-    id: run.id, status: run.status, label: labels[run.status] ?? run.status, provider: run.provider, model: run.execution?.model ?? null, project: run.project?.name ?? null, access: run.access,
-    activity: plainMessage(latest?.message).slice(0, 500), writing: lastLines(run.streamingMessage ?? '', 6000), question: pending ? { id: pending.id, questions: pending.questions } : null,
-  };
-}
 
 const validShared = shared => shared === undefined || idShape.test(shared?.chatId ?? '') && idShape.test(shared.previous ?? '') && typeof shared.title === 'string' && Array.isArray(shared.context);
 function validBody(body) {
@@ -34,8 +26,9 @@ const requestFields = ({ input, title, kind, chat, shared, repository, project, 
 // written down before anything starts, so a retry, a repeated delivery or a crash can never start the same work twice.
 export class HostRuns {
   working = new Set();
-  constructor({ live, thisDevice, projectOf, remotes, storedProfile, clone = cloneRepository }) {
-    Object.assign(this, { live, thisDevice, projectOf, remotes, storedProfile, clone, engine: live.engine });
+  visitors = new Visitors();
+  constructor({ live, thisDevice, sync, clone = cloneRepository }) {
+    Object.assign(this, { live, thisDevice, sync, clone, remotes: sync.remotes, engine: live.engine, own: new OwnChats({ live, sync }) });
     const { db } = this.engine.store;
     db.exec(`CREATE TABLE IF NOT EXISTS host_runs (id TEXT PRIMARY KEY, device TEXT NOT NULL, deviceName TEXT NOT NULL, profile TEXT NOT NULL, state TEXT NOT NULL,
       body TEXT NOT NULL, blocked TEXT, createdAt INTEGER NOT NULL)`);
@@ -142,18 +135,25 @@ export class HostRuns {
   async projectFor({ projectId, repository }) {
     if (projectId) return projectId;
     if (!repository) return 'auto';
-    const found = await this.projectOf(repository.remote);
+    const found = await this.sync.projectOf(repository.remote);
     if (found) return found.id;
     throw Object.assign(new InputError(`${repository.name} is not on this device.`, 409), { blocked: { reason: 'repository', name: repository.name, clone: validPlace(repository.place) } });
   }
 
-  command(device, { id, profile, kind, ...input }) {
-    const row = this.row(id);
+  async command(device, { id, profile, kind, ...input }) {
+    const row = this.row(id), own = !row && this.stores(device, profile) ? this.own.find(id) : null;
+    if (own) return this.own.command(own, kind, input);
     if (!row || !this.visible(device, row, profile)) throw new InputError('This chat is not on that device.', 404);
-    const actions = { stop: () => this.stop(id, 'Stopped from another device.'), answer: () => this.live.interactions.answer(this.run(id)?.id, input), clone: () => this.cloneFor(row), choose: () => this.choose(row, input.value) };
+    const actions = { stop: () => this.stop(id, 'Stopped from another device.'), answer: () => this.live.interactions.answer(this.run(id)?.id, input), message: () => this.redirect(id, input), clone: () => this.cloneFor(row), choose: () => this.choose(row, input.value) };
     if (!Object.hasOwn(actions, kind)) throw new InputError('Unsupported command.');
-    actions[kind]();
+    await actions[kind]();
     return this.view(this.row(id));
+  }
+
+  // Ends this turn and carries on with the new words. In between the chat is not over.
+  async redirect(id, { input }) {
+    this.working.add(id);
+    try { await this.live.interrupt(this.run(id)?.id, { input }); this.engine.store.save(); } finally { this.working.delete(id); }
   }
 
   stop(id, message) {
@@ -187,7 +187,7 @@ export class HostRuns {
       const run = this.run(row.id);
       if (this.limit === 'off') this.stop(row.id, 'This device stopped running chats for others.');
       else if (!this.working.has(row.id)) this.recover(row, run);
-      if (run && terminal.has(run.status) && this.row(row.id).state === 'started') { this.set(row.id, 'finished'); this.forgetInput(row.id); }
+      if (run && terminal.has(run.status) && !this.working.has(row.id) && this.row(row.id).state === 'started') { this.set(row.id, 'finished'); this.forgetInput(row.id); }
     }
   }
   recover({ id, state, blocked }, run) {
@@ -196,35 +196,51 @@ export class HostRuns {
     if (state === 'cloning') this.set(id, 'blocked', { ...blocked, problem: 'That device restarted while it was cloning.' });
   }
 
-  forgetDevice(device) { for (const row of this.open.all()) if (row.device === device) this.stop(row.id, 'The device that asked for this was removed.'); }
+  forgetDevice(device) { this.visitors.forget(device); for (const row of this.open.all()) if (row.device === device) this.stop(row.id, 'The device that asked for this was removed.'); }
 
-  stores(device, profile) { return device.access.includes('profile') && this.storedProfile()?.id === profile; }
+  stores(device, profile) { return device.access.includes('profile') && this.sync.identity.current?.id === profile; }
 
   // A chat belongs to the computer and profile that sent it. In the profile stored here, its other computers see it too.
   visible(device, row, profile) {
     return row.profile === profile && (row.device === device.id || this.stores(device, profile) && row.body.stored === true);
   }
 
-  // The files behind a chat, read when someone looks and kept by nobody. Whoever may run chats here can already read them.
-  async diff(device, { run: id, profile }) {
+  // What is behind a chat, read when someone looks and kept by nobody. Whoever may run chats here can already read it.
+  behind(device, id, profile) {
     const run = this.engine.runs.find(item => item.id === id), row = run?.remote && this.row(run.remote.id);
     if (!run || !(run.remote ? row && this.visible(device, row, profile) : this.stores(device, profile))) throw new InputError('This chat is not on that device.', 409);
+    return run;
+  }
+  async diff(device, { run: id, profile }) {
+    const run = this.behind(device, id, profile);
     if (!run.baseSha) throw new InputError('This chat has not changed any files.', 409);
     try { return await this.live.diff(id); } catch (error) {
       if (!error.status) throw error;
       throw new InputError(`${this.thisDevice.name} no longer has the files this chat changed.`, 409);
     }
   }
+  file(device, { run: id, profile, artifact, from = 0 }) {
+    const run = this.behind(device, id, profile), found = this.live.browserEvidence.artifact({ ...run, artifacts: run.artifacts ?? [] }, String(artifact));
+    if (!found || !Number.isSafeInteger(from) || from < 0) throw new InputError(`${this.thisDevice.name} no longer has this file.`, 409);
+    const { path, name, extension, mimeType, source } = found, handle = openSync(path, 'r');
+    try {
+      const { size } = fstatSync(handle), bytes = Buffer.alloc(Math.max(0, Math.min(filePart, size - from)));
+      readSync(handle, bytes, 0, bytes.length, from);
+      return { name, extension, mimeType, source, size, data: bytes.toString('base64') };
+    } finally { closeSync(handle); }
+  }
 
-  async list(device, { profile, ids = [] }) {
+  // Every chat of the profile kept here: sent by a computer, started on this device, or working on another computer.
+  async list(device, { profile, ids = [], working }) {
     this.settle();
-    const wanted = Array.isArray(ids) ? ids.slice(0, 200).map(id => this.row(id)).filter(Boolean) : [], open = this.open.all().map(read);
+    const wanted = Array.isArray(ids) ? ids.slice(0, 200).map(id => this.row(id)).filter(Boolean) : [], open = this.open.all().map(read), stores = this.stores(device, profile);
     const rows = new Map([...wanted, ...open].filter(row => this.visible(device, row, profile)).map(row => [row.id, row]));
-    return Promise.all([...rows.values()].map(row => this.view(row)));
+    if (stores) this.visitors.put(device, working);
+    return [...await Promise.all([...rows.values()].map(row => this.view(row))), ...(stores ? [...this.own.views(), ...this.visitors.list(device.id)] : [])];
   }
 
   async view(row) {
-    const { id, state, blocked, body, deviceName, createdAt } = row, run = this.run(id), over = Boolean(run && terminal.has(run.status));
+    const { id, state, blocked, body, deviceName, createdAt } = row, run = this.run(id), over = Boolean(run && terminal.has(run.status) && !this.working.has(id));
     return {
       id, title: body.title, input: body.input, chat: body.chat ?? null, from: deviceName, createdAt, phase: this.phase(state, run, over), ...(blocked && { blocked }), ...(run && { run: runView(run) }),
       ...(over && { turns: await this.turns(id) }),

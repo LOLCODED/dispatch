@@ -73,10 +73,18 @@ export function sharedHome(project, groups) {
   return same?.id ?? `shared:${project.name}`;
 }
 
-function remoteRow(thread, { groups }) {
+// Without a project, a chat about one repository is listed under that repository, as on the device that has it.
+function homeElsewhere({ project, filed, repositories }, { groups, projects }) {
+  if (project || filed || repositories.length !== 1) return sharedHome(project ?? null, groups);
+  const [name] = repositories, here = projects.find(item => item.name === name), owners = here ? groups.filter(group => covers(group, [here.id])) : [];
+  if (owners.length) return owners.length === 1 ? owners[0].id : looseId;
+  return here ? repositoryGroupId(here.id) : `shared:${name}`;
+}
+
+function remoteRow(thread, context) {
   const { id, title, repositories, pinned, settled, latest } = thread;
   return {
-    key: `shared-${id}`, shared: id, href: `/shared/${id}`, runId: latest.id, title, repositories, home: sharedHome(thread.project, groups), pinned, settled, device: latest.deviceName,
+    key: `shared-${id}`, shared: id, href: `/shared/${id}`, runId: latest.id, title, repositories, home: homeElsewhere(thread, context), pinned, settled, device: latest.deviceName,
     needs: false, working: false, fresh: false, entry: { chain: thread.turnIds.map(turn => ({ id: turn })), item: {}, latest: { id: latest.id, finishedAt: latest.finishedAt } },
   };
 }
@@ -87,10 +95,10 @@ export const asksHere = ({ state, progress }) => state === 'failed' || progress?
 export const sentWork = (chats = []) => ({ asking: chats.filter(asksHere), working: chats.filter(chat => !asksHere(chat) && !isOver(chat.progress)) });
 
 // A chat on its way to a server, or running there, before its first turn is back.
-function sentRow(chat, { groups }) {
-  const { id, title, repository, device, createdAt } = chat, needs = asksHere(chat);
+function sentRow(chat, context) {
+  const { id, title, repository, device, createdAt } = chat, needs = asksHere(chat), repositories = [repository].filter(Boolean);
   return {
-    key: `device-${id}`, sent: true, href: `/shared/${chat.chat ?? id}`, runId: id, title, repositories: [repository].filter(Boolean), home: sharedHome(chat.project ?? null, groups), pinned: false, settled: false, device,
+    key: `device-${id}`, sent: true, href: `/shared/${chat.chat ?? id}`, runId: id, title, repositories, home: homeElsewhere({ project: chat.project, repositories }, context), pinned: false, settled: false, device,
     needs, working: !needs && !isOver(chat.progress), fresh: false, entry: { chain: [{ id: chat.chat ?? id }, { id }], item: {}, latest: { id, finishedAt: new Date(createdAt).toISOString() } },
   };
 }
@@ -102,7 +110,7 @@ function withSent(rows, context) {
     if (!chat) return row;
     taken.add(chat.id);
     const { needs, working, href } = sentRow(chat, context);
-    return { ...row, needs, working, href, device: chat.device };
+    return { ...row, needs, working, href, device: chat.device, settled: false };
   });
   return [...marked, ...chats.filter(chat => !taken.has(chat.id)).map(chat => sentRow(chat, context))];
 }

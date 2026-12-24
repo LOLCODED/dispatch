@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { InputError } from '../engine.mjs';
-import { syncVersion } from '../sync/keeper.mjs';
+import { keeperId, syncVersion } from '../sync/keeper.mjs';
 import { SyncRemote } from '../sync/remote.mjs';
 import { appProfiles, serversPath } from './app-profiles.mjs';
 
@@ -77,7 +77,7 @@ export class Servers {
     const servers = this.list();
     this.others = this.others.filter(item => servers.some(server => server.origin === item.origin));
     await Promise.all(servers.map(server => this.meet(server)));
-    const busy = this.rows().length > 0 || this.others.length > 0, reached = servers.some(server => this.known.get(server.origin)?.online);
+    const busy = this.rows().length > 0 || this.others.length > 0 || Boolean(this.sync.config && this.runs.own.views().length), reached = servers.some(server => this.known.get(server.origin)?.online);
     this.delay = busy && reached ? Math.min(activeMs, this.everyMs) : reached ? this.everyMs : Math.min(this.delay * 2, slowestMs);
   }
 
@@ -118,16 +118,19 @@ export class Servers {
     }
   }
 
+  // A computer that opened a profile kept there also says what it is working on itself.
   async follow(server) {
-    const { origin } = server, mine = this.rows().filter(row => row.origin === origin && row.state !== 'waiting');
-    if (!mine.length && !this.sync.sharesWith(origin)) return this.seeOthers(origin, []);
-    const { chats } = await this.remote(server).call('runs', { profile: this.sync.identity.ensure().id, ids: mine.map(row => row.id) }), found = new Map(chats.map(view => [view.id, view]));
+    const { origin } = server, shares = this.sync.sharesWith(origin), working = shares ? this.runs.own.views() : [], mine = this.rows().filter(row => row.origin === origin && row.state !== 'waiting');
+    if (!mine.length && !shares) return this.seeOthers(origin, []);
+    const { chats } = await this.remote(server).call('runs', { profile: this.sync.identity.ensure().id, ids: mine.map(row => row.id), ...(shares && { working }) }), found = new Map(chats.map(view => [view.id, view]));
     for (const row of mine) {
       if (row.state === 'stopping' && !await this.stopOn(row)) continue;
       if (found.has(row.id)) this.update(this.row(row.id), found.get(row.id));
     }
     const ids = new Set(mine.map(row => row.id));
-    this.seeOthers(origin, chats.filter(view => !ids.has(view.id) && !over(view.phase)));
+    const views = chats.filter(view => !ids.has(view.id) && !over(view.phase)), before = this.others.filter(item => item.origin === origin);
+    this.seeOthers(origin, views);
+    if (before.some(item => !views.some(view => view.id === item.id))) this.sync.schedule(0);
   }
   // Replaced in one step, so a chat another computer sent never blinks out of view while it is being read again.
   seeOthers(origin, views) { this.others = [...this.others.filter(item => item.origin !== origin), ...views.map(view => ({ ...view, origin }))]; }
@@ -212,8 +215,18 @@ export class Servers {
   act(id, input) {
     const row = this.row(id) ?? this.others.find(item => item.id === id);
     if (!row) throw new InputError('This chat is no longer running on another device.', 409);
-    return this.command(row, input);
+    if (row.watch) throw new InputError(`This chat is working on ${row.device}. Steer it there.`, 409);
+    return this.command(row, input).finally(() => this.schedule(0));
   }
+
+  // The device that has the files of a run which is not on this one.
+  holderOf(run) {
+    const open = [...this.others.filter(item => !item.watch), ...this.rows().map(row => ({ origin: row.origin, run: row.progress?.run }))].find(item => item.run?.id === run);
+    if (open) return open.origin;
+    const place = this.sync.records.get('turn', run)?.device, origin = place === keeperId ? this.sync.config?.origin : place?.startsWith(`${keeperId}:`) ? place.slice(keeperId.length + 1) : null;
+    return this.find(origin)?.origin ?? null;
+  }
+  file({ origin, ...input }) { return this.remote(this.usable(origin)).call('file', { ...input, profile: this.sync.identity.ensure().id }); }
 
   // What a chat changed on the device it ran on. It is read each time and never kept here.
   async diff({ origin, run }) {
@@ -227,7 +240,8 @@ export class Servers {
   chats() {
     const own = this.recentRows.all(Date.now() - 7 * 86_400_000).map(read).map(row => ({ id: row.id, origin: row.origin, device: this.nameOf(row.origin), online: Boolean(this.known.get(row.origin)?.online), state: row.state, uncertain: row.uncertain,
       chat: row.thread, title: row.body.title, input: row.body.input, createdAt: row.createdAt, progress: row.progress, repository: row.body.repository?.name ?? null, project: row.body.project, mine: true }));
-    const elsewhere = this.others.map(({ origin, chat, title, input, createdAt, from, ...progress }) => ({ id: progress.id, origin, device: this.nameOf(origin), online: Boolean(this.known.get(origin)?.online), state: 'sent', uncertain: false, chat, title, input, createdAt, from, progress, mine: false }));
+    const elsewhere = [...this.others, ...this.runs.visitors.list()].map(({ origin = null, chat, title, input, createdAt, from, device, watch = false, project = null, repository = null, ...progress }) => ({ id: progress.id, origin, device: device ?? this.nameOf(origin), online: !origin || Boolean(this.known.get(origin)?.online), state: 'sent', uncertain: false,
+      chat, title, input, createdAt, from, project, repository, progress, mine: false, watch }));
     return [...own, ...elsewhere];
   }
 

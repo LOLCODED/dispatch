@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { FileDiff, GitBranch, GitPullRequest, TriangleAlert } from 'lucide-react';
 import { AgentText } from '@/components/AgentText';
 import { Button } from '@/components/ui/button';
+import { Lightbox } from '@/components/run/Artifacts';
+import { ShownList } from '@/components/run/Shown';
 import { api, useWorkspace } from '@/lib/workspace';
 import { providerName } from '@/lib/providers.mjs';
 
@@ -31,10 +33,17 @@ function TurnFacts({ turn, onDiff }) {
 
 export const Speaker = ({ device, at }) => <span className="message-author" title={new Date(at).toLocaleString()}>You · {device}</span>;
 
+function TurnShown({ turn }) {
+  const [preview, open] = useState(null);
+  if (!turn.shown?.length || !turn.device?.startsWith('server')) return null;
+  return <><ShownList runId={turn.id} artifacts={turn.shown} onOpen={open}/><Lightbox preview={preview} onClose={() => open(null)} onNavigate={open}/></>;
+}
+
 function Turn({ turn, onDiff }) {
   return <section className="history-turn" aria-label={`Turn from ${turn.deviceName}`}>
     <Speaker device={turn.deviceName} at={turn.createdAt}/>
     <div className="message operator"><p>{turn.request}</p></div>
+    <TurnShown turn={turn}/>
     <article className="message assistant-message"><span className="message-author" title={turn.model}>{turn.provider ? providerName(turn.provider) : 'Agent'}</span>
       {turn.answer ? <AgentText>{turn.answer}</AgentText> : <p className="muted">Stopped without an answer.</p>}</article>
     <TurnFacts turn={turn} onDiff={onDiff}/>

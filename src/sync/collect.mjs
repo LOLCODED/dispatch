@@ -2,6 +2,7 @@ import { firstLines } from '../agent-message.mjs';
 import { terminal } from '../catalog.mjs';
 import { rootOf } from '../conversations.mjs';
 import { git } from '../local-tools.mjs';
+import { shownFiles } from '../shown.mjs';
 import { redact } from '../redact.mjs';
 import { repositoryPlace } from '../devices/repositories.mjs';
 
@@ -53,12 +54,12 @@ async function repositoriesOf(run, projects, remotes) {
 }
 
 export async function turnBody(run, { runs, projects, project, remotes, readGit = git }) {
-  const root = rootOf(run, new Map(runs.map(item => [item.id, item]))), pr = run.delivery?.pr;
+  const root = rootOf(run, new Map(runs.map(item => [item.id, item]))), pr = run.delivery?.pr, shown = shownFiles(run);
   return {
     chat: root.shared?.chatId ?? root.id, previous: run.previousRunId ?? run.shared?.previous ?? null,
     title: text(run.title, limits.title), request: text(run.input, limits.request), answer: firstLines(redact(run.question || run.summary || ''), limits.answer), status: run.status,
     project, repositories: await repositoriesOf(run, projects, remotes), files: await changedFiles(run, readGit),
     ...savedAt(run), pr: pr?.url ? { number: pr.number, url: pr.url, state: pr.state } : null,
-    provider: run.provider ?? null, model: run.execution?.model ?? null, createdAt: run.createdAt, finishedAt: run.finishedAt,
+    provider: run.provider ?? null, model: run.execution?.model ?? null, createdAt: run.createdAt, finishedAt: run.finishedAt, ...(shown.length && { shown }),
   };
 }

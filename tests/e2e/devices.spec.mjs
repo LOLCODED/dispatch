@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.mjs';
 import { asking, joiningDone, onPc, openConnect, pcOn, phoneAsking, server, shedSelf } from './connect-state.mjs';
-import { changedTurn, clientDevices, ids, needsClone, offlineShed, openDevices, running, shed, shedOrigin, visit, waiting } from './devices-state.mjs';
+import { changedTurn, clientDevices, ids, needsClone, offlineShed, openDevices, running, sharedProfile, shed, shedOrigin, visit, waiting } from './devices-state.mjs';
 
 const composer = page => page.locator('.desk-compose');
 const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -505,3 +505,33 @@ test('A missing connection is mentioned with room above it, and only for a chat 
   await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
   await expect(notice).toHaveCount(0);
 });
+
+for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]])
+  test(`A chat started on the server is followed, answered and redirected from here (${size})`, { tag: '@ui' }, async ({ page, request }, testInfo) => {
+    await page.setViewportSize(viewport);
+    const file = (id, caption) => ({ id, name: `${caption}.png`, extension: '.png', mimeType: 'image/png', size: 9000, source: 'shown', caption }), looks = [file('20000000-0000-4000-8000-000000000001', 'Clean'), file('20000000-0000-4000-8000-000000000002', 'Rough')];
+    const { run } = running.progress, own = { ...running, id: run.id ?? running.id, chat: null, mine: false, watch: false, from: 'Shed', project: null, title: 'Improve the graphics', input: 'Can we improve the graphics?' };
+    const working = { ...own, progress: { ...own.progress, run: { ...run, id: own.id, shown: [looks[0]], writing: 'I am building both looks now.' } } };
+    await page.route('**/api/runs/*/artifacts/*', route => route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="${route.request().url().includes('0001') ? '#d9824a' : '#7c5a45'}"/></svg>` }));
+    const { state, calls } = await openDevices(page, request, { devices: clientDevices({ chats: [working] }), shared: { ...sharedProfile, threads: [] } });
+    await page.route(`/api/devices/chats/${own.id}`, route => { calls.push(['act', route.request().postDataJSON()]); return route.fulfill({ json: {} }); });
+    await page.goto('/');
+    if (size === 'phone') await page.getByRole('link', { name: 'Chats', exact: true }).click();
+    await page.locator('.chat-list').getByRole('region', { name: 'billing' }).filter({ visible: true }).getByRole('link', { name: /Improve the graphics/ }).click();
+    const main = page.getByRole('main');
+    await expect(main.getByRole('img', { name: 'Clean' })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`own-working-${size}.png`) });
+    await main.getByLabel('Reply').fill('Keep the desert colours');
+    await main.getByRole('button', { name: 'Interrupt and send' }).click();
+    await expect.poll(() => calls.filter(([kind]) => kind === 'act').at(-1)?.[1]).toEqual({ action: 'message', input: 'Keep the desert colours' });
+    const options = looks.map((item, index) => ({ label: item.caption, description: ['Smooth painted walls', 'Realistic rock'][index], showId: item.id }));
+    state.devices.chats = [{ ...own, progress: { ...own.progress, run: { ...working.progress.run, shown: looks, writing: '', question: { id: 'q1', questions: [{ id: 'look', question: 'Which look should the game have?', options }] } } } }];
+    await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
+    await expect(main.locator('.answer-picture img')).toHaveCount(2);
+    await expect(main.getByLabel('Reply')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`own-question-${size}.png`) });
+    await main.getByText('Clean', { exact: true }).click();
+    await main.getByRole('button', { name: 'Send answer' }).click();
+    await expect.poll(() => calls.filter(([kind]) => kind === 'act').at(-1)?.[1].answers).toEqual({ look: 'Clean' });
+  });

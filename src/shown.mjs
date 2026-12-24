@@ -64,6 +64,10 @@ const mentioned = /(?:^|[\s`'"(:])((?:~|\.{0,2})\/?[\w.@~+-][\w./@~+-]*\.(?:png|
 const filesIn = text => [...new Set([...String(text).matchAll(mentioned)].map(match => match[1]))].slice(0, 4);
 
 // Keeps a copy of what the agent wants the operator to see. The file's content never goes back to the agent, so this widens nothing it may read.
+const facts = ({ id, name, extension, mimeType, size, source, caption, first, capturedAt }) => ({ id, name, extension, mimeType, size, source, capturedAt, ...(caption && { caption }), ...(first && { first }) });
+// What another device needs to draw the things a run showed. The files themselves stay here until someone looks.
+export const shownFiles = (run, also = []) => (run.artifacts ?? []).filter(artifact => artifact.source === 'shown' || also.includes(artifact.id)).slice(-40).map(facts);
+
 const fingerprint = text => createHash('sha256').update(text).digest('hex');
 const listed = show => (Array.isArray(show) ? show : []).slice(0, limits.items);
 

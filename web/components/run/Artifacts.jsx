@@ -105,11 +105,11 @@ export function Lightbox({ preview, onClose, onReference, onNavigate }) {
         : preview.artifact.mimeType?.startsWith('video/') ? <video key={preview.artifact.id} src={`${artifactUrl(preview.runId, preview.artifact)}?inline`} controls autoPlay loop playsInline/>
         : <PointerImage key={preview.artifact.id} src={`${artifactUrl(preview.runId, preview.artifact)}?inline`} artifact={preview.artifact} draggable onDragStart={event => startDrag(event, preview.artifact)}/>}
       <figcaption>
-        <span><strong>{preview.artifact.name}</strong><small><ArtifactDetails artifact={preview.artifact}/> · {editing && editable ? editHint : 'drag into the chat to reference it'}</small></span>
+        <span><strong>{preview.artifact.name}</strong><small><ArtifactDetails artifact={preview.artifact}/>{onReference && ` · ${editing && editable ? editHint : 'drag into the chat to reference it'}`}</small></span>
         <span className="lightbox-actions">
           <LightboxNavigation items={preview.items} artifact={preview.artifact} onStep={step}/>
-          {editable && <EditActions editing={editing} edits={edits} onEditing={setEditing} onEdits={setEdits} onAdd={() => { onReference(edits.join('\n')); onClose(); }}/>}
-          {!(editing && editable) && <IconButton label="Reference in chat" icon={MessageSquarePlus} onClick={() => { onReference(artifactReference(preview.artifact)); onClose(); }}/>}
+          {onReference && editable && <EditActions editing={editing} edits={edits} onEditing={setEditing} onEdits={setEdits} onAdd={() => { onReference(edits.join('\n')); onClose(); }}/>}
+          {onReference && !(editing && editable) && <IconButton label="Reference in chat" icon={MessageSquarePlus} onClick={() => { onReference(artifactReference(preview.artifact)); onClose(); }}/>}
           <IconButton label="Download" icon={Download} href={artifactUrl(preview.runId, preview.artifact)} download/>
           <IconButton ref={closeRef} label="Close preview" icon={X} onClick={onClose}/>
         </span>

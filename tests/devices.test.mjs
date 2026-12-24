@@ -120,6 +120,40 @@ test('two computers on one stored profile see and stop each other’s server cha
   assert.ok(!(await tablet.shared()).threads.some(thread => thread.id === own.id));
 });
 
+test('a chat started on the server is live on the computers that opened its profile, with what it shows, and they can steer it', slow, async t => {
+  const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), other = await computer(t, server, 'Other');
+  await laptop.join([home, 'run']); await laptop.keep(); await laptop.until(async () => (await laptop.shared()).syncedAt, 'level'); await other.join(['run']);
+  const { id } = await server.tell({ ask: 'hold the first look', project: true }), html = `<p>Two looks</p><!--${'x'.repeat(1_900_000)}-->`, { id: page } = await server.tell({ show: id, html });
+  const seen = await laptop.until(async () => { const chat = await laptop.chat(id); return chat?.progress.run.shown?.length && chat; }, 'the laptop sees it with its page');
+  assert.deepEqual([seen.from, seen.repository, seen.watch, seen.progress.phase, seen.progress.run.shown[0].caption], ['Shed', 'player', false, 'running', 'Pick one']);
+  assert.equal(await other.chat(id), undefined);
+  const { port } = laptop.http.address(), headers = { authorization: 'Basic ' + Buffer.from('desktop:test').toString('base64') }, address = `http://127.0.0.1:${port}/api/runs/${id}/artifacts/${page}`;
+  const shown = await fetch(`${address}?page`, { headers }); assert.match(await shown.text(), /Two looks/); assert.match(shown.headers.get('content-security-policy'), /sandbox/);
+  assert.equal((await fetch(address, { headers, method: 'GET' })).headers.get('content-disposition').startsWith('attachment'), true);
+  assert.equal((await fetch(address.replace(page, id), { headers })).status, 409);
+  const steered = await laptop.call(`/api/devices/chats/${id}`, { action: 'message', input: 'hold the second look' }); assert.equal(steered.status, 200);
+  const next = await laptop.until(async () => (await laptop.devices()).chats.find(item => item.chat === id), 'its next turn follows in the same chat'); assert.notEqual(next.id, id);
+  assert.equal((await laptop.call(`/api/devices/chats/${next.id}`, { action: 'stop' })).status, 200);
+  const thread = await laptop.until(async () => (await laptop.shared()).threads.find(item => item.id === id && item.turnIds.length === 2), 'both turns arrive');
+  assert.deepEqual([thread.latest.status, thread.repositories], ['cancelled', ['player']]);
+  await laptop.until(async () => !(await laptop.devices()).chats.length, 'and is no longer listed as working');
+  const { body } = await laptop.call(`/api/shared/chats/${id}`); assert.equal(body.turns[0].shown[0].id, page);
+  assert.match(await (await fetch(`${address}?page`, { headers })).text(), /Two looks/);
+});
+
+test('a chat working on a computer is seen on the server that keeps the profile, and only steered where it runs', slow, async t => {
+  const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), tablet = await computer(t, server, 'Tablet');
+  for (const device of [laptop, tablet]) { await device.join([home, 'run']); await device.keep(); await device.until(async () => (await device.shared()).syncedAt, 'level'); }
+  const run = await laptop.live.create({ input: 'hold and think here', kind: 'answer' }, { director: true });
+  const chat = await laptop.until(async () => (await server.tell({ chats: true })).chats.find(item => item.id === run.id), 'the server sees it');
+  assert.deepEqual([chat.device, chat.watch, chat.mine], ['Laptop', true, false]);
+  await tablet.until(async () => (await tablet.chat(run.id))?.device === 'Laptop', 'so does the tablet');
+  assert.equal((await tablet.call(`/api/devices/chats/${run.id}`, { action: 'stop' })).status, 409);
+  assert.equal(await laptop.chat(run.id), undefined);
+  laptop.network.release = true;
+  await tablet.until(async () => (await tablet.shared()).threads.some(item => item.id === run.id) && !await tablet.chat(run.id), 'then its answer');
+});
+
 test('a missing repository is offered for cloning, never cloned on its own', slow, async t => {
   const server = await serverProcess(t, { repository: false }), laptop = await computer(t, server, 'Laptop');
   await laptop.join(['run']);
