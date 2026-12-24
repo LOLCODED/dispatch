@@ -63,7 +63,7 @@ export class ProfileKeeper {
     const actions = {
       stored: () => this.identity.ensure(), offer: () => this.identity.adopt(data), describe: () => this.details.read(), connection: () => this.details.setConnection(data),
       push: () => this.push(device, data), changes: () => this.changes(data), erase: () => ({ erased: this.records.eraseDevice(device.id) }), slot: () => this.slot(device, data),
-      run: () => this.runs.accept(device, data), runs: () => this.runs.list(device, data).then(chats => ({ chats })), command: () => this.runs.command(device, data), diff: () => this.runs.diff(device, data), file: () => this.runs.file(device, data), repository: () => this.repository(device, data),
+      run: () => this.runs.accept(device, data), runs: () => this.runs.list(device, data).then(chats => ({ chats, marks: this.runs.marks(device, data.profile) })), command: () => this.runs.command(device, data), diff: () => this.runs.diff(device, data), file: () => this.runs.file(device, data), repository: () => this.repository(device, data),
       forget: () => { this.runs.forgetDevice(device.id); return { forgotten: true }; },
     };
     if (!Object.hasOwn(actions, action)) throw new InputError('Not found', 404);

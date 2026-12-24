@@ -1,3 +1,4 @@
+import { there } from '@/lib/there.mjs';
 import { ArrowUpRight, RefreshCw } from 'lucide-react';
 import { DiffView } from '@/components/DiffView';
 import { IconButton, Tooltip } from '@/components/IconButton';
@@ -12,7 +13,7 @@ function DiffActions({ run, working, reload, raw }) {
   </>;
 }
 
-export function DiffTile({ run, live, onReference, raw = `/api/runs/${run.id}/diff` }) {
+export function DiffTile({ run, live, onReference, raw = there(`/api/runs/${run.id}/diff`) }) {
   const { diff, error, reload } = live, working = !terminal.has(run.status);
   const actions = <DiffActions run={run} working={working} reload={reload} raw={raw}/>;
   if (!diff) return <div className="diff-tile"><div className="diff-toolbar"><span className="diff-file-name muted">{error && !error.startsWith('No live workspace') ? error : working ? 'Waiting for the workspace…' : 'Loading diff…'}</span>{actions}</div></div>;

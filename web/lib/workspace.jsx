@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { receivePreferences } from '@/lib/server-preferences';
+import { framed, leavesFrame, pathNow, there } from '@/lib/there.mjs';
 export const terminal = new Set(['planned', 'ready', 'failed', 'cancelled', 'interrupted', 'blocked', 'budget_exceeded']);
 async function send(path, data, signal) {
-  const response = await fetch(path, { signal, ...(data === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }) });
+  const response = await fetch(there(path), { signal, ...(data === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }) });
   if (response.status === 401 && response.headers.get('X-Dispatch-Pair') === 'required') location.replace('/');
   return response;
 }
@@ -26,14 +27,15 @@ export function savePreference(key, value) { try { localStorage.setItem(key, val
 // Keep existing run links usable in the browser and conversation links stable across desktop turns.
 const chatPath = path => path.replace(/^\/runs\/(?=[a-f0-9-]+(?:[?#]|$))/, '/chat/');
 export function navigate(path, { replace = false } = {}) {
-  if (location.pathname.startsWith('/chat/')) path = chatPath(path);
-  history[replace ? 'replaceState' : 'pushState']({}, '', path); window.dispatchEvent(new PopStateEvent('popstate')); window.scrollTo(0, 0);
+  if (leavesFrame(path)) return;
+  if (pathNow().startsWith('/chat/')) path = chatPath(path);
+  history[replace ? 'replaceState' : 'pushState']({}, '', there(path)); window.dispatchEvent(new PopStateEvent('popstate')); window.scrollTo(0, 0);
 }
 export function Link({ href, onClick, ...props }) {
   if (useContext(WorkspaceContext)?.state.desktop && href) href = chatPath(href);
-  return <a href={href} {...props} onClick={event => { onClick?.(event); if (!event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0 && !props.target && props.download === undefined && href.startsWith('/')) { event.preventDefault(); navigate(href); } }} />;
+  return <a href={href && there(href)} {...props} onClick={event => { onClick?.(event); if (!event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0 && !props.target && props.download === undefined && href.startsWith('/')) { event.preventDefault(); navigate(href); } }} />;
 }
-export function usePath() { const [path, setPath] = useState(location.pathname); useEffect(() => { const update = () => setPath(location.pathname); window.addEventListener('popstate', update); return () => window.removeEventListener('popstate', update); }, []); return path; }
+export function usePath() { const [path, setPath] = useState(pathNow); useEffect(() => { const update = () => setPath(pathNow()); window.addEventListener('popstate', update); return () => window.removeEventListener('popstate', update); }, []); return path; }
 const WorkspaceContext = createContext(null);
 export function WorkspaceProvider({ children }) {
   const [state, setState] = useState({ runs: [], tasks: [], projects: [], labels: {} }), [loaded, setLoaded] = useState(false), [connected, setConnected] = useState(true);
@@ -46,7 +48,7 @@ export function WorkspaceProvider({ children }) {
       pending = true;
       try {
         const result = await api('/api/workspace', undefined, controller.signal);
-        if (!stopped) { receivePreferences(result.preferences); setState(result); setLoaded(true); setConnected(true); }
+        if (!stopped) { if (!framed) receivePreferences(result.preferences); setState(result); setLoaded(true); setConnected(true); }
       } catch { if (!stopped) setConnected(false); }
       finally { pending = false; if (!stopped) timer = setTimeout(refresh, document.hidden ? 10000 : 2000); }
     };

@@ -152,6 +152,24 @@ test('a chat started on the server is live on the computers that opened its prof
   assert.match(await (await fetch(`${address}?page`, { headers })).text(), /Two looks/);
 });
 
+test('the page of a chat on a server is passed on only to a device that may manage it, and never runs as this app', slow, async t => {
+  const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), guest = await computer(t, server, 'Guest');
+  await laptop.join([home, 'run', 'manage']); await guest.join([home, 'run']);
+  const { id } = await server.tell({ ask: 'hold on', project: true }), { id: page } = await server.tell({ show: id, html: '<p>Look</p>' });
+  const host = new URL(origin).host, headers = { authorization: 'Basic ' + Buffer.from('desktop:test').toString('base64') };
+  const visit = (device, path, more) => fetch(`http://127.0.0.1:${device.http.address().port}/there/${host}${path}`, { headers, ...more });
+  const run = await visit(laptop, `/api/runs/${id}/export`); assert.equal(run.status, 200); assert.equal((await run.json()).run.id, id);
+  const html = await visit(laptop, `/api/runs/${id}/artifacts/${page}?inline`); assert.match(html.headers.get('content-security-policy'), /sandbox allow-scripts(?! allow-same-origin)/); assert.equal(html.headers.get('set-cookie'), null);
+  assert.equal((await visit(guest, `/api/runs/${id}/export`)).status, 403);
+  for (const path of ['/api/devices/manage', '/api/sync/hello', '/api/keeper/describe', '/api/host/devices', '/api/desktop/quit']) assert.equal((await visit(laptop, path, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{}' })).status, 404, path);
+  assert.equal((await fetch(`http://127.0.0.1:${laptop.http.address().port}/there/elsewhere.example/api/workspace`, { headers })).status, 404);
+  const events = await visit(laptop, `/api/runs/${id}/events`), reader = events.body.getReader(); assert.match(Buffer.from((await reader.read()).value).toString(), /^data: /);
+  const [device] = (await server.control({ action: 'devices' })).filter(item => item.name === 'Laptop'); await server.control({ action: 'revoke', id: device.id });
+  for (let part = await reader.read().catch(() => ({ done: true })); !part.done; part = await reader.read().catch(() => ({ done: true }))) ;
+  assert.equal((await visit(laptop, `/api/runs/${id}/export`)).status, 401);
+  assert.equal((await fetch(`http://127.0.0.1:${laptop.http.address().port}/there/${host}/api/workspace`)).status, 401);
+});
+
 test('a chat working on a computer is seen on the server that keeps the profile, and only steered where it runs', slow, async t => {
   const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), tablet = await computer(t, server, 'Tablet');
   for (const device of [laptop, tablet]) { await device.join([home, 'run']); await device.keep(); await device.until(async () => (await device.shared()).syncedAt, 'level'); }

@@ -1,3 +1,4 @@
+import { there } from '@/lib/there.mjs';
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Download, X } from 'lucide-react';
@@ -32,7 +33,7 @@ function RunInfo({ run }) {
       {run.branch && <><dt>Branch</dt><dd className="break-all">{run.branch}</dd></>}
       {!run.branch && run.project?.git === false && run.kind !== 'answer' && <><dt>Folder</dt><dd className="break-all">{run.workspace}</dd></>}
     </dl>
-    <a className="back-link" href={`/api/runs/${run.id}/export`} target="_blank" rel="noopener"><Download size={13} aria-hidden="true"/>Export evidence</a>
+    <a className="back-link" href={there(`/api/runs/${run.id}/export`)} target="_blank" rel="noopener"><Download size={13} aria-hidden="true"/>Export evidence</a>
   </section>;
 }
 

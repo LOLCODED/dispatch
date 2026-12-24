@@ -1,3 +1,4 @@
+import { there } from '@/lib/there.mjs';
 import { Problem } from '@/components/ui/notice';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/workspace';
@@ -23,7 +24,7 @@ export function TerminalStream({ ids, children }) {
   const key = [...ids].sort().join(',');
   useEffect(() => {
     if (!key) return;
-    const source = new EventSource('/api/terminals/stream?ids=' + key);
+    const source = new EventSource(there('/api/terminals/stream?ids=' + key));
     source.onmessage = event => {
       const { id, frame, exit } = JSON.parse(event.data);
       if (exit) refresh();
@@ -58,7 +59,7 @@ export function Screen({ session, onFrame, easyPaste = false }) {
       if (stream.frames.has(session.id)) update(stream.frames.get(session.id));
     }
     else {
-      source = new EventSource(path);
+      source = new EventSource(there(path));
       source.onmessage = event => update(JSON.parse(event.data));
       source.onerror = error;
       source.addEventListener('exit', () => { source.close(); refresh(); });

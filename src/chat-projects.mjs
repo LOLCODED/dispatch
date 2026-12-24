@@ -82,10 +82,10 @@ function homeElsewhere({ project, filed, repositories }, { groups, projects }) {
 }
 
 function remoteRow(thread, context) {
-  const { id, title, repositories, pinned, settled, latest } = thread;
+  const { id, title, repositories, pinned, settled, latest } = thread, mark = context.marks?.[latest.id];
   return {
-    key: `shared-${id}`, shared: id, href: `/shared/${id}`, runId: latest.id, title, repositories, home: homeElsewhere(thread, context), pinned, settled, device: latest.deviceName,
-    needs: false, working: false, fresh: false, entry: { chain: thread.turnIds.map(turn => ({ id: turn })), item: {}, latest: { id: latest.id, finishedAt: latest.finishedAt } },
+    key: `shared-${id}`, shared: id, href: `/shared/${id}`, runId: latest.id, title, repositories, home: homeElsewhere(thread, context), pinned, settled, device: latest.deviceName, atHome: latest.device === 'server',
+    needs: !settled && mark === 'needs', working: false, fresh: !settled && mark === 'fresh', entry: { chain: thread.turnIds.map(turn => ({ id: turn })), item: {}, latest: { id: latest.id, finishedAt: latest.finishedAt } },
   };
 }
 
@@ -98,7 +98,7 @@ export const sentWork = (chats = []) => ({ asking: chats.filter(asksHere), worki
 function sentRow(chat, context) {
   const { id, title, repository, device, createdAt } = chat, needs = asksHere(chat), repositories = [repository].filter(Boolean);
   return {
-    key: `device-${id}`, sent: true, href: `/shared/${chat.chat ?? id}`, runId: id, title, repositories, home: homeElsewhere({ project: chat.project, repositories }, context), pinned: false, settled: false, device,
+    key: `device-${id}`, sent: true, href: `/shared/${chat.chat ?? id}`, runId: id, title, repositories, home: homeElsewhere({ project: chat.project, repositories }, context), pinned: false, settled: false, device, atHome: Boolean(chat.origin) && chat.origin === context.home,
     needs, working: !needs && !isOver(chat.progress), fresh: false, entry: { chain: [{ id: chat.chat ?? id }, { id }], item: {}, latest: { id, finishedAt: new Date(createdAt).toISOString() } },
   };
 }
@@ -109,8 +109,8 @@ function withSent(rows, context) {
     const chat = find(row);
     if (!chat) return row;
     taken.add(chat.id);
-    const { needs, working, href } = sentRow(chat, context);
-    return { ...row, needs, working, href, device: chat.device, settled: false };
+    const { needs, working, href, atHome } = sentRow(chat, context);
+    return { ...row, needs, working, fresh: false, href, device: chat.device, atHome, settled: false };
   });
   return [...marked, ...chats.filter(chat => !taken.has(chat.id)).map(chat => sentRow(chat, context))];
 }

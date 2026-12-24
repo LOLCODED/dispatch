@@ -83,7 +83,8 @@ export class HostAccess {
     const page = screenPage(show) ? `?${new URLSearchParams({ show, ...(chat && { profile }) })}` : '';
     return { link: `${this.origin.origin}/pair${page}#${new URLSearchParams({ code, name, open: 1 })}` };
   }
-  closeScreens(owner) { for (const { id } of this.ownedBy.all(owner)) this.removeBrowser(id); }
+  closeScreens(owner) { for (const { id } of this.ownedBy.all(owner)) this.removeBrowser(id); this.closeStreams(owner); }
+  closeStreams(id) { for (const [res, device] of this.streams) if (device === id) res.end(); }
 
   issueCode(access, forName) {
     const allowed = opensBrowser(access) ? access : validPermissions(access), { code, expires } = this.codes.issue(allowed), name = deviceName(forName);
@@ -107,7 +108,7 @@ export class HostAccess {
   }
   removeBrowser(id) {
     const { changes } = this.remove.run(this.origin.origin, id);
-    for (const [res, device] of this.streams) if (device === id) res.end();
+    this.closeStreams(id);
     return changes > 0;
   }
 

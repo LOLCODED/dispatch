@@ -25,6 +25,13 @@ export class SyncRemote {
     if (response.ok && result) return result;
     throw Object.assign(new InputError(result?.error ?? 'That device gave an unexpected reply.', [401, 403, 409, 429].includes(response.status) ? response.status : 502), { revoked: response.status === 401, unsupported: response.status === 404, refused: response.status < 500 });
   }
+  // One request of a page about a chat there, whose answer may keep coming for as long as the page is open.
+  async visit(path, options) {
+    const headers = { ...options.headers, authorization: `Bearer ${this.token}`, ...(this.profile && { 'x-dispatch-profile': this.profile }) };
+    try { return await this.send(`${this.origin}/api/sync/there${path}`, { ...options, headers, redirect: 'error' }); } catch (error) {
+      throw new InputError(`Could not reach ${new URL(this.origin).host}. Check the address and your network.`, 502);
+    }
+  }
   pair(input) { return this.call('pair', input); }
   ask(input) { return this.call('ask', input); }
   asked() { return this.call('asked'); }

@@ -57,6 +57,8 @@
 
 .desktop-shell { display:flex; height:100%; min-height:0; }
 .desktop-shell>main,.desktop-shell>.desk { flex:1; min-width:0; min-height:0; }
+.there-chat { display:flex; }
+.there-chat iframe { flex:1; min-width:0; border:0; background:var(--background); }
 .rail { display:flex; flex-direction:column; width:264px; flex:none; padding:24px 12px; border-right:1px solid var(--border); background:color-mix(in srgb,var(--card) 46%,var(--background)); overflow:auto; }
 .rail .brand { margin:0 9px 18px; justify-content:space-between; }
 .rail .brand a,.rail nav>* { display:flex; align-items:center; gap:11px; }

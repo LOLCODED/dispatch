@@ -93,3 +93,9 @@ test('a chat about one repository is listed under it everywhere, and one that is
   assert.deepEqual([section.name, section.chats[0].working, section.chats[0].home], ['player', true, 'shared:player']);
   assert.equal(chatSections([], { ...context, sent, projects: [{ id: 'p1', name: 'player' }] }).projects[0].id, 'repo:p1');
 });
+
+test('a chat on the device that keeps the profile has the same marks as there', () => {
+  const at = '2026-01-01T09:00:00.000Z', body = { chat: 'a1', previous: null, title: 'Look', project: null, repositories: [{ name: 'player', remote: null }], createdAt: at, finishedAt: at, status: 'ready' };
+  const threads = buildThreads([{ kind: 'turn', id: 'a1', at: 1, device: 'server', deviceName: 'Shed', body }]), row = marks => chatSections([], { groups: [], projects: [], threads, marks }).rows[0];
+  assert.deepEqual([row({ a1: 'needs' }).needs, row({ a1: 'fresh' }).fresh, row({}).needs, row({}).fresh, row({}).atHome], [true, true, false, false, true]);
+});

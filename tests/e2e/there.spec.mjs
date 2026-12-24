@@ -1,0 +1,59 @@
+import { expect, test } from '@playwright/test';
+import { computer, home, serverProcess } from '../device-double.mjs';
+
+test.use({ httpCredentials: { username: 'desktop', password: 'test' } });
+
+// A server in its own process and a computer connected to it, both with the real app.
+async function twoDevices(access = [home, 'run', 'manage']) {
+  const undo = [], t = { after: step => undo.unshift(step) }, server = await serverProcess(t), laptop = await computer(t, server, 'Laptop');
+  await laptop.join(access); await laptop.keep(); await laptop.until(async () => (await laptop.shared()).syncedAt, 'level');
+  return { server, laptop, there: `http://127.0.0.1:${server.port}`, here: `http://127.0.0.1:${laptop.http.address().port}`, end: async () => { for (const step of undo) await step(); } };
+}
+
+for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]])
+  test(`A chat on a server is the same page on a computer, down to its panels (${size})`, { tag: '@ui' }, async ({ context }, testInfo) => {
+    const { server, laptop, there, here, end } = await twoDevices();
+    try {
+      await server.tell({ panels: true });
+      const { id } = await server.tell({ ask: 'hold the first look', project: true }); await server.tell({ show: id, html: '<p style="font-size:40px">Two looks</p>' });
+      await laptop.until(async () => (await laptop.chat(id))?.progress.run, 'the laptop sees it');
+      const own = await context.newPage(), away = await context.newPage();
+      for (const page of [own, away]) await page.setViewportSize(viewport);
+      await own.goto(`${there}/chat/${id}`); await away.goto(`${here}/shared/${id}`);
+      const frame = away.frameLocator('.there-chat iframe'), pages = [own.locator('main.run-page'), frame.locator('main.run-page')];
+      for (const main of pages) await expect(main.frameLocator('iframe.shown-page').getByText('Two looks')).toBeVisible();
+      const names = main => main.locator('.run-heading, .run-body').getByRole('button').evaluateAll(items => items.map(item => item.getAttribute('aria-label') || item.textContent));
+      expect(await names(pages[1])).toEqual(await names(pages[0]));
+      const box = async main => { const { x, y, width, height } = await main.boundingBox(); return [x, y, width, height].map(Math.round); };
+      expect(await box(pages[1])).toEqual(await box(pages[0]));
+      await own.screenshot({ path: testInfo.outputPath(`there-${size}.png`) }); await away.screenshot({ path: testInfo.outputPath(`here-${size}.png`) });
+
+      await pages[1].getByRole('button', { name: 'Activity', exact: true }).click();
+      await expect(pages[1].getByRole('button', { name: 'Activity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await pages[1].getByRole('button', { name: 'Sample ticket', exact: true }).click();
+      const panel = pages[1].frameLocator('iframe[title="Sample ticket"]');
+      await panel.getByRole('button', { name: 'Follow' }).click();
+      await expect(panel.getByRole('status')).toHaveText('01234');
+      await away.screenshot({ path: testInfo.outputPath(`panel-${size}.png`) });
+      await pages[1].getByRole('button', { name: 'Cancel run' }).click();
+      await expect(pages[0].locator('.run-state')).toContainText('Cancelled'); await expect(pages[1].locator('.run-state')).toContainText('Cancelled');
+      await laptop.until(async () => (await laptop.shared()).threads.some(item => item.id === id), 'its turn arrives');
+      await expect(pages[1].locator('.run-state')).toContainText('Cancelled');
+      await pages[1].getByRole('link', { name: 'Back to Home' }).click();
+      await expect(away).toHaveURL(`${here}/`);
+    } finally { await end(); }
+  });
+
+test('Settings stay with the computer that shows the page', { tag: '@ui' }, async ({ context }) => {
+  const { server, laptop, here, there, end } = await twoDevices();
+  try {
+    const { id } = await server.tell({ ask: 'hold on', project: true }); await laptop.until(async () => (await laptop.chat(id))?.progress.run, 'the laptop sees it');
+    await laptop.call('/api/settings', { key: 'appearance.theme', value: 'dark' }); await server.set('appearance.theme', 'light');
+    const page = await context.newPage(); await page.goto(`${here}/shared/${id}`);
+    const root = page.frameLocator('.there-chat iframe').locator('html');
+    await expect(root).toHaveAttribute('data-theme', 'dark');
+    await laptop.call('/api/settings', { key: 'appearance.theme', value: 'light' });
+    await expect(root).toHaveAttribute('data-theme', 'light');
+    expect((await (await context.request.get(`${there}/api/workspace`)).json()).preferences.values['appearance.theme']).toBe('light');
+  } finally { await end(); }
+});

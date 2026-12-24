@@ -1,3 +1,4 @@
+import { pathNow, there } from '@/lib/there.mjs';
 import { useChatTerminal } from '@/components/run/ChatTerminal';
 import { IconButton } from '@/components/IconButton';
 import { FilesTile } from '@/components/run/FilesTile';
@@ -79,7 +80,7 @@ function useFollowContinuation(run) {
   useEffect(() => {
     if (seen.current.id !== run.id) { seen.current = { id: run.id, supersededBy: run.supersededBy ?? null }; return; }
     const next = run.supersededBy ?? null, path = next && `/runs/${next}`;
-    if (next && !seen.current.supersededBy && location.pathname !== path) navigate(path);
+    if (next && !seen.current.supersededBy && pathNow() !== path) navigate(path);
     seen.current.supersededBy = next;
   }, [run.id, run.supersededBy]);
 }
@@ -149,7 +150,7 @@ function RunWorkspace({ run, setRun, mode }) {
     terminal: shells,
     widget: { title: 'Widget', icon: LayoutGrid, render: () => <WidgetTile widgets={widgets}/> },
     activity: { title: 'Activity', icon: ListTree, live: !done, render: () => <TimelineTile run={run} live={!done} earlierRuns={history} labels={state.labels} traceViewer={state.traceViewer === true} onOpenArtifact={setPreview} onReference={reference} onDiff={() => selectTile('diff')}/> },
-    walkthrough: { title: 'Walkthrough', icon: Images, bare: true, render: () => <iframe className="walkthrough-frame" title="Walkthrough report" sandbox="allow-downloads" src={`/api/runs/${run.id}/walkthrough?embed=1`}/> },
+    walkthrough: { title: 'Walkthrough', icon: Images, bare: true, render: () => <iframe className="walkthrough-frame" title="Walkthrough report" sandbox="allow-downloads" src={there(`/api/runs/${run.id}/walkthrough?embed=1`)}/> },
     chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
     diff: { title: 'Diff', icon: FileText, live: !done, render: () => <DiffTile run={run} live={live} onReference={referenceLine}/> },
     checks: { title: 'Checks', icon: FlaskConical, render: () => <ChecksTile run={run} onOpenArtifact={setPreview} onTimeline={hasTimeline ? openTimeline : undefined}/> },

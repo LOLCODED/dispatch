@@ -21,7 +21,9 @@ import { useAttention } from '@/lib/use-attention';
 import { Home } from '@/pages/Home';
 import { Project } from '@/pages/Project';
 import { SharedChat } from '@/pages/SharedChat';
-import { ChatList } from '@/components/chats/ChatList';
+import { ChatList, useCurrentChat } from '@/components/chats/ChatList';
+import { useBoardAction } from '@/lib/board-actions';
+import { useChats } from '@/lib/chat-list';
 import { Profiles } from '@/pages/Profiles';
 import { Start } from '@/pages/Start';
 import { Devices } from '@/pages/Devices';
@@ -30,6 +32,7 @@ import { Library } from '@/pages/Library';
 import { TooltipLayer } from '@/components/TooltipLayer';
 import { Workflows } from '@/pages/Workflows';
 import { Sessions, DetachedPanel } from '@/pages/Sessions';
+import { framed, passShortcuts } from '@/lib/there.mjs';
 import './styles.css';
 import './desktop.css';
 import './chats.css';
@@ -83,6 +86,14 @@ function redirectMovedSettings() {
   if (moved) history.replaceState(history.state, '', `/setup/integrations#${moved}`);
 }
 
+// The page of one chat on another device, without the rest of the app around it.
+function FramedApp() {
+  const { state, loaded } = useWorkspace(), path = usePath(), { rows } = useChats(), { send } = useBoardAction();
+  useCurrentChat(rows, path, send);
+  if (!loaded) return <main className="desk-empty" role="status">Connecting to dispatch…</main>;
+  return <div className="desktop-shell">{route(path, null, state.desktop)}</div>;
+}
+
 function App() {
   const { state, loaded } = useWorkspace();
   const path = usePath(), firstRun = useFirstRun(path);
@@ -98,4 +109,5 @@ function App() {
 }
 
 redirectMovedSettings();
-createRoot(document.getElementById('root')).render(<ThemeProvider><PreferencesProvider><WorkspaceProvider><App/><OpeningReveal/><TooltipLayer/></WorkspaceProvider></PreferencesProvider></ThemeProvider>);
+passShortcuts();
+createRoot(document.getElementById('root')).render(<ThemeProvider><PreferencesProvider><WorkspaceProvider>{framed ? <FramedApp/> : <App/>}<OpeningReveal/><TooltipLayer/></WorkspaceProvider></PreferencesProvider></ThemeProvider>);

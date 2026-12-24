@@ -12,6 +12,8 @@ import { whoami } from './network.mjs';
 
 const onlineMs = 30_000, checkMs = 20_000, chosenCookie = '__Host-dispatch-profile';
 const forProfile = new Set(['push', 'changes', 'erase', 'slot']), forRuns = new Set(['run', 'runs', 'command', 'diff', 'file']);
+export const visits = '/api/sync/there/';
+const closed = /^\/api\/(?:sync|host|keeper|door|devices|desktop)(?:\/|$)/;
 const bearer = req => /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
 const refused = 'This device has not been allowed to do that.';
 
@@ -97,7 +99,7 @@ export class Door {
     const has = item => device.access.includes(item), main = this.main();
     return {
       version: syncVersion, me: { id: device.id, name: device.name, access: device.access.filter(item => permissions.includes(item)) },
-      server: { name: this.device.name, staysOn: this.device.staysOn, account: this.device.account, runs: this.device.runs, ...(has('run') && main && await this.service(main).perform(device, 'describe', {})) },
+      server: { pages: true, name: this.device.name, staysOn: this.device.staysOn, account: this.device.account, runs: this.device.runs, ...(has('run') && main && await this.service(main).perform(device, 'describe', {})) },
       profiles: this.kept().filter(({ id }) => has(id)).map(({ id, name, detail }) => ({ id, name, detail })),
       ...(has('manage') && { asks: this.access.requests.list() }),
     };
@@ -189,6 +191,18 @@ export class Door {
     };
     if (!Object.hasOwn(actions, action)) throw new InputError('Not found', 404);
     return actions[action]();
+  }
+
+  // A device that may manage this one opens a chat's own page here. It gets what its screen here would show, and nothing about devices.
+  visit(req, res, url) {
+    if (req.headers.origin !== undefined) throw new InputError('Untrusted host or origin.', 403);
+    const device = this.grants.find(bearer(req)), path = url.pathname.slice(visits.length - 1);
+    if (!device) throw new InputError('This device is no longer connected. Connect it again.', 401);
+    this.need(device, 'manage');
+    if (!['GET', 'POST'].includes(req.method) || !path.startsWith('/api/') || closed.test(path)) throw new InputError('Not found', 404);
+    this.access.streams.set(res, device.id);
+    res.once('close', () => this.access?.streams.delete(res));
+    return { path: path + url.search, profile: this.homeOf(device, req.headers['x-dispatch-profile']) };
   }
 
   // Browsers never call this address, so a request that names an origin is refused.

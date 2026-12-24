@@ -32,6 +32,12 @@ export function setPreference(key, value) {
   return write;
 }
 
+// Another page of this app, such as the one around a chat's frame, changed a setting.
+globalThis.window?.addEventListener('storage', event => {
+  const key = Object.keys(preferenceSpecs).find(item => preferenceSpecs[item].cache === event.key), value = key && fromCache(key, event.newValue);
+  if (key && !pending.has(key) && !same(values[key], value ?? preferenceSpecs[key].default)) { values[key] = value ?? preferenceSpecs[key].default; emit(); }
+});
+
 // The first refresh after this change moves what this browser had saved to the server once, for anything the install never stored.
 export function receivePreferences(server) {
   if (!server?.values) return;

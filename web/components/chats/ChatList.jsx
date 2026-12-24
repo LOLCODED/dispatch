@@ -8,7 +8,8 @@ import { openProject, sharedChange, useChats } from '@/lib/chat-list';
 
 const undoMs = 8000;
 
-function useCurrentChat(rows, path, send) {
+// Opening a chat marks its reply as read.
+export function useCurrentChat(rows, path, send) {
   const id = path.match(/^\/(?:chat|runs|shared)\/([a-f0-9-]+)$/)?.[1];
   const current = id && rows.find(row => row.entry.chain.some(run => run.id === id));
   const unread = current?.fresh ? current.runId : null;

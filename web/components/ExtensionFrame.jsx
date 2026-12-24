@@ -1,3 +1,4 @@
+import { there } from '@/lib/there.mjs';
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useRef, useState } from 'react';
 import { ListControls, Pager, useListControls } from '@/components/ListControls';
@@ -124,6 +125,6 @@ export function ExtensionFrame({ view, scope, heading, fragment, onReference }) 
     </section>}
     <Problem>{error}</Problem>
     {result && <p role="status" className="extension-result">Ticket linked to a dispatch run. <Link href={`/runs/${result}`}>Open run</Link></p>}
-    <iframe ref={frame} title={view.title} sandbox="allow-scripts" allow="fullscreen" src={`${endpoint}?${context}` + (fragment || '')} onLoad={() => { endStreams(); sendList(); sendAppearance(); }}/>
+    <iframe ref={frame} title={view.title} sandbox="allow-scripts" allow="fullscreen" src={there(`${endpoint}?${context}`) + (fragment || '')} onLoad={() => { endStreams(); sendList(); sendAppearance(); }}/>
   </div>;
 }

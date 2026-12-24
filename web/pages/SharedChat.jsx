@@ -15,10 +15,11 @@ import { shortcutLabel, usePreferences } from '@/lib/preferences';
 import { usePreference } from '@/lib/server-preferences';
 import { useMediaQuery, useTiles } from '@/lib/tiles';
 import { useAction } from '@/lib/use-action';
+import { frameOf, leaveEvent } from '@/lib/there.mjs';
 import { api, Link, navigate } from '@/lib/workspace';
 
 function Composer({ id, latest, remotes }) {
-  const devices = useDevices(), { busy, error, perform } = useAction(), { keybinds } = usePreferences(), [input, setInput] = useState(''), [device, setDevice] = useState(() => serverOf(latest.device, devices));
+  const devices = useDevices(), { busy, error, perform } = useAction(), { keybinds } = usePreferences(), [input, setInput] = useState(''), [device, setDevice] = useState(() => new URLSearchParams(location.search).get('reply') === 'here' ? '' : serverOf(latest.device, devices));
   const server = devices.usable.find(item => item.origin === device), stays = server?.origin === serverOf(latest.device, devices);
   const send = event => {
     event.preventDefault();
@@ -99,8 +100,30 @@ function Opened({ chat, sent }) {
   </>;
 }
 
+// Exactly the page that device shows for this chat, because it is the same one.
+function ThereChat({ origin, run, title }) {
+  const [src] = useState(() => frameOf(origin, `/chat/${run}`));
+  useEffect(() => {
+    const leave = event => navigate(event.detail);
+    window.addEventListener(leaveEvent, leave);
+    return () => window.removeEventListener(leaveEvent, leave);
+  }, []);
+  return <main className="there-chat"><iframe title={title} src={src} allow="fullscreen; clipboard-write; microphone; gamepad; autoplay"/></main>;
+}
+
+// Where the chat has its own page now: the device it runs on, or the one that ran its latest turn. It stays once it is open.
+function useOwnPage({ chat, sent, devices }) {
+  const open = useRef(null), last = sent.at(-1), run = last ? last.progress?.run?.id : chat?.latest.id, origin = last ? last.origin : chat && serverOf(chat.latest.device, devices);
+  const server = devices.servers.find(item => item.origin === origin), ready = run && server?.online && server.pages && manages(server) && !last?.watch;
+  if (ready && open.current?.origin !== origin) open.current = { origin, run };
+  else if (server && !server.online || last && last.origin !== open.current?.origin) open.current = ready ? { origin, run } : null;
+  return open.current;
+}
+
 export function SharedChat({ id }) {
   const devices = useDevices(), { chat, problem } = useSharedChat(id, devices.copies.map(copy => copy.remote + copy.state).join()), ids = new Set([id, chat?.id, ...(chat?.turnIds ?? [])]), sent = devices.chats.filter(item => ids.has(item.id) || item.chat && ids.has(item.chat));
+  const own = useOwnPage({ chat, sent, devices }), replyHere = new URLSearchParams(location.search).get('reply') === 'here';
   if (!chat && !sent.length) return <main className="run-page"><Heading title={problem ? 'Chat not here yet' : 'Loading chat…'}/><Problem>{problem}</Problem></main>;
+  if (own && !replyHere) return <ThereChat key={own.origin} {...own} title={chat?.title ?? sent.at(-1).title}/>;
   return <main className="run-page"><Opened chat={chat} sent={sent}/></main>;
 }

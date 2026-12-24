@@ -14,6 +14,8 @@ const over = phase => ['done', 'failed'].includes(phase);
 export class Servers {
   known = new Map();
   others = [];
+  // What needs someone or is unread on the device that keeps this profile, by turn.
+  marks = {};
   constructor({ engine, sync, send, everyMs = intervalMs, path = serversPath(engine.dataDir) }) {
     Object.assign(this, { engine, sync, send, everyMs, path, delay: everyMs });
     const { db } = engine.store;
@@ -122,11 +124,12 @@ export class Servers {
   async follow(server) {
     const { origin } = server, shares = this.sync.sharesWith(origin), working = shares ? this.runs.own.views() : [], mine = this.rows().filter(row => row.origin === origin && row.state !== 'waiting');
     if (!mine.length && !shares) return this.seeOthers(origin, []);
-    const { chats } = await this.remote(server).call('runs', { profile: this.sync.identity.ensure().id, ids: mine.map(row => row.id), ...(shares && { working }) }), found = new Map(chats.map(view => [view.id, view]));
+    const { chats, marks = {} } = await this.remote(server).call('runs', { profile: this.sync.identity.ensure().id, ids: mine.map(row => row.id), ...(shares && { working }) }), found = new Map(chats.map(view => [view.id, view]));
     for (const row of mine) {
       if (row.state === 'stopping' && !await this.stopOn(row)) continue;
       if (found.has(row.id)) this.update(this.row(row.id), found.get(row.id));
     }
+    if (shares) this.marks = marks;
     const ids = new Set(mine.map(row => row.id));
     const views = chats.filter(view => !ids.has(view.id) && !over(view.phase)), before = this.others.filter(item => item.origin === origin);
     this.seeOthers(origin, views);

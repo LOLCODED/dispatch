@@ -1,7 +1,9 @@
+import { Readable } from 'node:stream';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { boardDouble } from './extension-double.mjs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -21,14 +23,16 @@ const codeHost = { id: 'forge', name: 'Forge', status: async () => ({ available:
 const host = new URL(origin).host, operator = 'Bearer test', desktop = { authorization: 'Basic ' + Buffer.from('desktop:test').toString('base64') };
 
 export function sendTo(server, state = {}) {
-  return (address, { method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
+  return (address, { method = 'GET', headers = {}, body, signal } = {}) => new Promise((resolve, reject) => {
     if (state.offline || !server.port) return reject(Object.assign(new Error('offline'), { cause: { code: 'ECONNREFUSED' } }));
     const url = new URL(address), req = request({ host: '127.0.0.1', port: server.port, path: url.pathname + url.search, method, headers: { ...headers, host } }, async res => {
+      if (url.pathname.startsWith('/api/sync/there/')) return resolve(new Response(Readable.toWeb(res), { status: res.statusCode, headers: Object.entries(res.headers).flatMap(([name, value]) => [value].flat().map(item => [name, item])) }));
       let text = ''; for await (const chunk of res) text += chunk;
       if (state.loseReply?.(url.pathname)) return reject(new Error('connection lost'));
       resolve({ ok: res.statusCode < 300, status: res.statusCode, json: async () => JSON.parse(text) });
     });
-    req.on('error', reject); req.end(body);
+    req.on('error', reject); signal?.addEventListener('abort', () => req.destroy());
+    if (body instanceof ReadableStream) Readable.fromWeb(body).pipe(req); else req.end(body);
   });
 }
 
@@ -89,13 +93,14 @@ export async function computer(t, server, name) {
 
 async function serve(dir, repo) {
   mkdirSync(join(dir, 'data'), { recursive: true });
-  const engine = new Engine({ dataDir: join(dir, 'data'), desktop: true }), live = new LiveService(engine, { adapter: workerDouble(answering('server', dir)), connectors: [codeHost] });
+  const engine = new Engine({ dataDir: join(dir, 'data'), desktop: true }), live = new LiveService(engine, { adapter: workerDouble(answering('server', dir)), connectors: [codeHost, boardDouble()] });
   if (repo && !live.projects.length) await live.saveProject({ repositoryPath: repo, baseBranch: 'main', confirmed: true, validation: [unitCheck], name: 'player' });
   const { port, server } = await listen(engine, { origin });
   process.on('message', async message => {
     if (message.list) return process.send({ runs: engine.runs.map(({ id, status, access, input, sessionId }) => ({ id, status, access, input, sessionId })) });
     if (message.ask) { const run = await live.create({ input: message.ask, kind: 'answer', projectId: message.project ? live.projects[0].id : 'auto' }, { director: true, conversational: true }); return process.send({ id: run.id }); }
     if (message.show) { const run = engine.get(message.show); const { id } = await live.shown.keep(run, { html: message.html, caption: 'Pick one' }); return process.send({ id }); }
+    if (message.panels) { live.setConnector(live.projects[0].id, { sample: { enabled: true } }); return process.send({ on: true }); }
     if (message.chats) return process.send({ chats: server.devices.servers.chats() });
     await live.settingsRegistry.set(message.key, message.value);
     process.send({ saved: true });

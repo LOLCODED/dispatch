@@ -1,3 +1,4 @@
+import { there } from '@/lib/there.mjs';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { frameTokens } from '@/lib/frame-appearance';
 import { useTheme } from '@/lib/theme';
@@ -31,5 +32,5 @@ export function WidgetFrame({ widget, preview = false, onChat }) {
   const refreshOwn = useEffectEvent(() => refresh(read => read.own)), refreshTimed = useEffectEvent(() => { if (!document.hidden) refresh(read => read.timed); });
   useEffect(() => { refreshOwn(); }, [runs]);
   useEffect(() => { const timer = setInterval(() => refreshTimed(), timedRefreshMs); return () => clearInterval(timer); }, []);
-  return <iframe ref={frame} className="widget-frame" title={widget.title} data-ready={ready} sandbox="allow-scripts" src={`${endpoint}?v=${encodeURIComponent(widget.updatedAt)}`}/>;
+  return <iframe ref={frame} className="widget-frame" title={widget.title} data-ready={ready} sandbox="allow-scripts" src={there(`${endpoint}?v=${encodeURIComponent(widget.updatedAt)}`)}/>;
 }

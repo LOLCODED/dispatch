@@ -6,6 +6,8 @@ import { shareable, turnBody } from '../sync/collect.mjs';
 import { providerName } from '../providers.mjs';
 import { widgetRequest } from '../widget-layout.mjs';
 import { addWithoutCommands } from './local-copies.mjs';
+import { boardEntries, isLanding } from '../board-state.mjs';
+import { isFresh, needsYou } from '../chat-projects.mjs';
 import { OwnChats, Visitors } from './own-chats.mjs';
 import { cloneRepository, validPlace } from './repositories.mjs';
 import { runView } from './run-view.mjs';
@@ -237,6 +239,13 @@ export class HostRuns {
     const rows = new Map([...wanted, ...open].filter(row => this.visible(device, row, profile)).map(row => [row.id, row]));
     if (stores) this.visitors.put(device, working);
     return [...await Promise.all([...rows.values()].map(row => this.view(row))), ...(stores ? [...this.own.views(), ...this.visitors.list(device.id)] : [])];
+  }
+
+  // Which of this profile's chats need someone or have a reply nobody read, by their latest turn, as the list here shows them.
+  marks(device, profile) {
+    if (!this.stores(device, profile)) return {};
+    const { board } = this.engine.store.state, entries = boardEntries({ runs: this.sync.summaries(), board }).filter(entry => entry.latest && !isLanding(entry));
+    return Object.fromEntries(entries.map(entry => [entry.latest.id, needsYou(entry) ? 'needs' : isFresh(entry, board?.seenFrom) ? 'fresh' : null]).filter(([, mark]) => mark).slice(-500));
   }
 
   async view(row) {

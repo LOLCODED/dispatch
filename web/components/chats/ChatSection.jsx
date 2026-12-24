@@ -58,7 +58,7 @@ export function ChatSection({ section, projects, currentKey, filtering, update }
   const { away } = useDevices(), placed = section.elsewhere && away.find(item => item.name === section.name);
   const closed = collapsed && !filtering, project = Boolean(section.projectIds);
   const kept = section.chats.filter((chat, index) => filtering || index < limit || chat.needs || chat.working || chat.key === currentKey);
-  const hidden = section.chats.length - kept.length, chips = !project || section.ticket || section.repositories.length > 1 || !section.projectIds.length;
+  const hidden = section.chats.length - kept.length, chips = !section.elsewhere && (!project || section.ticket || section.repositories.length > 1 || !section.projectIds.length);
   return <section className="chat-section" aria-label={section.name}>
     <header {...(project && !renaming ? dragProps(section, projects) : {})}>
       {renaming ? <NameField initial={section.name} label="Project name" onSave={name => updateProject(section.id, { name })} onClose={() => rename(false)}/> : <>

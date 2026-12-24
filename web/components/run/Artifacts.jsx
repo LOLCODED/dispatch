@@ -1,3 +1,4 @@
+import { there } from '@/lib/there.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronLeft, ChevronRight, Download, FileArchive, MessageSquarePlus, SquareDashedMousePointer, Undo2, X } from 'lucide-react';
@@ -8,7 +9,7 @@ import { percentBox } from '@/lib/page-edit.mjs';
 
 export const referenceType = 'application/x-dispatch-reference';
 
-export const artifactUrl = (runId, artifact) => `/api/runs/${runId}/artifacts/${artifact.id}`;
+export const artifactUrl = (runId, artifact) => there(`/api/runs/${runId}/artifacts/${artifact.id}`);
 export const isImage = artifact => artifact.mimeType?.startsWith('image/');
 export const pointerLabel = ({ action, x, y }) => `${action.replace(/_/g, ' ')} at ${x}, ${y}`;
 export const artifactReference = artifact => `Screenshot: ${artifact.name} (${artifact.check ?? 'evidence'}, attempt ${artifact.attempt ?? 1})`;

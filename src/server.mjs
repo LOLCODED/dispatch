@@ -27,7 +27,8 @@ import { ConnectorStorage } from './connectors/storage.mjs';
 import { connectionStates, setupStep } from './connectors/setup.mjs';
 import { providerStates, withUserPrograms } from './provider-setup.mjs';
 import { hostSetup } from './devices/host-setup.mjs';
-import { Door, DoorLink } from './devices/door.mjs';
+import { Door, DoorLink, visits } from './devices/door.mjs';
+import { thereRoute } from './devices/there.mjs';
 import { LocalCopies } from './devices/local-copies.mjs';
 import { Library, libraryRoute } from './library/library.mjs';
 import { LocalServices } from './devices/local-services.mjs';
@@ -230,7 +231,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (![authority, `localhost:${serverPort(res)}`, ...(front ? [req.headers.host] : [])].includes(req.headers.host)) throw new InputError('Untrusted host', 403);
       if (req.headers.origin && !(front ? [door.access.origin.origin] : [`http://${authority}`, `http://localhost:${serverPort(res)}`]).includes(req.headers.origin)) throw new InputError('Untrusted origin', 403);
       if (door?.stopped) throw new InputError(`${thisDevice.name} is stopping.`, 503);
-      const url = new URL(req.url, `http://${authority}`), path = url.pathname;
+      let url = new URL(req.url, `http://${authority}`), path = url.pathname;
       if (desktop) {
         const inside = path.match(/^\/api\/(host|keeper|door)\/([a-z]+)$/);
         if (inside) {
@@ -274,15 +275,18 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           if (accepted.queued) wakeOnEvent();
           return json(res, 202, accepted);
         }
-        if (front && path.startsWith('/api/sync/')) return json(res, 200, await door.handle(req, url, jsonBody));
+        const visit = front && path.startsWith(visits) ? door.visit(req, res, url) : null;
+        if (visit) { req.url = visit.path; url = new URL(visit.path, `http://${authority}`); path = url.pathname; }
+        else if (front && path.startsWith('/api/sync/')) return json(res, 200, await door.handle(req, url, jsonBody));
         if (front) {
-          if (!await door.access.authorize(req, res, path)) return;
+          if (!visit && !await door.access.authorize(req, res, path)) return;
           if (path === '/api/devices/open' && req.method === 'POST') { const { id } = await jsonBody(req); door.choose(res, id); return json(res, 200, { id }); }
-          const shown = door.screenOf(req);
+          const shown = visit?.profile ?? door.screenOf(req);
           if (shown !== primaryId) return await door.relay(shown, req, res);
         } else if (req.headers.authorization !== 'Basic '+Buffer.from('desktop:'+desktop.token).toString('base64')) {
           res.writeHead(401,{'WWW-Authenticate':'Basic realm="dispatch"'}); res.end(); return;
         }
+        if (await thereRoute(devices.servers, req, res, url)) return;
         const away = front || req.headers['x-dispatch-away'] === '1';
         if (away && (path === '/api/desktop/quit' || path === '/api/folders/pick' || /^\/api\/runs\/[a-f0-9-]+\/open$/.test(path))) throw new InputError('Do this on the device itself. Use the folder browser to select a path on it.', 403);
         if (path === '/api/shared' || path.startsWith('/api/shared/')) { const result = await sharedRoute({ sync, live }, req, path, jsonBody); if (result) return json(res, ...result); }
@@ -585,7 +589,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       }
       if (devices && await remoteFileRoute(devices, req, res, url, path)) return;
       if (await evidenceRoute({ live, engine, viewRun, traceViewer }, req, res, url, path)) return;
-      const clientRoute = (desktop && /^\/(?:director|library|sessions|activity|workflows|chats|(?:projects|shared)\/[a-f0-9-]+)$/.test(path)) || /^\/(?:welcome|setup(?:\/keyboard|\/integrations|\/profiles|\/devices)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
+      const clientRoute = (desktop && /^\/(?:director|library|sessions|activity|workflows|chats|(?:projects|shared)\/[a-f0-9-]+|there\/[a-z0-9.-]+(?::\d+)?\/(?:sessions|(?:chat|runs)\/[a-f0-9-]+))$/.test(path)) || /^\/(?:welcome|setup(?:\/keyboard|\/integrations|\/profiles|\/devices)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
       const clientAsset = /^\/assets\/[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(path);
       if (req.method === 'GET' && (clientRoute || clientAsset)) {
         const name = clientRoute ? 'index.html' : path, content = appAssets.get(name);

@@ -300,7 +300,7 @@ export class SyncService {
     const threads = this.threads().threads.map(({ latest, ...thread }) => ({ ...thread, latest: { ...latest, here: latest.device === this.device.id } }));
     if (!this.active) return { ...this.status(), ...(threads.length && { threads }) };
     const stored = this.identity.current?.name ?? null;
-    return { ...this.status(), threads, repositories: this.placedRepositories(), stored, device: this.device.id, openOn: this.peers?.openOn ?? [], workflows: this.workflows ?? [] };
+    return { ...this.status(), threads, repositories: this.placedRepositories(), ...(this.config && { marks: this.servers?.marks }), stored, device: this.device.id, openOn: this.peers?.openOn ?? [], workflows: this.workflows ?? [] };
   }
 
   placeName(id) {
