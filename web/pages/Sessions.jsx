@@ -115,10 +115,11 @@ function SessionDesk({ workspace, embedded, detached, tabId }) {
   // sessions and saved terminal descriptors, preserving the remaining splits.
   const items = [...state.sessions, ...missing];
   const byId = new Map(items.map(s => [s.id, s]));
-  const kept = prune(layout.groups, id => byId.has(id)), loose = detached || tabId ? [] : state.sessions.filter(({ id }) => !openIds.has(id)).map(({ id }) => single(id));
+  const kept = prune(layout.groups, id => byId.has(id)), mine = params.get('tab');
+  const loose = detached ? [] : state.sessions.filter(({ id }) => !openIds.has(id) && (!tabId || id === mine)).map(({ id }) => single(id));
   const groups = named([...kept, ...loose], id => byId.get(id));
   const { current: own } = adoptLayout(layout, { groups });
-  const active = groups.find(g => g.focus === own) ?? (tabId ? undefined : groups.at(-1));
+  const active = groups.find(g => g.focus === own) ?? (tabId ? groups.find(g => leaves(g.tree).includes(mine)) : groups.at(-1));
   const current = active?.focus, panes = active ? leaves(active.tree) : [];
   const inWindow = Boolean(detached || tabId), strip = tabId ? groups.filter(g => g === active) : groups, away = !inWindow && panes.some(id => popped.has(id));
   usePoppedOut(inWindow ? panes : []);
@@ -127,7 +128,7 @@ function SessionDesk({ workspace, embedded, detached, tabId }) {
   useEffect(() => { if (popped.size) follow(true); }, [popped.size]);
   useEffect(() => { if (!detached && follows && shared?.groups) update(here => adoptLayout(here, shared)); }, [shared, follows]);
   useEffect(() => {
-    if (tabId && active) { opened.current = true; if (!panes.includes(params.get('tab'))) history.replaceState(null, '', `/sessions?tab=${current}&in=${key}`); }
+    if (tabId && active) { opened.current = true; if (!panes.includes(mine)) history.replaceState(null, '', `/sessions?tab=${current}&in=${key}`); }
     else if (opened.current) window.close();
   }, [current, Boolean(active)]);
   const matches = filterSort(items, { query: controls.query, compare: controls.compare,

@@ -8,7 +8,8 @@ import { processAlive as alive } from '../../src/process-identity.mjs';
 import { runningEndpoint } from './service.mjs';
 
 const data = mkdtempSync(join(tmpdir(), 'dispatch-smoke-')), shots = process.argv[2];
-const app = await _electron.launch({ args: [import.meta.dirname], env: { ...process.env, DISPATCH_DESKTOP_DATA: data } });
+const { DISPLAY: _x11, WAYLAND_DISPLAY: _wayland, ...hidden } = process.env;
+const app = await _electron.launch({ args: ['--ozone-platform=headless', import.meta.dirname], env: { ...hidden, DISPATCH_DESKTOP_DATA: data } });
 const electronProcess = app.process(), services = new Set(), limitMs = 60000;
 app.context().setDefaultTimeout(8000);
 

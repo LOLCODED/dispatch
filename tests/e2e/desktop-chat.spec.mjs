@@ -1116,6 +1116,22 @@ test('A tab or a panel dragged out of the window opens in its own, and closes wi
   await expect(page.getByRole('application')).toHaveAccessibleName('shell terminal');
 });
 
+test('A popped out tab stays open while the main window is still saving it', { tag: '@ui' }, async ({ page, context, request }) => {
+  const { state, tab } = await poppable(page, context, request), groups = state.preferences.values['desktop.sessions'].all.groups;
+  state.preferences.values['desktop.sessions'].all.groups = groups.slice(0, 1);
+  let arrive; const slow = new Promise(resolve => { arrive = resolve; });
+  await context.route('/api/settings', async route => { await slow; await route.fallback(); });
+  await page.goto('/'); await page.getByRole('link', { name: 'CLI', exact: true }).click();
+  await tab('Notes').locator('button').first().click();
+  const [popup] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Pop out this tab' }).click()]);
+  await expect(popup.getByRole('application')).toHaveAccessibleName('codex terminal');
+  for (let polls = 0; polls < 2; polls++) await popup.waitForResponse('/api/workspace');
+  await expect(popup.getByRole('application')).toHaveAccessibleName('codex terminal');
+  arrive();
+  await expect.poll(() => state.preferences.values['desktop.sessions'].all.groups.length).toBe(2);
+  await expect(popup.getByRole('application')).toHaveAccessibleName('codex terminal');
+});
+
 test('AFK and effort are chosen in the message box and sent with the message', { tag: '@ui' }, async ({ page, request }) => {
   const state = await desktop(page, request), sent = [], levels = ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode'].map(reasoningEffort => ({ reasoningEffort }));
   state.modelCatalog = { models: [{ provider: 'claude', model: 'opus', displayName: 'Opus', supportedReasoningEfforts: levels }] };
