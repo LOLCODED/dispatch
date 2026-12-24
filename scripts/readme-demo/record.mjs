@@ -1,10 +1,12 @@
+import './clean-home.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import { startWorld, tickets } from './world.mjs';
-import { client, seed } from './seed.mjs';
+import { client, seed, signIn } from './seed.mjs';
+import { takeStills } from './stills.mjs';
 
 const assets = resolve(import.meta.dirname, '../../docs/assets');
 
@@ -35,9 +37,9 @@ function toGif(video, out, startSeconds) {
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', startSeconds.toFixed(2), '-i', video, '-vf', filter, '-loop', '0', out]);
 }
 
-async function capture(browser, name, viewport, scene) {
+async function capture(browser, name, viewport, httpCredentials, scene) {
   const dir = mkdtempSync(join(tmpdir(), 'dispatch-readme-video-'));
-  const context = await browser.newContext({ viewport, recordVideo: { dir, size: viewport } });
+  const context = await browser.newContext({ viewport, httpCredentials, recordVideo: { dir, size: viewport } });
   await context.addInitScript(cursorScript);
   const opened = Date.now(), page = await context.newPage();
   let started = opened;
@@ -50,35 +52,13 @@ async function capture(browser, name, viewport, scene) {
 }
 
 const scenes = {
-  'dispatch-tasks': { viewport: { width: 1200, height: 980 }, scene: tasksScene },
-  'dispatch-review': { viewport: { width: 1200, height: 860 }, scene: reviewScene },
-  'dispatch-live-browser': { viewport: { width: 1200, height: 760 }, scene: liveBrowserScene },
+  'dispatch-review': { viewport: { width: 1280, height: 860 }, scene: reviewScene },
+  'dispatch-live-browser': { viewport: { width: 1280, height: 760 }, scene: liveBrowserScene },
+  'dispatch-guide': { viewport: { width: 1280, height: 860 }, scene: guideScene },
 };
 
-async function tasksScene(page, begin, { url }) {
-  await page.goto(url);
-  await page.getByRole('button', { name: /^Tasks/ }).first().waitFor();
-  begin();
-  await page.waitForTimeout(600);
-  await glide(page, page.getByRole('button', { name: /^Tasks/ }).first());
-  await page.waitForTimeout(1600);
-  for (const folder of ['Launch', 'Ideas']) {
-    await glide(page, page.getByRole('button', { name: /All tasks|Launch|Ideas/ }).first());
-    await page.waitForTimeout(500);
-    await glide(page, page.getByRole('menuitem', { name: folder }));
-    await page.waitForTimeout(1500);
-  }
-  await glide(page, page.getByRole('button', { name: /Ideas/ }).first());
-  await glide(page, page.getByRole('menuitem', { name: 'All tasks' }));
-  await page.waitForTimeout(900);
-  await glide(page, page.getByRole('button', { name: 'Starred todos first' }));
-  await page.waitForTimeout(1800);
-  await glide(page, page.getByRole('button', { name: /completed/ }).last());
-  await page.waitForTimeout(1500);
-}
-
 async function reviewScene(page, begin, { url, review }) {
-  await page.goto(`${url}/runs/${review.id}`);
+  await page.goto(`${url}/chat/${review.id}`);
   await page.getByRole('button', { name: 'Try it yourself' }).waitFor();
   begin();
   await page.waitForTimeout(1200);
@@ -103,23 +83,50 @@ async function reviewScene(page, begin, { url, review }) {
   await page.waitForTimeout(2000);
 }
 
-async function liveBrowserScene(page, begin, { url, project }) {
-  const api = client(url);
+async function liveBrowserScene(page, begin, { url, token, project }) {
+  const api = client(url, token);
+  await api.call('/api/models/refresh', {});
   await api.call('/api/concurrency', { concurrency: 4 });
   const run = await api.start(project.id, tickets.count);
-  await page.goto(`${url}/runs/${run.id}`);
+  await page.goto(`${url}/chat/${run.id}`);
+  await page.getByRole('heading', { name: tickets.count }).waitFor();
   begin();
   await api.until(run.id, current => ['ready', 'failed', 'blocked'].includes(current.status));
   await page.waitForTimeout(2500);
 }
 
+async function guideScene(page, begin, { url, token, project }) {
+  const api = client(url, token);
+  await api.call('/api/models/refresh', {});
+  await api.call('/api/concurrency', { concurrency: 4 });
+  const run = await api.chat(project.id, tickets.guide);
+  await api.until(run.id, current => ['ready', 'failed', 'blocked'].includes(current.status));
+  await page.goto(`${url}/chat/${run.id}`);
+  const card = page.getByRole('article', { name: 'Export your orders' }).last();
+  await card.waitFor();
+  begin();
+  await page.waitForTimeout(1200);
+  await glide(page, card.getByRole('button', { name: 'Export your orders' }).first());
+  const guide = page.getByRole('region', { name: 'Export your orders' }).locator('iframe').contentFrame(), screen = guide.frameLocator('.stage iframe');
+  await screen.locator('#dispatch-spot b').waitFor();
+  await page.waitForTimeout(1600);
+  await glide(page, screen.getByLabel('Status'), { click: false });
+  await screen.getByLabel('Status').selectOption('Shipped');
+  await page.waitForTimeout(1300);
+  await glide(page, screen.getByRole('button', { name: 'Export' }));
+  await page.waitForTimeout(1300);
+  await glide(page, screen.getByRole('button', { name: 'Download' }));
+  await page.waitForTimeout(1500);
+}
+
 const world = await startWorld();
 const browser = await chromium.launch();
 try {
-  const context = { ...world, ...await seed(world.url, world.project) };
+  const context = { ...world, ...await seed(world) };
   const chosen = process.argv.slice(2);
+  if (!chosen.length || chosen.includes('stills')) await takeStills(browser, world, assets);
   for (const [name, { viewport, scene }] of Object.entries(scenes)) {
-    if (!chosen.length || chosen.includes(name)) await capture(browser, name, viewport, (page, begin) => scene(page, begin, context));
+    if (!chosen.length || chosen.includes(name)) await capture(browser, name, viewport, signIn(world.token), (page, begin) => scene(page, begin, context));
   }
 } finally {
   await browser.close();

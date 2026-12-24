@@ -47,6 +47,17 @@ async function conversation(page, request, count) {
   return { state, terminal, screens, draft, launches, input, directories };
 }
 
+test('a terminal column is as wide as the letters drawn in it', { tag: '@ui' }, async ({ page, request }) => {
+  const { terminal, screens } = await conversation(page, request, 1);
+  await terminal.click();
+  await expect(screens).toContainText('Client %');
+  const { column, letter } = await screens.evaluate(screen => {
+    const text = screen.querySelector('span');
+    return { column: screen.querySelector('i').getBoundingClientRect().width, letter: text.getBoundingClientRect().width / text.textContent.length };
+  });
+  expect(Math.abs(column - letter)).toBeLessThan(0.1);
+});
+
 test('Chat opens one independent shell, hides it, reconnects and follows a turn without replay', { tag: '@ui' }, async ({ page, request }) => {
   const { state, terminal, screens, draft, launches } = await conversation(page, request, 1);
   await draft.fill('Verify both folders');

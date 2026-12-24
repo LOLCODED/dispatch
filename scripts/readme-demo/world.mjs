@@ -1,11 +1,15 @@
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { root } from '../../src/app-assets.mjs';
+import { ThisDevice } from '../../src/devices/this-device.mjs';
 import { Engine } from '../../src/engine.mjs';
 import { LiveService } from '../../src/live.mjs';
 import { git } from '../../src/local-tools.mjs';
 import { createServer } from '../../src/server.mjs';
+import { guideHtml } from '../../tests/e2e/guide-double.mjs';
 import { baseFiles, filterFiles } from './todo-app.mjs';
 
 export const tickets = {
@@ -19,6 +23,7 @@ export const tickets = {
   clear: 'Add a Clear completed button',
   reorder: 'Drag to reorder todos',
   dark: 'Dark mode that follows the system setting',
+  guide: 'Write a guide for the person who asked for the order export',
 };
 
 const writeFiles = (root, files) => {
@@ -52,13 +57,13 @@ async function reviewFilters(options) {
   const page = await tools.call('dispatch_browser_snapshot');
   await tools.call('dispatch_browser_click', { ref: tools.ref(page, /button "Done" \[ref=(e\d+)\]/) });
   const doneOnly = await tools.shot();
-  const answer = await tools.call('dispatch_browser_review', {
+  await tools.call('dispatch_browser_review', {
     assessment: 'Filters sit in the footer beside the count, matching the existing spacing. Active and Done update the list without a reload; the count still shows every todo left.',
     steps: 'Add a todo, tick it, then switch between All, Active and Done.',
     screenshots: [{ id: all, caption: 'All todos' }, { id: doneOnly, caption: 'Done filter' }],
     appPath: '/',
   });
-  return done(`Added All / Active / Done filters. Operator feedback: ${answer.content[0].text}`, 31200, 3400);
+  return done('The todo list now has All, Active and Done filters in its footer.', 31200, 3400);
 }
 
 async function showCount(options) {
@@ -74,6 +79,14 @@ async function showCount(options) {
   return done('The footer already counts todos left; ticking one updates it. Added a test for the count.', 22800, 1800);
 }
 
+async function writeGuide({ tools }) {
+  const call = async args => { const result = await tools.call('dispatch_guide', { wants: 'document', asked: tickets.guide, ...args }); if (result.isError) throw new Error(result.content[0].text); };
+  await call({});
+  await call({ title: 'Export your orders', html: guideHtml, preview: true });
+  await call({ title: 'Export your orders', html: guideHtml });
+  return done('The guide is ready to send. It walks through the export in three clicks, on a copy of the screen.', 14200, 2600);
+}
+
 async function waitForAbort(options) {
   options.onProgress?.('Adding localStorage load and save to public/app.mjs');
   await new Promise(resolve => options.signal.addEventListener('abort', resolve, { once: true }));
@@ -83,6 +96,7 @@ async function waitForAbort(options) {
 const behaviors = [
   [tickets.filters, reviewFilters],
   [tickets.count, showCount],
+  [tickets.guide, writeGuide],
   [tickets.storage, waitForAbort],
   [tickets.shortcut, waitForAbort],
   [tickets.sort, () => ({ outcome: 'blocked', sessionId: 'demo-session', summary: 'DISPATCH_BLOCKED: What should "important" mean?\n1. Starred todos first (Recommended) — adds a star toggle to each row\n2. Oldest todos first — no new controls', usage: usage(9100, 600) })],
@@ -98,11 +112,14 @@ export const agentDouble = {
   models: async () => ({ available: true, message: 'Demo catalog', models: [{ model: 'gpt-5.5-codex', displayName: 'GPT-5.5 Codex', isDefault: true, defaultReasoningEffort: 'medium', supportedReasoningEfforts: [{ reasoningEffort: 'medium' }] }] }),
   run: async options => {
     options.onSession('demo-session');
-    if (options.readOnly) return done('{"approved":true,"findings":[]}', 6000, 200);
     const behavior = behaviors.find(([ticket]) => options.prompt.includes(ticket))?.[1];
+    if (options.readOnly && behavior !== writeGuide) return done('{"approved":true,"findings":[]}', 6000, 200);
     return behavior ? behavior(options) : done('Done.');
   },
 };
+
+// Claude Code can use dispatch's tools in a read-only chat, which is what writing a guide there needs.
+const claudeDouble = { ...agentDouble, contract: { ...agentDouble.contract, readOnlyTools: true }, models: async () => ({ available: true, message: 'Demo catalog', models: [{ model: 'opus', displayName: 'Opus', isDefault: true, supportedReasoningEfforts: [] }] }) };
 
 async function todoRepository(dataDir) {
   const repo = join(dataDir, 'todo-app');
@@ -114,11 +131,14 @@ async function todoRepository(dataDir) {
 
 export async function startWorld(port = 0) {
   const dataDir = mkdtempSync(join(tmpdir(), 'dispatch-readme-demo-'));
-  const engine = new Engine({ dataDir });
+  new ThisDevice(dataDir).update({ name: 'Work laptop' });
+  const engine = new Engine({ dataDir, desktop: true }), token = randomBytes(16).toString('hex');
   const live = new LiveService(engine, { adapter: agentDouble });
+  live.providers.adapters.claude = claudeDouble;
+  live.providers.setEnabled('claude', true);
   const project = await live.saveProject({ name: 'todo-app', repositoryPath: await todoRepository(dataDir), baseBranch: 'main', confirmed: true, validation: [{ id: 'test', command: process.execPath, args: ['--test'] }], browser: { enabled: true, headed: false }, memory: false });
-  const server = createServer(engine);
+  const server = createServer(engine, { desktop: { token, resources: join(root, '.dispatch-build/target/release') } });
   await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
   const stop = async () => { server.close(); await engine.shutdown(); rmSync(dataDir, { recursive: true, force: true }); };
-  return { url: `http://127.0.0.1:${server.address().port}`, project, engine, stop };
+  return { url: `http://127.0.0.1:${server.address().port}`, project, engine, token, stop };
 }

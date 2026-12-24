@@ -4,95 +4,23 @@
 
 [![dispatch checks](https://github.com/LOLCODED/dispatch/actions/workflows/ci.yml/badge.svg)](https://github.com/LOLCODED/dispatch/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**Bring your own agent. dispatch keeps track of the work, asks you the questions that matter, and hands you a live app to test.**
+**One window for the coding agents you already use. Hand them work, answer the questions that matter, and try the result before you keep it.**
 
-dispatch is a local task desk for the coding CLIs you already use: Codex, Claude Code, Cursor, OpenCode, pi, or a local model through Ollama. Hand it your tasks, and each one gets its own Git worktree, your real checks, and a place on one board, from Todo to Completed. When the agent needs you, you get a short question with screenshots and the running app, right in dispatch.
+Codex · Claude Code · Cursor · OpenCode · pi · local models
 
-It is not another agent. It has no agent loop of its own and calls no model API. It runs the CLI you picked and keeps each task on track. Everything runs locally, and nothing leaves your machine unless you turn it on.
+[Quick start](#quick-start) · [What you get](#what-you-get) · [Is it safe?](#what-agents-can-reach) · [Status](#status) · [Docs](#docs)
 
-![A task needs a decision: the agent's screenshots of a todo app, "Try it yourself" opens the running app inside dispatch, a todo is added and filtered, then "Looks good" sends the run on to its checks](docs/assets/dispatch-review.gif)
+![An agent asks for a decision in dispatch: it shows screenshots of a todo app, "Try it yourself" opens the running app inside the chat, a todo is added and filtered, then "Looks good" sends the work on to its checks](docs/assets/dispatch-review.gif)
 
 </div>
 
-## One place for all of it
+dispatch is a free, open source app for macOS and Linux. Each change gets its own Git worktree, your real checks run on the result, and when the agent needs you, you get a short question with the running app next to it.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dispatch-home-dark.png">
-  <img src="docs/assets/dispatch-home-light.png" alt="dispatch's Home with example data: chats grouped by project in the sidebar, a message box, and widgets for what needs you, what is running, what is ready for review, provider usage and workflows">
-</picture>
-
-Version 2 is a desktop app for macOS and Linux that replaces a pile of terminals with one window:
-
-- **Chats, grouped by themselves.** A project is a name and any number of repositories. dispatch suggests one when a chat spans several, or when chats share a ticket.
-- **A Home you shape by asking.** Type `/widget provider usage` and an agent builds it from what dispatch knows: plan limits, tokens, chats, pull requests, repositories and your connectors. You approve what it reads.
-- **Profiles and devices.** A profile is what you work on, a device is where it runs. Keep a profile on your own [server](docs/HOSTING.md), open it from any computer or phone, and let chats keep running there when you close the laptop.
-- **Real terminals and workflows.** Split terminals beside a chat, and run checks and briefings on a schedule.
-
-Setup takes a few short steps, for a first computer, one that joins others, or a server. See [the desktop guide](docs/DESKTOP.md).
-
-dispatch also runs in the browser as a single local service, with its own data and the task board shown below. The app shows the same work as one list under **Work**.
-
-## Why dispatch
-
-I tried other harnesses and didn't stick with them. I wasn't looking for a Claude Code or Codex replacement, and I didn't want a giant agentic workflow with manager agents. I wanted something stable that I could hand tasks to, let the agents work them out, and get back two things: relevant questions, and a real playground to test the result in.
-
-dispatch is the first time I've felt like I run a team instead of babysitting one. I steer, the agents do the work, and I'm not juggling browser tabs, terminals and context to keep up.
-
-## Bring your own agent
-
-dispatch sits around your agent, not in place of it.
-
-- **Your CLI, as it is.** Codex is on by default. Claude Code, Cursor, OpenCode and pi are opt-in per provider. Each keeps its own login, sandbox and session. dispatch copies no credentials.
-- **Local models too.** Point Claude Code, OpenCode or pi at Ollama, LM Studio, llama.cpp or vLLM. The agent loop is still the CLI's, so a local model gets the same worktree, checks and questions.
-- **Continue after a usage limit.** When Claude Code or Codex reports a usage limit that stops a change, review the task and choose to retry or continue in the same worktree with another enabled provider.
-- **No agent loop here.** dispatch never prompts a model to route, plan or manage. Which checks run comes from the diff, and repairs and follow-ups go back to the same CLI session.
-
-## Task tracking that keeps up with you
-
-![The task board for a todo app: Needs decision, Active, Queued, Ready for review and Todo groups, filtered by nested folders, a question answered from the list, and the completed task revealed](docs/assets/dispatch-tasks.gif)
-
-Every task lives on one board, grouped by where it stands: **Needs decision**, **Active**, **Queued**, **Ready for review**, **Todo** and **Completed**. Grouping comes from run status; no model decides it.
-
-- **Folders** nest up to five deep and filter the board without moving any work.
-- **Answer from the list.** Questions show their options inline. Pick one and the agent continues in the same session.
-- **Pause, resume, archive, mark done.** Save ideas as Todo with `/todo` or `dispatch add "…"` from any terminal, and start them when you're ready.
-- **Know when you're needed.** The tab title counts what needs you, with an optional ping when a question or result arrives.
-
-Connectors can contribute workspace views and tiles inside a run. A tracker view can send a ticket to the existing intake queue and link back to its run. Repository settings govern what the view can read or change.
-
-## Questions you can actually test
-
-When the agent works on a UI, it can stop and ask for your call with evidence attached:
-
-- **Screenshots** it took of its own work, with captions, its assessment, and what to try.
-- **Try it yourself** puts the running worktree app inside the question, so you can click through the change before answering.
-- **Open app in a new tab** when you want the full window or your own devtools.
-- **Choose between designs.** The agent can build two to four variants and ask which one to keep, with a screenshot of each.
-
-Your answer goes back to the same session. "Looks good" sends the run on to its checks, and "Needs changes" takes a written note or your own screenshots.
-
-![The agent drives the todo app in the dispatch browser: the live stage shows each step with a caption, then checks pass and the result is ready for review](docs/assets/dispatch-live-browser.gif)
-
-While it works, you can watch the agent's browser live inside the run, step by step. Afterwards the Timeline replays every action with its screenshot, plus check videos and Playwright traces.
-
-When a change is ready, **Walkthrough** opens with what changed, the tested revision, and the recorded checks. It shows behavior examples from checks on the tested tree, any verification still open, and the files in the saved change. When a browser check captured both revisions, it shows before and after. Download a standalone HTML copy to share. The run keeps the available pull request and landing actions together, and **Ask for changes** opens Chat for written feedback.
-
-## Every result is checked
-
-- **Isolated worktrees.** Every task gets its own branch from a freshly fetched base. Your checkout is never touched. A folder without Git works too: the agent edits it in place and dispatch still checks the exact tree it produced.
-- **Checks decide "done", not the model.** Your tests, lint and build run against the exact tree the agent produced. The diff decides which checks run: a docs tweak skips your e2e suite.
-- **Behavior verification by default.** The implementation owner exercises the change and a nearby regression using the repository’s approved checks and fixtures. Walkthrough shows recorded results and available screenshots. Repositories can opt out in Extras.
-- **One repair, same session.** A failing check goes back to the agent that wrote the code, with bounded failure output.
-- **Delivery when you want it.** Land tasks onto a branch, or push and open a draft PR with `gh`. Every outside write is off until you turn it on for a repository.
-- **Honest numbers.** Provider-reported tokens and per-phase timings for every run. Unknown stays unknown.
+It is not another agent. It runs the CLIs you picked, with the logins they already have, and calls no model API itself.
 
 ## Quick start
 
-Requires macOS or Linux, Node.js 24+, Git, and at least one agent CLI you already use (Codex, Claude Code, Cursor, OpenCode or pi). dispatch never asks you to sign in; each CLI keeps its own login.
-
-### The desktop app
-
-Building it also needs Cargo, and Swift on macOS.
+You need macOS or Linux, Node.js 24+, Git, Cargo (and Swift on macOS), and at least one agent CLI you are signed in to.
 
 ```sh
 git clone https://github.com/LOLCODED/dispatch.git
@@ -102,9 +30,107 @@ npm run desktop                   # build and open the app
 npm run desktop:launcher          # Linux: add it to your app launcher
 ```
 
-The app runs from this checkout, so keep the folder. To put dispatch on a server, see [Your own server](docs/HOSTING.md).
+The app runs from this folder, so keep it. A short setup asks which agents to use and where your work should run. There are no ready-made downloads yet.
 
-### In the browser
+Prefer a browser tab, or a server that stays on? See [In the browser](#in-the-browser) and [Your own server](docs/HOSTING.md).
+
+## What you get
+
+### Everything in one place
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dispatch-home-dark.png">
+  <img src="docs/assets/dispatch-home-light.png" alt="Home with example data: chats grouped by project in the sidebar, a message box, counts for what needs you, is working, is saved and is done, and widgets for provider usage and workflows">
+</picture>
+
+Home tells you what needs you. Start a chat, and dispatch groups it by project in the sidebar. Want something else on Home? Type `/widget provider usage` and an agent builds it. You approve what it reads.
+
+### Pick the agent for each chat
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dispatch-message-box-dark.png">
+  <img src="docs/assets/dispatch-message-box-light.png" alt="The message box with its model menu open: models from Claude Code and Codex, effort bars and an Ultracode button, beside the device, access and AFK controls">
+</picture>
+
+- **Any model, any effort.** Switch provider in the middle of a chat, and it carries on with the recent conversation.
+- **Ask for help from another one.** "Let Codex review this" starts a subagent on Codex, next to the chat.
+- **Local models too**, through Ollama, LM Studio, llama.cpp or vLLM with Claude Code, OpenCode or pi.
+- **Stepping away?** The cup turns on AFK for that chat: the agent takes its recommended option instead of waiting for you, and tells you which.
+- **Claude Code or Codex out of usage?** Continue the same change with another provider.
+
+### One list of work
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dispatch-work-dark.png">
+  <img src="docs/assets/dispatch-work-light.png" alt="The Work list: everything on every device in one table, with filters for needs you, working, saved and done, an Answer button on a waiting question and Start buttons on saved work">
+</picture>
+
+Everything you started, on every device, in one list. Answer what is waiting, or start something you saved for later with `/todo`.
+
+### Questions you can test
+
+For work on a UI, the agent can stop and show you: screenshots with captions, and **Try it yourself**, which opens the running app inside the question. It can also build two to four designs and let you choose.
+
+![An agent drives a todo app in the dispatch browser: each step is listed under the live page, then the checks pass and the change is ready for review](docs/assets/dispatch-live-browser.gif)
+
+You can watch the agent's browser live, and replay every step later. When a change is ready, **Walkthrough** shows what changed, which checks ran and what is still open.
+
+### Your checks decide when it's done
+
+- **Your checkout stays as it is.** Each change gets its own branch and worktree.
+- **Your tests, lint and build run on the exact files the agent produced.** The diff decides which: a docs change skips the browser suite.
+- **A failed check goes back once** to the agent that wrote the code, in the same session.
+- **You choose what leaves.** Land it on a branch or open a draft pull request. Nothing is merged or deployed for you.
+
+### Guides to hand over
+
+![A guide made by an agent opens over the chat: a practice copy of an orders screen points at each step while the reader picks a filter, exports and downloads](docs/assets/dispatch-guide.gif)
+
+Ask for something to send to somebody, and the agent makes a page they can try, step by step. Download it as HTML that still works, or as a PDF.
+
+### Real terminals
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dispatch-cli-dark.png">
+  <img src="docs/assets/dispatch-cli-light.png" alt="The CLI page: one tab holds Claude Code, Codex and a shell side by side">
+</picture>
+
+Use the CLIs directly in tabs and splits. Workflows run checks and briefings on a schedule.
+
+### Your other devices
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dispatch-phone-dark.png">
+  <img src="docs/assets/dispatch-phone-light.png" width="280" alt="Home on a phone, with the same message box, counts and widgets">
+</picture>
+
+Keep a profile on your own [server](docs/HOSTING.md) and open it from another computer or a phone. Chats there keep running when you close the laptop.
+
+## Why dispatch
+
+I tried other harnesses and didn't stick with them. I wasn't looking for a Claude Code or Codex replacement, and I didn't want a giant agentic workflow with manager agents. I wanted something stable that I could hand tasks to, let the agents work them out, and get back two things: relevant questions, and a real playground to test the result in.
+
+dispatch is the first time I've felt like I run a team instead of babysitting one. I steer, the agents do the work, and I'm not juggling browser tabs, terminals and context to keep up.
+
+## What agents can reach
+
+Agents run commands as your user, so use repositories you trust. You pick how far they can go, for all chats or one:
+
+| Access | What it means |
+| --- | --- |
+| **Worktrees only** | Sandboxed, no network. Writes only to the task's worktrees. |
+| **Home folder** | Sandboxed, no network. Can write anywhere in your home folder. |
+| **Full access** | No sandbox. Reaches your files, credentials and network, like your own terminal. |
+
+**A new desktop install starts changes with Full access.** Pick another under **Settings → General → Agent access**. The sandbox is the agent CLI's own; OpenCode and pi have none. [The guide](docs/GUIDE.md) has the details.
+
+- **Local by default.** dispatch listens only on your own machine. Reaching it from other devices is off until you turn it on, over your own private network.
+- **No dispatch account.** Your code goes to the model provider your CLI already uses, and nowhere else unless you connect something. dispatch itself only asks GitHub whether there is a new release.
+- **Your logins stay put.** Each CLI keeps its own; dispatch copies no credentials.
+
+## In the browser
+
+The browser version is one local service with its own data. It has the tasks, questions and checks, but not profiles, devices, widgets or terminals.
 
 ```sh
 git clone https://github.com/LOLCODED/dispatch.git
@@ -124,7 +150,7 @@ dispatch                          # print the address, starting the service if i
 dispatch kill                     # stop the service (refuses while runs are working unless --force)
 dispatch add "Fix the header spacing"   # save a task from any terminal
 dispatch repo add ~/code/site     # save a repository with the setup page's suggested checks
-dispatch update                   # after tagging a new release (npm version <x.y.z>)
+dispatch update                   # install the newest release
 ```
 
 Working on dispatch itself? `npm start` runs the checkout in the foreground on port 4317 until you press Ctrl+C, and `npm run dev` runs your working copy on port 4327 with its own `.dispatch-dev/` data, rebuilding the frontend and restarting the server after each `web/` edit.
@@ -147,20 +173,15 @@ ticket ─▶ worktree ─▶ agent turn ─▶ checks on the exact tree ─▶ 
 
 Follow-ups, answers and repairs reuse the same session and worktree, and re-run only the checks that haven't already passed on the identical tree.
 
-## What it isn't
-
-- **Not an agent or an agent loop.** dispatch doesn't prompt-engineer, route, or orchestrate models. It wraps the CLIs you already trust.
-- **Not a hosted service.** It runs on your machines, bound to loopback. Reaching it from your other devices is off until you turn it on, over your own private network. Commands run as your user — use trusted repositories.
-- **Not an auto-merger.** Nothing is merged or deployed. You review the commit.
-
 ## Status
 
 dispatch is early and says so. Every feature is labelled **live-verified** (run against a real provider) or **tested with doubles** (automated tests with controlled CLIs and real Git and Chromium).
 
 - **Live-verified:** Codex runs, repairs, follow-ups, questions and review; Claude Code runs; desktop chats with commands and MCP tools in each access mode on Codex and Claude Code; recovery from a Claude Code usage limit through an approved switch to Codex; read-only Azure Boards ticket intake through an external connector; local models through Ollama with Claude Code, OpenCode and pi; the dispatch browser on Codex and Claude Code; tasks across several repositories; check scopes; the browser smoke check; new repositories.
 - **Live-verified, desktop:** the Linux app; a server and computers sharing a profile; running a Claude Code chat on another device; widgets built by Claude Code.
+- **Live-verified, effort:** Ultracode on Claude Code.
 - **Built, not yet run by hand:** the macOS app in version 2.0.0, which automated checks build.
-- **Tested with doubles:** AFK mode; asking to allow hosts the sandbox refused; Cursor, and OpenCode and pi with hosted models; Claude Code questions and review; usage-limit recovery with partial edits and other provider choices; UI review questions with screenshots and the live app; the live browser stage; offline walkthrough export and contributed workspace views and run tiles; the GitHub connector; ticket comment writeback, state moves and run-event notifications; connector agent tools; repository memory; following a repository's AGENTS.md over the brief.
+- **Tested with doubles:** guides and other documents to hand over; AFK mode; asking to allow hosts the sandbox refused; Cursor, and OpenCode and pi with hosted models; Claude Code questions and review; usage-limit recovery with partial edits and other provider choices; UI review questions with screenshots and the live app; the live browser stage; offline walkthrough export and contributed workspace views and run tiles; the GitHub connector; ticket comment writeback, state moves and run-event notifications; connector agent tools; repository memory; following a repository's AGENTS.md over the brief.
 
 ## Docs
 
@@ -181,7 +202,7 @@ npm run e2e          # or one lane: npm run e2e:run | e2e:setup | e2e:tasks | e2
 npm run dev:ui       # frontend with hot reload against a backend on 4317
 ```
 
-`npm run readme:media` re-records the README GIFs against a scripted todo app (needs ffmpeg).
+`npm run readme:media` retakes the pictures above with example data and a scripted agent (needs ffmpeg). Add a name, such as `stills` or `dispatch-guide`, to `node scripts/readme-demo/record.mjs` to retake one.
 
 Automated suites use controlled CLI doubles and never touch provider credentials. `npm run live:smoke` is explicitly live and spends real Codex usage.
 

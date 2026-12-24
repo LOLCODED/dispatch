@@ -3,9 +3,12 @@ import { tickets } from './world.mjs';
 
 const terminal = new Set(['ready', 'blocked', 'failed', 'cancelled', 'interrupted', 'budget_exceeded']);
 
-export function client(url) {
+export const signIn = token => ({ username: 'desktop', password: token });
+
+export function client(url, token) {
+  const authorization = `Basic ${Buffer.from(`desktop:${token}`).toString('base64')}`;
   const call = async (path, data) => {
-    const response = await fetch(url + path, data === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+    const response = await fetch(url + path, data === undefined ? { headers: { authorization } } : { method: 'POST', headers: { authorization, 'content-type': 'application/json' }, body: JSON.stringify(data) });
     const body = await response.json();
     if (!response.ok) throw new Error(`${path}: ${body.error ?? response.status}`);
     return body;
@@ -20,7 +23,8 @@ export function client(url) {
     throw new Error(`Run ${id} stopped at ${run?.status}: ${JSON.stringify(run?.events?.slice(-3))}`);
   };
   const start = (projectId, ticket) => call('/api/runs', { mode: 'live', projectId, input: ticket });
-  return { call, until, start };
+  const chat = (projectId, input) => call('/api/director/messages', { input, kind: 'answer', projectId, execution: { provider: 'claude', model: 'opus' } });
+  return { call, until, start, chat };
 }
 
 async function folders({ call }) {
@@ -31,8 +35,8 @@ async function folders({ call }) {
   return { launch, polish, bugs, ideas };
 }
 
-export async function seed(url, project) {
-  const api = client(url), { call, until, start } = api, filed = [];
+export async function seed({ url, token, project }) {
+  const api = client(url, token), { call, until, start } = api, filed = [];
   await call('/api/concurrency', { concurrency: 2 });
   const { launch, polish, bugs, ideas } = await folders(api);
   for (const [ticket, folder] of [[tickets.clear, launch], [tickets.strike, polish], [tickets.empty, bugs], [tickets.sort, launch]]) {

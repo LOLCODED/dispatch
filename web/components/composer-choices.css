@@ -3,7 +3,7 @@
 .composer-choice>small { flex:none; color:var(--muted-foreground); font-size:var(--text-small); font-weight:400; }
 .composer-choice>svg { flex:none; width:16px; height:16px; }
 .composer-choice>svg:last-child { width:13px; height:13px; color:var(--muted-foreground); }
-.composer-choice[data-risk], .device-option[data-risk] :is(strong, svg:first-child) { color:var(--danger); }
+.desk .desk-actions button.composer-choice[data-risk], .composer-choice[data-risk], .device-option[data-risk] :is(strong, svg:first-child) { color:var(--danger); }
 .desk .desk-actions button.afk-toggle, .composer-pickers button.afk-toggle { justify-content:center; width:35px; padding:0; border-radius:var(--radius-round); color:var(--muted-foreground); }
 .desk .desk-actions button.afk-toggle[aria-pressed=true], .desk .desk-actions button.afk-toggle[aria-pressed=true]:hover, .composer-pickers button.afk-toggle[aria-pressed=true] { background:var(--primary); color:var(--primary-foreground); }
 :is(.desk-compose, .run-composer)[data-afk] { border-color:var(--primary); }

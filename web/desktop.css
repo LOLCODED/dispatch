@@ -20,7 +20,10 @@
 .desk-sessions { display:flex; flex-direction:column; gap:8px; }
 .desk-sessions.embedded { padding:0; }
 .desk-tabs { overflow:auto; flex:none; white-space:nowrap; }
-.desk-screen { flex:1; min-height:180px; background:#141715; color:#e2ebde; font:14px/19px Menlo,monospace; white-space:pre; overflow:hidden; position:relative; margin:10px; box-shadow:0 0 0 10px #141715; border-radius:2px; }
+/* Without Menlo, Linux Chromium measures 1ch from another font than it draws, so a missing font has to fail here instead. */
+@font-face { font-family:"Dispatch terminal"; src:local("Menlo"), local("Menlo-Regular"); }
+@font-face { font-family:"Dispatch terminal"; font-weight:700; src:local("Menlo Bold"), local("Menlo-Bold"); }
+.desk-screen { flex:1; min-height:180px; background:#141715; color:#e2ebde; font:14px/19px "Dispatch terminal",monospace; white-space:pre; overflow:hidden; position:relative; margin:10px; box-shadow:0 0 0 10px #141715; border-radius:2px; }
 .desk-screen:focus { outline:none; }
 .desk-screen i { position:absolute; visibility:hidden; width:1ch; }
 .desk-screen b { position:absolute; width:1ch; height:18px; background:#d3f66b66; }
