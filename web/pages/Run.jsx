@@ -16,6 +16,7 @@ import { QuestionBar } from '@/components/run/QuestionBar';
 import { GamesTile } from '@/components/run/games/GamesTile';
 import { DiffTile } from '@/components/run/DiffTile';
 import { ChecksTile } from '@/components/run/ChecksTile';
+import { useSubChats } from '@/components/run/SubChats';
 import { TimelineTile } from '@/components/run/TimelineTile';
 import { BrowserTile } from '@/components/run/LiveBrowser';
 import { BackendTile } from '@/components/run/BackendTile';
@@ -31,6 +32,7 @@ import { usePreference } from '@/lib/server-preferences';
 import { matches, tileIndex, usesCommandModifier } from '@/lib/keybinds.mjs';
 import { shortcutLabel, usePreferences } from '@/lib/preferences';
 import { api, Link, navigate, useWorkspace, terminal } from '@/lib/workspace';
+import { latestRun } from '../../src/conversations.mjs';
 import { plainMessage, readMessage } from '../../src/agent-message.mjs';
 import { blockedQuestionOf } from '@/lib/question.mjs';
 import { openNetworkAsk, networkQuestion } from '../../src/network-ask.mjs';
@@ -74,20 +76,17 @@ function useOpenOnFinish(done, compact, reviewing, setDrawer) {
   useEffect(() => { if ((compact || reviewing) && hashStep(location.hash, '') === null) setDrawer(current => current === 'auto' ? null : current); }, [compact, reviewing, setDrawer]);
 }
 
-// dispatch can continue a run on its own (a repository joined the task), so a watched run that gains a successor moves to it; opening an older link stays put.
-function useFollowContinuation(run) {
-  const seen = useRef({ id: run.id, supersededBy: run.supersededBy ?? null });
+// A reply is stored as a new run, but a chat is one page: it always shows the latest turn unless an earlier one was opened on purpose.
+function useLatestTurn(run, runs) {
+  const latest = latestRun(runs, run).id;
   useEffect(() => {
-    if (seen.current.id !== run.id) { seen.current = { id: run.id, supersededBy: run.supersededBy ?? null }; return; }
-    const next = run.supersededBy ?? null, path = next && `/runs/${next}`;
-    if (next && !seen.current.supersededBy && pathNow() !== path) navigate(path);
-    seen.current.supersededBy = next;
-  }, [run.id, run.supersededBy]);
+    if (latest !== run.id && !new URLSearchParams(location.search).has('turn') && hashStep(location.hash, run.id) === null) navigate(`/runs/${latest}`, { replace: true });
+  }, [run.id, latest]);
 }
 
 function RunWorkspace({ run, setRun, mode }) {
-  useFollowContinuation(run);
   const { state } = useWorkspace(), { history } = useRunHistory(run.id), policy = layoutPolicy(mode);
+  useLatestTurn(run, state.runs);
   const done = terminal.has(run.status), reviewing = reviewableChange(run), now = useNow(!done), compact = useMediaQuery('(max-width: 899px)');
   const browsed = (run.stepSummary?.browser ?? 0) > 0, driving = ['implementing', 'repairing'].includes(run.status) && browsed;
   const [hasChanges, setHasChanges] = useState(false), [playing, setPlaying] = useState(false);
@@ -99,6 +98,7 @@ function RunWorkspace({ run, setRun, mode }) {
     ...(browsed && !workspaceTiles.includes('browser') ? ['browser'] : []),
     ...(!run.supersededBy && run.kind !== 'landing' ? ['terminal'] : []),
     ...(run.stepCount ? ['activity'] : []),
+    ...([run, ...history].some(item => item.subagents?.length) ? ['subchats'] : []),
     ...(widgets.length ? ['widget'] : []),
   ] : [];
   const available = [...workspaceTiles, ...extra, ...(reviewing ? ['walkthrough'] : []), ...contributed.map(({ tile }) => tile)];
@@ -115,6 +115,7 @@ function RunWorkspace({ run, setRun, mode }) {
   const answerRef = useRef(null);
   const focusMode = usePreference('runs.tileFocus'), strokeMode = usePreference('runs.tileStroke'), { keybinds } = usePreferences(), fullKey = shortcutLabel(keybinds.fullScreen);
   const shells = useChatTerminal(run, layout, compact, compact && drawer);
+  const subChats = useSubChats(run, history, layout, compact);
   useTileShortcuts(available, layout, compact, keybinds, shells);
   useOpenOnFinish(done, compact, reviewing || state.desktop, setDrawer);
   const request = run.interactions?.find(item => item.status === 'pending'), question = blockedQuestion(run), decision = request?.id ?? question?.question ?? null;
@@ -148,10 +149,11 @@ function RunWorkspace({ run, setRun, mode }) {
     }])),
     files: { title: 'Files', icon: Folder, render: () => <FilesTile live={live} onReference={referenceLine}/> },
     terminal: shells,
+    subchats: subChats.tile,
     widget: { title: 'Widget', icon: LayoutGrid, render: () => <WidgetTile widgets={widgets}/> },
     activity: { title: 'Activity', icon: ListTree, live: !done, render: () => <TimelineTile run={run} live={!done} earlierRuns={history} labels={state.labels} traceViewer={state.traceViewer === true} onOpenArtifact={setPreview} onReference={reference} onDiff={() => selectTile('diff')}/> },
     walkthrough: { title: 'Walkthrough', icon: Images, bare: true, render: () => <iframe className="walkthrough-frame" title="Walkthrough report" sandbox="allow-downloads" src={there(`/api/runs/${run.id}/walkthrough?embed=1`)}/> },
-    chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
+    chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile onSubChat={state.desktop ? subChats.open : undefined} run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
     diff: { title: 'Diff', icon: FileText, live: !done, render: () => <DiffTile run={run} live={live} onReference={referenceLine}/> },
     checks: { title: 'Checks', icon: FlaskConical, render: () => <ChecksTile run={run} onOpenArtifact={setPreview} onTimeline={hasTimeline ? openTimeline : undefined}/> },
     browser: { title: state.desktop ? 'Preview' : 'Browser', icon: Globe, live: true, bare: layout.full === 'browser', render: () => <BrowserTile run={run} full={layout.full === 'browser'} onFull={() => layout.toggleFull('browser')} onOpenArtifact={setPreview}/> },

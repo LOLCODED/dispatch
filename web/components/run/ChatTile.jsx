@@ -10,7 +10,6 @@ import { EarlierTurns } from '@/components/chats/ElsewhereTurns';
 import { Decision } from '@/components/Decision';
 import { composerMode, RunComposer } from '@/components/run/RunComposer';
 import { AgentPulse } from '@/components/run/AgentPulse';
-import { Subagents } from '@/components/run/Subagents';
 import { runningAppUrl } from '@/components/run/AppFrame';
 import { api, Link, navigate, terminal, useWorkspace } from '@/lib/workspace';
 import { useScrollShadow } from '@/lib/scroll-shadow';
@@ -78,7 +77,7 @@ export function PendingDecision({ run, request, question, onContinue, onUpdate, 
   </>;
 }
 
-export function ChatTile({ run, history, labels, request, question, draft, setDraft, composerRef, answerRef, onContinue, onUpdate, onOpenArtifact, activity = true, decisionElsewhere = false }) {
+export function ChatTile({ run, history, labels, request, question, draft, setDraft, composerRef, answerRef, onContinue, onUpdate, onOpenArtifact, onSubChat, activity = true, decisionElsewhere = false }) {
   const done = terminal.has(run.status), working = !done && run.status !== 'queued', agent = agentName(run);
   const asking = asksQuestion(run, request, question);
   const showComposer = !run.supersededBy && !request && !asking && Boolean(!done || run.sessionId || draft.trim());
@@ -89,7 +88,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const scroll = useFollowScroll(summary);
   const earlier = [run, ...history].find(item => item.shared)?.shared.previous;
   const transcript = <>{earlier && <EarlierTurns from={earlier}/>}
-    <RunHistory direct={direct} worklog={state.desktop && activity} device={earlier && state.shared?.name} run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity} onAnswer={showComposer ? (text, data) => { attachAnswer(`run:${run.id}`, data); setDraft(text); composerRef?.current?.focus?.(); } : undefined}/></>;
+    <RunHistory onSubChat={onSubChat} direct={direct} worklog={state.desktop && activity} device={earlier && state.shared?.name} run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity} onAnswer={showComposer ? (text, data) => { attachAnswer(`run:${run.id}`, data); setDraft(text); composerRef?.current?.focus?.(); } : undefined}/></>;
   useScrollShadow(scroll.ref);
   return <div className="chat-tile" data-direct={direct || undefined}>
     <section ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
@@ -98,12 +97,11 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
       {!decisionElsewhere && <PendingDecision onContinue={onContinue} run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
       {done && <HandoffOutcome run={run}/>}
       {landing && <LandingTurn landing={landing}/>}
-      <Subagents agents={run.subagents}/>
       {working && !request && <AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/>}
     </section>
     <AnimatePresence>{!summary && !scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
     {(run.supersededBy || showComposer) && <div className="run-dock">
-      {run.supersededBy && <Button variant="outline" asChild><Link href={`/runs/${run.supersededBy}`}>Continued in a newer turn · Open<ArrowUpRight aria-hidden="true"/></Link></Button>}
+      {run.supersededBy && <Button variant="outline" asChild><Link href={`/runs/${run.supersededBy}`}>Back to the chat<ArrowUpRight aria-hidden="true"/></Link></Button>}
       {showComposer && <RunComposer onContinue={onContinue} key={run.id} run={run} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} onUpdate={onUpdate}/>}
     </div>}
   </div>;

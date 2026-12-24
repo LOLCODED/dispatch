@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { preference, savePreference } from '@/lib/workspace';
 import { layoutPolicy, managedTiles } from '@/lib/run-layouts.mjs';
 
-const extraTile = tile => typeof tile === 'string' && (tile.startsWith('extension/') || ['files', 'terminal', 'activity', 'widget'].includes(tile));
+const extraTile = tile => typeof tile === 'string' && (tile.startsWith('extension/') || ['files', 'terminal', 'activity', 'widget', 'subchats'].includes(tile));
 const storageKey = mode => mode === 'default' ? 'dispatch-tiles' : `dispatch-tiles-${mode}`;
 
 function defaultsFor(mode) {
@@ -12,7 +12,7 @@ function defaultsFor(mode) {
 
 // The layout's automation decides when the diff and browser open, so a saved layout keeps only the tiles you chose.
 function readLayout(mode) {
-  const defaults = defaultsFor(mode), chosen = tile => (defaults.order.includes(tile) || extraTile(tile)) && !managedTiles.includes(tile) && tile !== 'terminal';
+  const defaults = defaultsFor(mode), chosen = tile => (defaults.order.includes(tile) || extraTile(tile)) && !managedTiles.includes(tile) && !['terminal', 'subchats'].includes(tile);
   try {
     const saved = JSON.parse(preference(storageKey(mode), 'null'));
     if (!saved || !Array.isArray(saved.order) || !Array.isArray(saved.open)) return defaults;

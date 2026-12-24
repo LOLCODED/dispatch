@@ -1,3 +1,5 @@
+export const delegationBrief = ' Use subagents when the work splits into parts that do not depend on each other, or when finding an answer means reading far more than the answer needs. Do small or step-by-step work yourself: each subagent costs the operator extra tokens. Never let two of them edit the same files. Give each a short plain description; the operator sees it as a sub-chat.';
+
 // A compact projection for the open conversation. Tool arguments, prompts and
 // results stay in the existing evidence stream.
 export function observeSubagent(run, event, redact) {

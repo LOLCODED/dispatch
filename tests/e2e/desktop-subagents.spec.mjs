@@ -1,60 +1,67 @@
 import { test, expect } from './fixtures.mjs';
 
-test('Chat shows only reported subagents and keeps the disclosure open as their status changes', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+const at = new Date().toISOString();
+const base = { createdAt: at, mode: 'live', kind: 'change', provider: 'claude', execution: { provider: 'claude' }, sessionId: 'release', project: { name: 'Workspace' }, director: true, events: [], interactions: [], checks: [], artifacts: [] };
+const step = (seq, fields) => ({ id: `s${seq}`, seq, at, turn: { attempt: 1, role: 'worker' }, ...fields });
+const steps = [
+  step(1, { kind: 'tool.call', callId: 'a', name: 'Agent', input: { description: 'Check browser support', prompt: 'List the browsers we support and test each one.' } }),
+  step(2, { kind: 'agent.message', parentId: 'a', text: 'I will start with the **supported list**.' }),
+  step(3, { kind: 'tool.call', callId: 'r', name: 'Read', parentId: 'a', input: { file_path: 'browsers.json' } }),
+  step(4, { kind: 'tool.call', callId: 'g', name: 'Bash', parentId: 'a', input: { command: 'npm run browsers' } }),
+  step(5, { kind: 'agent.message', parentId: 'a', text: 'All three browsers pass.' }),
+  step(6, { kind: 'tool.call', callId: 'm', name: 'Read', input: { file_path: 'release.md' } }),
+];
+const agents = [
+  { id: 'a', title: 'Check browser support', status: 'running', tool: 'Bash', toolCount: 2 },
+  { id: 'b', title: 'Verify the upgrade path', status: 'waiting', toolCount: 0 },
+  { id: 'c', parentId: 'b', title: 'Review migration scripts', status: 'completed', tool: 'Read', toolCount: 1 },
+];
+
+async function show(page, request, runs) {
   const original = await (await request.get('/api/workspace')).json();
-  const run = {
-    id: 'aaa', title: 'Check the release', input: 'Check browser support and the upgrade path before release.',
-    createdAt: new Date().toISOString(), mode: 'live', kind: 'change', status: 'implementing', provider: 'codex',
-    sessionId: 'release', project: { name: 'Workspace' }, director: true, events: [], interactions: [], checks: [], artifacts: [],
-  };
-  const state = { ...original, desktop: true, subagents: true, runs: [run], tasks: [], board: {}, sessions: [], workflows: [] };
-  await page.route('/api/workspace', route => route.fulfill({ json: state }));
-  await page.route('/api/runs/aaa/history', route => route.fulfill({ json: [] }));
-  // Keep the real EventSource. Each reconnect supplies the latest fixture snapshot.
-  await page.route('/api/runs/aaa/events', route => route.fulfill({
-    contentType: 'text/event-stream', body: 'retry: 250\ndata: ' + JSON.stringify(run) + '\n\n',
-  }));
-  await page.emulateMedia({ colorScheme: 'light' });
+  await page.route('/api/workspace', route => route.fulfill({ json: { ...original, desktop: true, runs, tasks: [], board: {}, sessions: [], workflows: [] } }));
+  for (const run of runs) {
+    await page.route(`/api/runs/${run.id}/history`, route => route.fulfill({ json: runs.filter(item => item.supersededBy === run.id) }));
+    await page.route(`/api/runs/${run.id}/steps*`, route => route.fulfill({ json: { steps: run.stepCount ? steps : [], next: null, total: run.stepCount ?? 0 } }));
+    // Keep the real EventSource. Each reconnect supplies the latest fixture snapshot.
+    await page.route(`/api/runs/${run.id}/events`, route => route.fulfill({ contentType: 'text/event-stream', body: 'retry: 250\ndata: ' + JSON.stringify(run) + '\n\n' }));
+  }
+}
+
+for (const [size, viewport, colorScheme] of [['wide', { width: 1440, height: 900 }, 'light'], ['phone', { width: 390, height: 820 }, 'dark']]) test(`A sub-chat opens beside the main chat, which stays (${size})`, { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const run = { ...base, id: 'aaa', title: 'Check the release', input: 'Check browser support and the upgrade path before release.', status: 'implementing', stepCount: 6, stepSummary: { total: 9, tools: 7 }, subagents: agents, events: [{ id: 'e', at, kind: 'message', message: 'I split this into two parts that can run at the same time.' }] };
+  await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme });
+  await show(page, request, [run]);
   await page.goto('/chat/aaa');
+  const chat = page.getByLabel('Task conversation'), rows = chat.getByRole('list', { name: 'Sub-chats' });
+  await expect(rows.getByRole('listitem')).toHaveCount(3);
+  await expect(rows.getByRole('img', { name: 'Working' })).toBeVisible();
+  await expect(chat.getByLabel('Work log')).not.toContainText('npm run browsers');
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`main-${size}.png`) });
+  await rows.getByRole('button', { name: /Check browser support/ }).click();
+  const sub = page.getByRole('region', { name: 'Check browser support' });
+  await expect(sub).toContainText('List the browsers we support');
+  await expect(sub).toContainText('npm run browsers');
+  await expect(sub).toContainText('All three browsers pass.');
+  if (size === 'wide') await expect(chat).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`sub-${size}.png`) });
+  await sub.getByRole('button', { name: 'All sub-chats' }).click();
+  await expect(page.locator('.sub-chat-list').getByRole('listitem')).toHaveCount(3);
+});
+
+test('A chat is one page: an earlier turn leads to the latest, and its sub-chats stay in it', { tag: '@ui' }, async ({ page, request }) => {
+  const first = { ...base, id: 'aa1', title: 'Check the release', input: 'Check the release.', status: 'interrupted', supersededBy: 'aa2', stepCount: 6, stepSummary: { total: 6, tools: 6 }, subagents: [{ ...agents[0], status: 'completed' }] };
+  const next = { ...base, id: 'aa2', title: 'Check the release', input: 'keep going', status: 'implementing', previousRunId: 'aa1' };
+  await show(page, request, [next, first]);
+  await page.goto('/chat/aa1');
+  await expect(page).toHaveURL(/\/chat\/aa2$/);
   const chat = page.getByLabel('Task conversation');
-  const disclosure = chat.locator('.chat-agents > summary');
-  await expect(chat).toContainText(run.input);
-  await expect(disclosure).toHaveCount(0);
-
-  run.subagents = [
-    { id: 'a', title: 'Check browser support', status: 'running', tool: 'Search', toolCount: 3 },
-    { id: 'b', title: 'Verify the upgrade path', status: 'waiting', toolCount: 0 },
-    { id: 'c', parentId: 'b', title: 'Review migration scripts', status: 'completed', tool: 'Read', toolCount: 1 },
-  ];
-  await expect(disclosure).toContainText('3 subagents');
-  await expect(disclosure).toContainText('1 running');
-  await expect(disclosure).toContainText('1 waiting');
-  const agents = chat.getByRole('list', { name: 'Subagent activity' });
-  await expect(agents).toBeHidden();
-  await disclosure.press('Enter');
-  await expect(agents.getByRole('listitem')).toHaveCount(3);
-  await expect(agents).toContainText('3 tool calls');
-  await expect(agents).toContainText('Search');
-  await expect(agents).not.toContainText('0 tool calls');
-  await expect(agents.getByText('Review migration scripts')).toBeVisible();
-  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('subagents-light.png') });
-
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.setViewportSize({ width: 390, height: 820 });
-  run.subagents[0] = { ...run.subagents[0], status: 'failed', tool: 'Run browser checks', toolCount: 4 };
-  run.subagents[1].status = 'unknown';
-  run.status = 'ready';
-  run.summary = 'Browser support still needs verification.';
-  await expect(disclosure).toContainText('1 unconfirmed');
-  await expect(disclosure).not.toContainText('running');
-  await expect(agents.getByText('Failed', { exact: true })).toBeVisible();
-  await expect(agents.getByText('Run browser checks')).toBeVisible();
-  await expect(agents.getByText('Unconfirmed', { exact: true })).toBeVisible();
-  await expect.poll(() => chat.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('subagents-narrow-dark.png') });
-  await disclosure.click();
-  await expect(agents).toBeHidden();
-  await page.reload();
-  await expect(disclosure).toContainText('1 failed');
-  await expect(agents).toBeHidden();
+  await expect(chat).toContainText('Check the release.');
+  await expect(chat).toContainText('keep going');
+  await chat.getByRole('button', { name: /Check browser support/ }).click();
+  await expect(page.getByRole('region', { name: 'Check browser support' })).toContainText('All three browsers pass.');
+  await page.goto('/chat/aa1?turn');
+  await page.getByRole('link', { name: 'Back to the chat' }).click();
+  await expect(page).toHaveURL(/\/chat\/aa2$/);
 });

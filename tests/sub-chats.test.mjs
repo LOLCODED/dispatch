@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { latestRun } from '../src/conversations.mjs';
+import { liveFixture, settle } from './live-double.mjs';
+import { subChat } from '../web/lib/sub-chats.mjs';
+import { workRows } from '../web/lib/timeline.mjs';
+
+const helped = async ({ onTool }) => {
+  onTool({ id: 'a1', name: 'Agent', phase: 'started', input: { description: 'Find the port', prompt: 'Which port is used?' } });
+  onTool({ phase: 'said', parentId: 'a1', text: 'Looking.' });
+  onTool({ id: 'g1', name: 'Grep', phase: 'started', input: { pattern: 'port' }, parentId: 'a1' });
+  onTool({ id: 'g1', name: 'Grep', phase: 'completed', output: 'none', isError: true, parentId: 'a1' });
+  onTool({ phase: 'said', parentId: 'a1', text: 'It is 4317.' });
+  onTool({ id: 'a1', name: 'Agent', phase: 'completed', output: 'raw report' });
+};
+
+test('a sub-chat keeps what it was asked, said and did, apart from the main chat', async t => {
+  const { live, engine, project } = await liveFixture(t, { behavior: helped });
+  const run = await settle(engine, await live.create({ projectId: project.id, input: 'Change the value' })), { steps } = await live.steps.read(run.id, { limit: 500 });
+  const { task, parts } = subChat(steps, 'a1');
+  assert.equal(task, 'Which port is used?');
+  assert.deepEqual(parts.map(part => part.text ?? part.steps.map(step => [step.name, step.failed])), ['Looking.', [['Grep', true]], 'It is 4317.']);
+  assert.deepEqual(run.subagents.map(({ title, status, toolCount }) => [title, status, toolCount]), [['Find the port', 'completed', 1]]);
+  assert.ok(!workRows(steps).some(step => ['Agent', 'Grep'].includes(step.name)), 'the main chat lists only its own work');
+  assert.ok(!run.events.some(event => event.kind === 'message' && event.message.includes('4317')));
+});
+
+test('subagents are on until they are turned off, and agents hear when to use them', async t => {
+  const { live } = await liveFixture(t);
+  assert.equal(live.subagents, true);
+  assert.match(live.delegation({ execution: { provider: 'claude' } }), /Use subagents when/);
+  assert.equal(live.delegation({ execution: { provider: 'cursor' } }), '');
+  live.setSubagents(false);
+  assert.equal(live.subagents, false);
+  assert.equal(live.delegation({ execution: { provider: 'claude' } }), '');
+});
+
+test('every turn of a chat leads to its latest one', () => {
+  const runs = [{ id: 'c' }, { id: 'b', supersededBy: 'c' }, { id: 'a', supersededBy: 'b' }];
+  assert.equal(latestRun(runs, runs[2]).id, 'c');
+});
