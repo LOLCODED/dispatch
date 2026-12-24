@@ -130,3 +130,21 @@ test('A result that ends on a question asks it, with what was made for it in sig
   await expect(page.locator('.reveal')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('asks.png'), animations: 'disabled' });
 });
+
+for (const [size, viewport, colorScheme] of [['wide', { width: 1440, height: 900 }, 'dark'], ['phone', { width: 390, height: 820 }, 'light']]) test(`What was saved for later stays in the chat and can be started from it (${size})`, { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const items = ['Add the sounds', 'Try it on a phone'], saved = run({ kind: 'change', summary: 'The form asks for a reason.', remaining: { items, resolution: 'task', taskId: 'task-1' }, workspace: '/work', branch: 'refund', attempt: 1 });
+  await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme });
+  await opened(page, request, saved);
+  const original = await (await request.get('/api/workspace')).json(), task = { id: 'task-1', projectId: saved.projectId, kind: 'change', title: 'Build the work left over', input: 'x', sourceRunId: saved.id, createdAt: saved.createdAt };
+  await page.unroute('/api/workspace');
+  await page.route('/api/workspace', route => route.fulfill({ json: { ...original, desktop: true, runs: [saved], tasks: [task], board: {}, sessions: [], workflows: [] } }));
+  const started = []; await page.route('/api/tasks/task-1/start', route => { started.push(true); return route.fulfill({ status: 201, json: saved }); });
+  await page.reload();
+  const note = page.getByRole('status', { name: 'Saved for later' });
+  await expect(note.getByRole('listitem')).toHaveText(items);
+  await expect(page.locator('.reveal')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`saved-${size}.png`) });
+  await note.getByRole('button', { name: 'Start in a new chat' }).click(); await expect.poll(() => started.length).toBe(1);
+  await note.getByRole('button', { name: 'Open in All work' }).click(); await expect(page).toHaveURL(/task=task-1#tasks$/);
+});
