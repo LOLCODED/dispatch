@@ -8,11 +8,11 @@ import { openProject, sharedChange, useChats } from '@/lib/chat-list';
 
 const undoMs = 8000;
 
-// Opening a chat marks its reply as read.
+// Opening a chat marks its reply as read. One on another device is marked there, by the page of that device.
 export function useCurrentChat(rows, path, send) {
   const id = path.match(/^\/(?:chat|runs|shared)\/([a-f0-9-]+)$/)?.[1];
   const current = id && rows.find(row => row.entry.chain.some(run => run.id === id));
-  const unread = current?.fresh ? current.runId : null;
+  const unread = current?.fresh && !current.shared ? current.runId : null;
   useEffect(() => { if (unread) send(`/api/board/items/${current.key}`, { seen: true }); }, [unread]);
   return current?.key ?? null;
 }
@@ -28,7 +28,7 @@ function useSettleUndo() {
 }
 
 export function ChatList({ path, roomy = false }) {
-  const { rows, pinned, needs, projects, loose, looseDone } = useChats(), { error, send } = useBoardAction();
+  const { rows, pinned, needs, projects, loose, looseDone } = useChats(), { error, setError, send } = useBoardAction();
   const [filter, setFilter] = useState(false), [settled, setSettled] = useSettleUndo(), currentKey = useCurrentChat(rows, path, send);
   const filtering = filter && needs > 0;
   const update = async (chat, change) => {
@@ -48,7 +48,7 @@ export function ChatList({ path, roomy = false }) {
       {!filtering && <button type="button" className="chat-more chat-add" onClick={() => openProject({})}><FolderPlus aria-hidden="true"/>New project</button>}
       {!filtering && <StarterEntries/>}
     </div>
-    <Problem>{error}</Problem>
+    <Problem onDismiss={() => setError('')}>{error}</Problem>
     {settled && <div className="chat-undo" role="status"><span>Settled “{settled.title}”</span><button type="button" onClick={() => update(settled, { settled: false })}>Undo</button></div>}
   </div>;
 }

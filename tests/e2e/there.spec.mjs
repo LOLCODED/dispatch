@@ -128,3 +128,21 @@ test('A server that goes away while it makes something says so in the form, and 
     await page.screenshot({ path: testInfo.outputPath('gone.png'), animations: 'disabled' });
   } finally { await end(); }
 });
+
+test('Opening a new reply from a server marks it as read there, without a complaint here', { tag: '@ui' }, async ({ context }) => {
+  const { server, laptop, here, end } = await twoDevices();
+  try {
+    const { id } = await server.tell({ ask: 'say something', project: true }), refused = [];
+    await laptop.until(async () => { const { threads, marks } = await laptop.shared(); return threads.some(item => item.id === id) && Object.values(marks ?? {}).includes('fresh'); }, 'its new reply arrives');
+    const page = await context.newPage(); await page.setViewportSize({ width: 1280, height: 800 });
+    page.on('response', response => { if (response.request().method() === 'POST' && response.status() >= 400) refused.push(new URL(response.url()).pathname); });
+    await page.goto(here);
+    const row = page.locator('.chat-list').getByRole('link', { name: /say something/ });
+    await expect(page.locator('.chat-list [data-kind=fresh]')).toHaveCount(1);
+    await row.click();
+    await expect(page.frameLocator('.there-chat iframe').locator('main.run-page')).toBeVisible();
+    await expect(page.locator('.chat-list [data-kind=fresh]')).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.locator('.chat-list').getByRole('alert')).toHaveCount(0);
+    expect(refused).toEqual([]);
+  } finally { await end(); }
+});
