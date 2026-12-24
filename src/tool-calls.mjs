@@ -30,7 +30,7 @@ export class DispatchToolCalls {
     const connectors = readOnly && contract.readOnlyTools !== true ? [] : this.connectorTools(run, readOnly);
     const director = this.live.engine?.desktop && run.director && (!readOnly || contract.readOnlyTools === true);
     const discovery = mayRequestWorktrees(run) && (!readOnly || contract.readOnlyTools || contract.discovery) && this.live.router.saved.length;
-    return [...(director ? [directorTool] : []), ...(director && !readOnly && run.remote?.stored !== false ? [widgetsTool] : []), ...toolSet({ discovery, risk: !readOnly && riskEnabled(run.project), question: contract.questions === 'tool' && !readOnly && !this.live.afk, memory: run.project?.memory !== false && !readOnly, browser: browser && (!readOnly || contract.readOnlyTools === true), http: !readOnly && run.kind !== 'answer' && Boolean(this.live.httpCall) && httpApps(run).length > 0, sql: Boolean(this.live.databases?.available(run.project).length) && (!readOnly || contract.readOnlyTools === true), service: !readOnly && run.kind !== 'answer' && Boolean(this.live.services) && (browser || [run, ...(run.linked ?? [])].some(owner => owner.project?.services?.length)), ci: !readOnly && Boolean(this.live.ci?.available(run)), settings: !readOnly && Boolean(this.live.settingsTool), database: !readOnly && run.kind === 'change' && Boolean(this.live.taskDatabases) && Boolean(perTask(run.project)), review: !readOnly && run.kind !== 'answer', repository: !readOnly && run.kind === 'change' && Boolean(this.live.repositories), permission: !readOnly && contract.permissionPrompts === 'tool' && Boolean(this.live.sensitiveWrites), ...(run.remote && ownerOnly) }), ...connectors];
+    return [...(director ? [directorTool] : []), ...(director && !readOnly && run.remote?.stored !== false ? [widgetsTool] : []), ...toolSet({ show: Boolean(this.live.shown) && (!readOnly || contract.readOnlyTools === true), discovery, risk: !readOnly && riskEnabled(run.project), question: contract.questions === 'tool' && !readOnly && !this.live.afk, memory: run.project?.memory !== false && !readOnly, browser: browser && (!readOnly || contract.readOnlyTools === true), http: !readOnly && run.kind !== 'answer' && Boolean(this.live.httpCall) && httpApps(run).length > 0, sql: Boolean(this.live.databases?.available(run.project).length) && (!readOnly || contract.readOnlyTools === true), service: !readOnly && run.kind !== 'answer' && Boolean(this.live.services) && (browser || [run, ...(run.linked ?? [])].some(owner => owner.project?.services?.length)), ci: !readOnly && Boolean(this.live.ci?.available(run)), settings: !readOnly && Boolean(this.live.settingsTool), database: !readOnly && run.kind === 'change' && Boolean(this.live.taskDatabases) && Boolean(perTask(run.project)), review: !readOnly && run.kind !== 'answer', repository: !readOnly && run.kind === 'change' && Boolean(this.live.repositories), permission: !readOnly && contract.permissionPrompts === 'tool' && Boolean(this.live.sensitiveWrites), ...(run.remote && ownerOnly) }), ...connectors];
   }
   connectorTools(run, readOnly) {
     const service = this.live.connectors;
@@ -46,11 +46,11 @@ export class DispatchToolCalls {
     const tool = tools.find(item => item.name === name);
     if (!tool) return { content: textContent({ error: 'Unknown dispatch tool.' }), isError: true };
     // A permission request carries the whole file the agent wants to write.
-    if (tool.kind !== 'permission' && JSON.stringify(args ?? {}).length > (tool.kind === 'widgets' ? limits.widget : limits.args)) return { content: textContent({ error: 'Tool arguments are too large.' }), isError: true };
+    if (tool.kind !== 'permission' && JSON.stringify(args ?? {}).length > (['widgets', 'show', 'question'].includes(tool.kind) ? limits.widget : limits.args)) return { content: textContent({ error: 'Tool arguments are too large.' }), isError: true };
     const callId = randomUUID(), started = Date.now();
     this.live.steps?.append(run, { kind: 'tool.call', callId, name, server: 'dispatch', input: args ?? {} });
     try {
-      const raw = await this.dispatch(run, tool, args ?? {}, { signal, readOnly }), result = raw instanceof ToolOutput ? raw.value : raw, view = fitting(boundedView(raw instanceof ToolOutput ? raw.view : result?.view));
+      const raw = await this.shownFor(run, tool, await this.dispatch(run, tool, args ?? {}, { signal, readOnly })), result = raw instanceof ToolOutput ? raw.value : raw, view = fitting(boundedView(raw instanceof ToolOutput ? raw.view : result?.view));
       const content = Array.isArray(result?.content) ? result.content : textContent(result), isError = result?.isError === true;
       this.live.steps?.append(run, { kind: 'tool.result', callId, name, output: content.filter(item => item.type === 'text').map(item => item.text).join('\n'), isError, durationMs: Date.now() - started, imageArtifactIds: result?.artifactIds ?? [], ...(view && { view: { ...view, label: view.label ?? this.toolLabel(tool) } }) });
       return { content, isError };
@@ -60,10 +60,18 @@ export class DispatchToolCalls {
       return { content: textContent({ error: message }), isError: true };
     }
   }
+  // A connector's tool may hand over files for the operator to see. A file that cannot be shown leaves its answer as it is.
+  async shownFor(run, tool, raw) {
+    const result = raw instanceof ToolOutput ? raw.value : raw;
+    if (tool.kind !== 'connector' || !Array.isArray(result?.show) || !this.live.shown) return raw;
+    const { show, ...rest } = result, told = await this.live.shown.call(run, { items: show.slice(0, 6) }).catch(error => `Not shown: ${error.message}`), value = { ...rest, shown: told };
+    return raw instanceof ToolOutput ? new ToolOutput(value, raw.view) : value;
+  }
   toolLabel(tool) { return tool.kind === 'connector' ? this.live.connectors.connectorOfTool(tool.name)?.name ?? 'Tool' : 'Tool'; }
   dispatch(run, tool, args, options) {
     if (tool.kind === 'browser-review') return this.review(run, args, options);
     if (tool.kind === 'question') return this.question(run, args, options);
+    if (tool.kind === 'show') return this.live.shown.call(run, args);
     if (tool.kind === 'risk') return this.live.riskChecks.call(run, args, options);
     if (tool.kind === 'worktrees') {
       if (options.signal?.aborted || this.requests.has(run)) throw new InputError('Worktree request unavailable.');
@@ -93,8 +101,8 @@ export class DispatchToolCalls {
   }
   async question(run, args, { signal }) {
     const questions = bridgeQuestions(args.questions);
-    if (!Array.isArray(questions) || !questions.length || questions.length > 3 || questions.some(question => typeof question.id !== 'string' || typeof question.question !== 'string') || JSON.stringify(questions).length > 16000) throw new InputError('Invalid question request.');
-    const { answers } = await this.live.interactions.request(run, { kind: 'question', questions, source: 'tool' }, signal);
+    if (!Array.isArray(questions) || !questions.length || questions.length > 3 || questions.some(question => typeof question.id !== 'string' || typeof question.question !== 'string') || JSON.stringify(questions).length > limits.widget) throw new InputError('Invalid question request.');
+    const { answers } = await this.live.interactions.request(run, { kind: 'question', questions: await this.live.shown?.questions(run, questions) ?? questions, source: 'tool' }, signal);
     return Object.fromEntries(Object.entries(answers ?? {}).map(([id, value]) => [id, value?.answers?.[0] ?? null]));
   }
 }

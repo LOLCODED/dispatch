@@ -17,6 +17,8 @@ import { decodeAttachments } from './attachments.mjs';
 import { Memory } from './memory.mjs';
 import { Brain, ladder, modeFor, projectScope } from './brain.mjs';
 import { StepLog } from './steps.mjs';
+import { Shown } from './shown.mjs';
+import { BrowserLive } from './browser-live.mjs';
 import { BrowserSession, seedProfile } from './browser-session.mjs';
 import { browserCall } from './browser-tool.mjs';
 import { startApp } from './dev-server.mjs';
@@ -210,7 +212,7 @@ export class LiveService {
     this.brain = new Brain(engine.store, { memory: this.memory, connectorIds: () => this.registry.ids() }); this.tickets = new TicketActions(this);
     this.migrateConnectors();
     this.steps = new StepLog(engine.dataDir, { store: engine.store }); this.toolCalls = new DispatchToolCalls(this); this.widgets = new Widgets(this);
-    this.browsers = new Map(); this.devServers = new Map(); this.browserSession = browserSession; this.profileRoot = join(resolve(engine.dataDir), 'browser-profiles');
+    this.shown = new Shown(this); this.browserLive = new BrowserLive(this); this.browsers = new Map(); this.devServers = new Map(); this.browserSession = browserSession; this.profileRoot = join(resolve(engine.dataDir), 'browser-profiles');
     engine.onTransition = (run, status, message) => { if (run.mode !== 'live') return; if (terminal.has(status)) finishSubagents(run); this.steps.append(run, { kind: 'status', status, message }); if (status !== 'ready' || run.kind === 'answer') this.emit(`run.${status}`, run, message); };
     this.steps.recover(engine.runs);
     for (const run of engine.runs) if (run.status === 'interrupted') finishSubagents(run);
@@ -1396,9 +1398,9 @@ export class LiveService {
       onEnvironment: update => { recordEnvironment(run, update, redact); e.store.saveSoon(); },
       onBrowser: observation => { try { if (this.browserEvidence.observeAgent(run, observation)) e.store.saveSoon(); } catch { this.log(run, 'browser', 'Agent browser capture was unavailable.'); } },
       onProgress: message => { run.streamingMessage = lastLines(redact(message), 16000); e.store.saveSoon(); },
-      onQuestion: questions => {
+      onQuestion: async questions => {
         if (!Array.isArray(questions) || !questions.length || questions.length > 3 || questions.some(question => typeof question.id !== 'string' || typeof question.question !== 'string') || JSON.stringify(questions).length > 16000) throw new InputError('Invalid question request.');
-        return this.afk ? this.answerAway(run, questions) : this.interactions.request(run, { kind: 'question', questions }, signal);
+        return this.afk ? this.answerAway(run, questions) : this.interactions.request(run, { kind: 'question', questions: await this.shown.questions(run, questions) }, signal);
       },
       onMemory: args => { const result = this.memoryTool(run, args); e.store.saveSoon(); return result; },
       onSpawn: pid => { run.workerPid = pid; e.store.save(); }, onSession: id => { run.sessionId = id; e.store.save(); }, onEvent: (kind, message) => this.log(run, kind, message) }).finally(() => this.browserEvidence.forget(run));

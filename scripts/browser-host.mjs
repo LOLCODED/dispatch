@@ -38,11 +38,35 @@ function watch(target) {
 }
 async function launch() {
   context = await chromium.launchPersistentContext(profile, { headless, viewport, deviceScaleFactor: 1, serviceWorkers: 'allow' });
-  context.on('page', watch);
+  context.on('page', opened => { watch(opened); page = opened; if (filming) void film(true); });
   page = context.pages()[0] ?? await context.newPage();
   watch(page);
   return { ok: true };
 }
+// The browser's own live pictures. They come only when the page changes, and each is acknowledged so a slow reader never piles them up.
+let filming = null, camera = null;
+async function film(on) {
+  const old = camera; camera = null; filming = on;
+  if (old) await old.detach().catch(() => {});
+  if (!on) return {};
+  const target = current(), opened = camera = await context.newCDPSession(target);
+  opened.on('Page.screencastFrame', ({ data, sessionId }) => { if (camera === opened) send({ frame: data }); opened.send('Page.screencastFrameAck', { sessionId }).catch(() => {}); });
+  target.once('close', () => { if (camera === opened) setTimeout(() => { if (context.pages().length) void film(true).catch(() => {}); }, 100); });
+  await opened.send('Page.startScreencast', { format: 'jpeg', quality: 70, maxWidth: 2560, maxHeight: 1600 });
+  return {};
+}
+const hands = {
+  move: (target, { x, y }) => target.mouse.move(x, y),
+  down: async (target, { x, y, button }) => { await target.mouse.move(x, y); await target.mouse.down({ button }); },
+  up: async (target, { x, y, button }) => { await target.mouse.move(x, y); await target.mouse.up({ button }); },
+  wheel: async (target, { x, y, dx, dy }) => { await target.mouse.move(x, y); await target.mouse.wheel(dx, dy); },
+  key: (target, { key }) => target.keyboard.press(key),
+  text: (target, { text }) => target.keyboard.insertText(text),
+  back: target => target.goBack({ timeout: actionTimeout }).catch(() => {}),
+  reload: target => target.reload({ timeout: actionTimeout }).catch(() => {}),
+};
+async function input({ events }) { for (const event of events) await hands[event.type](current(), event); return {}; }
+
 const current = () => { if (!page || page.isClosed()) page = context.pages().at(-1) ?? null; if (!page) throw new Error('The browser has no open page; navigate first.'); return page; };
 const locate = ref => { if (!/^(?:f\d{1,5})?e\d{1,5}$/.test(String(ref))) throw new Error('Element refs look like e12 or f1e12; take a snapshot first.'); return current().locator(`aria-ref=${ref}`); };
 const snapshot = async () => (await current().ariaSnapshot({ mode: 'ai' })).slice(0, 40_000);
@@ -96,7 +120,11 @@ async function handle(request) {
     send({ id: request.id, ok: false, error: String(error?.message ?? error).slice(0, 2000), result: observed });
   }
 }
+// The operator's hands and the camera work beside the agent's queue, because the agent may be waiting for them.
+const beside = { film: ({ on }) => film(on), input };
+let hand = Promise.resolve();
+const answerBeside = async ({ id, op, args }) => { try { send({ id, ok: true, result: await beside[op](args) }); } catch (error) { send({ id, ok: false, error: String(error?.message ?? error).slice(0, 2000) }); } };
 let queue = Promise.resolve();
-createInterface({ input: process.stdin }).on('line', line => { let request; try { request = JSON.parse(line); } catch { return; } queue = queue.then(() => handle(request)); });
+createInterface({ input: process.stdin }).on('line', line => { let request; try { request = JSON.parse(line); } catch { return; } if (Object.hasOwn(beside, request.op)) { hand = hand.then(() => answerBeside(request)); return; } queue = queue.then(() => handle(request)); });
 process.stdin.on('end', async () => { await context?.close().catch(() => {}); process.exit(0); });
 process.on('SIGTERM', async () => { await context?.close().catch(() => {}); process.exit(0); });

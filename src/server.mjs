@@ -372,6 +372,12 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           projects:live.projects.filter(p=>live.connectors.active(p,connector.id) && live.connectors.allows(p,connector.id,'workflow.scan')).map(p=>p.id)
         }))}), extensions: extensions.catalog(), modelCatalog: live.modelCatalog, autoTiers: live.autoTiers, modelSuggestions: live.modelSuggestions(), providerSettings: live.providers.settings, localEndpoints: live.localEndpoints, localAgent: live.localAgent, connectors: live.connectorList.map(({ id, name, delivers, tickets, suggests }) => ({ id, name, delivers, tickets, suggests })), starters: live.starters.list(), providerContracts: live.providers.contracts(), preferences: live.settingsRegistry.preferences(), traceViewer: traceViewer.size > 0, accessMode: live.accessMode, subagents: live.subagents, afk: live.afk, branchNaming: live.branchNaming, homeProjectId: live.homeProject()?.id ?? null, setupNeeded: isAway(req, front) ? Boolean(thisDevice?.staysOn && !thisDevice.setUp) : setupNeeded(engine.store.state) && (!devices || firstStart(devices)), concurrency: engine.concurrency, tasks: tasks.list().map(({ input, ...task }) => ({ ...task, request: cap(input, requestLength) })), labels, projects: live.projects, linkSuggestions: live.router.suggestions(), board: engine.store.state.board, runs: engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)) });
       if (path.startsWith('/api/board/')) { const result = await boardRoute(board, req, path); if (result) { sync?.boardChanged(result[1]); return json(res, ...result); } }
+      const browserPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/browser\/(watch|control)$/);
+      if (browserPath && req.method === 'POST') {
+        if (browserPath[2] === 'control') return json(res, 200, await live.browserLive.control(browserPath[1], await jsonBody(req)));
+        const { offered, allowed } = await live.browserLive.watch(browserPath[1]);
+        await runStreams.send(res, offered, allowed); return;
+      }
       const respondPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/respond$/);
       if (respondPath && req.method === 'POST') {
         if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);

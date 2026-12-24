@@ -1,0 +1,25 @@
+.shown-list { display:grid; gap:12px; min-width:0; margin:12px 0; }
+.shown-list[data-pictures] { grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); }
+.shown { display:grid; min-width:0; margin:0; border:1px solid var(--border);  overflow:hidden; background:var(--card); }
+.shown figcaption { display:flex; align-items:center; gap:8px; min-height:34px; padding:3px 4px 3px 12px; border-bottom:1px solid var(--border); font-size:var(--text-small); color:var(--muted-foreground); }
+.shown figcaption>span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.shown video { display:block; width:100%; max-height:60dvh; background:var(--secondary); }
+.shown audio { width:100%; padding:10px; }
+.shown-image { display:grid; place-items:center; width:100%; height:auto; padding:0; border-radius:0; }
+.shown-image img { display:block; max-width:100%; max-height:60dvh; }
+.shown-page { display:block; width:100%; max-height:75dvh; border:0; background:var(--background); }
+.shown[data-full] { position:fixed; inset:0; z-index:80; grid-template-rows:auto minmax(0,1fr); border:0; background:var(--background); }
+.shown[data-full] .shown-page { height:100%; max-height:none; }
+.shown-code { max-height:50dvh; margin:0; padding:10px 0; overflow:auto; font:12.5px/1.6 var(--mono); }
+.shown-code>span { display:flex; min-width:max-content; padding-right:14px; }
+.shown-code i { flex:none; width:48px; padding-right:14px; text-align:right; font-style:normal; color:var(--muted-foreground); user-select:none; }
+.shown-code code { padding:0; background:none; white-space:pre; }
+.answer-options[data-pictures] { grid-template-columns:repeat(auto-fit,minmax(min(100%,max(240px,34%)),1fr)); gap:10px; border-top:0; }
+.answer-card { position:relative; display:grid; min-width:0; }
+.answer-card>[data-size] { position:absolute; top:6px; right:6px; box-shadow:var(--shadow); }
+.answer-options[data-pictures] .answer-option { border:1px solid var(--border); border-radius:var(--radius-control); }
+.answer-options[data-pictures] .answer-option[aria-pressed=true] { border-color:var(--primary); }
+.answer-options[data-pictures] .answer-custom { grid-column:1/-1; }
+.answer-picture { grid-column:1/-1; display:grid; place-items:center; margin:-11px -10px 0; overflow:hidden; background:var(--secondary); }
+.answer-picture img, .answer-picture video { display:block; width:100%; max-height:42dvh; object-fit:contain; }
+.shown:not([data-full]) { border-radius:var(--radius-control); }

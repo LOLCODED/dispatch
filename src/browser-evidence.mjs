@@ -3,9 +3,10 @@ import { join, resolve, relative, extname, sep } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { contextImageLimits } from './context-images.mjs';
 import { contextFileTypes } from './context-files.mjs';
+import { shownTypes } from './shown.mjs';
 
 const extensions = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webm': 'video/webm', '.zip': 'application/zip', '.patch': 'text/x-patch' };
-const artifactExtensions = { ...extensions, ...contextFileTypes };
+const artifactExtensions = { ...extensions, ...contextFileTypes, ...shownTypes };
 const under = (root, path) => { const rel = relative(root, path); return rel !== '..' && !rel.startsWith(`..${sep}`) && !rel.startsWith(sep); };
 function files(root, max = 300) {
   const found = [];
@@ -18,7 +19,7 @@ function files(root, max = 300) {
   walk(root); return found;
 }
 const maxArtifacts = 80, maxTotalBytes = 80000000, maxStepArtifacts = 400, maxStepBytes = 60000000, maxToolArtifacts = 200, maxToolBytes = 100000000, maxToolImageBytes = 5000000;
-const budgetedApart = new Set(['browser', 'tool']);
+const budgetedApart = new Set(['browser', 'tool', 'shown']);
 const checkArtifacts = run => run.artifacts.filter(artifact => !budgetedApart.has(artifact.source));
 const totalBytes = run => checkArtifacts(run).reduce((sum, artifact) => sum + (artifact.size ?? 0), 0);
 function decodeImage(image, maxBytes = 1000000) {

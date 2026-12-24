@@ -7,6 +7,8 @@ import { api, preference, savePreference } from '@/lib/workspace';
 import { ChoiceQuestion } from '@/components/ChoiceQuestion';
 import { artifactUrl, PointerImage } from '@/components/run/Artifacts';
 import { AppFrame } from '@/components/run/AppFrame';
+import { ShownList } from '@/components/run/Shown';
+import { answerFrom, artifactsOf, shownKind } from '@/lib/shown.mjs';
 import { AttachButton, AttachmentList, useAttachments } from '@/components/work/Attachments';
 
 function DecisionView({ runId, screenshots, appUrl, playing, onOpenArtifact }) {
@@ -16,6 +18,13 @@ function DecisionView({ runId, screenshots, appUrl, playing, onOpenArtifact }) {
     <figcaption><span className="decision-brand">dispatch<span>.</span></span><span>{index + 1} / {screenshots.length} · {caption}</span></figcaption>
     <button type="button" className="step-shot decision-shot" onClick={() => onOpenArtifact?.({ runId, artifact, items: screenshots.map(item => item.artifact) })} aria-label={`Open ${artifact.name}`}><PointerImage src={`${artifactUrl(runId, artifact)}?inline`} artifact={artifact}/></button>
   </figure>)}</div>;
+}
+
+// What an option would look like. It moves by itself, because the whole card is the button.
+function OptionPicture({ runId, artifact }) {
+  if (!artifact) return null;
+  const src = `${artifactUrl(runId, artifact)}?inline`;
+  return <span className="answer-picture">{shownKind(artifact) === 'video' ? <video src={src} autoPlay muted loop playsInline/> : <img src={src} alt=""/>}</span>;
 }
 
 export function Decision({ runId, request, onAnswered, agent, screenshot = null, artifacts = [], appUrl = null, onOpenArtifact, answerRef, heading = true, send = body => api(`/api/runs/${runId}/respond`, body) }) {
@@ -29,6 +38,10 @@ export function Decision({ runId, request, onAnswered, agent, screenshot = null,
   useEffect(() => { savePreference(draftKey, JSON.stringify({ answers, other, questionIndex })); }, [draftKey, answers, other, questionIndex]);
   const question = request.questions?.[questionIndex];
   const reference = text => { setAnswers(current => ({ ...current, [question.id]: '__other__' })); setOther(current => ({ ...current, [question.id]: [current[question.id], text].filter(Boolean).join('\n') })); };
+  const offer = text => { const { choice, written } = answerFrom(text, question.options); if (choice) setAnswers(current => ({ ...current, [question.id]: choice })); else { setAnswers(current => ({ ...current, [question.id]: '__other__' })); setOther(current => ({ ...current, [question.id]: written })); } };
+  const shows = artifactsOf(question.shows, artifacts), picture = ({ showId }) => showId ? <OptionPicture runId={runId} artifact={artifacts.find(artifact => artifact.id === showId)}/> : null;
+  const pictures = artifactsOf((question.options ?? []).map(option => option.showId), artifacts).filter(artifact => shownKind(artifact) === 'image');
+  const enlarge = ({ showId }) => onOpenArtifact?.({ runId, artifact: artifacts.find(artifact => artifact.id === showId), items: pictures });
   useImperativeHandle(answerRef, () => Object.assign(text => reference(text), { attachments: draftKey }), [question.id, draftKey]);
   const respond = async value => {
     setBusy(true); setError('');
@@ -46,7 +59,7 @@ export function Decision({ runId, request, onAnswered, agent, screenshot = null,
     </div>}
     <DecisionView runId={runId} screenshots={screenshots} appUrl={previewUrl} playing={playing} onOpenArtifact={onOpenArtifact}/>
     <form onPaste={attachments.pasted.paste} onSubmit={event => { event.preventDefault(); if (questionIndex < request.questions.length - 1) setQuestionIndex(questionIndex + 1); else respond({ answers: Object.fromEntries(request.questions.map(item => [item.id, (answers[item.id] ?? '__other__') === '__other__' ? other[item.id] : answers[item.id]])) }); }}>
-      <ChoiceQuestion key={question.id} question={question.question} label={question.label} markdown details={question.details} options={question.options} value={answers[question.id] ?? (question.options?.length ? '' : '__other__')} other={other[question.id] ?? ''} onChange={value => setAnswers({ ...answers, [question.id]: value })} onOtherChange={value => setOther({ ...other, [question.id]: value })}/>
+      <ChoiceQuestion key={question.id} question={question.question} label={question.label} markdown details={question.details} options={question.options} value={answers[question.id] ?? (question.options?.length ? '' : '__other__')} other={other[question.id] ?? ''} onChange={value => setAnswers({ ...answers, [question.id]: value })} onOtherChange={value => setOther({ ...other, [question.id]: value })} picture={picture} onEnlarge={enlarge}>{shows.length > 0 && <ShownList runId={runId} artifacts={shows} onAnswer={offer} onOpen={onOpenArtifact}/>}</ChoiceQuestion>
       <AttachmentList attachments={attachments} busy={busy}/>
       <div className="decision-actions"><AttachButton attachments={attachments} disabled={busy}/>{questionIndex > 0 && <IconButton label="Previous question" icon={ChevronLeft} onClick={() => setQuestionIndex(questionIndex - 1)}/>}<IconButton type="submit" variant="default" label={questionIndex < request.questions.length - 1 ? 'Next question' : 'Send answer'} icon={questionIndex < request.questions.length - 1 ? ChevronRight : Send} disabled={busy || reading || !(answers[question.id] && answers[question.id] !== '__other__' || other[question.id]?.trim())}/></div>
     </form>

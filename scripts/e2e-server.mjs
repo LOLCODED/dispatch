@@ -1,3 +1,4 @@
+import { showWork } from '../tests/e2e/show-double.mjs';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, symlinkSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -111,6 +112,12 @@ const worker = {
       if (ref) await call('dispatch_browser_click', { ref });
       await call('dispatch_browser_screenshot', {});
       await call('dispatch_browser_console', {});
+    }
+    if (options.prompt.includes('Show me the looks') && options.tools) await showWork(options);
+    if (options.prompt.includes('Wait for me to sign in') && options.tools) {
+      await options.tools.call('dispatch_browser_navigate', { url: 'app:/' });
+      await options.onQuestion([{ id: 'signin', question: 'Sign in for me, then tell me to go on.', options: [{ label: 'Go on' }] }]);
+      await options.tools.call('dispatch_browser_snapshot', {});
     }
     if (options.prompt.includes('Call the task API') && options.tools) {
       await options.tools.call('dispatch_http', { url: 'app:/' });

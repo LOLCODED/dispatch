@@ -1,4 +1,4 @@
-const style = `*{box-sizing:border-box}html,body{height:100%}body{margin:0;padding:0 14px 12px;overflow:auto;background:transparent;color:var(--foreground);font:13.5px/1.5 ui-sans-serif,-apple-system,"Segoe UI",sans-serif}
+export const frameKit = `*{box-sizing:border-box}html,body{height:100%}body{margin:0;padding:0 14px 12px;overflow:auto;background:transparent;color:var(--foreground);font:13.5px/1.5 ui-sans-serif,-apple-system,"Segoe UI",sans-serif}
 ul{list-style:none;margin:0;padding:0}.row{display:flex;align-items:center;gap:10px;width:100%;padding:6px 0;border:0;background:none;color:inherit;font:inherit;text-align:left}.row+.row,li+li>.row{border-top:1px solid var(--border)}button.row{cursor:pointer}button.row:hover{color:var(--success)}
 .row>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}small,.muted{color:var(--muted-foreground);font-size:12px}.dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted-foreground)}
 .dot[data-tone=attention]{background:var(--attention)}.dot[data-tone=active]{background:var(--active)}.dot[data-tone=success]{background:var(--success)}.dot[data-tone=danger]{background:var(--danger)}.meter{height:6px;border-radius:3px;background:var(--secondary);overflow:hidden}.meter>i{display:block;height:100%;border-radius:3px;background:var(--success)}.meter>i[data-tone=attention]{background:var(--attention)}.meter>i[data-tone=danger]{background:var(--danger)}.big{font-size:26px;font-weight:640;letter-spacing:-.03em}`;
@@ -19,7 +19,7 @@ const bridge = `(() => {
   send({ type: 'ready' });
 })();`;
 
-export const widgetPage = ({ title, html }) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>${title.replace(/[<&]/g, ' ')}</title><style>${style}</style><script>${bridge}</script><body>${html}</body></html>`;
+export const widgetPage = ({ title, html }) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>${title.replace(/[<&]/g, ' ')}</title><style>${frameKit}</style><script>${bridge}</script><body>${html}</body></html>`;
 
 export const widgetGuide = `Write html as body content only: markup, one <style> and one <script>. It runs in a sealed frame with no network, storage, files or logins; images must be inline SVG or data URLs. dispatch draws the card and title, so do not repeat the title.
 Data: read the whole source list before saying something is not available, and combine sources when that makes the widget more useful. Call sample with the reads you want first and build for the values it returns. Then declare them in reads, and in the script call dispatch.watch(source, data => {...}, error => {...}). It runs at once and again as the data changes, or every few minutes. Args are fixed, declared in reads. To read one source twice, give each a name and watch that.

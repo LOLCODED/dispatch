@@ -62,6 +62,7 @@ The module's default export is `createConnector(dispatch)`. The `dispatch` objec
 | `localEnvironment(extra)` | A minimal environment (`PATH`, `HOME`, locale and similar) merged with `extra` |
 | `starterVersion` | `1` when `starter`, `project.create` and `repository.create` are understood |
 | `repositoriesVersion` | `1` when `repository.list` is understood |
+| `showVersion` | `1` when a tool's `show` files are displayed |
 | `storageVersion` | `1` when `storage.list` and `storage.remove` are understood |
 | `git(cwd, args, { signal, timeoutMs })` | Runs Git with hooks off; resolves to its trimmed output, throws with `error.result` on failure |
 | `plainText(html)` | HTML to plain text |
@@ -244,6 +245,8 @@ actions: {
 The agent sees `<connector id>_<tool name>` (here `docker_logs`) on dispatch's MCP server, next to dispatch's own tools; names are lowercase letters, digits and `_`, at most 48 characters together. dispatch attaches a tool only while the repository uses the connector and the tool's action is permitted, and checks both again on every call. Read-only turns (questions about the repository) get only tools of `read` actions, and so does a desktop chat without a repository, through the one connection it can use. `run(args, ctx)` returns any JSON value, which the agent receives as text cut at 24,000 characters; arguments over 16,000 characters are refused before `run`; each call has 60 seconds. A tool runs in the dispatch server, outside the agent's sandbox, so validate every argument and keep anything that changes state in a `write` action. Calls and results appear in the run's steps. Every attached schema costs context on every turn; keep descriptions short.
 
 When the task has its own database (see `database.provision`), `ctx.taskDatabase` is that database's name, so a tool that reaches the database directly can default to it instead of the shared one.
+
+To put pictures, GIFs, videos, sounds or a page in the chat, a tool returns `{ …, show: [{ path, caption? }] }` when `dispatch.showVersion === 1`: up to six files, kept as copies. A relative path starts at the chat's folder. The agent gets the rest of the object, and `shown` says what the operator sees. `dispatch_show` in [ARCHITECTURE.md](ARCHITECTURE.md) has the limits.
 
 To show a result as more than text, return `dispatch.withView(value, view)`: the agent still receives `value`, and the run's **Backend** tile renders `view` next to dispatch's own HTTP, SQL, service and CI results, filterable by its label. A view is one of:
 

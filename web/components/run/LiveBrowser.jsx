@@ -1,12 +1,14 @@
 import { Problem } from '@/components/ui/notice';
-import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowDownUp, Camera, CornerDownLeft, Eye, Gamepad2, Globe, Hourglass, Keyboard, ListChecks, Lock, Minimize2, MousePointer2, MousePointerClick, Scaling, ScanText, SquareDashedMousePointer, Terminal, TriangleAlert, Undo2 } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { ArrowDown, ArrowDownUp, Camera, CornerDownLeft, Eye, Gamepad2, Globe, Hand, Hourglass, Keyboard, ListChecks, Lock, Minimize2, MousePointer2, MousePointerClick, Scaling, ScanText, SquareDashedMousePointer, Terminal, TriangleAlert, Undo2 } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { artifactUrl, PointerImage } from '@/components/run/Artifacts';
+import { LiveScreen } from '@/components/run/LiveScreen';
+import { activeStatuses } from '@/lib/board.mjs';
 import { AppFrame, runningAppUrl } from '@/components/run/AppFrame';
 import { browserAction, browserCaption, browserFrame, browserNarration, stepArtifacts } from '@/lib/timeline.mjs';
 import { agentName } from '@/lib/providers.mjs';
-import { duration } from '@/lib/workspace';
+import { api, duration } from '@/lib/workspace';
 import { useFollowLatest } from '@/lib/follow-latest';
 import { useRunSteps } from '@/lib/steps';
 
@@ -44,17 +46,21 @@ export function LiveBrowser({ run, steps, full, onFull, onOpenArtifact }) {
   const [shot] = shown ? stepArtifacts(shown, run) : [], editable = Boolean(shot && shown.elements?.length);
   const feed = useFollowLatest(browserSteps.length), agent = agentName(run);
   const appUrl = runningAppUrl(run), [play, setPlay] = useState(false), playing = play && Boolean(appUrl);
+  const watching = activeStatuses.has(run.status) && browserSteps.length > 0 && selectedSeq === null && !playing, [streaming, setStreaming] = useState(false), [taken, setTaken] = useState(false), held = taken && streaming && watching;
+  const onLive = useCallback(on => { setStreaming(on); if (!on) setTaken(false); }, []);
+  const take = on => api(`/api/runs/${run.id}/browser/control`, { hold: on }).then(() => setTaken(on), () => setTaken(false));
   const select = step => { setSelectedSeq(step === browserSteps.at(-1) ? null : step.seq); setPlay(false); };
   const latest = () => { setSelectedSeq(null); feed.followLatest(); };
   return <figure className={`live-browser ${playing ? 'is-playing' : ''}`} aria-label={playing ? 'Running app' : 'Live browser'}>
     <figcaption className="live-chrome">
-      <span className={`live-badge ${selectedSeq === null && !playing ? 'is-live' : ''}`}>{playing ? 'Yours' : selectedSeq === null ? 'Live' : 'Replay'}</span>
+      <span className={`live-badge ${selectedSeq === null && !playing ? 'is-live' : ''}`}>{playing || held ? 'Yours' : selectedSeq === null ? 'Live' : 'Replay'}</span>
       <span className="live-url"><Lock size={11} aria-hidden="true"/><span>{playing ? appUrl : shown?.url ?? 'about:blank'}</span></span>
       {appUrl && <IconButton label={playing ? 'Watch the agent' : 'Play the running app'} icon={playing ? Eye : Gamepad2} aria-pressed={playing} onClick={() => setPlay(!playing)}/>}
+      {watching && streaming && <IconButton label={held ? 'Give it back to the agent' : 'Take over, for example to sign in'} icon={Hand} aria-pressed={held} onClick={() => take(!held)}/>}
       {editable && !playing && <IconButton label="Edit this view" icon={SquareDashedMousePointer} onClick={() => onOpenArtifact({ runId: run.id, artifact: shot, step: shown })}/>}
       {full && <IconButton label="Exit full screen" shortcut="Escape" icon={Minimize2} aria-pressed onClick={onFull}/>}
     </figcaption>
-    <div className="live-screen">{playing ? <AppFrame url={appUrl}/> : <Screen run={run} step={shown} shot={shot}/>}</div>
+    <div className="live-screen" data-streaming={watching && streaming || undefined}>{playing ? <AppFrame url={appUrl}/> : <>{watching && <LiveScreen key={`${run.id}-${streaming ? 'on' : browserSteps.length}`} runId={run.id} held={held} onLive={onLive}/>}{!(watching && streaming) && <Screen run={run} step={shown} shot={shot}/>}</>}</div>
     <div className="live-feed-wrap">
       <ol ref={feed.ref} className="live-feed" tabIndex={0} aria-label="Browser actions" aria-live="polite" onScroll={feed.onScroll}>
         {browserSteps.map(step => <Caption key={step.seq} run={run} step={step} said={narration.get(step.seq)} agent={agent} current={step === selected} onSelect={() => select(step)}/>)}

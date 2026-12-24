@@ -102,6 +102,7 @@ export function Lightbox({ preview, onClose, onReference, onNavigate }) {
     <motion.figure initial={{ scale: 0.96, y: 12 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.96, y: 12 }}>
       {editing && editable
         ? <PageEditor key={preview.artifact.id} runId={preview.runId} src={`${artifactUrl(preview.runId, preview.artifact)}?inline`} artifact={preview.artifact} step={preview.step} edits={edits} onEdits={setEdits}/>
+        : preview.artifact.mimeType?.startsWith('video/') ? <video key={preview.artifact.id} src={`${artifactUrl(preview.runId, preview.artifact)}?inline`} controls autoPlay loop playsInline/>
         : <PointerImage key={preview.artifact.id} src={`${artifactUrl(preview.runId, preview.artifact)}?inline`} artifact={preview.artifact} draggable onDragStart={event => startDrag(event, preview.artifact)}/>}
       <figcaption>
         <span><strong>{preview.artifact.name}</strong><small><ArtifactDetails artifact={preview.artifact}/> · {editing && editable ? editHint : 'drag into the chat to reference it'}</small></span>

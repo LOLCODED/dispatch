@@ -9,17 +9,19 @@ import { heldReplies } from '@/lib/held-reply.mjs';
 import { activeStatuses } from '@/lib/board.mjs';
 import { AgentText } from '@/components/AgentText';
 import { WorkLog } from '@/components/run/WorkLog';
+import { ShownList } from '@/components/run/Shown';
+import { isShown, waitingIds } from '@/lib/shown.mjs';
 import { Speaker } from '@/components/chats/ElsewhereTurns';
 
 const attachmentSources = new Set(['context', 'context-file']), messageOrigins = new Set(['Ticket', 'Follow-up']);
 const isMessageAttachment = artifact => attachmentSources.has(artifact.source) && messageOrigins.has(artifact.check);
 
 function entries(run) {
-  const held = heldReplies(run);
+  const held = heldReplies(run), waiting = waitingIds(run);
   return [
     ...run.events.filter(event => event.kind !== 'raw' && !held.has(event.id)).map(event => ({ ...event, type: 'event' })),
     ...run.checks.map((check, index) => ({ id: `check-${index}`, at: check.startedAt, type: 'check', check })),
-    ...run.artifacts.filter(artifact => !isMessageAttachment(artifact)).map(artifact => ({ id: artifact.id, at: artifact.capturedAt, type: 'artifact', artifact })),
+    ...run.artifacts.filter(artifact => !isMessageAttachment(artifact) && !waiting.has(artifact.id)).map(artifact => ({ id: artifact.id, at: artifact.capturedAt, type: isShown(artifact) ? 'shown' : 'artifact', artifact })),
   ].sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? '')));
 }
 
@@ -27,6 +29,7 @@ function bundles(run) {
   const result = [];
   for (const entry of entries(run)) {
     if (entry.type === 'event' && entry.kind === 'message') result.push({ type: 'message', entry });
+    else if (entry.type === 'shown') { if (result.at(-1)?.type === 'shown') result.at(-1).artifacts.push(entry.artifact); else result.push({ type: 'shown', artifacts: [entry.artifact] }); }
     else {
       if (result.at(-1)?.type !== 'activity') result.push({ type: 'activity', entries: [] });
       result.at(-1).entries.push(entry);
@@ -78,7 +81,7 @@ function AgentMessage({ agent, text, className = 'message assistant-message' }) 
   </>;
 }
 
-function Turn({ cycle, index, current, single, onOpenArtifact, activity, direct, device, worklog }) {
+function Turn({ cycle, index, current, single, onOpenArtifact, activity, direct, device, worklog, onAnswer }) {
   const agent = direct ? 'dispatch' : agentName(cycle);
   const attachments = cycle.artifacts.filter(isMessageAttachment);
   return <section className="history-turn" id={`turn-${cycle.id}`} aria-label={`Turn ${index + 1}`}>
@@ -88,7 +91,7 @@ function Turn({ cycle, index, current, single, onOpenArtifact, activity, direct,
       {direct && device ? null : direct ? <span className="sr-only">You</span> : <span className="message-author">You<time>{new Date(cycle.createdAt).toLocaleString()}</time></span>}
       <p>{cycle.input}</p>{attachments.length > 0 && <EvidenceGroup runId={cycle.id} artifacts={attachments} onOpen={onOpenArtifact}/>}</div>
     {direct && !current && <Link className="turn-link" href={`/chat/${cycle.id}`} aria-label={`Open turn ${index + 1}`} title={new Date(cycle.createdAt).toLocaleString()}><Time at={cycle.createdAt}/></Link>}
-    <div className="timeline">{bundles(cycle).filter(bundle => activity && !direct || bundle.type === 'message').map((bundle, position) => bundle.type === 'message'
+    <div className="timeline">{bundles(cycle).filter(bundle => activity && !direct || bundle.type !== 'activity').map((bundle, position) => bundle.type === 'shown' ? <ShownList key={bundle.artifacts[0].id} runId={cycle.id} artifacts={bundle.artifacts} onAnswer={current ? onAnswer : undefined} onOpen={onOpenArtifact}/> : bundle.type === 'message'
       ? <AgentMessage key={bundle.entry.id} agent={agent} text={bundle.entry.message}/>
       : <details className="activity-bundle" key={position}><summary>Activity · {bundle.entries.length} {bundle.entries.length === 1 ? 'update' : 'updates'}</summary><div>{bundle.entries.map(entry => <ActivityEntry key={entry.id} entry={entry} runId={cycle.id} onOpenArtifact={onOpenArtifact}/>)}</div></details>)}</div>
     {worklog && <WorkLog run={cycle} live={activeStatuses.has(cycle.status)} onOpenArtifact={onOpenArtifact}/>}
@@ -96,10 +99,10 @@ function Turn({ cycle, index, current, single, onOpenArtifact, activity, direct,
   </section>;
 }
 
-export function RunHistory({ run, runs, onOpenArtifact, activity = true, direct = false, device, worklog = false }) {
+export function RunHistory({ run, runs, onOpenArtifact, activity = true, direct = false, device, worklog = false, onAnswer }) {
   const { chain, earlier } = chainOf(run, runs);
   return <div className="living-history" aria-label="Conversation history">
     {earlier && <Link href={`/runs/${earlier}`}>Open earlier history</Link>}
-    {chain.map((cycle, index) => <Turn direct={direct} device={device} worklog={worklog} key={cycle.id} cycle={cycle} index={index} current={cycle.id === run.id} single={chain.length === 1} onOpenArtifact={onOpenArtifact} activity={activity}/>)}
+    {chain.map((cycle, index) => <Turn direct={direct} device={device} worklog={worklog} key={cycle.id} cycle={cycle} index={index} current={cycle.id === run.id} single={chain.length === 1} onOpenArtifact={onOpenArtifact} activity={activity} onAnswer={onAnswer}/>)}
   </div>;
 }
