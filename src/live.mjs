@@ -18,6 +18,7 @@ import { Memory } from './memory.mjs';
 import { Brain, ladder, modeFor, projectScope } from './brain.mjs';
 import { StepLog } from './steps.mjs';
 import { Shown } from './shown.mjs';
+import { Guides } from './guides.mjs';
 import { BrowserLive } from './browser-live.mjs';
 import { BrowserSession, seedProfile } from './browser-session.mjs';
 import { browserCall } from './browser-tool.mjs';
@@ -97,7 +98,8 @@ import { afkAnswers, afkBrief, afkContinuation } from './afk.mjs';
 
 const rawLogBytes = 16_000_000;
 export const alive = pid => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (error) { return error.code !== 'ESRCH'; } };
-const answerMarker = 'DISPATCH_ANSWERED', answerLine = new RegExp(`^\\s*${answerMarker}\\s*$`, 'm');
+export const answerMarker = 'DISPATCH_ANSWERED';
+const answerLine = new RegExp(`^\\s*${answerMarker}\\s*$`, 'm');
 const planMarker = 'DISPATCH_PLAN', planLine = new RegExp(`^\\s*${planMarker}\\s*$`, 'm');
 const ticketIdFor = (ticket, runId) => ticket.id && ticket.tracker ? `${ticket.tracker.toUpperCase()}-${ticket.id}` : `TASK-${runId.slice(0, 8)}`;
 function commandStep(step) {
@@ -212,7 +214,7 @@ export class LiveService {
     this.brain = new Brain(engine.store, { memory: this.memory, connectorIds: () => this.registry.ids() }); this.tickets = new TicketActions(this);
     this.migrateConnectors();
     this.steps = new StepLog(engine.dataDir, { store: engine.store }); this.toolCalls = new DispatchToolCalls(this); this.widgets = new Widgets(this);
-    this.shown = new Shown(this); this.browserLive = new BrowserLive(this); this.browsers = new Map(); this.devServers = new Map(); this.browserSession = browserSession; this.profileRoot = join(resolve(engine.dataDir), 'browser-profiles');
+    this.shown = new Shown(this); this.guides = new Guides(this); this.browserLive = new BrowserLive(this); this.browsers = new Map(); this.devServers = new Map(); this.browserSession = browserSession; this.profileRoot = join(resolve(engine.dataDir), 'browser-profiles');
     engine.onTransition = (run, status, message) => { if (run.mode !== 'live') return; if (terminal.has(status)) finishSubagents(run); this.steps.append(run, { kind: 'status', status, message }); if (status !== 'ready' || run.kind === 'answer') this.emit(`run.${status}`, run, message); };
     this.steps.recover(engine.runs);
     for (const run of engine.runs) if (run.status === 'interrupted') finishSubagents(run);

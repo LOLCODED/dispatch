@@ -3,6 +3,7 @@ import { extname, join } from 'node:path';
 import { root } from './app-assets.mjs';
 import { InputError } from './engine.mjs';
 import { shownPage, shownPageHeaders } from './shown-page.mjs';
+import { sendGuide } from './guide-files.mjs';
 import { zipEntries } from './zip.mjs';
 import { listComponents } from './components.mjs';
 import { collectWalkthrough, renderWalkthrough, walkthroughPolicy } from './walkthrough.mjs';
@@ -79,6 +80,7 @@ export async function evidenceRoute({ live, engine, viewRun, traceViewer }, req,
   if (artifact) {
     const run = engine.get(artifact[1]), file = live.browserEvidence.artifact(run, artifact[2]);
     if (!file) throw new InputError('Artifact not found', 404);
+    if (file.guide) { await sendGuide(res, url, file, readFileSync(file.path, 'utf8')); return true; }
     if (url.searchParams.has('page') && file.source === 'shown' && file.extension === '.html') { res.writeHead(200, shownPageHeaders); res.end(shownPage(readFileSync(file.path, 'utf8'))); return true; }
     if (/^(?:video|audio)\//.test(file.mimeType ?? '') && url.searchParams.has('inline')) { sendPlayable(req, res, file); return true; }
     res.writeHead(200, artifactHeaders(file, url.searchParams.has('inline')));

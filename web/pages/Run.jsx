@@ -3,7 +3,7 @@ import { useChatTerminal } from '@/components/run/ChatTerminal';
 import { IconButton } from '@/components/IconButton';
 import { FilesTile } from '@/components/run/FilesTile';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Folder, X, FileText, FlaskConical, Gamepad2, Globe, Images, ListTree, MessageSquare, Puzzle, Server, LayoutGrid } from 'lucide-react';
+import { Folder, X, FileText, BookOpen, FlaskConical, Gamepad2, Globe, Images, ListTree, MessageSquare, Puzzle, Server, LayoutGrid } from 'lucide-react';
 import { connectorIcon } from '@/components/ConnectorIcon';
 import { ExtensionFrame } from '@/components/ExtensionFrame';
 import { WidgetTile, chatWidgets } from '@/components/widgets/WidgetTile';
@@ -20,6 +20,7 @@ import { useSubChats } from '@/components/run/SubChats';
 import { TimelineTile } from '@/components/run/TimelineTile';
 import { BrowserTile } from '@/components/run/LiveBrowser';
 import { BackendTile } from '@/components/run/BackendTile';
+import { GuideTile, useChatGuides } from '@/components/run/Guide';
 import { RunDrawer } from '@/components/run/RunDrawer';
 import { RunReview } from '@/components/run/RunReview';
 import { Lightbox } from '@/components/run/Artifacts';
@@ -84,6 +85,17 @@ function useLatestTurn(run, runs) {
   }, [run.id, latest]);
 }
 
+// A guide made while the chat is open appears beside it once. One made earlier waits behind its card.
+function useGuideArrival(version, arrive) {
+  const known = useRef(version), opened = useRef(false), show = useEffectEvent(arrive);
+  useEffect(() => {
+    if (version && version !== known.current && opened.current) show();
+    known.current = version;
+    const settle = setTimeout(() => { opened.current = true; }, 1500);
+    return () => clearTimeout(settle);
+  }, [version]);
+}
+
 function RunWorkspace({ run, setRun, mode }) {
   const { state } = useWorkspace(), { history } = useRunHistory(run.id), policy = layoutPolicy(mode);
   useLatestTurn(run, state.runs);
@@ -93,6 +105,7 @@ function RunWorkspace({ run, setRun, mode }) {
   const workspaceTiles = relevantTiles(policy, { canDiff: Boolean(run.baseSha), hasChanges, checks: Boolean(run.checks.length || run.artifacts.length || run.reviews?.length || state.desktop && run.delivery?.pr), driving, browsed, backend: (run.stepSummary?.backend ?? 0) > 0 });
   const contributed = (state.extensions ?? []).filter(view => view.kind === 'run' && view.projects.some(project => project.id === run.projectId)).map(view => ({ view, tile: `extension/${view.connector}/${view.id}` }));
   const widgets = chatWidgets(state, [run.id, ...history.map(item => item.id)]), widgetVersion = widgets[0]?.updatedAt;
+  const guides = useChatGuides([run, ...history]), guideVersion = guides[0]?.artifact.id, [guideKey, setGuideKey] = useState(null);
   const extra = state.desktop ? [
     ...(run.baseSha ? ['files'] : []),
     ...(browsed && !workspaceTiles.includes('browser') ? ['browser'] : []),
@@ -101,12 +114,14 @@ function RunWorkspace({ run, setRun, mode }) {
     ...([run, ...history].some(item => item.subagents?.length) ? ['subchats'] : []),
     ...(widgets.length ? ['widget'] : []),
   ] : [];
-  const available = [...workspaceTiles, ...extra, ...(reviewing ? ['walkthrough'] : []), ...contributed.map(({ tile }) => tile)];
-  const layout = useTiles(available, mode, reviewing && !state.desktop ? run.id : null), watchDiff = policy.diff !== 'manual' && !hasChanges;
+  const available = [...workspaceTiles, ...extra, ...(guides.length ? ['guide'] : []), ...(reviewing ? ['walkthrough'] : []), ...contributed.map(({ tile }) => tile)];
+  const layout = useTiles(available, mode, reviewing && !state.desktop ? run.id : null, guides[0]?.runId === run.id ? 'guide' : 'walkthrough'), watchDiff = policy.diff !== 'manual' && !hasChanges;
   useEffect(() => {
     if (state.desktop && !layout.isOpen('chat')) layout.open('chat');
   }, [run.id, state.desktop]);
   useEffect(() => { if (widgetVersion && !compact) layout.open('widget'); }, [widgetVersion]);
+  const openGuide = key => { setGuideKey(key); layout.show('guide'); if (compact) layout.enterFull('guide'); };
+  useGuideArrival(guideVersion, () => { setGuideKey(null); if (!compact) layout.open('guide'); });
   const live = useLiveDiff(run.id, run, Boolean(run.baseSha) && (watchDiff || layout.isOpen('diff') || layout.isOpen('files')));
   useEffect(() => setHasChanges(Boolean(live.diff?.diff?.trim())), [live.diff]);
   const [timelineOpen, setTimelineOpen] = useState(() => hashStep(location.hash, run.id) !== null), hasTimeline = done && Boolean(run.stepCount);
@@ -151,9 +166,10 @@ function RunWorkspace({ run, setRun, mode }) {
     terminal: shells,
     subchats: subChats.tile,
     widget: { title: 'Widget', icon: LayoutGrid, render: () => <WidgetTile widgets={widgets}/> },
+    guide: { title: 'Guide', icon: BookOpen, className: 'is-framed', render: () => <GuideTile guides={guides} chosen={guideKey} onChoose={setGuideKey} onBack={() => { layout.exitFull(); layout.focus('chat'); layout.close('guide'); }} full={layout.full === 'guide' || compact}/> },
     activity: { title: 'Activity', icon: ListTree, live: !done, render: () => <TimelineTile run={run} live={!done} earlierRuns={history} labels={state.labels} traceViewer={state.traceViewer === true} onOpenArtifact={setPreview} onReference={reference} onDiff={() => selectTile('diff')}/> },
     walkthrough: { title: 'Walkthrough', icon: Images, bare: true, render: () => <iframe className="walkthrough-frame" title="Walkthrough report" sandbox="allow-downloads" src={there(`/api/runs/${run.id}/walkthrough?embed=1`)}/> },
-    chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile onSubChat={state.desktop ? subChats.open : undefined} run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
+    chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile onSubChat={state.desktop ? subChats.open : undefined} onGuide={openGuide} run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
     diff: { title: 'Diff', icon: FileText, live: !done, render: () => <DiffTile run={run} live={live} onReference={referenceLine}/> },
     checks: { title: 'Checks', icon: FlaskConical, render: () => <ChecksTile run={run} onOpenArtifact={setPreview} onTimeline={hasTimeline ? openTimeline : undefined}/> },
     browser: { title: state.desktop ? 'Preview' : 'Browser', icon: Globe, live: true, bare: layout.full === 'browser', render: () => <BrowserTile run={run} full={layout.full === 'browser'} onFull={() => layout.toggleFull('browser')} onOpenArtifact={setPreview}/> },

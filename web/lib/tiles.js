@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { preference, savePreference } from '@/lib/workspace';
 import { layoutPolicy, managedTiles } from '@/lib/run-layouts.mjs';
 
-const extraTile = tile => typeof tile === 'string' && (tile.startsWith('extension/') || ['files', 'terminal', 'activity', 'widget', 'subchats'].includes(tile));
+const extraTile = tile => typeof tile === 'string' && (tile.startsWith('extension/') || ['files', 'terminal', 'activity', 'widget', 'guide', 'subchats'].includes(tile));
 const storageKey = mode => mode === 'default' ? 'dispatch-tiles' : `dispatch-tiles-${mode}`;
 
 function defaultsFor(mode) {
@@ -12,7 +12,7 @@ function defaultsFor(mode) {
 
 // The layout's automation decides when the diff and browser open, so a saved layout keeps only the tiles you chose.
 function readLayout(mode) {
-  const defaults = defaultsFor(mode), chosen = tile => (defaults.order.includes(tile) || extraTile(tile)) && !managedTiles.includes(tile) && !['terminal', 'subchats'].includes(tile);
+  const defaults = defaultsFor(mode), chosen = tile => (defaults.order.includes(tile) || extraTile(tile)) && !managedTiles.includes(tile) && !['terminal', 'subchats', 'guide'].includes(tile);
   try {
     const saved = JSON.parse(preference(storageKey(mode), 'null'));
     if (!saved || !Array.isArray(saved.order) || !Array.isArray(saved.open)) return defaults;
@@ -43,13 +43,13 @@ function withoutOpen(layout, tile, available) {
 }
 
 // Master/stack tiling: the first visible tile is primary, the rest share the side column. One tile can take the whole run area.
-export function useTiles(available, mode = 'default', reviewKey = null) {
+export function useTiles(available, mode = 'default', reviewKey = null, reviewTile = 'walkthrough') {
   const [layout, setLayout] = useState(() => readLayout(mode)), [focused, setFocused] = useState(null), [selection, selectFull] = useState({ reviewKey: null, tile: null });
-  const full = selection.reviewKey === reviewKey ? selection.tile : reviewKey ? 'walkthrough' : null;
+  const full = selection.reviewKey === reviewKey ? selection.tile : reviewKey ? reviewTile : null;
   const setFull = useCallback(next => selectFull(current => {
-    const active = current.reviewKey === reviewKey ? current.tile : reviewKey ? 'walkthrough' : null;
+    const active = current.reviewKey === reviewKey ? current.tile : reviewKey ? reviewTile : null;
     return { reviewKey, tile: typeof next === 'function' ? next(active) : next };
-  }), [reviewKey]);
+  }), [reviewKey, reviewTile]);
   useEffect(() => { savePreference(storageKey(mode), JSON.stringify(layout)); }, [layout, mode]);
   const order = [...layout.order, ...available.filter(tile => extraTile(tile) && !layout.order.includes(tile))];
   const visible = order.filter(tile => available.includes(tile) && layout.open.includes(tile));

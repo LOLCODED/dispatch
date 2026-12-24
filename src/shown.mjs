@@ -64,7 +64,7 @@ const mentioned = /(?:^|[\s`'"(:])((?:~|\.{0,2})\/?[\w.@~+-][\w./@~+-]*\.(?:png|
 const filesIn = text => [...new Set([...String(text).matchAll(mentioned)].map(match => match[1]))].slice(0, 4);
 
 // Keeps a copy of what the agent wants the operator to see. The file's content never goes back to the agent, so this widens nothing it may read.
-const facts = ({ id, name, extension, mimeType, size, source, caption, first, capturedAt }) => ({ id, name, extension, mimeType, size, source, capturedAt, ...(caption && { caption }), ...(first && { first }) });
+const facts = ({ id, name, extension, mimeType, size, source, caption, first, capturedAt, guide }) => ({ id, name, extension, mimeType, size, source, capturedAt, ...(caption && { caption }), ...(first && { first }), ...(guide && { guide }) });
 // What another device needs to draw the things a run showed. The files themselves stay here until someone looks.
 export const shownFiles = (run, also = []) => (run.artifacts ?? []).filter(artifact => artifact.source === 'shown' || also.includes(artifact.id)).slice(-40).map(facts);
 
@@ -150,15 +150,19 @@ export class Shown {
   }
 
   async keep(run, item, { asked = false } = {}) {
+    const caption = captionOf(item.caption);
+    return this.store(run, await this.source(run, item), { ...(caption && { caption }), ...(asked && { asked }) });
+  }
+
+  async store(run, source, more = {}) {
     const kept = shownIn(run);
     if (kept.length >= limits.kept) throw new InputError('This chat already shows as many things as it can keep.', 409);
-    const source = await this.source(run, item);
     if (kept.reduce((sum, artifact) => sum + artifact.size, 0) + source.size > limits.keptBytes) throw new InputError('This chat has no room for more files. Show something smaller.', 409);
     const id = randomUUID(), folder = this.live.browserEvidence.directory(run), path = join(folder, id + source.extension);
     await mkdir(folder, { recursive: true });
     if (source.path) await copyFile(source.path, path, constants.COPYFILE_EXCL); else await writeFile(path, source.text, { flag: 'wx', mode: 0o600 });
-    const { name, extension, size, first } = source, caption = captionOf(item.caption);
-    const artifact = { id, name, extension, mimeType: shownTypes[extension], size, attempt: run.attempt ?? 1, revision: null, source: 'shown', check: 'Shown by the agent', capturedAt: new Date().toISOString(), ...(caption && { caption }), ...(first && { first }), ...(asked && { asked }) };
+    const { name, extension, size, first } = source;
+    const artifact = { id, name, extension, mimeType: shownTypes[extension], size, attempt: run.attempt ?? 1, revision: null, source: 'shown', check: 'Shown by the agent', capturedAt: new Date().toISOString(), ...(first && { first }), ...more };
     run.artifacts ??= [];
     run.artifacts.push(artifact);
     this.live.engine.store.saveSoon();

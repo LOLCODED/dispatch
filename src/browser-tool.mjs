@@ -64,7 +64,7 @@ export async function browserCall({ run, name, args, session, resolveUrl, captur
   if (error) throw new Error(error);
   if (op === 'screenshot' && reply.image) {
     const image = evidence.keepStep(run, { data: reply.image, mimeType: 'image/jpeg', stepId: step.id, ...revision });
-    return { content: [{ type: 'image', data: reply.image, mimeType: 'image/jpeg' }, { type: 'text', text: image ? `Screenshot ID: ${image.id}. Use it in dispatch_browser_review with a caption.` : 'Screenshot was not retained (image or storage limit); no review ID is available.' }], artifactIds: image ? [image.id] : [] };
+    return { content: [{ type: 'image', data: reply.image, mimeType: 'image/jpeg' }, { type: 'text', text: image ? `Screenshot ID: ${image.id}. Use it in dispatch_browser_review with a caption, or in a guide as shot:${image.id}.` : 'Screenshot was not retained (image or storage limit); no review ID is available.' }], artifactIds: image ? [image.id] : [] };
   }
   return { content: [{ type: 'text', text: resultText(op, reply).slice(0, stepLimits.snapshot) }] };
 }

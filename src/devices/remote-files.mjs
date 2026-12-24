@@ -1,5 +1,6 @@
 import { InputError } from '../engine.mjs';
 import { artifactHeaders } from '../server-routes.mjs';
+import { sendGuide } from '../guide-files.mjs';
 import { shownPage, shownPageHeaders } from '../shown-page.mjs';
 
 const address = /^\/api\/runs\/([a-f0-9-]+)\/artifacts\/([a-f0-9-]+)$/;
@@ -12,6 +13,10 @@ export async function remoteFileRoute({ servers, engine }, req, res, url, path) 
   if (!origin) return false;
   const read = from => servers.file({ origin, run, artifact, from }), range = /^bytes=(\d+)-/.exec(req.headers.range ?? ''), start = Number(range?.[1] ?? 0), first = await read(start), bytes = Buffer.from(first.data, 'base64');
   const rest = async function* () { yield bytes; for (let at = start + bytes.length; at < first.size;) { const next = Buffer.from((await read(at)).data, 'base64'); if (!next.length) throw new InputError('That file could not be read.', 502); at += next.length; yield next; } };
+  if (first.guide) {
+    const parts = []; for await (const part of rest()) parts.push(part);
+    await sendGuide(res, url, first, Buffer.concat(parts).toString()); return true;
+  }
   if (url.searchParams.has('page') && first.source === 'shown' && first.extension === '.html') {
     const parts = []; for await (const part of rest()) parts.push(part);
     res.writeHead(200, shownPageHeaders); res.end(shownPage(Buffer.concat(parts).toString())); return true;

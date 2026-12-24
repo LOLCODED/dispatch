@@ -1,3 +1,4 @@
+import { writeGuide } from '../tests/e2e/guide-double.mjs';
 import { showWork } from '../tests/e2e/show-double.mjs';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, symlinkSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -114,6 +115,7 @@ const worker = {
       await call('dispatch_browser_console', {});
     }
     if (options.prompt.includes('Show me the looks') && options.tools) await showWork(options);
+    if (/Write a guide|Make the guide say Save/.test(options.prompt) && options.tools) await writeGuide(options);
     if (options.prompt.includes('Wait for me to sign in') && options.tools) {
       await options.tools.call('dispatch_browser_navigate', { url: 'app:/' });
       await options.onQuestion([{ id: 'signin', question: 'Sign in for me, then tell me to go on.', options: [{ label: 'Go on' }] }]);

@@ -46,7 +46,7 @@ export class DispatchToolCalls {
     const tool = tools.find(item => item.name === name);
     if (!tool) return { content: textContent({ error: 'Unknown dispatch tool.' }), isError: true };
     // A permission request carries the whole file the agent wants to write.
-    if (tool.kind !== 'permission' && JSON.stringify(args ?? {}).length > (['widgets', 'show', 'question'].includes(tool.kind) ? limits.widget : limits.args)) return { content: textContent({ error: 'Tool arguments are too large.' }), isError: true };
+    if (tool.kind !== 'permission' && JSON.stringify(args ?? {}).length > (['widgets', 'show', 'guide', 'question'].includes(tool.kind) ? limits.widget : limits.args)) return { content: textContent({ error: 'Tool arguments are too large.' }), isError: true };
     const callId = randomUUID(), started = Date.now();
     this.live.steps?.append(run, { kind: 'tool.call', callId, name, server: 'dispatch', input: args ?? {} });
     try {
@@ -72,6 +72,7 @@ export class DispatchToolCalls {
     if (tool.kind === 'browser-review') return this.review(run, args, options);
     if (tool.kind === 'question') return this.question(run, args, options);
     if (tool.kind === 'show') return this.live.shown.call(run, args);
+    if (tool.kind === 'guide') return this.live.guides.call(run, args);
     if (tool.kind === 'risk') return this.live.riskChecks.call(run, args, options);
     if (tool.kind === 'worktrees') {
       if (options.signal?.aborted || this.requests.has(run)) throw new InputError('Worktree request unavailable.');

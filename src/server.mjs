@@ -397,6 +397,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       }
       const networkPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/network$/);
       if (req.method === 'POST' && networkPath) return json(res, 200, viewRun(await live.settleNetwork(networkPath[1], await jsonBody(req))));
+      const guidePath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/guides\/([a-f0-9-]{36})\/remove$/);
+      if (guidePath && req.method === 'POST') return json(res, 200, live.guides.remove(engine.get(guidePath[1]), guidePath[2]));
       const remainingPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/remaining$/);
       if (req.method === 'POST' && remainingPath) {
         if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Use application/json', 415);

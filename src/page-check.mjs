@@ -4,17 +4,19 @@ import { root } from './app-assets.mjs';
 import { InputError } from './engine.mjs';
 import { localEnvironment } from './local-tools.mjs';
 
-const script = join(root, 'scripts', 'check-page.mjs'), timeoutMs = 40_000, listed = 14;
+const timeoutMs = 40_000, listed = 14;
 
-function run(html) {
+// Runs one of dispatch's own browser scripts: text in, bytes out.
+export function runScript(name, input, { timeout = timeoutMs } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [script], { cwd: root, env: localEnvironment(), stdio: ['pipe', 'pipe', 'ignore'], timeout: timeoutMs }), parts = [];
+    const child = spawn(process.execPath, [join(root, 'scripts', name)], { cwd: root, env: localEnvironment(), stdio: ['pipe', 'pipe', 'ignore'], timeout }), parts = [];
     child.stdout.on('data', part => parts.push(part));
     child.on('error', reject); child.stdin.on('error', () => {});
-    child.on('close', code => { try { if (code) throw new Error('The check did not finish.'); resolve(JSON.parse(Buffer.concat(parts).toString())); } catch (error) { reject(error); } });
-    child.stdin.end(html);
+    child.on('close', code => code === 0 ? resolve(Buffer.concat(parts)) : reject(new Error('The check did not finish.')));
+    child.stdin.end(input);
   });
 }
+const run = async html => JSON.parse((await runScript('check-page.mjs', html)).toString());
 
 // One line for each thing that is wrong, with the views it is wrong in.
 export function pageProblems(looks) {
