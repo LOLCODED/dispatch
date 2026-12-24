@@ -24,6 +24,7 @@
 .results details>p { margin:0; padding:0 14px 12px 40px; }
 .result-unreadable { color:var(--muted-foreground); }
 .results>button { margin:4px 8px 8px; }
+.results>footer { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:9px 14px; border-top:1px solid var(--border); }
 @media(max-width:700px) {
   .results summary { flex-wrap:wrap; }
   .result-name { flex-basis:calc(100% - 60px); }

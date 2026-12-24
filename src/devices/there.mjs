@@ -25,6 +25,7 @@ export async function thereRoute(servers, req, res, url) {
   const headers = Object.fromEntries(asks.filter(name => req.headers[name]).map(name => [name, req.headers[name]]));
   const response = await servers.remote(server).visit(path + url.search, { method: req.method, headers, signal: stop.signal, ...(req.method === 'POST' && { body: Readable.toWeb(req), duplex: 'half' }) });
   res.writeHead(response.status, answerHeaders(response));
+  if (req.method === 'POST' && response.ok) servers.schedule(0);
   if (!response.body) { res.end(); return true; }
   await pipeline(Readable.fromWeb(response.body), res).catch(() => {});
   return true;

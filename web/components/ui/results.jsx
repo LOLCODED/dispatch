@@ -41,10 +41,11 @@ export function TestedList({ proofs }) {
   </section>;
 }
 
-export function StillToCheck({ items }) {
+export function StillToCheck({ items, title = 'Still to check', children }) {
   if (!items.length) return null;
-  return <section className="results" aria-label="Still to check">
-    <header><strong>Still to check</strong></header>
+  return <section className="results" aria-label={title}>
+    <header><strong>{title}</strong></header>
     <ul>{items.map((item, index) => <li key={index} className="result-open"><CircleDashed className="result-icon" aria-hidden="true"/><span>{item}</span></li>)}</ul>
+    {children && <footer>{children}</footer>}
   </section>;
 }

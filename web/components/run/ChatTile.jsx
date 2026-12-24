@@ -15,7 +15,6 @@ import { EarlierTurns } from '@/components/chats/ElsewhereTurns';
 import { Decision } from '@/components/Decision';
 import { PausedBar, pausedByRestart } from '@/components/run/PausedBar';
 import { composerMode, RunComposer } from '@/components/run/RunComposer';
-import { SavedForLater } from '@/components/run/SavedForLater';
 import { AgentPulse } from '@/components/run/AgentPulse';
 import { runningAppUrl } from '@/components/run/AppFrame';
 import { api, Link, navigate, terminal, useWorkspace } from '@/lib/workspace';
@@ -106,7 +105,6 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
       {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request} onAnswer={answerPage} onOpenArtifact={onOpenArtifact}>{transcript}</DecisionSummary> : transcript}
       {run.streamingMessage && <StreamingMessage agent={direct ? 'dispatch' : agent} text={run.streamingMessage}/>}
       {!decisionElsewhere && <PendingDecision onContinue={onContinue} run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
-      {state.desktop && done && <SavedForLater runs={[...history, run].filter((item, index, all) => all.findIndex(other => other.id === item.id) === index)}/>}
       {done && <HandoffOutcome run={run}/>}
       {landing && <LandingTurn landing={landing}/>}
       {working && !request && <AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/>}

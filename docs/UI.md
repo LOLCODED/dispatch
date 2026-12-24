@@ -30,7 +30,7 @@ An agent's words go through `AgentText`, and nothing else renders them. `readMes
 - `TestedList` in `components/ui/results.jsx` shows each `DISPATCH_PROOF` as one row: the scenario, a `Change` or `Nearby` tag, and the result. Steps, expected and observed are behind a click.
 - Results say only what the record proves. `Passed`: what was seen equals what was expected. `Failed`: it does not. `Not proven`: nothing was recorded. `Reported`: the agent describes it in words that dispatch cannot compare.
 - A record that cannot be read gets the row "A test result could not be read." It is never dropped in silence.
-- `StillToCheck` shows `DISPATCH_REMAINING`. A report that ends on a question (`closingQuestion`) asks that question instead of what to do with the rest, and what the agent showed for it stays above the folded conversation. A commit line is never shown.
+- `StillToCheck` shows `DISPATCH_REMAINING`. Once saved for later, the same list says so and holds the button that starts it; never add a second list. A report that ends on a question (`closingQuestion`) asks that question instead of what to do with the rest, and what the agent showed for it stays above the folded conversation. A commit line is never shown.
 - Show values as words, not JSON. Say what happened, not the id or code behind it.
 
 ## Buttons

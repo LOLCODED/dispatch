@@ -1,14 +1,22 @@
-import { Notice, NoticeAction, Problem } from '@/components/ui/notice';
+import { Button } from '@/components/ui/button';
+import { Problem } from '@/components/ui/notice';
+import { StillToCheck } from '@/components/ui/results';
 import { useBoardAction } from '@/lib/board-actions';
+import { framed } from '@/lib/there.mjs';
 import { navigate, useWorkspace } from '@/lib/workspace';
 
-// What was set aside stays in the chat it came from until it is started or deleted.
-export function SavedForLater({ runs }) {
-  const { state } = useWorkspace(), { busy, error, send } = useBoardAction();
-  const saved = runs.filter(run => run.remaining?.resolution === 'task').map(run => ({ items: run.remaining.items, task: state.tasks?.find(task => task.id === run.remaining.taskId && !task.runId) })).filter(({ task }) => task);
-  const start = async task => { const next = await send(`/api/tasks/${task.id}/start`); if (next?.id) navigate(`/runs/${next.id}`); };
-  return saved.map(({ task, items }) => <Notice key={task.id} kind="note" title="Saved for later" aria-label="Saved for later" actions={<>
-    <NoticeAction kind="note" disabled={busy} onClick={() => start(task)}>Start in a new chat</NoticeAction>
-    <NoticeAction kind="note" secondary onClick={() => navigate(`/?task=${task.id}#tasks`)}>Open in All work</NoticeAction>
-  </>}><ul className="list-disc pl-4">{items.map(item => <li key={item}>{item}</li>)}</ul><Problem>{error}</Problem></Notice>);
+export function useSavedTask(run) {
+  const { state } = useWorkspace();
+  return run.remaining?.resolution === 'task' ? state.tasks?.find(task => task.id === run.remaining.taskId && !task.runId) : undefined;
+}
+
+// A reply's open points once they are set aside: the same list, with the way to pick them up again.
+export function SavedForLater({ task, items }) {
+  const { busy, error, send } = useBoardAction();
+  const start = async () => { const next = await send(`/api/tasks/${task.id}/start`); if (next?.id) navigate(`/runs/${next.id}`); };
+  return <StillToCheck title="Saved for later" items={items}>
+    <Button size="sm" variant="outline" disabled={busy} onClick={start}>Start in a new chat</Button>
+    <Button size="sm" variant="ghost" onClick={() => navigate(framed ? '/#tasks' : `/?task=${task.id}#tasks`)}>Open in All work</Button>
+    <Problem>{error}</Problem>
+  </StillToCheck>;
 }

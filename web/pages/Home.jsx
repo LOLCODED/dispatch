@@ -22,6 +22,8 @@ import { AgentText } from '@/components/AgentText';
 import { api, Link, navigate, preference, savePreference, terminal, useWorkspace } from '@/lib/workspace';
 import { boardView } from '@/lib/board.mjs';
 import { desktopBrief } from '../../src/briefing.mjs';
+import { SavedElsewhere } from '@/components/work/SavedElsewhere';
+import { useSavedElsewhere } from '@/lib/saved-elsewhere';
 import { sentWork } from '../../src/chat-projects.mjs';
 import { WidgetGrid } from '@/components/widgets/WidgetGrid';
 import { DiskAlert, useLowDisk } from '@/components/work/DiskAlert';
@@ -468,7 +470,8 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
 
 function WorkList({ state, view, attention, taskRef }) {
   const [editing, edit] = useState(null), [filter, choose] = useState('');
-  const focus = new URLSearchParams(location.search).get('task');
+  const focus = new URLSearchParams(location.search).get('task'), elsewhere = useSavedElsewhere();
+  const onlyElsewhere = !state.runs.length && !state.tasks.length && elsewhere.some(device => device.tasks.length);
   const keys = attention ? new Set(desktopBrief(view).decisions.map(entry => entry.key)) : null;
   return <div className="desk-body">
     <Link href="/" className="back-link"><ArrowLeft size={14}/>Back to Home</Link>
@@ -483,8 +486,9 @@ function WorkList({ state, view, attention, taskRef }) {
     </div>
     {editing && <EditComposer key={editing.id} target={editing} taskRef={taskRef} onDone={() => edit(null)}/>}
     <section id="tasks">
-      <TaskBoard runs={state.runs} tasks={state.tasks} board={state.board} onEdit={edit} filter={filter}
-        focus={focus} attention={keys}/>
+      {!attention && !focus && ['', 'todo'].includes(filter) && <SavedElsewhere devices={elsewhere}/>}
+      {!onlyElsewhere && <TaskBoard runs={state.runs} tasks={state.tasks} board={state.board} onEdit={edit} filter={filter}
+        focus={focus} attention={keys}/>}
     </section>
   </div>;
 }

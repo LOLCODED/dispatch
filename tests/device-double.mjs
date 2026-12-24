@@ -115,6 +115,7 @@ async function serve(dir, repo) {
     if (message.starter) { if (!live.registry.get('kit')) await addStarter(live, dir, behave); for (const part of ['kit', 'host']) Object.assign(behave[part], message.starter[part]); return process.send({ projects: live.projects.map(({ id, name, repositoryPath }) => ({ id, name, path: repositoryPath })) }); }
     if (message.rest) { await rest(live, live.projects.find(({ name }) => name === message.rest)); return process.send({ rested: true }); }
     if (message.panels) { live.setConnector(live.projects[0].id, { sample: { enabled: true } }); return process.send({ on: true }); }
+    if (message.leftover) { const run = engine.get(message.leftover); Object.assign(run, { summary: `Built.\n\nDISPATCH_REMAINING:\n${message.items.map(item => `- ${item}`).join('\n')}`, remaining: { items: message.items } }); engine.store.save(); return process.send({ left: true }); }
     if (message.chats) return process.send({ chats: server.devices.servers.chats() });
     await live.settingsRegistry.set(message.key, message.value);
     process.send({ saved: true });
