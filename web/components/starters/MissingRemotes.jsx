@@ -5,7 +5,7 @@ import { useAction } from '@/lib/use-action';
 import { api, useWorkspace } from '@/lib/workspace';
 
 function Missing({ item: { id, name, problem, server }, ...look }) {
-  const { busy, error, perform } = useAction(), { host, made, permitted } = problem, off = server && !server.online, where = server ? `${name} on ${server.name}` : name;
+  const { busy: pressed, error, perform } = useAction(), busy = pressed || Boolean(problem.busy), { host, made, permitted } = problem, off = server && !server.online, where = server ? `${name} on ${server.name}` : name;
   const act = action => perform(async () => { await (server ? api('/api/devices/made', { id, action }) : api('/api/starters/remote', { project: id, action })); refresh(); });
   const allow = () => perform(async () => { await api(server ? frameOf(server.origin, '/api/connectors') : '/api/connectors', { id: problem.connector, actions: { [problem.action]: true } }); await act('retry'); });
   const title = made ? `${where} is not in its private repository on ${host} yet` : `${where} has no private repository yet`;

@@ -14,7 +14,8 @@ const pushed = ({ repositoryPath, baseBranch }) => existsSync(join(repositoryPat
 // Gives a repository its private one on a code host. Until that worked, a note stays with the repository: it is written
 // before each step, so a retry knows what the last one reached. Nothing on the host is ever replaced or forced.
 export class PrivateRemotes {
-  working = new Set();
+  // By repository: whether what is being done now is a retry. A first try has nothing to tell yet.
+  working = new Map();
   constructor(live) { this.live = live; }
   get state() { return this.live.engine.store.state; }
   get notes() { return this.state.missingRemotes ?? {}; }
@@ -37,19 +38,19 @@ export class PrivateRemotes {
     return like ? { ...found, project: like } : null;
   }
   noteOf(project) {
-    const note = this.notes[project.id];
-    if (!note || this.working.has(project.id)) return null;
-    if ((note.made || note.bare) && pushed(project)) { this.forget(project.id); return null; }
+    const note = this.notes[project.id], busy = this.working.get(project.id);
+    if (!note || busy === false) return null;
+    if (!busy && (note.made || note.bare) && pushed(project)) { this.forget(project.id); return null; }
     const host = this.hostOf(note, project), name = this.live.registry.get(note.connector)?.name ?? note.connector, made = note.made === true;
     const allowed = made || !host || permitted(host.project, this.live.connectors.global, host.connector, host.action);
-    return { host: name, connector: note.connector, action: host?.action ?? null, made, permitted: allowed, message: allowed ? note.message : `${host.connector.actions[host.action].label} is turned off for ${name}.` };
+    return { host: name, connector: note.connector, action: host?.action ?? null, made, permitted: allowed, ...(busy && { busy }), message: busy ? 'Trying again.' : allowed ? note.message : `${host.connector.actions[host.action].label} is turned off for ${name}.` };
   }
   list() { return this.live.projects.flatMap(project => { const problem = this.noteOf(project); return problem ? [{ id: project.id, name: project.name, problem }] : []; }); }
 
   async publish(host, project) {
     const { id } = project;
     if (this.working.has(id)) throw new InputError(`The private repository of ${project.name} is already being made.`, 409);
-    this.working.add(id);
+    this.working.set(id, Boolean(this.notes[id]));
     try {
       await this.finish(host, project);
       this.forget(id);

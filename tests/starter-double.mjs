@@ -29,6 +29,7 @@ export function hostDouble({ remote, behave = {} }) {
       push: { label: 'Push task branches', access: 'write', hooks: { 'delivery.push': async change => { await git(change.workspace, ['push', 'origin', `HEAD:refs/heads/${change.branch}`]); return { remote: 'origin' }; } } },
       make: { label: 'Create private repositories', access: 'write', hooks: { 'repository.create': async (request, ctx) => {
         calls.push({ request, settings: ctx.settings });
+        await behave.during?.();
         if (behave.fails) throw new Error(behave.fails);
         if (names.has(request.name)) throw new Error(`There is already a repository called ${request.name} on Code Host.`);
         names.add(request.name);

@@ -128,6 +128,14 @@ test('a stop in the middle leaves a note too', async t => {
   await made.create({ host: true }); assert.deepEqual(kept.map(({ message, made: done }) => [message, done]), [['dispatch stopped before this was finished.', undefined]]); assert.deepEqual(note(made.live), []);
 });
 
+test('the note stays in place while it is tried again, and nothing else starts meanwhile', async t => {
+  const seen = [], behave = { fails: 'No.' }, { live, create, useHost } = await fixture(t, { host: behave }); useHost();
+  behave.during = () => { seen.push(note(live).map(({ problem }) => [problem.busy, problem.message])); };
+  const { project } = await create({ host: true }), retry = settleNote(live, project.id, 'retry');
+  behave.during = async () => { seen.push(note(live).map(({ problem }) => [problem.busy, problem.message])); for (const action of ['retry', 'dismiss']) await assert.rejects(settleNote(live, project.id, action), /already being made/); };
+  assert.equal((await retry).problem.busy, undefined); assert.deepEqual(seen, [[], [[true, 'Trying again.']]]);
+});
+
 test('the note survives a restart, and goes when it is dismissed, pushed by hand or its repository is taken off', async t => {
   const { live, engine, dir, create, useHost, remote } = await fixture(t, { remoteReady: false }); useHost();
   const first = await create({ host: true }), second = await create({ name: 'Kite', host: true }), third = await create({ name: 'Drum', host: true }); assert.equal(note(live).length, 3);
