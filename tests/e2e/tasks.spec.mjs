@@ -76,6 +76,9 @@ test('/todo in a run saves a Todo task that links back to the run, and /todo on 
   const run = await readyRun(request, `Source run ${Date.now()}`), title = `Deferred header spacing ${Date.now()}`;
   await page.goto(`/runs/${run.id}`);
   await view(page, 'Chat');
+  await page.getByLabel('Continue this ticket').fill('/');
+  await expect(page.getByRole('listbox', { name: 'Commands' }).getByRole('option')).toHaveText([/^\/todo/, /^\/forget/]);
+  await page.screenshot({ path: test.info().outputPath('run-menu.png'), animations: 'disabled' });
   await page.getByLabel('Continue this ticket').fill(`/todo ${title}\nKeep the mobile layout unchanged.`);
   await page.getByRole('button', { name: 'Save task to Todo', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: `Saved to Todo: ${title}` })).toBeVisible();

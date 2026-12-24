@@ -83,6 +83,8 @@ Every icon that is a control or carries meaning says what it is on hover and on 
 - `OptionList` when each choice needs its own explanation or size, such as what to delete.
 - `Select` for a short list, `SearchSelect` for a long one or several choices, `Switch` for on or off.
 
+- `CommandTextarea` is the message box. Pass `commands` with the names it can act on: a slash lists them and nothing else. Add a new command to `web/lib/commands.mjs` and its icon to `CommandMenu`.
+
 ## Profiles and devices
 
 - A profile is what you are working on. It uses the round person icon and sits at the bottom of the sidebar.

@@ -57,7 +57,7 @@ function Feedback({ notice, error, question, offer, forget, projects, busy, onCh
   </div>;
 }
 
-const blankSelection = { mode: 'auto', ids: [] };
+const slashCommands = ['todo', 'forget'], blankSelection = { mode: 'auto', ids: [] };
 
 async function fileInto(key, folderId) {
   if (!folderId) return;
@@ -120,11 +120,11 @@ export function Composer({ taskRef, hints }) {
   const chooseRepositoryPath = path => perform(() => openRepositoryPath(path));
   const createRepository = git => perform(async () => { const project = await api('/api/projects/create', { repositoryPath: offer.path, confirmed: true, access: offer.access ? 'full' : 'inherit', git }); window.dispatchEvent(new Event('dispatch-refresh')); chooseProject(project.id); setNotice(`Created ${project.name}${git ? '' : ' as a plain folder'}; the browser smoke check is its only check until you add more.`); });
   const readsTracker = ticketReader(state.connectors, state.projects.find(project => project.id === selected)?.connectors);
-  const placeholder = readsTracker ? `Paste a ${readsTracker.name} link, or describe the change…` : 'Describe a change or ask a question… (/todo saves it for later, /forget edits memory)';
+  const placeholder = readsTracker ? `Paste a ${readsTracker.name} link, or describe the change…` : 'Describe a change or ask a question… (/ for commands)';
   return <>
     <form className="composer" onSubmit={submit}>
       <label className="sr-only" htmlFor="task-input">Ticket or instructions</label>
-      <CommandTextarea ref={taskRef} id="task-input" value={draft.visible} onChange={event => changeDraft(event.target.value, draft.attachments)} placeholder={placeholder} maxLength={Math.max(0, ticketTextLimit - (input.length - draft.visible.length) - (!draft.visible && draft.attachments.some(Boolean) ? 2 : 0))} required={!draft.attachments.some(text => text.trim())} rows={3} onKeyDown={onKeyDown} onPaste={paste}/>
+      <CommandTextarea ref={taskRef} id="task-input" commands={slashCommands} value={draft.visible} onChange={event => changeDraft(event.target.value, draft.attachments)} placeholder={placeholder} maxLength={Math.max(0, ticketTextLimit - (input.length - draft.visible.length) - (!draft.visible && draft.attachments.some(Boolean) ? 2 : 0))} required={!draft.attachments.some(text => text.trim())} rows={3} onKeyDown={onKeyDown} onPaste={paste}/>
       {draft.attachments.length > 0 && <ul className="composer-texts" aria-label="Attached text">{draft.attachments.map((text, index) => <li key={index}>
         <Button type="button" variant="ghost" onClick={() => setEditingText(index)}>Pasted text {index + 1} · {text.length.toLocaleString()} characters</Button>
         <IconButton label={`Remove text ${index + 1}`} icon={X} onClick={() => changeDraft(draft.visible, draft.attachments.filter((_, item) => item !== index))}/>

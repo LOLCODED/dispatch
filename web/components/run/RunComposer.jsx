@@ -13,7 +13,7 @@ import { acceptSuggestion, suggestedReply } from '@/lib/suggestion.mjs';
 import { ForgetCard } from '@/components/brain/ForgetCard';
 import { DeviceNote, DevicePicker } from '@/components/devices/DevicePicker';
 import { useDevices } from '@/lib/devices';
-import { parseCommand } from '@/lib/commands.mjs';
+import { chatCommands, parseCommand } from '@/lib/commands.mjs';
 import { useWorkspace } from '@/lib/workspace';
 import { submitOnShortcut } from '@/lib/keybinds.mjs';
 import { usePreferences } from '@/lib/preferences';
@@ -37,6 +37,7 @@ export function composerMode(run) {
   return run.sessionId ? 'interrupt' : 'starting';
 }
 
+const noCommands = [];
 const placeholders = {
   followup: 'Add a detail, answer a question, or ask for a change…',
   interrupt: 'Redirect the agent — sending stops this turn and continues with your note…',
@@ -119,7 +120,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
     {preview && <ActionPreview result={preview} lookup={lookup} dismiss={() => setPreview(null)}/>}
     <form onSubmit={submit} onPaste={attachments.pasted.paste} className={`composer run-composer ${drop.over ? 'is-drop-target' : ''}`} {...drop.handlers}>
     <label className="sr-only" htmlFor={field}>{question ? 'Your answer' : 'Continue this ticket'}</label>
-    <CommandTextarea ref={composerRef} id={field} value={draft} accent={!question} onChange={change} onKeyDown={keys} placeholder={conversation ? 'Reply to dispatch…' : paused ? 'Or say what to do instead…' : suggestion ?? placeholders[mode]} aria-describedby={suggestion ? hint : undefined} maxLength={12000} rows={2} disabled={locked}/>
+    <CommandTextarea ref={composerRef} id={field} value={draft} commands={question ? noCommands : chatCommands(run)} onChange={change} onKeyDown={keys} placeholder={conversation ? 'Reply to dispatch…' : paused ? 'Or say what to do instead…' : suggestion ?? placeholders[mode]} aria-describedby={suggestion ? hint : undefined} maxLength={12000} rows={2} disabled={locked}/>
     <AttachmentList attachments={attachments} busy={busy}/>
     {forget && <ForgetCard query={forget.query} matches={forget.matches} projects={state.projects} onDone={() => { setForget(null); setDraft(''); }}/>}
     {canPreview && lookup && choice?.kind === 'connection' && <div className="composer-actions">{choice.candidates.map(item =>

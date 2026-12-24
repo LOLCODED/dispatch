@@ -101,6 +101,8 @@ dispatch's own tools (`dispatch_question`, `dispatch_show`, `dispatch_memory`, `
 
 Everything dispatch remembers is on one page, **Brain** (Settings → Brain): your standing rules, learned preferences, enabled connectors and the agent's notes, grouped by "Everywhere" and by repository. Each entry can be turned off or forgotten. Type `/forget <text>` in any composer to find matching entries.
 
+Type `/` in a composer to see the commands it knows and what each one does. Choose with the arrow keys and Enter, or click.
+
 `/todo <text>` in any composer saves a task to **Todo** without starting it; more lines after the first become its details. From a run it uses that run's repository and the Todo row links back to the run. Review findings have the same **Save as task** button.
 
 - **Standing rules:** up to 20 lines sent on every worker turn and to the reviewer. Tell the agent "always do X" and it records the rule with `dispatch_memory`.

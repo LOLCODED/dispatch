@@ -27,6 +27,8 @@ import { WidgetGrid } from '@/components/widgets/WidgetGrid';
 import { DiskAlert, useLowDisk } from '@/components/work/DiskAlert';
 import { ComposerTips } from '@/components/work/ComposerTips';
 import { CommandTextarea } from '@/components/CommandTextarea';
+import { ForgetCard } from '@/components/brain/ForgetCard';
+import { chatCommands, parseCommand } from '@/lib/commands.mjs';
 import { widgetCommand } from '../../src/widget-layout.mjs';
 import { useReducedMotionConfig } from 'motion/react';
 import { DeviceNote, DevicePicker } from '@/components/devices/DevicePicker';
@@ -34,6 +36,7 @@ import { useDevices, usualDevice } from '@/lib/devices';
 import { openStarter } from '@/lib/starters';
 import { onCompose, useHomeWidgets } from '@/lib/widgets';
 const starterPrefix = 'new:';
+const commandsFor = (reply, mode) => mode === 'search' ? [] : reply ? chatCommands(reply) : ['todo', 'widget', ...(mode === 'auto' ? ['workflow'] : []), 'forget'];
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 function Composer({ state, workspace, taskRef, children, quiet }) {
   const workspaceId = workspace.scope?.id;
@@ -106,7 +109,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
     ask(null);
     show(null);
     try {
-      if (!reply && (request.kind === 'save' || /^\/todo\s+/.test(request.input))) {
+      if (request.kind === 'save') {
         await api('/api/tasks', { ...request, workspaceId, kind: mode === 'answer' ? 'answer' : undefined,
           input: request.input.replace(/^\/todo\s+/, ''), ...savedTaskImages(attachments) });
         edit('');
@@ -166,8 +169,27 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
       setBusy(false);
     }
   }
+  async function findMemory(text) {
+    if (!text) return navigate('/brain');
+    setBusy(true);
+    try {
+      const { matches } = await api('/api/brain/forget', { text, ...(selected && { projectId: selected.id }) });
+      show({ forget: { query: text, matches } });
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function runCommand({ name, text }) {
+    if (name === 'forget') return findMemory(text);
+    if (!text) return fail('Describe the task after /todo.');
+    send({ input: text, kind: 'save', projectId, connectionId, execution: model ?? 'auto' });
+  }
   function submit(e) {
     e.preventDefault();
+    const command = mode === 'search' || question ? null : parseCommand(input);
+    if (command) return busy || dictating ? undefined : runCommand(command);
     if (!question && !reply && mode === 'auto' && !busy && !dictating) {
       const text = workflowRequest(input);
       if (text !== null) return composeWorkflow({ text });
@@ -216,7 +238,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
         <Link href={'/chat/' + topic.id}>Open chat <ArrowUpRight size={14}/></Link>
       </div>
     </article>}
-    {response?.preview ? <ActionPreview result={response} lookup={response.lookup} dismiss={() => show(null)}/> : response && (
+    {response?.forget ? <ForgetCard query={response.forget.query} matches={response.forget.matches} projects={state.projects} onDone={() => edit('')}/> : response?.preview ? <ActionPreview result={response} lookup={response.lookup} dismiss={() => show(null)}/> : response && (
         <section className="desk-question" aria-live="polite">
           <div className="desk-title"><p>{response.message}</p><button type="button" onClick={() => show(null)}>Dismiss</button></div>
           {response.workflow && <Link href="/workflows" onClick={() => {
@@ -257,6 +279,7 @@ function Composer({ state, workspace, taskRef, children, quiet }) {
     <form className="desk-compose" onSubmit={submit}>
       <div className="composer-ask" data-tips={tips || undefined}>
       <CommandTextarea
+        commands={commandsFor(reply, mode)}
         rows={2}
         ref={taskRef}
         maxLength={12000}
