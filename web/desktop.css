@@ -181,9 +181,8 @@
 .desk-sessions .session-actions { margin-left:auto; }
 .desk-sessions .session-actions button,.desk-sessions button.new-session { background:transparent; color:var(--muted-foreground); font-size:14px; gap:9px; padding:9px 13px; border-radius:10px; min-height:40px; }
 .desk-sessions .session-actions button span { font-variant-numeric:tabular-nums; font-weight:400; font-size:12px; }
-.desk-sessions button.new-session { border:1px solid var(--border); color:var(--foreground); background:var(--card); }
-.desk-sessions button.new-session svg,.session-empty>svg { color:var(--success); }
-.desk-sessions .session-actions button:hover,.desk-sessions button.new-session:hover { background:var(--secondary); color:var(--foreground); box-shadow:none; }
+.session-empty>svg { color:var(--success); }
+.desk-sessions .session-actions button:hover,.desk-sessions button.new-session:is(:hover,[data-state=open]) { background:var(--secondary); color:var(--foreground); box-shadow:none; }
 .session-empty { text-align:center; padding:0 0 8vh; gap:12px; }
 .session-empty strong { color:var(--foreground); font-size:22px; font-weight:550; letter-spacing:-.03em; }
 .desk-sessions .session-empty .new-session { margin-top:12px; padding:10px 20px; }
