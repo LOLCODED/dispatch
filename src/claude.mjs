@@ -62,6 +62,18 @@ export function claudeUsage(usage) {
 const resultImages = content => (Array.isArray(content) ? content : []).filter(item => item?.type === 'image' && item.source?.data).slice(0, 4).map(item => ({ type: 'image', mimeType: item.source.media_type, data: item.source.data }));
 const progressEveryMs = 300;
 export const subagentMark = '↳ ';
+const taskStates = { running: 'running', completed: 'completed', failed: 'failed', stopped: 'stopped', killed: 'stopped' };
+
+// A background subagent's tool call returns as soon as it starts; only these task events tell when it really ends.
+function taskReporter(onTool) {
+  const agents = new Map();
+  return ({ subtype, task_id: task, task_type: type, tool_use_id: call, is_backgrounded: background, status, patch = {} }) => {
+    const started = subtype === 'task_started';
+    if (started && type === 'local_agent' && call && !agents.has(task)) agents.set(task, call);
+    const agentStatus = background || patch.is_backgrounded ? 'running' : started ? null : taskStates[status ?? patch.status];
+    if (agents.has(task) && agentStatus) onTool?.({ phase: 'status', id: agents.get(task), name: 'Agent', agentStatus });
+  };
+}
 
 export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrowser, onLimits, onTool, onEnvironment }) {
   const state = { session: null, result: null, mismatch: false, summary: '', progress: '', tools: new Map(), progressAt: 0 };
@@ -77,8 +89,10 @@ export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrow
     onTool?.({ id: block.tool_use_id, name, phase: 'completed', output: text(block.content), isError: block.is_error === true, images: browser ? [] : images, ...(parentId && { parentId }) });
     onEvent?.('tool', `${parentId ? subagentMark : ''}${name} · ${block.is_error ? 'failed' : 'completed'}\n${text(block.content).slice(-4000)}`);
   };
+  const reportTask = taskReporter(onTool);
   const consume = event => {
     onEvent?.('raw', JSON.stringify(event));
+    if (event.type === 'system' && event.task_id) reportTask(event);
     if (event.type === 'system' && event.subtype === 'init') {
       if (event.session_id !== sessionId) { state.mismatch = true; return; }
       state.session = event.session_id; onSession?.(event.session_id); onEnvironment?.(claudeEnvironment(event));

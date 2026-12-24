@@ -946,6 +946,7 @@ export class LiveService {
     if (!event || event.server === 'dispatch' || /^mcp__dispatch__/.test(event.name ?? '')) return;
     if (event.phase === 'said') { this.steps.append(run, { kind: 'agent.message', parentId: String(event.parentId).slice(0, 256), text: event.text }); return; }
     observeSubagent(run, event, redact);
+    if (event.phase === 'status') { this.engine.store.saveSoon(); return; }
     if (event.phase === 'started') this.steps.append(run, { kind: 'tool.call', callId: String(event.id ?? ''), name: String(event.name ?? 'tool'), server: event.server ?? null, input: event.input ?? {}, ...(event.parentId && { parentId: String(event.parentId) }) });
     else { this.noteDeniedHosts(run, event.output); this.steps.append(run, { kind: 'tool.result', callId: String(event.id ?? ''), name: String(event.name ?? 'tool'), server: event.server ?? null, output: String(event.output ?? ''), isError: event.isError === true, imageArtifactIds: this.keepToolImages(run, event), ...(event.parentId && { parentId: String(event.parentId) }) }); }
   }

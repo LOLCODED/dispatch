@@ -22,7 +22,12 @@ test('the conversation projects only provider-reported delegation and brief chil
   observe({ id: 'other', name: 'Task', phase: 'started', input: { run_in_background: true } });
   observe({ id: 'other', name: 'Task', phase: 'completed' });
   assert.equal(run.subagents[1].status, 'running');
+  observe({ id: 'late', name: 'Agent', phase: 'started', input: {} });
+  observe({ id: 'late', name: 'Agent', phase: 'status', agentStatus: 'running' });
+  observe({ id: 'late', name: 'Agent', phase: 'completed', output: 'launched' });
+  assert.equal(run.subagents[2].status, 'running');
+  observe({ id: 'late', name: 'Agent', phase: 'status', agentStatus: 'completed' });
   finishSubagents(run);
-  assert.deepEqual(run.subagents.map(agent => agent.status), ['completed', 'unknown']);
+  assert.deepEqual(run.subagents.map(agent => agent.status), ['completed', 'unknown', 'completed']);
   assert.doesNotMatch(JSON.stringify(run), /hidden/);
 });

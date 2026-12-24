@@ -19,6 +19,9 @@ export function observeSubagent(run, event, redact) {
     const title = redact(event.input?.description || event.input?.subagent_type || 'Subagent').replace(/\s+/g, ' ').slice(0, 140);
     agents.push({ id, title, status: 'running', toolCount: 0,
       ...(event.input?.run_in_background === true && { background: true }), ...(parent && { parentId: parent.id }) });
+  } else if (agent && event.phase === 'status') {
+    agent.status = event.agentStatus;
+    if (event.agentStatus === 'running') agent.background = true;
   } else if (agent && event.phase === 'completed') {
     if (['completed', 'failed', 'stopped'].includes(event.agentStatus)) agent.status = event.agentStatus;
     else if (event.isError) agent.status = 'failed';

@@ -53,6 +53,20 @@ test('Claude usage counts cache writes and reads as input and keeps missing fiel
   assert.equal(claudeUsage(undefined), null);
 });
 
+test('A background subagent works until its task ends, and other background commands are not subagents', async () => {
+  const task = (subtype, fields) => ({ type: 'system', subtype, task_id: 't1', ...fields }), seen = [];
+  await adapter(encode([init,
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a1', name: 'Agent', input: { description: 'Look around' } }] } },
+    task('task_started', { task_type: 'local_agent', tool_use_id: 'a1', is_backgrounded: true }),
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a1', content: 'Async agent launched successfully.' }] } },
+    task('task_started', { task_id: 'b1', task_type: 'local_bash', tool_use_id: 'c1', is_backgrounded: true }),
+    task('task_notification', { task_id: 'b1', tool_use_id: 'c1', status: 'completed' }),
+    task('task_progress', { tool_use_id: 'a1' }),
+    task('task_updated', { patch: { status: 'killed' } }),
+    done()])).run({ workspace: '/tmp', prompt: 'go', onTool: event => seen.push([event.phase, event.id, event.agentStatus]) });
+  assert.deepEqual(seen, [['started', 'a1', undefined], ['status', 'a1', 'running'], ['completed', 'a1', undefined], ['status', 'a1', 'stopped']]);
+});
+
 test('Claude stream reports session, progress, tools, browser images and provider usage', async () => {
   const events = [], progress = [], browser = [], sessions = [], limits = [];
   const stream = encode([init,

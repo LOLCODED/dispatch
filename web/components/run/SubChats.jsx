@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import { ArrowLeft, Check, ChevronRight, CircleHelp, CircleSlash, Clock, LoaderCircle, MessagesSquare, TriangleAlert } from 'lucide-react';
 import { AgentText } from '@/components/AgentText';
 import { IconButton, Tooltip } from '@/components/IconButton';
+import { AgentPulse } from '@/components/run/AgentPulse';
 import { StepList } from '@/components/run/WorkLog';
 import { Button } from '@/components/ui/button';
+import { useFollowLatest } from '@/lib/follow-latest';
 import { useRunSteps } from '@/lib/steps';
 import { subChat } from '@/lib/sub-chats.mjs';
 import './sub-chats.css';
@@ -35,11 +37,13 @@ export function SubChatRows({ run, onOpen, selected = null }) {
 
 function SubChat({ run, agent, onBack }) {
   const { steps, error } = useRunSteps(run.id, run.stepCount ?? 0), { task, parts } = useMemo(() => subChat(steps, agent.id), [steps, agent.id]);
+  const working = agent.status === 'running', feed = useFollowLatest(steps.length, { initial: working });
   return <section className="sub-chat" aria-label={agent.title}>
     <header><IconButton label="All sub-chats" icon={ArrowLeft} onClick={onBack}/><strong>{agent.title}</strong><State status={agent.status}/></header>
-    <div className="sub-chat-body" tabIndex={0}>
+    <div className="sub-chat-body" tabIndex={0} ref={feed.ref} onScroll={feed.onScroll}>
       {task && <div className="message operator"><AgentText results={false}>{task}</AgentText></div>}
-      {parts.map(part => part.steps ? <div className="work-log" key={part.key}><StepList steps={part.steps}/></div> : <article className="message assistant-message" key={part.key}><AgentText>{part.text}</AgentText></article>)}
+      {parts.map((part, index) => part.steps ? <div className="work-log" key={part.key}><StepList steps={part.steps} live={working && index === parts.length - 1}/></div> : <article className="message assistant-message" key={part.key}><AgentText>{part.text}</AgentText></article>)}
+      {working && <AgentPulse agent={agent.title} activity={agent.tool && `Using ${agent.tool}.`}/>}
       {error && <p className="muted">{error}</p>}
     </div>
   </section>;
@@ -55,6 +59,6 @@ export function useSubChats(run, history, layout, compact) {
   const [chosen, choose] = useState(null), runs = [...history.filter(item => item.id !== run.id).reverse(), run].filter(item => item.subagents?.length);
   return {
     open: (runId, id) => { choose({ runId, id }); if (layout.full) layout.show('subchats'); else if (compact) layout.focus('subchats'); else layout.open('subchats'); },
-    tile: { title: 'Sub-chats', icon: MessagesSquare, live: runs.at(-1)?.subagents.some(agent => agent.status === 'running'), render: () => <SubChatsTile runs={runs} chosen={chosen} onChoose={choose}/> },
+    tile: { title: 'Sub-chats', icon: MessagesSquare, labelled: true, live: runs.at(-1)?.subagents.some(agent => agent.status === 'running'), render: () => <SubChatsTile runs={runs} chosen={chosen} onChoose={choose}/> },
   };
 }

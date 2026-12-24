@@ -25,6 +25,21 @@ test('a sub-chat keeps what it was asked, said and did, apart from the main chat
   assert.ok(!run.events.some(event => event.kind === 'message' && event.message.includes('4317')));
 });
 
+test('a helper started in the background is recorded as working, without a step for each status', async t => {
+  let during;
+  const { live, engine, project } = await liveFixture(t, { behavior: async ({ onTool }) => {
+    onTool({ id: 'a1', name: 'Agent', phase: 'started', input: { description: 'Find the port' } });
+    onTool({ id: 'a1', name: 'Agent', phase: 'status', agentStatus: 'running' });
+    onTool({ id: 'a1', name: 'Agent', phase: 'completed', output: 'launched' });
+    during = engine.runs[0].subagents[0].status;
+    onTool({ id: 'a1', name: 'Agent', phase: 'status', agentStatus: 'completed' });
+  } });
+  const run = await settle(engine, await live.create({ projectId: project.id, input: 'Change the value' })), { steps } = await live.steps.read(run.id, { limit: 500 });
+  assert.equal(during, 'running');
+  assert.equal(run.subagents[0].status, 'completed');
+  assert.equal(steps.filter(step => step.callId === 'a1').length, 2);
+});
+
 test('subagents are on until they are turned off, and agents hear when to use them', async t => {
   const { live } = await liveFixture(t);
   assert.equal(live.subagents, true);

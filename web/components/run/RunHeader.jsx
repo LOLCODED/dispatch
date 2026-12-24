@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleStop, FolderGit2, ClipboardCheck, SquareTerminal, ArrowUpRight } from 'lucide-react';
+import { ArrowLeft, OctagonX, FolderGit2, ClipboardCheck, SquareTerminal, ArrowUpRight } from 'lucide-react';
 import { IconButton, Tooltip } from '@/components/IconButton';
 import { StatusIcon, ToneIcon } from '@/components/StatusIcon';
 import { TicketActions } from '@/components/run/TicketActions';
@@ -45,7 +45,7 @@ export function RunHeader({ run, labels, elapsed, done, tiles, available, layout
     <div className="run-actions">
       {available.length > 1 && <TileBar tiles={tiles} available={available} layout={layout} compact={compact}/>}
       <IconButton label="Result" icon={ClipboardCheck} className={done ? `result-button tone-${statusTone(run)}` : undefined} aria-pressed={Boolean(drawer)} onClick={() => onDrawer(drawer ? null : 'manual')}/>
-      {!done && <IconButton label="Cancel run" icon={CircleStop} onClick={onCancel}/>}
+      {!done && <IconButton label="Cancel run" icon={OctagonX} onClick={onCancel}/>}
       {state.desktop && linked && <IconButton label="Open in CLI" icon={SquareTerminal}
         href={'/sessions?open=' + linked.id + '&panel=terminal'}/>}
       {state.desktop && done && !run.supersededBy && run.baseSha && run.kind !== 'answer' && !run.worktreeRemovedAt && !run.shadow && !linked &&

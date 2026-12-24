@@ -50,6 +50,28 @@ for (const [size, viewport, colorScheme] of [['wide', { width: 1440, height: 900
   await expect(page.locator('.sub-chat-list').getByRole('listitem')).toHaveCount(3);
 });
 
+test('An open sub-chat keeps up while steps arrive faster than they load, and shows it is working', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const run = { ...base, id: 'aac', title: 'Check the release', input: 'Check it.', status: 'implementing', stepCount: 5, stepSummary: { total: 5, tools: 4 }, subagents: [agents[0]] };
+  const said = seq => step(seq, { kind: 'agent.message', parentId: 'a', text: `Browser ${seq} passes.` }), all = [...steps.slice(0, 5), ...Array.from({ length: 200 }, (_, index) => said(index + 6))];
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await show(page, request, [run]);
+  await page.route('/api/runs/aac/events', route => { run.stepCount += 3; route.fulfill({ contentType: 'text/event-stream', body: 'retry: 100\ndata: ' + JSON.stringify(run) + '\n\n' }); });
+  await page.route('/api/runs/aac/steps*', async route => {
+    const after = Number(new URL(route.request().url()).searchParams.get('after')), upTo = run.stepCount;
+    await new Promise(resolve => setTimeout(resolve, 700));
+    await route.fulfill({ json: { steps: all.slice(after, upTo), next: null, total: upTo } }).catch(() => {});
+  });
+  await page.goto('/chat/aac');
+  await page.getByLabel('Task conversation').getByRole('button', { name: /Check browser support/ }).click();
+  const sub = page.getByRole('region', { name: 'Check browser support' });
+  await expect(sub.getByRole('status', { name: 'Check browser support is working' })).toBeVisible();
+  await expect(sub.getByText('Browser 30 passes.')).toHaveCount(1, { timeout: 15000 });
+  await expect(sub.getByText('Browser 9 passes.')).toHaveCount(1);
+  await expect(sub.getByRole('status')).toBeInViewport();
+  await expect(page.locator('.tile-switcher').getByRole('button', { name: 'Sub-chats' })).toHaveText('Sub-chats');
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('working.png') });
+});
+
 test('A chat is one page: an earlier turn leads to the latest, and its sub-chats stay in it', { tag: '@ui' }, async ({ page, request }) => {
   const first = { ...base, id: 'aa1', title: 'Check the release', input: 'Check the release.', status: 'interrupted', supersededBy: 'aa2', stepCount: 6, stepSummary: { total: 6, tools: 6 }, subagents: [{ ...agents[0], status: 'completed' }] };
   const next = { ...base, id: 'aa2', title: 'Check the release', input: 'keep going', status: 'implementing', previousRunId: 'aa1' };
