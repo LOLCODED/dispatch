@@ -15,9 +15,9 @@
 .opened-waiting { width:8px; height:8px; border-radius:50%; background:var(--active); }
 .opened-document { flex:1; min-height:0; padding:28px 24px 48px; overflow:auto; }
 .opened-document .markdown { max-width:760px; margin:0 auto; }
-.opened-document h1 { margin:0 0 16px; font-size:28px; line-height:1.2; }
-.opened-document h2 { margin:32px 0 10px; font-size:20px; }
-.opened-document h3 { margin:24px 0 8px; font-size:17px; }
+.opened-document h1 { margin:0 0 16px; font-size:var(--text-title); line-height:1.2; }
+.opened-document h2 { margin:32px 0 10px; font-size:var(--text-composer); }
+.opened-document h3 { margin:24px 0 8px; font-size:var(--text-heading); }
 .opened-file>.shown-code { flex:1; min-height:0; max-height:none; }
 .file-busy { animation:file-spin 1s steps(12) infinite; }
 @keyframes file-spin { to { rotate:1turn; } }
