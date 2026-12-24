@@ -7,7 +7,7 @@ import { BrowserEvidence } from '../src/browser-evidence.mjs';
 import { guideFileName } from '../src/guide-files.mjs';
 import { applyEdits, Guides, operatorWrote } from '../src/guides.mjs';
 import { Shown } from '../src/shown.mjs';
-import { latestGuides } from '../web/lib/guides.mjs';
+import { currentVersion, latestGuides } from '../web/lib/guides.mjs';
 import { guideHtml } from './e2e/guide-double.mjs';
 
 const jpeg = Buffer.from([255, 216, 255, 224]).toString('base64');
@@ -19,7 +19,7 @@ function setup(t, { input = 'Fix the export, then write a guide for Dana', look 
   return { run, live, guides: new Guides(live, { look }), asked: 'write a guide for Dana' };
 }
 
-test('a guide needs words the operator typed, in any language, and nobody else’s count', async t => {
+test('a guide needs words the operator typed, and nobody else’s count', async t => {
   const { run, guides, asked } = setup(t);
   await assert.rejects(guides.call(run, { asked: 'write user instructions' }), /did not write those words/);
   await assert.rejects(guides.call(run, { asked: ' … ' }), /did not write/);
@@ -39,6 +39,7 @@ test('a change makes a new version of the same guide, and an earlier turn is sti
   await guides.call(next, { asked: 'say save', id: key, edits: [{ find: 'Press Download<', replace: 'Press Save<' }] });
   const [{ runId, artifact }] = latestGuides([next, run]);
   assert.deepEqual([runId, artifact.guide.key, artifact.guide.version, artifact.guide.title], [next.id, key, 2, 'Export']);
+  assert.equal(currentVersion({ runId: run.id, artifact: run.artifacts[0] }, [next, run]).artifact.guide.version, 2); assert.equal(currentVersion({ runId: run.id, artifact: run.artifacts[0] }, [next, run], { [key]: true }), null);
   assert.throws(() => applyEdits('a a', [{ find: 'a', replace: 'b' }]), /there 2 times/);
   assert.deepEqual([guides.remove(next, key), latestGuides([next, run]).length, guides.remove(next, key), latestGuides([next, run]).length], [{ removed: true }, 0, { removed: false }, 1]);
 });

@@ -13,21 +13,22 @@ const media = {
   '.mp4': 'video/mp4', '.webm': 'video/webm', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.wav': 'audio/wav',
 };
 const packed = { ...media, '.svg': 'image/svg+xml', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.glb': 'model/gltf-binary' };
-export const shownTypes = { ...media, '.html': 'text/html', '.txt': 'text/plain' };
-const limits = { items: 6, kept: 200, keptBytes: 1_000_000_000, file: 200_000_000, page: 2_000_000, packed: 40_000_000, code: 20_000, lines: 200, caption: 200 };
+export const shownTypes = { ...media, '.html': 'text/html', '.md': 'text/markdown', '.txt': 'text/plain' };
+const limits = { items: 6, kept: 200, keptBytes: 1_000_000_000, file: 200_000_000, page: 2_000_000, packed: 40_000_000, code: 20_000, document: 500_000, lines: 200, caption: 200 };
 const inside = (root, path) => { const rel = relative(root, path); return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel); };
 const shownIn = run => (run.artifacts ?? []).filter(artifact => artifact.source === 'shown');
 const captionOf = value => typeof value === 'string' ? redact(value.trim().slice(0, limits.caption)) : '';
 
 export const showItemSchema = { type: 'object', properties: {
-  path: { type: 'string', maxLength: 1000, description: 'Picture, GIF, video, sound, .html page or source file.' },
+  path: { type: 'string', maxLength: 1000, description: 'Picture, GIF, video, sound, .html page, .md document or source file.' },
   html: { type: 'string', description: 'A small page given directly, instead of path.' },
+  markdown: { type: 'string', description: 'A document given directly, instead of path. The caption is its name.' },
   lines: { type: 'string', pattern: '^\\d+(-\\d+)?$', description: 'For source, e.g. 10-40.' },
   caption: { type: 'string', maxLength: limits.caption },
 }, additionalProperties: false };
 
 export const showTool = {
-  name: 'dispatch_show', kind: 'show', description: 'Show the operator something in the chat instead of describing it or naming a file: a picture, GIF, video, sound, lines of code, or a page you made in HTML (comparison, diagram, prototype, playable demo). They cannot open file paths. Call with guide: true before your first page, and with preview: true to see a page yourself before they do.',
+  name: 'dispatch_show', kind: 'show', description: 'Show the operator something in the chat instead of describing it or naming a file: a picture, GIF, video, sound, lines of code, a document (.md), or a page you made in HTML (comparison, diagram, prototype, playable demo). They cannot open file paths. Call with guide: true before your first page, and with preview: true to see a page yourself before they do.',
   inputSchema: { type: 'object', properties: { items: { type: 'array', minItems: 1, maxItems: limits.items, items: showItemSchema }, guide: { type: 'boolean' }, preview: { type: 'boolean' } }, additionalProperties: false },
 };
 
@@ -106,7 +107,7 @@ export class Shown {
     return [...new Set(sources.filter(source => source?.extension === '.html').map(source => source.text))];
   }
 
-  async source(run, item) { return typeof item?.html === 'string' ? this.page(item.html) : this.file(run, item ?? {}); }
+  async source(run, item) { return typeof item?.html === 'string' ? this.page(item.html) : typeof item?.markdown === 'string' ? this.document(item.markdown, `${captionOf(item.caption) || 'Document'}.md`) : this.file(run, item ?? {}); }
 
   async preview(run, items) {
     const content = [];
@@ -185,12 +186,19 @@ export class Shown {
     return this.code(run, real, { path, lines, size: info.size });
   }
 
+  document(markdown, name) {
+    if (!markdown.trim() || markdown.length > limits.document) throw new InputError('A document needs some text, up to 500 KB.');
+    const text = redact(markdown);
+    return { name, extension: '.md', size: Buffer.byteLength(text), text };
+  }
+
   async code(run, real, { path, lines, size }) {
     const folders = await Promise.all([run.workspace, ...(run.linked ?? []).map(member => member.workspace)].filter(Boolean).map(folder => realpath(folder).catch(() => null)));
     const root = folders.find(folder => folder && inside(folder, real));
     if (!root) throw new InputError(`${path} is outside this chat’s folder, so its text cannot be shown.`, 403);
     const text = size > 2_000_000 ? '\0' : await readFile(real, 'utf8');
     if (text.includes('\0')) throw new InputError(`${path} is not something dispatch can show.`);
+    if (extname(real).toLowerCase() === '.md' && !lines) return this.document(text, basename(real));
     const picked = pickLines(text, lines);
     return { name: relative(root, real), extension: '.txt', size: Buffer.byteLength(picked.text), ...picked };
   }

@@ -3,11 +3,11 @@ import { FileCode2, Maximize2, Minimize2 } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
 import { artifactUrl } from '@/components/run/Artifacts';
-import { GuideCard } from '@/components/run/Guide';
+import { CodeLines } from '@/components/run/CodeLines';
+import { FileCard, GuideCard } from '@/components/run/FileCard';
 import { attachFile } from '@/components/work/Attachments';
 import { frameTokens } from '@/lib/frame-appearance';
-import { highlight, languageFor } from '@/lib/highlight.mjs';
-import { shownKind } from '@/lib/shown.mjs';
+import { opensOver, shownKind } from '@/lib/shown.mjs';
 import { useTheme } from '@/lib/theme';
 import './shown.css';
 
@@ -28,12 +28,6 @@ function PageFrame({ src, title, full, onAnswer }) {
   useEffect(() => { window.addEventListener('message', receive); return () => window.removeEventListener('message', receive); }, []);
   useEffect(() => { const request = requestAnimationFrame(dress); return () => cancelAnimationFrame(request); }, [resolved]);
   return <iframe ref={frame} className="shown-page" title={title} sandbox="allow-scripts allow-pointer-lock" allow="autoplay; fullscreen; gamepad" src={src} height={full ? undefined : height}/>;
-}
-
-function CodeLines({ src, artifact }) {
-  const [text, setText] = useState(null), language = languageFor(artifact.name);
-  useEffect(() => { const stop = new AbortController(); fetch(src, { signal: stop.signal }).then(response => response.ok ? response.text() : 'This code is no longer kept.').then(setText, () => {}); return () => stop.abort(); }, [src]);
-  return <pre className="shown-code" tabIndex={0} aria-label={artifact.name}>{text?.split('\n').map((line, index) => <span key={index}><i aria-hidden="true">{(artifact.first ?? 1) + index}</i><code>{highlight(line, language).map((token, part) => token.type ? <span className={`syntax-${token.type}`} key={part}>{token.text}</span> : token.text)}</code></span>)}</pre>;
 }
 
 function Body({ kind, src, artifact, runId, full, onAnswer, onOpen, siblings }) {
@@ -64,5 +58,5 @@ export function Shown({ runId, artifact, siblings = [artifact], onAnswer, onOpen
 
 export function ShownList({ runId, artifacts, onAnswer, onOpen }) {
   const pictures = artifacts.filter(artifact => shownKind(artifact) === 'image');
-  return <div className="shown-list" data-pictures={pictures.length > 1 && pictures.length === artifacts.length || undefined}>{artifacts.map(artifact => artifact.guide ? <GuideCard key={artifact.id} runId={runId} artifact={artifact}/> : <Shown key={artifact.id} runId={runId} artifact={artifact} siblings={pictures} onAnswer={onAnswer} onOpen={onOpen}/>)}</div>;
+  return <div className="shown-list" data-pictures={pictures.length > 1 && pictures.length === artifacts.length || undefined}>{artifacts.map(artifact => artifact.guide ? <GuideCard key={artifact.id} runId={runId} artifact={artifact}/> : opensOver(artifact) ? <FileCard key={artifact.id} runId={runId} artifact={artifact}/> : <Shown key={artifact.id} runId={runId} artifact={artifact} siblings={pictures} onAnswer={onAnswer} onOpen={onOpen}/>)}</div>;
 }

@@ -75,3 +75,7 @@ A real bug-fix run left the operator looking at a follow-up prompt, with verific
 Rerun focused tests during development; run the complete prescribed suite before handoff. A failed suite is a failure to investigate, not permission to weaken an assertion. Do not repeatedly rerun expensive suites without a change or a specific flake hypothesis. Report infrastructure failures separately from application defects.
 
 Playwright references: [web assertions](https://playwright.dev/docs/test-assertions), [trace viewer](https://playwright.dev/docs/trace-viewer). Node reference: [test runner](https://nodejs.org/api/test.html).
+
+## Does an agent know when to make a guide?
+
+`node scripts/guide-intent.mjs --provider claude|codex` asks your signed-in CLI, on disposable repositories, with messages that do and do not ask for a guide. It uses your plan, so run it by hand after changing the `dispatch_guide` description or `guideAsk`. `--only <text>` picks messages, `--repeat <n>` repeats them, and `--full` lets the guide be finished.

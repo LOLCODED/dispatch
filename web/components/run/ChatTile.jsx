@@ -5,6 +5,10 @@ import { ArrowDown, ArrowUpRight } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
 import { attachAnswer } from '@/components/run/Shown';
+import { OpenedFile } from '@/components/run/OpenedFile';
+import { useGuideChanges } from '@/lib/guide-actions';
+import { currentVersion } from '@/lib/guides.mjs';
+import { OpenFileContext } from '@/lib/open-file';
 import { RunHistory } from '@/components/RunHistory';
 import { EarlierTurns } from '@/components/chats/ElsewhereTurns';
 import { Decision } from '@/components/Decision';
@@ -78,7 +82,7 @@ export function PendingDecision({ run, request, question, onContinue, onUpdate, 
   </>;
 }
 
-export function ChatTile({ run, history, labels, request, question, draft, setDraft, composerRef, answerRef, onContinue, onUpdate, onOpenArtifact, onSubChat, onGuide, activity = true, decisionElsewhere = false }) {
+export function ChatTile({ run, history, labels, request, question, draft, setDraft, composerRef, answerRef, onContinue, onUpdate, onOpenArtifact, onSubChat, activity = true, decisionElsewhere = false }) {
   const done = terminal.has(run.status), working = !done && run.status !== 'queued', agent = agentName(run);
   const asking = asksQuestion(run, request, question);
   const showComposer = !run.supersededBy && !request && !asking && Boolean(!done || run.sessionId || draft.trim());
@@ -87,13 +91,14 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const summary = Boolean(state.desktop && !paused && !decisionElsewhere && entry?.latest.id === run.id &&
     (request || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
-  const scroll = useFollowScroll(summary);
+  const scroll = useFollowScroll(summary), [opening, setOpened] = useState(null), opened = currentVersion(opening, [run, ...history], useGuideChanges());
   const earlier = [run, ...history].find(item => item.shared)?.shared.previous;
   const transcript = <>{earlier && <EarlierTurns from={earlier}/>}
-    <RunHistory onSubChat={onSubChat} onGuide={onGuide} direct={direct} worklog={state.desktop && activity} device={earlier && state.shared?.name} run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity} onAnswer={showComposer ? (text, data) => { attachAnswer(`run:${run.id}`, data); setDraft(text); composerRef?.current?.focus?.(); } : undefined}/></>;
+    <RunHistory onSubChat={onSubChat} direct={direct} worklog={state.desktop && activity} device={earlier && state.shared?.name} run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity} onAnswer={showComposer ? (text, data) => { attachAnswer(`run:${run.id}`, data); setDraft(text); composerRef?.current?.focus?.(); } : undefined}/></>;
   useScrollShadow(scroll.ref);
-  return <div className="chat-tile" data-direct={direct || undefined}>
-    <section ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
+  return <OpenFileContext value={setOpened}><div className="chat-tile" data-direct={direct || undefined}>
+    {opened && <OpenedFile {...opened} waiting={Boolean(request) || asking} onBack={() => setOpened(null)}/>}
+    <section inert={Boolean(opened)} ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
       {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request}>{transcript}</DecisionSummary> : transcript}
       {run.streamingMessage && <StreamingMessage agent={direct ? 'dispatch' : agent} text={run.streamingMessage}/>}
       {!decisionElsewhere && <PendingDecision onContinue={onContinue} run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
@@ -102,10 +107,10 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
       {working && !request && <AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/>}
     </section>
     <AnimatePresence>{!summary && !scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
-    {(run.supersededBy || showComposer) && <div className="run-dock">
+    {(run.supersededBy || showComposer) && <div className="run-dock" inert={Boolean(opened)}>
       {run.supersededBy && <Button variant="outline" asChild><Link href={`/runs/${run.supersededBy}`}>Back to the chat<ArrowUpRight aria-hidden="true"/></Link></Button>}
       {paused && <PausedBar run={run}/>}
       {showComposer && <RunComposer paused={paused} onContinue={onContinue} key={run.id} run={run} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} onUpdate={onUpdate}/>}
     </div>}
-  </div>;
+  </div></OpenFileContext>;
 }

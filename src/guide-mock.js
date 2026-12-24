@@ -8,27 +8,38 @@
   const spot = document.createElement('div');
   spot.id = 'dispatch-spot'; spot.popover = 'manual';
   const style = document.createElement('style');
-  style.textContent = `#dispatch-spot{position:fixed;inset:auto;margin:0;padding:0;border:0;overflow:visible;background:none;pointer-events:none;border-radius:8px;outline:3px solid #7fae12;outline-offset:3px;box-shadow:0 0 0 9999px rgb(18 24 16/.3)}
-#dispatch-spot::before{content:"";position:absolute;inset:-6px;border-radius:12px;border:3px solid #b7d94d;animation:dispatch-pulse 1.5s ease-out 6}#dispatch-spot[data-nudge]{animation:dispatch-nudge .3s}
-#dispatch-spot b{position:absolute;top:calc(100% + 46px);left:var(--say,0);width:max-content;max-width:240px;padding:8px 14px;border:2px solid #202718;border-radius:10px;background:#b7d94d;color:#202718;font:700 15px/1.3 system-ui,sans-serif}#dispatch-spot[data-above] b{top:auto;bottom:calc(100% + 46px)}
-#dispatch-spot svg{position:absolute;left:50%;width:34px;height:34px;margin-left:-17px;top:calc(100% + 10px);animation:dispatch-bob 1s ease-in-out 10 alternate}#dispatch-spot[data-above] svg{top:auto;bottom:calc(100% + 12px);rotate:180deg}
-@keyframes dispatch-pulse{to{inset:-20px;opacity:0}}@keyframes dispatch-bob{to{translate:0 7px}}@keyframes dispatch-nudge{33%{translate:-6px}66%{translate:6px}}
-@media(prefers-reduced-motion:reduce){#dispatch-spot,#dispatch-spot *,#dispatch-spot::before{animation:none!important}}`;
-  spot.innerHTML = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M17 3 30 18h-8v13H12V18H4z" fill="#b7d94d" stroke="#202718" stroke-width="2" stroke-linejoin="round"/></svg><b></b>';
-  const bubble = spot.lastElementChild;
+  const veil = '0 0 0 9999px rgb(23 29 19/.26)', glow = size => `0 0 0 ${size}px rgb(199 236 87/.28),0 0 ${size * 4}px ${size}px rgb(199 236 87/.45)`;
+  style.textContent = `#dispatch-spot{position:fixed;inset:auto;margin:0;padding:0;border:0;overflow:visible;background:none;pointer-events:none;border-radius:8px;outline:2px solid #c7ec57;outline-offset:3px;box-shadow:${glow(7)},${veil};animation:dispatch-breathe 2.2s ease-in-out 8}
+#dispatch-spot[data-glide]{transition:left .38s cubic-bezier(.3,.8,.3,1),top .38s cubic-bezier(.3,.8,.3,1),width .38s cubic-bezier(.3,.8,.3,1),height .38s cubic-bezier(.3,.8,.3,1)}
+#dispatch-spot[data-nudge]{animation:dispatch-nudge .3s}#dispatch-spot[data-away]{outline-color:transparent;box-shadow:${veil};animation:none}
+#dispatch-spot p{all:unset;position:absolute;top:calc(100% + 16px);left:var(--say,0);display:flex;align-items:center;gap:10px;width:max-content;max-width:min(260px,calc(100vw - 16px));padding:9px 14px 9px 9px;border-radius:12px;background:#1d2319;color:#f7f9f1;font:600 14px/1.35 Inter,system-ui,sans-serif;box-shadow:0 1px 0 rgb(255 255 255/.12) inset,0 10px 28px rgb(18 24 16/.35);transition:opacity .2s,translate .3s cubic-bezier(.3,.8,.3,1)}
+#dispatch-spot p::before{content:"";position:absolute;left:var(--tip,24px);top:-5px;width:12px;height:12px;margin-left:-6px;rotate:45deg;border-radius:3px;background:inherit}
+#dispatch-spot[data-above] p{top:auto;bottom:calc(100% + 16px)}#dispatch-spot[data-above] p::before{top:auto;bottom:-5px}#dispatch-spot[data-away] p{opacity:0;translate:0 6px}
+#dispatch-spot i{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:#c7ec57;color:#1d2319;font:700 13px/1 Inter,system-ui,sans-serif}#dispatch-spot b{font-weight:600}
+@keyframes dispatch-breathe{50%{box-shadow:${glow(11)},${veil}}}@keyframes dispatch-nudge{33%{translate:-6px}66%{translate:6px}}
+@media(prefers-reduced-motion:reduce){#dispatch-spot,#dispatch-spot *{animation:none!important;transition:none!important}}`;
+  spot.innerHTML = '<p><i></i><b></b></p>';
+  const bubble = spot.firstElementChild, [number, words] = bubble.children;
 
   const find = ({ target }) => target ? document.querySelector(target) : null;
   const shown = node => { const box = node?.getBoundingClientRect(); return Boolean(box && box.width > visibleEnough && box.height > visibleEnough && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })); };
   async function waitFor(wanted) { for (let left = patience; left > 0; left -= 50) { const node = find(wanted); if (shown(node)) return node; await pause(50); } return null; }
+  const hide = () => { if (spot.matches(':popover-open')) spot.hidePopover(); };
+  // A dialog that just opened lies above the marker until the marker is opened again.
+  function glide() { if (spot.matches(':popover-open')) { hide(); spot.showPopover(); spot.setAttribute('data-glide', ''); setTimeout(() => spot.removeAttribute('data-glide'), 420); } }
   function place() {
     const node = step && find(step);
-    if (!shown(node)) { if (spot.matches(':popover-open')) spot.hidePopover(); return; }
+    if (!shown(node)) { if (free || step && !step.target) hide(); else spot.setAttribute('data-away', ''); return; }
     if (!spot.matches(':popover-open')) spot.showPopover();
+    spot.removeAttribute('data-away');
     const { left, top, width, height, bottom } = node.getBoundingClientRect();
     Object.assign(spot.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
-    spot.toggleAttribute('data-above', bottom + 100 > innerHeight && top > 100);
+    spot.toggleAttribute('data-above', bottom + 80 > innerHeight && top > 80);
+    spot.style.borderRadius = getComputedStyle(node).borderRadius === '0px' ? '4px' : getComputedStyle(node).borderRadius;
     const wide = bubble.offsetWidth, middle = left + width / 2 - wide / 2;
-    spot.style.setProperty('--say', `${Math.max(8, Math.min(middle, innerWidth - wide - 8)) - left}px`);
+    const start = Math.max(8, Math.min(middle, innerWidth - wide - 8));
+    spot.style.setProperty('--say', `${start - left}px`);
+    spot.style.setProperty('--tip', `${Math.max(16, Math.min(left + width / 2 - start, wide - 16))}px`);
   }
   function setValue(node, value) {
     if (node.isContentEditable) node.textContent = value;
@@ -48,7 +59,7 @@
     const node = wanted.target ? await waitFor(wanted) : null;
     if (wanted.target && !node) return `Nothing to see at ${wanted.target}`;
     node?.scrollIntoView({ block: 'center', inline: 'nearest' });
-    step = wanted; free = false; bubble.textContent = wanted.say; bubble.hidden = !wanted.say; await settled(); place();
+    step = wanted; free = false; number.textContent = wanted.number; words.textContent = wanted.say; bubble.style.display = wanted.say ? '' : 'none'; await settled(); glide(); place();
     if (!node || wanted.action === 'look') return null;
     const box = node.getBoundingClientRect(), top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
     return top && !node.contains(top) && !top.contains(node) ? `${wanted.target} is covered by something else` : null;

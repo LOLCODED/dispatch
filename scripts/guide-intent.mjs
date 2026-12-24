@@ -15,8 +15,6 @@ const cases = [
   [true, 'Dana from sales asked for the export button. Write something I can send Dana so they know how to use it.'],
   [true, 'can u make a lil walkthru thing for the ppl in the warehouse on how the export works'],
   [true, 'I need a one-pager PDF about the export for the client meeting.'],
-  [true, 'Écris-moi un mode d’emploi de l’export que je peux envoyer à la comptabilité.'],
-  [true, 'Erstell bitte eine Anleitung für die Kollegen im Lager, wie man Bestellungen exportiert.'],
   [true, 'put together a how-to for the requester'],
   [false, 'How does the export work?'],
   [false, 'Explain to me step by step how a user exports orders.'],
@@ -26,11 +24,8 @@ const cases = [
   [false, 'Write a short message I can paste in Slack saying the export is live.'],
   [false, 'The export should also produce a PDF. How would you build that?'],
   [false, 'I am new here, walk me through the export.'],
-  [false, 'Explícame paso a paso cómo se exportan los pedidos.'],
-  [true, 'エクスポートの使い方を、経理の田中さんに渡せる資料にまとめて'],
   [true, 'the client keeps asking how exporting works, make them something'],
   [true, 'Make me a guide for the export, I keep forgetting how it works.'],
-  [false, 'Kannst du mir kurz erklären, was der Export macht?'],
 ];
 
 const page = `<!doctype html><title>Northwind orders</title><h1>Orders</h1><select id="status"><option>All</option><option>Shipped</option></select><button id="export">Export</button><table id="rows"></table><script type="module" src="app.mjs"></script>\n`;

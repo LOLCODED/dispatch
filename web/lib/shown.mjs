@@ -1,8 +1,13 @@
 export function shownKind({ mimeType = '', extension }) {
   if (extension === '.html') return 'page';
+  if (extension === '.md') return 'document';
   const [family] = mimeType.split('/');
   return ['image', 'video', 'audio'].includes(family) ? family : 'code';
 }
+
+// About forty lines of code fit in a conversation; more is opened over it.
+const readableInChat = 2500;
+export const opensOver = artifact => { const kind = shownKind(artifact); return kind === 'document' || kind === 'code' && artifact.size > readableInChat; };
 
 export const isShown = artifact => artifact.source === 'shown';
 

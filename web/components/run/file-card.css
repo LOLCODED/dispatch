@@ -1,0 +1,24 @@
+.file-card { display:flex; align-items:center; gap:6px; margin:12px 0; padding:6px 8px 6px 6px; border:1px solid var(--border); border-radius:var(--radius-box); background:var(--card); }
+.shown-list .file-card { margin:0; }
+.file-card .file-open { flex:1; justify-content:flex-start; gap:12px; min-width:0; height:auto; padding:10px; text-align:left; }
+.file-open>svg { flex:none; width:26px; height:26px; color:var(--success); }
+.file-open>.file-go { width:16px; height:16px; margin-left:auto; color:var(--muted-foreground); }
+.file-open span { display:grid; gap:2px; min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.file-open small { color:var(--muted-foreground); font-size:var(--text-small); }
+.file-removed { color:var(--muted-foreground); font-size:var(--text-small); }
+.opened-file { position:absolute; inset:0; z-index:5; display:flex; flex-direction:column; min-width:0; background:var(--background); }
+.opened-file>iframe { flex:1; width:100%; min-height:0; border:0; background:white; }
+.opened-bar { display:flex; align-items:center; gap:6px; min-height:48px; padding:6px 10px; border-bottom:1px solid var(--border); }
+.opened-bar>strong { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--text-body); }
+.opened-bar [data-size=sm] { font-size:var(--text-body); }
+.opened-bar svg { width:15px; height:15px; }
+.opened-waiting { width:8px; height:8px; border-radius:50%; background:var(--active); }
+.opened-document { flex:1; min-height:0; padding:28px 24px 48px; overflow:auto; }
+.opened-document .markdown { max-width:760px; margin:0 auto; }
+.opened-document h1 { margin:0 0 16px; font-size:28px; line-height:1.2; }
+.opened-document h2 { margin:32px 0 10px; font-size:20px; }
+.opened-document h3 { margin:24px 0 8px; font-size:17px; }
+.opened-file>.shown-code { flex:1; min-height:0; max-height:none; }
+.file-busy { animation:file-spin 1s steps(12) infinite; }
+@keyframes file-spin { to { rotate:1turn; } }
+@media (max-width:520px) { .opened-bar { gap:4px; padding:6px; } .opened-bar [data-size=sm] { padding-inline:8px; } }

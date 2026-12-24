@@ -12,9 +12,9 @@ export const guidePageHeaders = {
 };
 
 // One file that works the same in dispatch, in a new tab and offline on the reader's computer. It can never reach a network.
-export function guidePage(html, { title = 'Guide', lang = 'en' } = {}) {
+export function guidePage(html, { title = 'Guide' } = {}) {
   const tour = html.includes('data-tour') ? `<script>${tourKit}</script>` : '';
-  return `<!doctype html><html lang="${escape(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>${escape(title)}</title><style>${style}</style>${tour}</head><body><main>${html}</main></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>${escape(title)}</title><style>${style}</style>${tour}</head><body><main>${html}</main></body></html>`;
 }
 
 export const stepWords = 160;
@@ -27,8 +27,8 @@ Shape, leaving out what does not apply:
 <aside class="note"><p>One thing worth knowing.</p></aside>
 <section><h2>Need help?</h2><details><summary>I cannot see the button</summary><p>Answer.</p></details></section>
 Also there: <dl class="facts"><div><dt>Who</dt><dd>Admins</dd></div></dl>, table, and <figure><img src="shot:SCREENSHOT_ID"></figure> for a screenshot you took with dispatch_browser_screenshot (or a relative path next to a file you give).
-The practice copy: whenever the thing is used on a screen, rebuild that screen small inside <template>: its real labels, colours and layout, taken from the source or a screenshot, made-up data, and a short script so it really responds (the dialog opens, the row appears). It has its own document: its styles and ids stay inside. It must fit about 700 pixels wide and 340 on a phone. Set data-height to what its fullest step needs, plus 100 below the lowest target for the arrow, so no empty space is left. The reader is led through it: each li names what to use with data-target (a CSS selector inside the copy) and data-action: click, type or choose (with data-value), or look (nothing to press). The target may appear only after the step before it.
+The practice copy: whenever the thing is used on a screen, rebuild that screen small inside <template>: its real labels, colours and layout, taken from the source or a screenshot, made-up data, and a short script so it really responds (the dialog opens, the row appears). It has its own document: put its <style> and <script> inside the <template> too. It must fit about 700 pixels wide and 340 on a phone. Set data-height to what its fullest step needs, plus 100 below the lowest target for the arrow, so no empty space is left. The reader is led through it: each li names what to use with data-target (a CSS selector inside the copy) and data-action: click, type or choose (with data-value), or look (nothing to press). The target may appear only after the step before it.
 dispatch plays every step itself, puts a picture of each into the PDF and sends the guide back to you if a step does not work. So never add step pictures for the PDF yourself.
 Words: 3 to 6 steps, each step at most ${stepWords} characters, no jargon, no file names, no ticket numbers, nothing about how it was built. Only what really works in this change: check it. No secrets, internal addresses or real customer data.
-Language: the reader's. For another language than English set lang, and data-next, data-back, data-again, data-done and data-note on the data-tour section.
+Write it in English.
 Send it with preview: true first and look at the pictures.`;
