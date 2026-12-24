@@ -32,13 +32,19 @@ test('New sketch turns on its switch, makes the repository and waits with the id
     await page.screenshot({ path: testInfo.outputPath('starter-form.png') });
     await modal.getByRole('button', { name: 'Turn on' }).click();
     await modal.getByRole('button', { name: 'Create' }).click();
-    await expect(modal.getByText('Paper Boat is ready, but its repository is not')).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('starter-remote-failed.png') });
-    await modal.getByRole('button', { name: 'Open its chat' }).click();
     await expect(modal).toHaveCount(0);
     await expect(page.getByPlaceholder(/./).first()).toHaveValue(/Start Paper Boat\. Folds itself/);
     await expect(page.locator('.choice-note', { hasText: 'Paper Boat' })).toBeVisible();
+    const note = page.locator('.notice', { hasText: 'Paper Boat' });
+    await expect(note).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('starter-chat.png') });
+    await page.reload(); await expect(note).toBeVisible();
+    await note.getByRole('button', { name: 'Try again' }).click(); await expect(note.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    await page.goto('/admin/projects'); await expect(note).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('starter-repositories.png') });
+    await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: testInfo.outputPath('starter-repositories-phone.png') }); await page.setViewportSize({ width: 1440, height: 1000 });
+    await note.getByRole('button', { name: 'Dismiss' }).click(); await expect(note).toHaveCount(0);
+    expect((await (await request.get('/api/workspace')).json()).missingRemotes).toEqual([]);
     expect((await stat(join(folder, 'paper-boat', '.git'))).isDirectory()).toBe(true);
     expect((await (await request.get('/api/workspace')).json()).runs.some(run => run.title.includes('Paper Boat'))).toBe(false);
     await page.goto('/?new=kit');
@@ -55,19 +61,52 @@ test('New sketch turns on its switch, makes the repository and waits with the id
   }
 });
 
-test('a starter another device has is offered here and opens that device', { tag: '@ui' }, async ({ page, request }) => {
-  await page.addInitScript(() => { window.open = url => { window.openedAddress = url; }; });
-  const kit = { id: 'kit', name: 'Starter Kit', on: true, state: 'ready', added: true, starter: 'New sketch' }, servers = [{ ...shed, connections: [kit] }, { ...shed, origin: 'https://den.example.test', name: 'Den', access: ['run'], connections: [kit] }];
+const kitOnShed = { id: 'kit', name: 'Starter Kit', on: true, state: 'ready', added: true, starter: 'New sketch' };
+
+test('a starter another device has opens here, says when that device does not answer, and turns its switch on there', { tag: '@ui' }, async ({ page, request }) => {
+  const servers = [{ ...shed, connections: [kitOnShed] }, { ...shed, origin: 'https://den.example.test', name: 'Den', access: ['run'], connections: [kitOnShed] }], place = '/there/shed.example.test/api', posted = [];
   await openDevices(page, request, { devices: clientDevices({ servers }) });
+  const kit = { id: 'kit', connector: 'Starter Kit', label: 'New sketch', example: null, description: 'A small sketch.', action: 'start', actionLabel: 'Start sketches', permitted: false, folder: '~/sketches', turnsOn: [], host: null };
+  let answers = false;
+  await page.route(`${place}/workspace`, route => answers ? route.fulfill({ json: { starters: [kit] } }) : route.fulfill({ status: 502, json: { error: 'Could not reach shed.example.test.' } }));
+  await page.route(`${place}/connectors`, route => { posted.push(route.request().postDataJSON()); kit.permitted = true; return route.fulfill({ json: {} }); });
   await page.goto('/');
   await page.getByRole('button', { name: 'New sketch on Shed' }).click();
-  await expect.poll(() => page.evaluate(() => window.openedAddress)).toContain('/pair?show=starter');
+  const modal = page.getByRole('dialog', { name: 'New sketch on Shed' });
+  await expect(modal.getByText('Could not reach shed.example.test.')).toBeVisible();
+  answers = true; await modal.getByRole('button', { name: 'Try again' }).click();
+  await expect(modal.getByLabel('In folder on Shed')).toHaveValue('~/sketches');
+  await modal.getByLabel('Name', { exact: true }).fill('Kite');
+  await modal.getByRole('button', { name: 'Turn on' }).click();
+  await expect(modal.getByRole('button', { name: 'Create' })).toBeEnabled();
+  await expect(modal.getByLabel('Name', { exact: true })).toHaveValue('Kite');
+  expect(posted).toEqual([{ id: 'kit', actions: { start: true } }]);
   await expect(page.getByRole('button', { name: /on Den/ })).toHaveCount(0);
 });
 
+test('a device that runs no chats for this computer offers its own screen, and says why', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await page.addInitScript(() => { window.open = url => { window.openedAddress = url; }; });
+  await openDevices(page, request, { devices: clientDevices({ servers: [{ ...shed, runs: 'off', connections: [kitOnShed] }] }) });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New sketch on Shed' }).click();
+  const modal = page.getByRole('dialog', { name: 'New sketch on Shed' });
+  await expect(modal.getByText('Shed does not run chats for this computer')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('only-there.png') });
+  await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: testInfo.outputPath('only-there-phone.png') });
+  await modal.getByRole('button', { name: 'Open Shed' }).click();
+  await expect.poll(() => page.evaluate(() => window.openedAddress)).toContain('/pair?show=starter');
+});
+
+test('a note about a repository on a device that is off waits for it', { tag: '@ui' }, async ({ page, request }) => {
+  const problem = { host: 'Code Host', connector: 'codehost', action: 'make', made: true, permitted: true, message: 'The first push did not go through.' };
+  await openDevices(page, request, { devices: clientDevices({ servers: [{ ...shed, online: false, connections: [] }], made: [{ id: 'made:b1', origin: shed.origin, name: 'Paper Boat', remote: null, problem }] }) });
+  await page.goto('/?repository=made:b1');
+  const note = page.locator('.notice', { hasText: 'Paper Boat on Shed is not in its private repository on Code Host yet' });
+  await expect(note.getByRole('button', { name: 'Try again' })).toBeDisabled();
+});
+
 test('a starter on a device that is off stays listed and says why it cannot start', { tag: '@ui' }, async ({ page, request }) => {
-  const kit = { id: 'kit', name: 'Starter Kit', on: true, state: 'ready', added: true, starter: 'New sketch' };
-  await openDevices(page, request, { devices: clientDevices({ servers: [{ ...shed, online: false, connections: [kit] }] }) });
+  await openDevices(page, request, { devices: clientDevices({ servers: [{ ...shed, online: false, connections: [kitOnShed] }] }) });
   await page.goto('/');
   const entry = page.getByRole('button', { name: 'New sketch on Shed' });
   await expect(entry).toBeDisabled();

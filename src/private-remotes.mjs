@@ -40,11 +40,9 @@ export class PrivateRemotes {
     const note = this.notes[project.id];
     if (!note || this.working.has(project.id)) return null;
     if ((note.made || note.bare) && pushed(project)) { this.forget(project.id); return null; }
-    const host = this.hostOf(note, project), connector = this.live.registry.get(note.connector);
-    return {
-      host: connector?.name ?? note.connector, connector: note.connector, action: host?.action ?? null, made: note.made === true, message: note.message,
-      permitted: note.made === true || !host || permitted(host.project, this.live.connectors.global, host.connector, host.action),
-    };
+    const host = this.hostOf(note, project), name = this.live.registry.get(note.connector)?.name ?? note.connector, made = note.made === true;
+    const allowed = made || !host || permitted(host.project, this.live.connectors.global, host.connector, host.action);
+    return { host: name, connector: note.connector, action: host?.action ?? null, made, permitted: allowed, message: allowed ? note.message : `${host.connector.actions[host.action].label} is turned off for ${name}.` };
   }
   list() { return this.live.projects.flatMap(project => { const problem = this.noteOf(project); return problem ? [{ id: project.id, name: project.name, problem }] : []; }); }
 

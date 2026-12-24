@@ -76,3 +76,53 @@ test('An open chat stays while its device is away, says so, and catches up by it
     await expect(chat.locator('.run-state')).not.toContainText(/Implementing|Working/, { timeout: 20_000 });
   } finally { await end(); }
 });
+
+for (const [size, viewport] of [['wide', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]])
+  test(`Something new is made on a server without leaving this computer, and its private repository can be tried again (${size})`, { tag: '@ui' }, async ({ context }, testInfo) => {
+    const { server, laptop, here, end } = await twoDevices(), shot = (page, name) => page.screenshot({ path: testInfo.outputPath(`${name}-${size}.png`), animations: 'disabled' });
+    try {
+      await server.tell({ starter: { host: { fails: 'The token may not create repositories.' } } });
+      await laptop.until(async () => (await laptop.devices()).servers[0].connections?.some(({ starter }) => starter), 'the starter is known here');
+      const page = await context.newPage(); await page.setViewportSize(viewport); await page.goto(here);
+      const entry = page.getByRole('button', { name: 'New sketch on Shed' });
+      if (size === 'phone') await page.getByRole('link', { name: 'Chats', exact: true }).click();
+      await entry.click();
+      const modal = page.getByRole('dialog', { name: 'New sketch on Shed' });
+      await expect(modal.getByLabel('In folder on Shed')).toHaveValue(/work$/);
+      await modal.getByLabel('Name', { exact: true }).fill('Paper Boat'); await modal.getByLabel('Idea').fill('Folds itself when you tap it.');
+      await modal.getByLabel('Also create the private repository').check(); await shot(page, 'form');
+      await modal.getByRole('button', { name: 'Create' }).click(); await expect(modal).toHaveCount(0);
+      const box = page.getByLabel('Request', { exact: true }), note = page.locator('.notice', { hasText: 'Paper Boat on Shed has no private repository yet' });
+      await expect(box).toHaveValue('Start Paper Boat. Folds itself when you tap it.');
+      await expect(page.getByRole('button', { name: 'Runs on Shed. Change device' })).toBeVisible(); await expect(page.locator('.choice-note', { hasText: 'Paper Boat' })).toBeVisible();
+      await expect(note).toContainText('The token may not create repositories.'); await page.waitForTimeout(800); await shot(page, 'draft');
+      expect(new URL(page.url()).origin).toBe(here); expect(await server.runs()).toEqual([]);
+      await page.goto(`${here}/library`); await expect(note).toBeVisible(); await shot(page, 'library');
+      if (size === 'wide') {
+        await server.tell({ starter: { host: { fails: null } } }); await server.set('connectors.codehost.actions.make', false);
+        await expect(note).toContainText('Create private repositories is turned off for Code Host.'); await shot(page, 'turned-off');
+        await note.getByRole('button', { name: 'Turn on and try again' }).click(); await expect(note).toHaveCount(0);
+      }
+      await page.goBack(); await expect(box).toHaveValue(/Start Paper Boat/); await page.getByRole('button', { name: 'Send', exact: true }).click();
+      await expect(page).toHaveURL(/\/shared\//); await expect.poll(async () => (await server.runs()).map(run => run.input)).toEqual(['Start Paper Boat. Folds itself when you tap it.']);
+      const chat = page.frameLocator('.there-chat iframe'), there = chat.locator('.notice', { hasText: 'Paper Boat has no private repository yet' });
+      await expect(chat.locator('main.run-page')).toContainText('Start Paper Boat');
+      if (size === 'phone') {
+        await expect(there).toBeVisible(); await page.waitForTimeout(800); await shot(page, 'chat'); await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, 'chat-on-computer');
+        await server.tell({ starter: { host: { fails: null } } }); await there.getByRole('button', { name: 'Try again' }).click();
+      }
+      await expect(there).toHaveCount(0);
+    } finally { await end(); }
+  });
+
+test('A server that goes away while it makes something says so in the form, and nothing typed is lost', { tag: '@ui' }, async ({ context }, testInfo) => {
+  const { server, laptop, here, end } = await twoDevices();
+  try {
+    await server.tell({ starter: { kit: { hangs: true } } }); await laptop.until(async () => (await laptop.devices()).servers[0].connections?.some(({ starter }) => starter), 'the starter is known here');
+    const page = await context.newPage(); await page.setViewportSize({ width: 1280, height: 800 }); await page.goto(here); await page.getByRole('button', { name: 'New sketch on Shed' }).click();
+    const modal = page.getByRole('dialog', { name: 'New sketch on Shed' }), name = modal.getByLabel('Name', { exact: true });
+    await name.fill('Kite'); await modal.getByRole('button', { name: 'Create' }).click(); await expect(modal.getByRole('button', { name: 'Creating…' })).toBeDisabled();
+    await server.kill(); await expect(modal.getByRole('alert')).toContainText('it is not known whether Kite was made'); await expect(name).toHaveValue('Kite');
+    await page.screenshot({ path: testInfo.outputPath('gone.png'), animations: 'disabled' });
+  } finally { await end(); }
+});

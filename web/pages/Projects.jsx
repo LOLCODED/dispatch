@@ -52,7 +52,7 @@ export function Projects() {
   return <SettingsLayout title="Repositories" description={state.hosted ? 'Checkouts on this server and the checks each result must pass.' : 'Local checkouts dispatch can work on, and the checks each result must pass.'} actions={actions}>
     {adding && <BatchAdd hosted={state.hosted} projects={state.projects} onAdded={count => { setAdding(false); setNotice(`Added ${count} ${count === 1 ? 'repository' : 'repositories'}. Open one to adjust its checks.`); }}/>}
     {notice && <p className="muted" role="status">{notice}</p>}
-    <MissingRemotes/>
+    <MissingRemotes className="mb-4"/>
     <section className="panel">{projects.length ? <ol className="project-list">{projects.map((project, index) => <ProjectRow key={project.id} project={project} index={index}/>)}</ol> : <p className="empty">Connect a local Git repository or a plain folder to start working on tickets.</p>}</section>
   </SettingsLayout>;
 }
