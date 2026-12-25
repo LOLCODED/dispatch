@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { goneReason } from '@/lib/terminal-gone.mjs';
 import { api } from '@/lib/workspace';
 
 const running = session => session.disconnected || session.status === 'running';
 
 // What a tab needs to come back after a restart. A session that ended by itself leaves nothing to continue.
-export const describe = session => ({ id: session.id, profile: session.profile, name: session.name, projectId: session.projectId, runId: session.runId, ...(running(session) && session.sessionId && { sessionId: session.sessionId }) });
-export const outdated = (saved, session) => saved.name !== session.name || saved.sessionId !== describe(session).sessionId;
+export const describe = session => ({ id: session.id, profile: session.profile, name: session.name, projectId: session.projectId, runId: session.runId, ...(running(session) ? session.sessionId && { sessionId: session.sessionId } : { ended: true }) });
+export const outdated = (saved, session) => ['name', 'sessionId', 'ended'].some(key => saved[key] !== describe(session)[key]);
 
 // The workspace names a new terminal only on its next refresh.
 export function useStartedTerminals(listed) {
@@ -20,12 +21,20 @@ export function useRecoverable(lost) {
   const named = lost.filter(({ sessionId }) => sessionId), unknown = named.filter(({ sessionId }) => !Object.hasOwn(found, sessionId)).map(({ sessionId }) => sessionId).join();
   useEffect(() => {
     if (!unknown) return;
-    const settle = present => setFound(before => ({ ...before, ...Object.fromEntries(unknown.split(',').map(id => [id, present(id)])) }));
-    api('/api/cli-sessions').then(sessions => { const open = new Set(sessions.filter(({ gone }) => !gone).map(({ id }) => id)); settle(id => open.has(id)); }, () => settle(() => true));
+    const settle = stateOf => setFound(before => ({ ...before, ...Object.fromEntries(unknown.split(',').map(id => [id, stateOf(id)])) }));
+    api('/api/cli-sessions').then(sessions => { const states = new Map(sessions.map(({ id, gone }) => [id, gone ? 'folder' : 'ready'])); settle(id => states.get(id) ?? 'none'); }, () => settle(() => 'ready'));
   }, [unknown]);
-  const missing = named.filter(({ sessionId }) => found[sessionId] !== false).map(terminal => ({ ...terminal, disconnected: true, activity: 'Disconnected', ready: found[terminal.sessionId], problem: problems[terminal.id] }));
+  const missing = named.filter(({ sessionId }) => [undefined, 'ready'].includes(found[sessionId])).map(terminal => ({ ...terminal, disconnected: true, activity: 'Disconnected', ready: found[terminal.sessionId] === 'ready', problem: problems[terminal.id] }));
   const report = (id, problem) => setProblems(before => ({ ...before, [id]: problem }));
-  return { missing, resume: { failed: report, retry: id => report(id, undefined) } };
+  const gone = lost.filter(({ sessionId, ended }) => !ended && (!sessionId || ['none', 'folder'].includes(found[sessionId]))).map(terminal => ({ ...terminal, reason: goneReason(terminal, found[terminal.sessionId]) }));
+  return { missing, gone, resume: { failed: report, retry: id => report(id, undefined) } };
+}
+
+// Saving the layout forgets these tabs, so what was lost stays listed here until it is dismissed.
+export function useGone(gone) {
+  const [listed, set] = useState([]), fresh = gone.filter(({ id }) => !listed.some(item => item.id === id));
+  useEffect(() => { if (fresh.length) set(before => [...before, ...fresh]); }, [fresh.map(({ id }) => id).join()]);
+  return [listed, () => set([])];
 }
 
 // Continues the panels on screen one at a time, so each change builds on the layout the last one left.

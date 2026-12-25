@@ -13,7 +13,9 @@ import { validSessionLayout } from '../../src/preferences.mjs';
 import { SessionLauncher } from '@/components/SessionLauncher';
 import { RecentSessions, SessionHistory, useCliSessions } from '@/components/CliSessions';
 import { IconButton } from '@/components/IconButton';
-import { describe, outdated, useRecoverable, useResume, useStartedTerminals } from '@/lib/terminal-restore';
+import { GoneTerminals } from '@/components/GoneTerminals';
+import { withoutTerminals } from '@/lib/terminal-gone.mjs';
+import { describe, outdated, useGone, useRecoverable, useResume, useStartedTerminals } from '@/lib/terminal-restore';
 import { TerminalTiles } from '@/components/TerminalTiles';
 import { closePopout, dropTab, tabsAddress, useEndedTerminals, useTabWindows } from '@/lib/popouts';
 import { TabsElsewhere, TabWindowButton, SessionPanes, SessionTab, middleClickCloses, SessionPane, panelNames, panelIcons, evidence, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
@@ -132,7 +134,7 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
   const { keybinds } = usePreferences();
   const openIds = new Set(layout.groups.flatMap(g => leaves(g.tree)));
   const nativeIds = new Set(state.sessions.map(s => s.id));
-  const { missing, resume } = useRecoverable((layout.terminals ?? []).filter(t => !nativeIds.has(t.id) && !ended.includes(t.id)));
+  const { missing, gone, resume } = useRecoverable((layout.terminals ?? []).filter(t => !nativeIds.has(t.id) && !ended.includes(t.id)));
   // Older layouts can contain run IDs alongside terminals. Keep only native
   // sessions and saved terminal descriptors, preserving the remaining splits.
   const items = [...state.sessions, ...missing];
@@ -146,7 +148,9 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
   const { current: own } = adoptLayout(layout, { groups }), place = useRef(Infinity);
   const active = strip.find(g => g.focus === own) ?? strip[Math.min(place.current, strip.length - 1)];
   const current = active?.focus, panes = active ? leaves(active.tree) : [], held = strip.flatMap(g => leaves(g.tree));
-  const shared = usePreference('desktop.sessions')[key], [follows, follow] = useState(Boolean(tabs)), opened = useRef(false);
+  const shared = usePreference('desktop.sessions')[key], saved = new Set(shared?.terminals?.map(({ id }) => id));
+  const [lost, dismissLost] = useGone(inWindow ? [] : gone.filter(({ id }) => saved.has(id)));
+  const [follows, follow] = useState(Boolean(tabs)), opened = useRef(false);
   // The last change of a window can arrive just after the news that it closed.
   useEffect(() => { if (popped.size) follow(true); }, [popped.size]);
   useEffect(() => { if (!detached && follows && shared?.groups) update(here => adoptLayout(here, shared)); }, [shared, follows]);
@@ -262,6 +266,8 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
   async function close(ids) {
     fail('');
     const removed = new Set();
+    setPreference('desktop.sessions', withoutTerminals(preferenceNow('desktop.sessions'), ids));
+    await preferencesSaved();
     for (const id of ids) {
       try {
         if (nativeIds.has(id)) await api('/api/terminals/' + id, { close: true });
@@ -412,6 +418,7 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
       <TabsElsewhere count={elsewhere} bringBack={bringBack} compact/>
       <IconButton className="cli-history-button" label="Earlier sessions" icon={History} aria-pressed={screen === 'history'} onClick={() => { read(null); turnTo(screen === 'history' ? null : 'history'); }}/>
     </div>}
+    <GoneTerminals gone={lost} showEarlier={() => { read(null); turnTo('history'); }} onDismiss={() => { dismissLost(); save({}); }}/>
     <Problem>{error}</Problem>
     {screen ? <CliScreen screen={screen} choices={choices} earlier={earlier} reading={reading} read={showSession}/> : active ? <div ref={surface} className={'session-panes tiles' + (stroke ? '' : ' no-stroke')}>
       {(preview?.separate || preview?.out) && <div className="session-drops"><div data-area="whole"><span>{preview.label}</span></div></div>}

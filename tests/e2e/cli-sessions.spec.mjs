@@ -198,6 +198,14 @@ test('After a restart tabs continue their conversation by themselves, and what c
   await expect.poll(() => continued).toEqual([id(1), id(2)]);
   await expect(strip.locator('.session-tab')).toHaveCount(2);
   await expect.poll(() => saved().groups.map(({ tree }) => tree)).toEqual(['e', 'f']);
+  const note = page.getByRole('status').filter({ hasText: '2 tabs did not come back' });
+  await expect(note).toContainText('Never used (Claude Code): no saved conversation was found.');
+  await expect(note).toContainText('Server (Shell): a shell cannot continue after a restart.');
+  await picture(page, 'did-not-come-back');
+  await note.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(note).toHaveCount(0);
+  await page.reload();
+  await expect(strip.locator('.session-tab')).toHaveCount(2); await expect(note).toHaveCount(0);
 });
 
 test('A session that ended by itself does not come back after a restart', { tag: '@ui' }, async ({ page, request }) => {
@@ -213,6 +221,22 @@ test('A session that ended by itself does not come back after a restart', { tag:
   await page.goto('/sessions');
   await expect(page.getByText('Open a terminal')).toBeVisible();
   await expect(page.locator('.session-tab')).toHaveCount(0); expect(continued).toEqual([]);
+  await expect(page.getByText('1 tab did not come back')).toBeVisible(); await expect(page.getByText('Shop (Claude Code)')).toHaveCount(0);
+});
+
+test('Nothing is reported for a tab someone closed, also when another workspace still lists it', { tag: '@ui' }, async ({ page, request }) => {
+  const { state } = await cli(page, request, { sessions: [running, { ...running, id: 'b', name: 'Other' }], open: ['a', 'b'] }), layouts = () => state.preferences.values['desktop.sessions'];
+  await page.route('/api/settings', route => { const { key, value } = route.request().postDataJSON(); state.preferences.values[key] = value; return route.fulfill({ json: {} }); });
+  await page.route('/sessions', async route => route.fulfill({ response: await request.get('/') }));
+  await page.locator('.session-tab').filter({ hasText: 'Other' }).locator('button').first().click();
+  await expect.poll(() => layouts().all.terminals?.length).toBe(2);
+  layouts().shop = structuredClone(layouts().all);
+  await page.reload();
+  await page.locator('.session-tab').filter({ hasText: 'Server' }).click({ button: 'middle' });
+  await page.getByRole('alertdialog').getByRole('button', { name: 'End session' }).click();
+  await expect(page.locator('.session-tab')).toHaveCount(1);
+  await expect.poll(() => layouts().shop.terminals.map(({ id }) => id)).toEqual(['b']);
+  await expect(page.getByText('did not come back')).toHaveCount(0);
 });
 
 test('While sessions load, their places are already there', { tag: '@ui' }, async ({ page, request }) => {

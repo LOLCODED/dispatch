@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Orbit, SquareTerminal } from 'lucide-react';
 import { providerIcon } from '@/components/ProviderIcon';
+import { terminalNames } from '@/lib/terminal-names.mjs';
 import { api } from '@/lib/workspace';
 
-export const terminalProfiles = [['shell', 'Shell'], ['claude', 'Claude Code'], ['codex', 'Codex'], ['grok', 'Grok Build'], ['cursor', 'Cursor'], ['opencode', 'OpenCode'], ['pi', 'Pi']];
+export const terminalProfiles = Object.entries(terminalNames);
 export const profileIcon = profile => profile === 'shell' ? SquareTerminal : profile === 'grok' ? Orbit : providerIcon(profile);
-export const profileName = profile => terminalProfiles.find(([id]) => id === profile)?.[1] ?? profile;
+export const profileName = profile => terminalNames[profile] ?? profile;
 export const canStart = result => ['ready', 'native'].includes(result?.state);
 export const displayName = (result, label) => result.unified ? 'Grok Build / Cursor' : label;
 
