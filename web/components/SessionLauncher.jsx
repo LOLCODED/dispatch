@@ -1,3 +1,4 @@
+import { SkeletonRows, SkeletonValue } from '@/components/ui/skeleton';
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from 'radix-ui';
@@ -97,11 +98,12 @@ function LaunchOptions({ state, workspaceId, initialFolder, opened, busy, starti
   }
   return <>
     <div className="session-provider-heading">
-      <span role="status">{checking ? 'Checking providers…' : 'Providers'}</span>
+      <span role="status">Providers</span>
       <button aria-label="Refresh providers" title="Refresh providers" disabled={busy || !!checking}
         onClick={() => load({ refresh: true })}><RefreshCw size={14}/></button>
     </div>
     <div ref={group} className="session-profiles" role="radiogroup" aria-label="Terminal profile">
+      {!catalog && checking && <SkeletonRows icons label="Checking providers" rows={3}/>}
       {available.map(([value, label, Icon]) => <label key={value}>
         <input type="radio" name="profile" value={value} disabled={busy || !!checking} checked={profile === value}
           onChange={() => { pick(value); reset(); }}
@@ -116,7 +118,7 @@ function LaunchOptions({ state, workspaceId, initialFolder, opened, busy, starti
         title={catalog[id].state === 'login' ? 'Sign in through the native CLI' : 'Check this provider for CLI tabs only'}
         onClick={() => catalog[id].state === 'login' ? launch(false, id) : load({ profile: id })}>
         <Icon size={18}/>{displayName(catalog[id], label)}
-        <small><LockKeyhole size={13}/>{checking === id ? 'Checking…' : actions[catalog[id].state]}</small>
+        <small><LockKeyhole size={13}/>{checking === id ? <SkeletonValue label="Checking"/> : actions[catalog[id].state]}</small>
       </button>)}
       {missing.length > 0 && <details>
         <summary><ChevronDown size={14}/>More providers</summary>

@@ -317,7 +317,7 @@ export function SessionPane({ session, shell, children, retry, focused, focus, v
       <SquareTerminal size={26}/><strong>{title}</strong>
       <Problem>{session.problem}</Problem>
       <button onClick={retry}>Try again</button>
-    </div> : <SkeletonLines label="Continuing where you left off" lines={8}/> : visible && (selected === 'terminal' ? <Screen key={session.id} session={session}/> :
+    </div> : <SkeletonLines className="pane-loading" label="Continuing where you left off" lines={8}/> : visible && (selected === 'terminal' ? <Screen key={session.id} session={session}/> :
       children(selected))}
     {preview?.target === session.id && <div className="session-drops">
       <div data-area={preview.edge || 'whole'}><span>{preview.label}</span></div>

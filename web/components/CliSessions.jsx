@@ -119,7 +119,7 @@ export function SessionHistory({ sessions, loading, workspaceId, onOpened, chose
       <div className="cli-rows" data-narrow="">{loading && <LoadingRows rows={12}/>}{filter.page.items.map(item => <SessionRow key={item.id} session={item} aria-pressed={item === shown} onClick={() => choose(item.id)}/>)}</div>
       {sessions && <Nothing filter={filter}/>}<Pager paged={filter.page} label="Session pages"/>
     </nav>
-    {loading && <SkeletonLines label="Opening the conversation" lines={6}/>}
+    {loading && <SkeletonLines className="talk-loading" label="Opening the conversation" lines={6}/>}
     {shown && <Conversation key={shown.id} session={shown} back={() => choose(null)} workspaceId={workspaceId} onOpened={onOpened}/>}
   </div>;
 }

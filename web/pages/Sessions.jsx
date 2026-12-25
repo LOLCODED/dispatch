@@ -1,3 +1,4 @@
+import { SkeletonLines } from '@/components/ui/skeleton';
 import { Problem } from '@/components/ui/notice';
 import { DiffTile } from '@/components/run/DiffTile';
 import { FilesTile } from '@/components/run/FilesTile';
@@ -37,7 +38,7 @@ function WorkPanel({ id, panel, onReference }) {
   const draftKey = 'dispatch-followup-' + id;
   const [draft, setDraft] = useDraft(draftKey);
   const [preview, show] = useState(null), composerRef = useRef(null), answerRef = useRef(null);
-  if (!run) return <p>{error || 'Opening conversation…'}</p>;
+  if (!run) return error ? <Problem>{error}</Problem> : <SkeletonLines label="Opening the conversation"/>;
   function reference(text) {
     if (answerRef.current) return answerRef.current(text);
     if (panel === 'chat') return setDraft(current => appendReference(current, text));

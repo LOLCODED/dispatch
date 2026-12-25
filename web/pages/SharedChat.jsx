@@ -1,3 +1,4 @@
+import { SkeletonPage } from '@/components/ui/skeleton';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, ExternalLink, FileText, Laptop, MessageSquare, Server } from 'lucide-react';
 import { ElsewhereTurns, useSharedChat } from '@/components/chats/ElsewhereTurns';
@@ -123,7 +124,8 @@ function useOwnPage({ chat, sent, devices }) {
 export function SharedChat({ id }) {
   const devices = useDevices(), { chat, problem } = useSharedChat(id, devices.copies.map(copy => copy.remote + copy.state).join()), ids = new Set([id, chat?.id, ...(chat?.turnIds ?? [])]), sent = devices.chats.filter(item => ids.has(item.id) || item.chat && ids.has(item.chat));
   const own = useOwnPage({ chat, sent, devices }), replyHere = new URLSearchParams(location.search).get('reply') === 'here';
-  if (!chat && !sent.length) return <main className="run-page"><Heading title={problem ? 'Chat not here yet' : 'Loading chat…'}/><Problem>{problem}</Problem></main>;
+  if (!chat && !sent.length && !problem) return <SkeletonPage label="Opening the chat"/>;
+  if (!chat && !sent.length) return <main className="run-page"><Heading title="Chat not here yet"/><Problem>{problem}</Problem></main>;
   if (own && !replyHere) return <ThereChat key={own.origin} {...own} title={chat?.title ?? sent.at(-1).title}/>;
   return <main className="run-page"><Opened chat={chat} sent={sent}/></main>;
 }

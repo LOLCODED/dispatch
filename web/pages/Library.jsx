@@ -1,3 +1,4 @@
+import { Skeleton } from '@/components/ui/skeleton';
 import { useRef, useState } from 'react';
 import { History, Monitor, Puzzle, Search, TriangleAlert } from 'lucide-react';
 import { SearchInput } from '@/components/ListControls';
@@ -39,9 +40,14 @@ function TakenOff({ item, onUndo, onDismiss }) {
   return <Notice kind="note" title={`${item.name} is off this computer.`} onDismiss={onDismiss} actions={item.remote && <NoticeAction kind="note" secondary onClick={onUndo}>Undo</NoticeAction>}>{item.kind === 'plugin' ? 'The other profiles on this computer do not have it any more either.' : `Its folder is still in ${item.folder}.`}</Notice>;
 }
 
+function Waiting({ error }) {
+  return <main className="library-page"><div className="library-box"><header><h1>Library</h1>{!error && <Skeleton className="library-search"/>}</header>
+    {error ? <Problem>{error}</Problem> : <div className="library-grid" role="status" aria-label="Looking at your Library">{Array.from({ length: 12 }, (_, index) => <Skeleton key={index} className="library-loading"/>)}</div>}</div></main>;
+}
+
 export function Library() {
   const { data, error, busy, act, clearError } = useLibrary(), [query, setQuery] = useState(''), [filter, choose] = useState('recent'), [taken, setTaken] = useState(null), bar = useRef(null);
-  if (!data) return <main className="library-page"><h1>Library</h1>{error ? <Problem>{error}</Problem> : <p className="muted" role="status">Looking at your Library…</p>}</main>;
+  if (!data) return <Waiting error={error}/>;
   const { needs, rows, more } = libraryView(data.items, { query, filter }), kind = query.trim() ? 'found' : filter;
   const perform = async (action, id, input) => {
     const item = data.items.find(entry => entry.id === id), done = await act(action, id, input);

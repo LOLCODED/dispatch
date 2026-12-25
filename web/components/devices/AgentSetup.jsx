@@ -1,3 +1,4 @@
+import { SkeletonRows } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { Download, LogIn, Plug, Power, RefreshCw } from 'lucide-react';
 import { providerIcon } from '@/components/ProviderIcon';
@@ -27,7 +28,7 @@ function SetupList({ title, source, steps, iconOf, looking, place, updates = fal
   const turnOn = item => perform(async () => { await steps.turnOn(item); refresh(); await load(); });
   if (items && !items.length) return null;
   return <section className="panel" aria-label={title}><h2>{title}</h2>{children}
-    {!items && !error && <p className="muted" role="status">{looking}</p>}
+    {!items && !error && <SkeletonRows icons label={looking}/>}
     <ul className="device-list">{items?.map(item => { const Icon = iconOf(item); return <li key={item.id} className="device-row" data-ready={['ready', 'native'].includes(item.state) || undefined}>
       <Icon aria-hidden="true"/><span><strong>{item.name}</strong><small>{states[item.state] ?? item.state}</small></span>
       <SetupAction item={item} updates={updates} onTurnOn={() => turnOn(item)} onInstall={() => choose({ id: item.id, first: 'review' })} onSignIn={() => choose({ id: item.id, first: 'login' })}/></li>; })}</ul>
@@ -36,8 +37,8 @@ function SetupList({ title, source, steps, iconOf, looking, place, updates = fal
 }
 
 // Agents on the machine this page belongs to.
-export const AgentSetup = ({ place, onAgents }) => <SetupList title={`Agents on ${place}`} source="/api/providers/setup" steps={agentSteps} iconOf={({ id }) => providerIcon(id)} looking="Looking for installed agents…" place={place} updates onItems={onAgents}/>;
+export const AgentSetup = ({ place, onAgents }) => <SetupList title={`Agents on ${place}`} source="/api/providers/setup" steps={agentSteps} iconOf={({ id }) => providerIcon(id)} looking="Looking for installed agents" place={place} updates onItems={onAgents}/>;
 
-export const ConnectionSetup = ({ place }) => <SetupList title={`Connections on ${place}`} source="/api/connectors/setup" steps={connectionSteps} iconOf={({ icon }) => connectorIcon(icon, Plug)} looking="Checking connections…" place={place}>
+export const ConnectionSetup = ({ place }) => <SetupList title={`Connections on ${place}`} source="/api/connectors/setup" steps={connectionSteps} iconOf={({ icon }) => connectorIcon(icon, Plug)} looking="Checking connections" place={place}>
   <p className="muted">Agents that run on {place} work with the account you sign in here, within what you allow it.</p>
 </SetupList>;

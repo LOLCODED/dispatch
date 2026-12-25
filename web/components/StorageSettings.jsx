@@ -1,3 +1,4 @@
+import { SkeletonRows } from '@/components/ui/skeleton';
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
 import { Check, RefreshCw, Trash2, X } from 'lucide-react';
@@ -33,7 +34,7 @@ function ConfirmButton({ label, confirmLabel, icon, disabled, onConfirm }) {
 
 function Usage({ usage, busy, onMeasure, onClearBrowser }) {
   return <section className="panel" id="storage"><div className="section-heading"><h2>Storage</h2><IconButton label="Measure again" icon={RefreshCw} disabled={busy} onClick={onMeasure}/></div>
-    {!usage ? <p className="muted" role="status">Measuring…</p> : <>
+    {!usage ? busy && <SkeletonRows label="Measuring" rows={5}/> : <>
       <p className="muted">dispatch uses {formatBytes(usage.totalBytes)} in <code>{usage.dataDir}</code>{usage.freeBytes !== null && `; ${formatBytes(usage.freeBytes)} free on this disk`}.</p>
       {usage.categories.map(category => <div className="setting-row" key={category.id}><span>{category.label}</span><span className="storage-size">{formatBytes(category.bytes)}
         {category.id === 'browser' && <ConfirmButton label="Clear browser profiles" confirmLabel="Clear browser profiles, including their sign-ins" icon={Trash2} disabled={busy || category.bytes === 0} onConfirm={onClearBrowser}/>}
@@ -77,7 +78,8 @@ function TaskList({ usage, busy, onDelete }) {
     {tasks.length > 0 && <ul ref={listRef} className="history-list fit-list fit-list-floor">{paged.items.map(task => <TaskRow key={task.id} task={task} busy={busy} onDelete={onDelete}/>)}</ul>}
     <Pager paged={paged} label="Task pages"/>
     {all.length > 0 && !tasks.length && <p className="muted">Nothing matches the search.</p>}
-    {!all.length && <p className="muted">{usage ? 'No tasks yet.' : 'Measuring…'}</p>}
+    {!usage && busy && <SkeletonRows label="Measuring your tasks" rows={6}/>}
+    {usage && !all.length && <p className="muted">No tasks yet.</p>}
   </section>;
 }
 

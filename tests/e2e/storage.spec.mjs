@@ -52,7 +52,7 @@ test('a slow connector shows what it knows and fills in the rest by itself', { t
   await page.goto('/setup#storage');
   const panel = page.locator('#storage-recorder'), row = panel.locator('.history-row', { hasText: 'Harbour at night' });
   await expect(panel.getByText('Still measuring. The rest fills in by itself.')).toBeVisible();
-  await expect(row).toContainText('Measuring…'); await expect(row.getByRole('button')).toHaveCount(0);
+  await expect(row.getByRole('status', { name: 'Measuring Harbour at night' })).toBeVisible(); await expect(row.getByRole('button')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('storage-measuring.png') });
   await expect(row).toContainText('GB'); await expect(row.getByRole('button')).toBeEnabled();
   await expect(panel.getByText('Still measuring')).toHaveCount(0);

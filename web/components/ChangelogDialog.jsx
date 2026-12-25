@@ -1,3 +1,4 @@
+import { SkeletonLines } from '@/components/ui/skeleton';
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from 'radix-ui';
@@ -45,7 +46,7 @@ export function ChangelogDialog({ since = null, all = false, onClose, closeWhenE
       <Dialog.Overlay className="attachment-overlay"/>
       <Dialog.Content className="land-dialog changelog-dialog" aria-describedby={undefined} onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus?.(); }}>
         <div className="section-heading"><Dialog.Title>Release Notes</Dialog.Title><IconButton label="Close" icon={X} onClick={onClose}/></div>
-        {releases === null ? <p className="muted">Reading release notes…</p> : releases.length ? releases.map(release => <Release key={release.version} release={release}/>) : <p className="muted">No release notes for this version.</p>}
+        {releases === null ? !error && <SkeletonLines label="Reading release notes" lines={8}/> : releases.length ? releases.map(release => <Release key={release.version} release={release}/>) : <p className="muted">No release notes for this version.</p>}
         <Problem>{error}</Problem>
       </Dialog.Content>
     </Dialog.Portal>

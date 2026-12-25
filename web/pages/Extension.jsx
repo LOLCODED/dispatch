@@ -1,3 +1,4 @@
+import { SkeletonPage } from '@/components/ui/skeleton';
 import { useState } from 'react';
 import { PanelsTopLeft } from 'lucide-react';
 import { ExtensionFrame } from '@/components/ExtensionFrame';
@@ -8,7 +9,8 @@ export function Extension({ connector, id }) {
   const { state, loaded } = useWorkspace();
   const [selected, setSelected] = useState(() => new URLSearchParams(location.search).get('repository'));
   const view = state.extensions?.find(item => item.kind === 'workspace' && item.connector === connector && item.id === id);
-  if (!view) return <main className="page"><p>{loaded ? 'This extension view is unavailable.' : 'Loading extension…'}</p><Link href="/">All tasks</Link></main>;
+  if (!loaded) return <SkeletonPage label="Opening the page"/>;
+  if (!view) return <main className="page"><p>This extension view is unavailable.</p><Link href="/">All tasks</Link></main>;
   const url = new URL(location.href);
   const project = view.projects.find(item => item.id === selected) ?? view.projects[0];
   const select = event => {

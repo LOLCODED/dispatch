@@ -1,3 +1,4 @@
+import { SkeletonRows } from '@/components/ui/skeleton';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, CircleUserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ import { useAction } from '@/lib/use-action';
 import { api } from '@/lib/workspace';
 
 function Nearby({ items, looking, busy, onChoose }) {
-  if (looking && !items.length) return <p className="muted" role="status">Looking for your devices…</p>;
+  if (looking && !items.length) return <SkeletonRows icons label="Looking for your devices" rows={2}/>;
   if (!items.length) return <Notice kind="note" title="No other dispatch found on your network.">Turn on “Let my other devices use this one” on the other computer, or enter its address below.</Notice>;
   return <ul className="device-list" aria-label="Found on your network">{items.map(item => <li key={item.origin}>
     <Button variant="ghost" className="device-choice" disabled={busy} onClick={() => onChoose({ origin: item.origin })}><DeviceIcon device={item}/><span><strong>{item.name}</strong><small>{hostOf(item.origin)}</small></span><ChevronRight aria-hidden="true"/></Button></li>)}</ul>;

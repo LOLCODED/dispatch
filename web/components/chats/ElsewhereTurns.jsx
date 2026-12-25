@@ -1,3 +1,4 @@
+import { SkeletonLines } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { FileDiff, GitBranch, GitPullRequest, TriangleAlert } from 'lucide-react';
 import { AgentText } from '@/components/AgentText';
@@ -53,7 +54,7 @@ function Turn({ turn, onDiff }) {
 export const ElsewhereTurns = ({ turns, diffOf, onDiff }) => <div className="living-history" aria-label="Messages from other devices">{turns.map(turn => <Turn key={turn.id} turn={turn} onDiff={diffOf === turn.id ? onDiff : undefined}/>)}</div>;
 
 export function EarlierTurns({ from }) {
-  const { chat } = useSharedChat(from);
-  if (!chat) return null;
+  const { chat, problem } = useSharedChat(from);
+  if (!chat) return from && !problem ? <SkeletonLines label="Reading the earlier messages"/> : null;
   return <ElsewhereTurns turns={chat.turns.slice(0, chat.turns.findIndex(turn => turn.id === from) + 1)}/>;
 }

@@ -1,3 +1,4 @@
+import { SkeletonRows } from '@/components/ui/skeleton';
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUp, Home, Server, FolderOpen, Check } from 'lucide-react';
@@ -42,6 +43,6 @@ export function FolderBrowser({ onChoose, initialPath = '~', hosted, multiple, i
       <Button type="button" disabled={!selected.length || disabled} onClick={() => onChoose(selected)}>Review folders ({selected.length})</Button>
       {selected.length > 0 && <Button type="button" variant="ghost" disabled={disabled} onClick={() => select([])}>Clear selection</Button>}
     </div>}
-    {busy && <p role="status">Loading folders…</p>}<Problem>{error}</Problem>
+    {busy && <SkeletonRows label="Reading folders" rows={6}/>}<Problem>{error}</Problem>
   </section>;
 }

@@ -1,3 +1,4 @@
+import { SkeletonLines } from '@/components/ui/skeleton';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, Download, FileCode2, FileDown, LoaderCircle } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -11,7 +12,7 @@ import { savePdf } from '@/lib/guide-actions';
 
 function DocumentText({ src }) {
   const text = useFileText(src, 'This document is no longer kept.');
-  return <div className="opened-document" tabIndex={0}><AgentText results={false}>{text ?? ''}</AgentText></div>;
+  return <div className="opened-document" tabIndex={0}>{text === null ? <SkeletonLines label="Opening the document" lines={10}/> : <AgentText results={false}>{text}</AgentText>}</div>;
 }
 const GuidePage = ({ src, artifact }) => <iframe title={artifact.guide.title} sandbox="allow-scripts" src={`${src}?page`}/>;
 

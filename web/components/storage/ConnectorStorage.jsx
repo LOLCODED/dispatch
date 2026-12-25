@@ -1,3 +1,4 @@
+import { SkeletonRows, SkeletonValue } from '@/components/ui/skeleton';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Trash2 } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -10,7 +11,7 @@ import { formatBytes } from '../../../src/storage-plan.mjs';
 const pageSize = 8, measuringMs = 3000;
 
 function StorageRow({ item, onFree }) {
-  const empty = !item.options.some(option => option.bytes), size = item.measuring ? 'Measuring…' : formatBytes(item.bytes);
+  const empty = !item.options.some(option => option.bytes), size = item.measuring ? <SkeletonValue label={`Measuring ${item.name}`}/> : formatBytes(item.bytes);
   return <li className="history-row">
     <span className="history-title"><span>{item.name}</span>{item.detail && <small>{item.detail}</small>}</span>
     <span className="history-stats">{size}</span>
@@ -55,7 +56,7 @@ function Source({ source, order, onMeasured, onAllowed, onRemoved }) {
   return <section className="panel" id={`storage-${source.id}`} style={{ order }}>
     <div className="section-heading"><h2>{source.name}</h2><IconButton label={`Measure ${source.name} again`} icon={RefreshCw} disabled={busy} onClick={() => { setDone(''); measure(); }}/></div>
     {error ? <Notice kind="problem" title={`${source.name}’s storage could not be read`} actions={<NoticeAction kind="problem" disabled={busy} onClick={measure}>Try again</NoticeAction>}>{error}</Notice>
-      : storage ? <><Total name={source.name} storage={storage}/>{storage.measuring && <p className="muted" role="status">Still measuring. The rest fills in by itself.</p>}<Items storage={storage} onFree={free}/></> : <p className="muted" role="status">Measuring. This can take up to a minute…</p>}
+      : storage ? <><Total name={source.name} storage={storage}/>{storage.measuring && <p className="muted" role="status">Still measuring. The rest fills in by itself.</p>}<Items storage={storage} onFree={free}/></> : <><p className="muted">This can take up to a minute.</p><SkeletonRows label={`Measuring ${source.name}`}/></>}
     {done && <Notice kind="note" onDismiss={() => setDone('')}>{done}</Notice>}
     {freeing && <FreeSpace source={source} item={freeing} onAllowed={onAllowed} onRemoved={removed} onClose={() => free(null)}/>}
   </section>;

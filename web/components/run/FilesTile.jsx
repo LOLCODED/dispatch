@@ -1,3 +1,4 @@
+import { SkeletonRows } from '@/components/ui/skeleton';
 import { useMemo, useState } from 'react';
 import { parseDiff } from '@/lib/diff.mjs';
 import { DiffView } from '@/components/DiffView';
@@ -13,7 +14,7 @@ export function FilesTile({ live, onReference }) {
   const matches = filterSort(files, { query: controls.query, compare: controls.compare, matches: (file, query) => textMatches([file.name], query) });
   const page = usePage(matches, 12, controls.query + controls.sort);
   if (live.error) return <p role="alert">{live.error}</p>;
-  if (!live.diff) return <p>Loading changed files…</p>;
+  if (!live.diff) return <SkeletonRows label="Reading changed files"/>;
   return <section className="changed-files">
     {live.diff.stale && <p className="error">The workspace has changed since this evidence was recorded.</p>}
     {path && files.some(file => file.name === path) ? <>

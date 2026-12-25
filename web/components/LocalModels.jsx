@@ -1,3 +1,4 @@
+import { SkeletonValue } from '@/components/ui/skeleton';
 import { useState } from 'react';
 import { HardDrive, Plug, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { ConnectionRow } from '@/components/ConnectionRow';
@@ -16,9 +17,9 @@ const agents = [
 ];
 const blank = { name: '', kind: 'ollama', url: 'http://127.0.0.1:11434' };
 
-function endpointStatus(endpoint, status, models) {
+function endpointStatus(endpoint, status, models, busy) {
   if (!endpoint.id) return 'Not saved';
-  if (!status) return 'Checking…';
+  if (!status) return busy ? <SkeletonValue label="Checking"/> : 'Not checked';
   if (!status.reachable) return 'Not reachable';
   return `Connected · ${models} model${models === 1 ? '' : 's'}`;
 }
@@ -35,7 +36,7 @@ function EndpointRow({ endpoint, index, status, models, busy, onChange, onRemove
       <Input className="mono-input" aria-label={`${label} URL`} placeholder={endpoint.kind === 'ollama' ? 'http://127.0.0.1:11434' : 'http://127.0.0.1:1234'} value={endpoint.url} disabled={busy} onChange={event => onChange({ url: event.target.value })}/>
       <IconButton label={`Remove ${label}`} icon={Trash2} disabled={busy} onClick={onRemove}/>
     </div>
-    <Badge variant="outline" data-reachable={status?.reachable ?? undefined}>{endpointStatus(endpoint, status, models)}</Badge>
+    <Badge variant="outline" data-reachable={status?.reachable ?? undefined}>{endpointStatus(endpoint, status, models, busy)}</Badge>
   </li>;
 }
 

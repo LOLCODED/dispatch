@@ -10,6 +10,8 @@
 .library-filters button[aria-pressed=true] { background:var(--card); color:var(--foreground); }
 .library-page h2 { display:flex; align-items:center; gap:7px; margin:0 0 4px; padding:0 8px; font-size:var(--text-small); font-weight:600; color:var(--muted-foreground); }
 .library-page h2[data-urgent] { color:var(--attention); }
+.skeleton.library-search { flex:1; height:38px; }
+.skeleton.library-loading { height:44px; margin:4px 0; }
 .library-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(215px,1fr)); gap:0 8px; margin:0; padding:0; list-style:none; }
 .library-grid[data-urgent] { grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); }
 .library-row { display:flex; align-items:center; height:38px; padding-right:4px; border-radius:var(--radius-box); }

@@ -1,3 +1,4 @@
+import { SkeletonLines } from '@/components/ui/skeleton';
 import { Notice, Problem } from '@/components/ui/notice';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -71,7 +72,7 @@ function DeleteProfile({ profile, submit, back, busy, permanent }) {
   const [report, setReport] = useState(null), [error, fail] = useState(''), [erase, setErase] = useState(false);
   useEffect(() => { send({ action: 'report', id: profile.id }).then(setReport, problem => fail(problem.message)); }, []);
   if (error) return <><Problem>{error}</Problem><footer><Button variant="ghost" onClick={back}>Cancel</Button></footer></>;
-  if (!report) return <p role="status">Checking what is in it…</p>;
+  if (!report) return <SkeletonLines label="Checking what is in it" lines={3}/>;
   const blocked = refusal(report), contents = [[report.chats, 'chat'], [report.projects, 'project'], [report.widgets, 'widget'], [report.workflows, 'workflow']].filter(([count]) => count).map(item => several(...item)).join(', ');
   return <>
     <p>This {permanent ? 'deletes for good' : 'moves to the trash'}: {contents && `${contents}, `}its Home, settings and saved terminals on this computer. Code in your own repositories is not touched.</p>

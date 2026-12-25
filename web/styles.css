@@ -949,9 +949,7 @@ button.answer-option:hover { background:var(--secondary); }
 .provider-usage::before { content:''; position:absolute; left:0; top:4px; bottom:4px; width:2px; border-radius:2px; background:var(--primary); }
 .provider-usage h3 { display:flex; align-items:baseline; gap:10px; font-size:14px; font-weight:600; }
 .provider-plan { font-size:11px; font-weight:400; color:var(--muted-foreground); }
-.skeleton { display:block; height:10px; border-radius:3px; background:var(--secondary); animation:skeleton-pulse 1.4s steps(8) infinite; }
 .skeleton.limit-bar { height:6px; }
-@keyframes skeleton-pulse { 50% { opacity:.45; } }
 .limit-windows { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px 24px; }
 .provider-tokens { display:flex; flex-wrap:wrap; gap:4px 24px; margin:0; }
 .provider-tokens dt { color:var(--muted-foreground); font-size:11px; }

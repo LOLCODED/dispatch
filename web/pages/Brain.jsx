@@ -1,3 +1,4 @@
+import { SkeletonLines } from '@/components/ui/skeleton';
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useMemo, useState } from 'react';
 import { List, Waypoints, X } from 'lucide-react';
@@ -17,7 +18,7 @@ import { buildGraph, linkedEntries } from '@/lib/brain-graph.mjs';
 const listLimit = 8;
 
 function useBrain() {
-  const [data, setData] = useState({ entries: [], ladder: null }), { busy, error, perform } = useAction();
+  const [data, setData] = useState({ entries: [], ladder: null, loading: true }), { busy, error, perform } = useAction();
   const load = () => perform(async () => setData(await api('/api/brain')));
   useEffect(() => { load(); }, []);
   const change = (entry, patch, operation) => {
@@ -69,17 +70,18 @@ export function Brain() {
   const disabled = useMemo(() => new Set(shown.filter(entry => !entry.enabled).map(entry => entry.id)), [shown.map(entry => `${entry.id}${entry.enabled}`).join()]);
   const entry = shown.find(item => item.id === selected), linkedIds = entry ? linkedEntries(graph, entry.id) : null;
   const toggleKind = kind => setHidden(current => { const next = new Set(current); next.has(kind) ? next.delete(kind) : next.add(kind); return next; });
+  const nothing = brain.loading ? !brain.error && <section className="panel"><SkeletonLines label="Remembering" lines={8}/></section> : emptyBrain;
   const scopes = new Set(shown.map(item => item.scope)).size, legend = <KindLegend hidden={hidden} onToggle={toggleKind}/>;
   const map = brain.entries.length ? <><Filters filter={filter} onFilter={setFilter} legend={legend} matches={matches} onSelect={setSelected}/><div className="brain-stage">
     <BrainGraph graph={graph} matched={matched} disabled={disabled} selected={entry?.id ?? null} onSelect={setSelected} label={`Memory graph: ${shown.length} memories across ${scopes} ${scopes === 1 ? 'scope' : 'scopes'}`}/>
     {entry && <Detail entry={entry} linked={shown.filter(item => linkedIds.has(item.id))} projects={state.projects} brain={brain} onSelect={setSelected}/>}
-  </div></> : emptyBrain;
+  </div></> : nothing;
   return <SettingsLayout title="Brain" className="brain-page" description="Everything dispatch remembers, linked by repository, the run that taught it and shared words. Select a memory to turn it off or forget it, or type /forget in the composer.">
     <Problem>{brain.error}</Problem>
     <SettingsTabs label="Brain views" tabs={[
       { value: 'map', label: 'Map', icon: Waypoints, content: map },
       { value: 'testing', label: 'Testing decisions', icon: List, count: brain.riskDecisions?.length ?? 0, content: <TestingDecisions decisions={brain.riskDecisions ?? []} projects={state.projects}/> },
-      { value: 'memories', label: 'Memories', icon: List, count: shown.length, content: brain.entries.length ? <MemoryList entries={shown} brain={brain} legend={legend} resetKey={[...hidden].join()}/> : emptyBrain },
+      { value: 'memories', label: 'Memories', icon: List, count: shown.length, content: brain.entries.length ? <MemoryList entries={shown} brain={brain} legend={legend} resetKey={[...hidden].join()}/> : nothing },
     ]}/>
     {brain.ladder && <p className="muted brain-ladder">Preferences move from ask to suggest after {brain.ladder.suggest} matching answers and to auto after {brain.ladder.auto}; a different answer or an undo starts over. Pin a mode to stop the ladder.</p>}
   </SettingsLayout>;

@@ -1,3 +1,4 @@
+import { SkeletonPage } from '@/components/ui/skeleton';
 import { pathNow, there } from '@/lib/there.mjs';
 import { useChatTerminal } from '@/components/run/ChatTerminal';
 import { IconButton } from '@/components/IconButton';
@@ -183,6 +184,8 @@ function RunWorkspace({ run, setRun, mode }) {
 
 export function Run({ id }) {
   const { state, loaded } = useWorkspace(), { run, chat, setRun, error } = useChatRun(id, state.runs), { layout } = usePreferences();
-  if (!run || !loaded) return <main className="page"><Link href="/">← {state.desktop ? 'Home' : 'All work'}</Link><h1>{loaded && !state.runs.some(item => item.id === id) ? 'Run not found' : 'Loading your run…'}</h1>{error && <p className="error">{error}</p>}</main>;
+  const missing = loaded && !state.runs.some(item => item.id === id);
+  if ((!run || !loaded) && !missing && !error) return <SkeletonPage label="Opening the chat"/>;
+  if (!run || !loaded) return <main className="page"><Link href="/">← {state.desktop ? 'Home' : 'All work'}</Link><h1>{missing ? 'Run not found' : 'This run did not open'}</h1>{error && <p className="error">{error}</p>}</main>;
   return <RunWorkspace key={`${chat}/${layout}`} run={run} setRun={setRun} mode={layout}/>;
 }

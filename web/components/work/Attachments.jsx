@@ -1,3 +1,4 @@
+import { SkeletonValue } from '@/components/ui/skeleton';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Paperclip, X } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -106,7 +107,7 @@ export function AttachmentList({ attachments, busy }) {
       <span className="break-all">{file.name} · {(file.size / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} KB</span>
       <IconButton type="button" label={`Remove ${file.name}`} icon={X} disabled={busy} onClick={() => documents.remove(file.id)}/>
     </li>)}</ul>}
-    {documents.reading && <p role="status" className="muted">Reading documents…</p>}
+    {documents.reading && <SkeletonValue label="Reading documents" width={160}/>}
   </>;
 }
 

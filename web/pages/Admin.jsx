@@ -1,3 +1,4 @@
+import { SkeletonRows, SkeletonValue } from '@/components/ui/skeleton';
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
 import { ChartNoAxesCombined, History } from 'lucide-react';
@@ -34,7 +35,7 @@ const historySorts = [
 ];
 const recordMatches = (record, query) => textMatches([record.title, record.project], query);
 
-function RunHistoryList({ insights, labels, board }) {
+function RunHistoryList({ insights, error, labels, board }) {
   const doneRuns = new Set(Object.values(board?.items ?? {}).map(item => item.done?.runId).filter(Boolean));
   const [filter, setFilter] = useState(''), controls = useListControls(historySorts);
   const projects = [...new Set(insights?.records.map(record => record.project) ?? [])];
@@ -49,6 +50,7 @@ function RunHistoryList({ insights, labels, board }) {
       <span className="history-stats"><span title="Duration">{duration(run.executionMs)}</span><span title="Tokens">{count(run.tokens.total)} tokens</span>{run.repairs > 0 && <span title="Repair attempts">{run.repairs} repairs</span>}</span>
     </li>)}</ul>
     <Pager paged={paged} label="History pages"/>
+    {!insights && !error && <SkeletonRows icons label="Reading your runs" rows={8}/>}
     {insights?.totalRuns > 0 && !records.length && <p className="muted">Nothing matches the search.</p>}
     {insights?.totalRuns === 0 && <p className="muted">No live runs yet.</p>}
   </section>;
@@ -56,18 +58,19 @@ function RunHistoryList({ insights, labels, board }) {
 
 export function Admin() {
   const { state } = useWorkspace(), { insights, error } = useInsights();
+  const shown = value => insights || error ? value : <SkeletonValue label="Adding up your runs"/>;
   return <SettingsLayout title="Usage" description="Token reports and how your runs went.">
     <SettingsTabs label="Usage sections" tabs={[
       { value: 'overview', label: 'Overview', icon: ChartNoAxesCombined, content: <>
         <div id="admin-metrics" className="metrics-grid">
-          <Metric label="Runs completed" value={insights ? `${insights.completedRuns} / ${insights.totalRuns}` : '—'}/>
-          <Metric label="Average completion" value={duration(insights?.averageCompletionMs)} note="Time working on completed runs"/>
-          <Metric label="Reported tokens" value={count(insights?.tokens.reportedTotal)} note={`${insights?.tokens.unknownRuns ?? 0} runs with unreported usage`}/>
-          <Metric label="Active now" value={insights?.activeRuns ?? '—'}/>
+          <Metric label="Runs completed" value={shown(insights ? `${insights.completedRuns} / ${insights.totalRuns}` : '—')}/>
+          <Metric label="Average completion" value={shown(duration(insights?.averageCompletionMs))} note="Time working on completed runs"/>
+          <Metric label="Reported tokens" value={shown(count(insights?.tokens.reportedTotal))} note={`${insights?.tokens.unknownRuns ?? 0} runs with unreported usage`}/>
+          <Metric label="Active now" value={shown(insights?.activeRuns ?? '—')}/>
         </div>
         <ProviderUsage totals={insights?.providers}/>
       </> },
-      { value: 'history', label: 'History', icon: History, count: insights?.totalRuns, content: <RunHistoryList insights={insights} labels={state.labels} board={state.board}/> },
+      { value: 'history', label: 'History', icon: History, count: insights?.totalRuns, content: <RunHistoryList insights={insights} error={error} labels={state.labels} board={state.board}/> },
     ]}/>
     <Problem>{error}</Problem>
     <p className="muted">Cached input is included in input tokens. Subscription usage cannot be converted to an exact dollar cost.</p>

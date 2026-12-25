@@ -1,3 +1,4 @@
+import { SkeletonRows } from '@/components/ui/skeleton';
 import { Problem } from '@/components/ui/notice';
 import { AlertDialog } from 'radix-ui';
 import { useEffect, useState } from 'react';
@@ -52,7 +53,8 @@ function HistoryList({ owner, last }) {
   const results = filterSort(rows ?? [], { query: controls.query, compare: controls.compare, matches: (item, q) => textMatches([item.message], q) });
   const page = usePage(results, 6, controls.query + controls.sort);
   if (error) return <p role="alert">{error}</p>;
-  if (!rows?.length) return <p>{rows ? 'No checks recorded yet.' : 'Loading history…'}</p>;
+  if (!rows) return <SkeletonRows label="Reading the history"/>;
+  if (!rows.length) return <p>No checks recorded yet.</p>;
   return <div className="workflow-history">
     <div className="desk-tools"><ListControls controls={controls} sorts={sorts} searchLabel="Search workflow history"/><Pager paged={page}/></div>
     {page.items.map(r => <div className="desk-row" key={r.id}>

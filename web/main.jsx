@@ -31,6 +31,7 @@ import { JoinRequests } from '@/components/devices/JoinRequests';
 import { Library } from '@/pages/Library';
 import { TooltipLayer } from '@/components/TooltipLayer';
 import { Workflows } from '@/pages/Workflows';
+import { PageLoading } from '@/components/PageLoading';
 import { Sessions, DetachedPanel } from '@/pages/Sessions';
 import { framed, passShortcuts } from '@/lib/there.mjs';
 import './styles.css';
@@ -90,7 +91,7 @@ function redirectMovedSettings() {
 function FramedApp() {
   const { state, loaded } = useWorkspace(), path = usePath(), { rows } = useChats(), { send } = useBoardAction();
   useCurrentChat(rows, path, send);
-  if (!loaded) return <main className="desk-empty" role="status">Connecting to dispatch…</main>;
+  if (!loaded) return <PageLoading/>;
   return <div className="desktop-shell">{route(path, null, state.desktop)}</div>;
 }
 
@@ -98,8 +99,7 @@ function App() {
   const { state, loaded } = useWorkspace();
   const path = usePath(), firstRun = useFirstRun(path);
   useAttention();
-  if (!loaded && (path.startsWith('/chat/') || ['/', '/sessions', '/director', '/workflows', '/activity'].includes(path))) return <main className="desk-empty" role="status">Connecting to dispatch…</main>;
-  if (state.desktop && path === '/welcome' && !loaded) return <main className="desk-empty" role="status">Connecting to dispatch…</main>;
+  if (!loaded) return <PageLoading/>;
   const page = route(path, firstRun.finish, state.desktop), welcoming = path === '/welcome';
   if (state.desktop && path === '/sessions' && /[?&](id|tabs)=/.test(location.search)) return <div className="desktop-shell">{page}</div>;
   return <>

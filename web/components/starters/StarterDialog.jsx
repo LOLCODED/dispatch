@@ -1,3 +1,4 @@
+import { SkeletonLines } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { Checkbox } from '@/components/Checkbox';
 import { TurnOn } from '@/components/TurnOn';
@@ -68,7 +69,7 @@ function StarterThere({ id, label, server, onClose }) {
   useEffect(() => { read(); }, []);
   if (starter) return <StarterModal starter={starter} server={server} onAllowed={read} onClose={onClose}/>;
   return <Modal title={titleOf(label, server)} onClose={onClose} footer={<Button variant="ghost" onClick={onClose}>Cancel</Button>}>
-    {error ? <Notice kind="problem" actions={<NoticeAction kind="problem" disabled={busy} onClick={read}>Try again</NoticeAction>}>{error}</Notice> : <p className="muted" role="status">Asking {server.name}…</p>}
+    {error ? <Notice kind="problem" actions={<NoticeAction kind="problem" disabled={busy} onClick={read}>Try again</NoticeAction>}>{error}</Notice> : <SkeletonLines label={`Asking ${server.name}`} lines={4}/>}
   </Modal>;
 }
 

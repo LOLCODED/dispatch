@@ -1,3 +1,4 @@
+import { SkeletonLines } from '@/components/ui/skeleton';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/workspace';
 import { componentType, describeElement, dropTarget, editLine, elementType, imagePoint, percentBox, sameTarget } from '@/lib/page-edit.mjs';
@@ -16,7 +17,7 @@ function startDrag(event, type, payload) { event.dataTransfer.setData(type, JSON
 
 function Palette({ runId, picked, onPick, onDragStart, onDragEnd }) {
   const { components, loading, error } = useComponents(runId);
-  if (loading) return <p className="page-palette muted">Finding components…</p>;
+  if (loading) return <div className="page-palette"><SkeletonLines label="Finding components"/></div>;
   if (error) return <p className="page-palette error">{error}</p>;
   if (!components.length) return <p className="page-palette muted">No components found under a components folder in this worktree.</p>;
   return <ul className="page-palette" aria-label="Repository components">{components.map(component => <li key={`${component.path}:${component.name}`}>

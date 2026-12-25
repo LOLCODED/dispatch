@@ -11,6 +11,11 @@ test('a page that bypasses the UI library is reported, the library itself is not
   assert.deepEqual(newViolations(counts, counts), []);
 });
 
+test('words that say something is loading are reported, a placeholder with a label is not', () => {
+  const counts = countViolations([{ path: 'web/pages/New.jsx', text: `<p>Loading runs…</p>{busy ? 'Checking…' : ''}<SkeletonRows label="Reading runs"/>` }]);
+  assert.deepEqual(counts, { 'loading-words': { 'web/pages/New.jsx': 2 } });
+});
+
 test('two refusals in a row stop one kind of suggestion, and accepting starts the count again', () => {
   const grouping = { ticket: 'ask', repositories: 'ask' };
   const once = groupingAfter({ grouping, refusals: {} }, 'ticket', false);

@@ -1,3 +1,4 @@
+import { SkeletonRows } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { Check, FolderGit2, FolderOpen, Link2, Lock, Plug, Plus, Puzzle } from 'lucide-react';
 import { connectorIcon } from '@/components/ConnectorIcon';
@@ -28,7 +29,7 @@ function Offer({ item, host, target, busy, onAdd }) {
 
 function Offers({ offered, error, known, query, target, busy, onAdd }) {
   if (error) return <p data-problem="">{error}</p>;
-  if (!offered) return <p role="status">Looking at your code hosts…</p>;
+  if (!offered) return <SkeletonRows icons label="Looking at your code hosts" rows={5}/>;
   const { rows, more } = offeredView(offered, known, query), hosts = new Map(offered.hosts.map(host => [host.id, host]));
   return <>
     {rows.length > 0 && <ul aria-label="Repositories to add">{rows.map(item => <Offer key={item.remote} item={item} host={hosts.get(item.host)} target={target} busy={busy} onAdd={onAdd}/>)}</ul>}

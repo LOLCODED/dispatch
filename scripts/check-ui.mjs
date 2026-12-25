@@ -8,6 +8,7 @@ const rules = {
   'own-dialog': { files: /\.jsx$/, pattern: /<(?:Alert)?Dialog\.Content\b/g, fix: 'Use Modal from components/ui/modal.' },
   'own-alert': { files: /\.jsx$/, pattern: /role="(?:alert|note)"/g, fix: 'Use Notice or Problem from components/ui/notice.' },
   'agent-words': { files: /(?<!AgentText)\.jsx$/, pattern: /components\/Markdown'|DISPATCH_(?:PROOF|REMAINING|COMMIT|BLOCKED|ANSWERED|PLAN)/g, fix: 'Show an agent message with AgentText, or read it with plainMessage.' },
+  'loading-words': { files: /\.jsx$/, pattern: /[>'"`](?:Loading|Reading|Looking|Checking|Measuring|Finding|Fetching|Asking)\b[^<>'"`]*…/g, fix: 'Show what is coming with components/ui/skeleton.' },
   'fixed-colour': { files: /\.css$/, pattern: /#[0-9a-f]{3,8}\b/gi, fix: 'Use a colour token.' },
   'fixed-text-size': { files: /\.css$/, pattern: /font-size:(?!var\(|inherit)/g, fix: 'Use a --text-* token.' },
   'fixed-radius': { files: /\.css$/, pattern: /border-radius:(?!var\(|inherit|0[;} ]|50%)/g, fix: 'Use a --radius-* token.' },

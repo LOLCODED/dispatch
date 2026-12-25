@@ -77,7 +77,7 @@ const watchPage = page => page.evaluate(() => {
   const seen = window.seen = { tops: [], shifts: [], loading: 0, turns: 9 }, area = document.querySelector('.conversation');
   document.querySelector('.run-page').marked = document.querySelector('.history-turn').marked = true;
   const look = () => {
-    seen.tops.push(Math.round(area.scrollTop)); seen.turns = Math.min(seen.turns, document.querySelectorAll('.history-turn').length); seen.loading += document.body.innerText.includes('Loading your run') ? 1 : 0;
+    seen.tops.push(Math.round(area.scrollTop)); seen.turns = Math.min(seen.turns, document.querySelectorAll('.history-turn').length); seen.loading += document.querySelector('.skeleton-page') ? 1 : 0;
     const sent = document.querySelectorAll('.history-turn .operator')[1]; if (sent) seen.shifts.push(Math.round(new DOMMatrix(getComputedStyle(sent).transform).m42));
     requestAnimationFrame(look);
   };

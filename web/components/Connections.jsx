@@ -93,7 +93,7 @@ function ConnectorRow({ connector, connection, busy, onToggle, onAction }) {
     <ConnectionRow perDevice={perDevice} icon={icon} name={connector.name} setup={connector.description ?? `${connector.name} connector.`} enabled={connection?.enabled ?? connector.enabled} checked={connector.enabled} connection={connection} busy={busy} onToggle={onToggle}>
       {onAction && <IconButton label={open ? `Hide what ${connector.name} can do` : `Show what ${connector.name} can do`} icon={ChevronDown} aria-expanded={open} className="disclosure" data-open={open || undefined} onClick={() => setOpen(!open)}/>}
     </ConnectionRow>
-    {perDevice && <li><ConnectionDevices connector={{ ...connector, added }} here={connectionStatus(connection?.enabled ?? connector.enabled, connection)} busy={busy} onToggle={onToggle}/></li>}
+    {perDevice && <li><ConnectionDevices connector={{ ...connector, added }} here={connectionStatus(connection?.enabled ?? connector.enabled, connection, busy)} busy={busy} onToggle={onToggle}/></li>}
     {open && <li><TicketConnection id={connector.id}/><ConnectorActions connector={connector} busy={busy} onAction={onAction}/><p className="muted">These are the defaults for every repository; a repository can switch an action off or on for itself under Extras.</p></li>}
   </>;
 }
