@@ -24,6 +24,11 @@ async function cli(page, request, { sessions = [], found = earlier, open = [] } 
   await page.route('/api/workspace', route => route.fulfill({ json: state }));
   await page.route('/api/terminals/profiles', route => route.fulfill({ json: profiles }));
   await page.route(/\/api\/terminals\/[a-z]+$/, route => route.request().method() === 'GET' && !route.request().url().endsWith('profiles') ? route.fulfill({ contentType: 'text/event-stream', body: ': attached\n\n' }) : route.fallback());
+  await page.route(/\/api\/terminals\/[a-z]$/, route => {
+    if (!route.request().postDataJSON()?.close) return route.fallback();
+    state.sessions = state.sessions.filter(session => !route.request().url().endsWith(session.id));
+    return route.fulfill({ json: {} });
+  });
   await page.route('/api/cli-sessions', route => route.fulfill({ json: found }));
   await page.route(/\/api\/cli-sessions\/.+$/, route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: route.request().url().endsWith(id(5)) ? longTalk : talk });
@@ -87,10 +92,10 @@ test('Plus opens a new tab page beside open tabs, and leaving it brings the tab 
   await expect(terminal).toBeVisible(); await expect(strip.locator('.new-tab')).toHaveCount(0);
 });
 
-test('The history button is first in the tab row and shows a session before continuing it', { tag: '@ui' }, async ({ page, request }) => {
+test('The history button is last in the tab row and shows a session before continuing it', { tag: '@ui' }, async ({ page, request }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   const { rows, strip, continued } = await cli(page, request, { sessions: [running], open: ['a'] }), button = strip.getByRole('button', { name: 'Earlier sessions' });
-  expect((await button.boundingBox()).x).toBeLessThan((await strip.locator('.session-tab').first().boundingBox()).x);
+  expect((await button.boundingBox()).x).toBeGreaterThan((await strip.getByRole('button', { name: 'Tab layout' }).boundingBox()).x);
   await button.click();
   await expect(button).toHaveAttribute('aria-pressed', 'true');
   await expect(rows).toHaveCount(30);
@@ -131,4 +136,42 @@ test('On a phone the list and the conversation take turns', { tag: '@ui' }, asyn
   await picture(page, 'phone-reading');
   await page.getByRole('button', { name: 'Back to the list' }).click();
   await expect(rows.first()).toBeVisible();
+});
+
+test('A new panel can continue an earlier session beside the open one', { tag: '@ui' }, async ({ page, request }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const { rows, continued } = await cli(page, request, { sessions: [running], open: ['a'] }), dialog = page.getByRole('dialog', { name: 'New panel' });
+  await page.getByRole('button', { name: 'New panel' }).click();
+  await expect(rows).toHaveCount(8); await expect(dialog.getByRole('radio', { name: 'Codex' })).toBeVisible();
+  await picture(page, 'new-panel');
+  await dialog.getByRole('searchbox', { name: 'Find a session' }).fill('dark theme');
+  await rows.first().click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('application')).toHaveCount(2); await expect(page.locator('.session-tab')).toHaveCount(1);
+  expect(continued).toEqual([id(2)]);
+});
+
+test('A middle click closes a tab, and a running session asks first', { tag: '@ui' }, async ({ page, request }) => {
+  const ended = { id: 'b', profile: 'shell', name: 'Done', status: 'exited', activity: 'Completed' };
+  const { strip } = await cli(page, request, { sessions: [running, ended], open: ['a', 'b'] }), tab = name => strip.locator('.session-tab').filter({ hasText: name }), middle = { button: 'middle' };
+  await expect(tab('Server')).toBeVisible();
+  await tab('Server').click(middle);
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Keep running' }).click();
+  await expect(tab('Server')).toBeVisible();
+  await tab('Done').click(middle);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0); await expect(tab('Done')).toHaveCount(0);
+  await strip.getByRole('button', { name: 'New tab' }).click();
+  await strip.locator('.new-tab').click(middle);
+  await expect(strip.locator('.new-tab')).toHaveCount(0);
+});
+
+test('The wheel goes to the terminal as whole lines with the place of the pointer', { tag: '@ui' }, async ({ page, request }) => {
+  await cli(page, request, { sessions: [running], open: ['a'] });
+  const sent = [], screen = page.getByRole('application');
+  await page.route('/api/terminals/a', route => { if (route.request().method() === 'GET') return route.fallback(); sent.push(route.request().postDataJSON()); return route.fulfill({ json: {} }); });
+  await screen.hover({ position: { x: 100, y: 66 } });
+  for (const pixels of [-10, -10, -95]) await page.mouse.wheel(0, pixels);
+  const wheel = () => sent.filter(data => 'wheel' in data);
+  await expect.poll(() => wheel().reduce((sum, data) => sum + data.wheel, 0)).toBe(-6);
+  for (const { row, col } of wheel()) { expect(row).toBe(3); expect(col).toBeGreaterThan(5); }
 });

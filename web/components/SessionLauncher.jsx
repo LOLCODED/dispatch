@@ -2,6 +2,7 @@ import { Problem } from '@/components/ui/notice';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { ArrowUpRight, Check, ChevronDown, CornerDownLeft, Folder, History, LockKeyhole, RefreshCw, Shield, X } from 'lucide-react';
+import { RecentSessions, useCliSessions } from '@/components/CliSessions';
 import { SearchSelect } from '@/components/SearchSelect';
 import { Select } from '@/components/Select';
 import { canStart, displayName, profileIcon, startTerminal, terminalProfiles } from '@/lib/terminal-profiles';
@@ -17,13 +18,18 @@ const guides = {
 };
 const actions = { login: 'Sign in', connect: 'Connect', error: 'Retry check' };
 
-export function SessionLauncher({ open, onChange, state, workspaceId, initialFolder, restore, opened, panel }) {
+function EarlierPanel({ scope, onOpened, onRead }) {
+  const { sessions, problem } = useCliSessions(scope);
+  return <><Problem>{problem}</Problem><RecentSessions narrow sessions={sessions} workspaceId={scope?.id} onOpened={onOpened} onRead={onRead}/></>;
+}
+
+export function SessionLauncher({ open, onChange, state, scope, initialFolder, restore, opened, onRead, panel }) {
   const [busy, starting] = useState(false);
-  const launched = useRef(false);
+  const launched = useRef(false), finish = (...result) => { launched.current = true; opened(...result); };
   return <Dialog.Root open={open} onOpenChange={next => { if (!busy) onChange(next); }}>
     <Dialog.Portal>
       <Dialog.Overlay className="jump-overlay"/>
-      <Dialog.Content className="session-launcher" aria-describedby={undefined}
+      <Dialog.Content className="session-launcher" data-panel={panel ? '' : undefined} aria-describedby={undefined}
         onOpenAutoFocus={event => {
           launched.current = false;
           event.preventDefault();
@@ -33,8 +39,10 @@ export function SessionLauncher({ open, onChange, state, workspaceId, initialFol
         <header><Dialog.Title>{panel ? 'New panel' : 'New tab'}</Dialog.Title>
           <Dialog.Close aria-label="Cancel" disabled={busy}><X size={18}/></Dialog.Close>
         </header>
-        <LaunchOptions state={state} workspaceId={workspaceId} initialFolder={initialFolder} restore={restore}
-          busy={busy} starting={starting} opened={session => { launched.current = true; opened(session); }}/>
+        <div className="launcher-choices">
+          <div><LaunchOptions state={state} workspaceId={scope?.id} initialFolder={initialFolder} restore={restore} busy={busy} starting={starting} opened={finish}/></div>
+          {panel && <EarlierPanel scope={scope} onOpened={finish} onRead={onRead}/>}
+        </div>
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;

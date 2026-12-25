@@ -14,7 +14,7 @@ import { RecentSessions, SessionHistory, useCliSessions } from '@/components/Cli
 import { IconButton } from '@/components/IconButton';
 import { TerminalTiles } from '@/components/TerminalTiles';
 import { closePopout, dropTab, tabsAddress, useEndedTerminals, useTabWindows } from '@/lib/popouts';
-import { TabsElsewhere, TabWindowButton, SessionPanes, SessionTab, SessionPane, panelNames, panelIcons, evidence, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
+import { TabsElsewhere, TabWindowButton, SessionPanes, SessionTab, middleClickCloses, SessionPane, panelNames, panelIcons, evidence, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, MessageSquare, Columns2, GripVertical, History, Plus, Search, SquareTerminal, X } from 'lucide-react';
 import { api, Link, preference, savePreference, navigate, useWorkspace } from '@/lib/workspace';
@@ -94,7 +94,7 @@ export function DetachedPanel({ id, panel }) {
 const tabNameLength = 60;
 
 function NewTab({ close }) {
-  return <div className="new-tab"><span aria-current="page">New tab</span>{close && <IconButton className="session-dismiss" label="Close the new tab" icon={X} onClick={close}/>}</div>;
+  return <div className="new-tab" {...middleClickCloses}><span aria-current="page">New tab</span>{close && <IconButton className="session-dismiss" label="Close the new tab" icon={X} onClick={close}/>}</div>;
 }
 
 function CliScreen({ screen, choices, earlier: { scope, ...earlier }, reading, read }) {
@@ -206,9 +206,13 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
   }
   function launched(session, name) {
     const terminals = [...state.sessions, ...missing, session];
-    if (name && !groups.some(g => leaves(g.tree).includes(session.id))) return open(session.id, null, { terminals, groups: [...groups, { ...single(session.id), name: name.slice(0, tabNameLength).trim() }] });
-    if (!restore) return open(session.id, placement, { terminals });
+    if (name && !placement && !groups.some(g => leaves(g.tree).includes(session.id))) return open(session.id, null, { terminals, groups: [...groups, { ...single(session.id), name: name.slice(0, tabNameLength).trim() }] });
+    if (!restore) return open(session.id, placement?.target === session.id ? null : placement, { terminals });
     open(session.id, null, { groups: replacePanel(groups, restore.id, session.id), terminals });
+  }
+  function showSession(id) {
+    read(id);
+    turnTo('history');
   }
   function newPanel(target, edge = narrow ? 'bottom' : 'right') {
     splitAt({ target, edge });
@@ -349,7 +353,7 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
     configure(next);
     if (next) toggle(false);
     else { reopen(null); setTarget(null); splitAt(null); }
-  }} state={state} workspaceId={scope?.id} opened={launched} restore={restore} initialFolder={restore?.runId ?? target} panel={placement}/>;
+  }} state={state} scope={scope} opened={launched} onRead={id => { configure(false); splitAt(null); showSession(id); }} restore={restore} initialFolder={restore?.runId ?? target} panel={placement}/>;
   const choices = { state, workspaceId: scope?.id, projectId: byId.get(current)?.projectId, onOpened: launched, onMore: () => configure(true) };
   const screen = detached ? null : asked ?? (active ? null : tabs ? null : 'new');
   const earlier = { workspaceId: scope?.id, scope, onOpened: launched };
@@ -384,7 +388,6 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
       </div>}
     </>}
     {(active || screen) && !detached && <div className="session-strip">
-      <IconButton className="cli-history-button" label="Earlier sessions" icon={History} aria-pressed={screen === 'history'} onClick={() => { read(null); turnTo(screen === 'history' ? null : 'history'); }}/>
       <div className="desk-tabs" aria-label="Open sessions">
         {strip.map(group => {
           const ids = leaves(group.tree), sessions = ids.map(id => byId.get(id));
@@ -398,9 +401,10 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
         change={change} separate={() => separate(current)} move={move} browse={tabs ? undefined : showSessions}/>}
       {!screen && <TabWindowButton address={tabsAddress(panes, key)} prepare={() => save({})} putBack={tabs && (() => giveBack(panes))}/>}
       <TabsElsewhere count={elsewhere} bringBack={bringBack} compact/>
+      <IconButton className="cli-history-button" label="Earlier sessions" icon={History} aria-pressed={screen === 'history'} onClick={() => { read(null); turnTo(screen === 'history' ? null : 'history'); }}/>
     </div>}
     <Problem>{error}</Problem>
-    {screen ? <CliScreen screen={screen} choices={choices} earlier={earlier} reading={reading} read={id => { read(id); turnTo('history'); }}/> : active ? <div ref={surface} className={'session-panes tiles' + (stroke ? '' : ' no-stroke')}>
+    {screen ? <CliScreen screen={screen} choices={choices} earlier={earlier} reading={reading} read={showSession}/> : active ? <div ref={surface} className={'session-panes tiles' + (stroke ? '' : ' no-stroke')}>
       {(preview?.separate || preview?.out) && <div className="session-drops"><div data-area="whole"><span>{preview.label}</span></div></div>}
       <SessionPanes tree={zoom && panes.includes(zoom) ? zoom : active.tree} narrow={narrow} change={change}
         render={id => <SessionPane key={id} session={byId.get(id)} focused={current === id} hover={hover} preview={preview}

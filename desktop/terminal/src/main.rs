@@ -5,10 +5,12 @@ use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
-use vt100::{Color, Parser, Screen};
+use vt100::{Color, MouseProtocolEncoding, MouseProtocolMode, Parser, Screen};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 const SCROLLBACK_LINES: usize = 1200;
+const LINES_PER_NOTCH: usize = 3;
+const MOST_LINES: i64 = 300;
 
 #[derive(Default)]
 struct TerminalReplies(Vec<u8>);
@@ -157,6 +159,54 @@ fn spans(screen: &Screen) -> Vec<serde_json::Value> {
     output
 }
 
+fn wheel_report(encoding: MouseProtocolEncoding, up: bool, row: u16, col: u16) -> Vec<u8> {
+    let button = if up { 64 } else { 65 };
+    if encoding == MouseProtocolEncoding::Sgr {
+        return format!("\x1b[<{button};{};{}M", col + 1, row + 1).into_bytes();
+    }
+    let place = |value: u16| (value + 33).min(255) as u8;
+    vec![0x1b, b'[', b'M', button + 32, place(col), place(row)]
+}
+
+// A program that follows the mouse scrolls itself. Another full-screen one gets arrow keys, as in other terminals.
+// Nothing means the terminal scrolls its own lines.
+fn wheel_input(screen: &Screen, lines: i64, row: u16, col: u16) -> Option<Vec<u8>> {
+    let (up, count) = (lines < 0, lines.unsigned_abs() as usize);
+    if screen.mouse_protocol_mode() != MouseProtocolMode::None {
+        let report = wheel_report(screen.mouse_protocol_encoding(), up, row, col);
+        return Some(report.repeat(count.div_ceil(LINES_PER_NOTCH)));
+    }
+    let key: &[u8] = match (screen.application_cursor(), up) {
+        (true, true) => b"\x1bOA",
+        (true, false) => b"\x1bOB",
+        (false, true) => b"\x1b[A",
+        (false, false) => b"\x1b[B",
+    };
+    screen.alternate_screen().then(|| key.repeat(count))
+}
+
+fn cell(value: &serde_json::Value) -> u16 {
+    value.as_u64().unwrap_or(0).min(500) as u16
+}
+
+impl Terminal {
+    fn show(&mut self, offset: usize) {
+        self.parser.screen_mut().set_scrollback(offset);
+        self.revision += 1;
+    }
+
+    fn wheel(&mut self, cmd: &serde_json::Value) -> Option<Vec<u8>> {
+        let lines = cmd["wheel"].as_i64()?.clamp(-MOST_LINES, MOST_LINES);
+        let screen = self.parser.screen();
+        let input = wheel_input(screen, lines, cell(&cmd["row"]), cell(&cmd["col"]));
+        if input.is_none() {
+            let offset = screen.scrollback() as i64 - lines;
+            self.show(offset.max(0) as usize);
+        }
+        input
+    }
+}
+
 fn run() -> Result<()> {
     let mut args = env::args_os().skip(1);
     let rows = dimension(
@@ -253,6 +303,19 @@ fn run() -> Result<()> {
                 if writer.lock().unwrap().write_all(text.as_bytes()).is_err() {
                     break;
                 }
+                let mut t = terminal.lock().unwrap();
+                if t.parser.screen().scrollback() > 0 {
+                    t.show(0);
+                    let _ = notify.try_send(());
+                }
+            } else if cmd["wheel"].is_i64() {
+                let input = terminal.lock().unwrap().wheel(&cmd);
+                if let Some(input) = input {
+                    if writer.lock().unwrap().write_all(&input).is_err() {
+                        break;
+                    }
+                }
+                let _ = notify.try_send(());
             } else {
                 let mut t = terminal.lock().unwrap();
                 if let (Some(r), Some(c)) = (cmd["rows"].as_u64(), cmd["cols"].as_u64()) {
@@ -263,8 +326,7 @@ fn run() -> Result<()> {
                     }
                 }
                 if let Some(offset) = cmd["scroll"].as_u64() {
-                    t.parser.screen_mut().set_scrollback(offset as usize);
-                    t.revision += 1;
+                    t.show(offset as usize);
                 }
                 let _ = notify.try_send(());
             }
@@ -301,5 +363,53 @@ fn main() {
     if let Err(error) = run() {
         eprintln!("Terminal: {error}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn after(output: &str) -> Parser {
+        let mut parser = Parser::new(dimension(10, 250), dimension(40, 500), 100);
+        parser.process(output.as_bytes());
+        parser
+    }
+
+    #[test]
+    fn a_program_that_follows_the_mouse_gets_the_wheel() {
+        let sgr = after("\x1b[?1049h\x1b[?1003h\x1b[?1006h");
+        let up = wheel_input(sgr.screen(), -4, 2, 5).unwrap();
+        assert_eq!(up, b"\x1b[<64;6;3M\x1b[<64;6;3M");
+        assert_eq!(
+            wheel_input(sgr.screen(), 1, 0, 0).unwrap(),
+            b"\x1b[<65;1;1M"
+        );
+        let old = after("\x1b[?1000h");
+        assert_eq!(
+            wheel_input(old.screen(), 1, 0, 300).unwrap(),
+            b"\x1b[Ma\xff!"
+        );
+    }
+
+    #[test]
+    fn another_full_screen_program_gets_arrow_keys() {
+        let plain = after("\x1b[?1049h");
+        assert_eq!(
+            wheel_input(plain.screen(), -2, 0, 0).unwrap(),
+            b"\x1b[A\x1b[A"
+        );
+        let application = after("\x1b[?1049h\x1b[?1h");
+        assert_eq!(
+            wheel_input(application.screen(), 1, 0, 0).unwrap(),
+            b"\x1bOB"
+        );
+    }
+
+    #[test]
+    fn a_shell_scrolls_its_own_lines() {
+        assert!(wheel_input(after("one\r\ntwo").screen(), -3, 0, 0).is_none());
+        let left = after("\x1b[?1049h\x1b[?1000h\x1b[?1000l\x1b[?1049l");
+        assert!(wheel_input(left.screen(), -3, 0, 0).is_none());
     }
 }

@@ -54,6 +54,12 @@ function RenameField({ label, name, rename, done }) {
 
 const Mark = ({ profile }) => { const Icon = profileIcon(profile); return <Icon size={14} aria-hidden="true"/>; };
 
+// The middle button closes a tab the way its close button does, so a running session still asks first.
+export const middleClickCloses = {
+  onMouseDown: event => { if (event.button === 1) event.preventDefault(); },
+  onAuxClick: event => { if (event.button === 1 && event.currentTarget.contains(event.target)) event.currentTarget.querySelector('.session-dismiss')?.click(); },
+};
+
 export function SessionTab({ sessions, name, active, drag, select, rename, close }) {
   const [editing, edit] = useState(false);
   const tab = useRef(null);
@@ -61,7 +67,7 @@ export function SessionTab({ sessions, name, active, drag, select, rename, close
   const inside = sessions.map(session => profileName(session.profile)).join(', ');
   const hint = [name, inside, activity,
     'Double-click or press F2 to rename', drag && 'Drag to split or move'].filter(Boolean).join(' · ');
-  return <div className="session-tab" data-session-tab={sessions[0].id} data-active={active}>
+  return <div className="session-tab" {...middleClickCloses} data-session-tab={sessions[0].id} data-active={active}>
     <button ref={tab} {...drag} aria-pressed={active} title={hint} aria-keyshortcuts="F2"
       onClick={event => { if (event.detail < 2) select(); }}
       onDoubleClick={() => edit(true)}

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Folder, FolderX, SquareTerminal } from 'lucide-react';
+import { ArrowLeft, Folder, FolderX, LayoutGrid, SquareTerminal } from 'lucide-react';
 import { AgentText } from '@/components/AgentText';
 import { IconButton } from '@/components/IconButton';
 import { Pager, SearchInput, usePage } from '@/components/ListControls';
@@ -45,7 +45,7 @@ function useFilter(sessions, size) {
 function Filters({ filter }) {
   return <div className="cli-filters">
     {filter.used.length > 1 && <div role="group" aria-label="CLI">
-      {['all', ...filter.used].map(id => <Button key={id} type="button" variant="ghost" aria-pressed={filter.cli === id} onClick={() => filter.pick(id)}>{id === 'all' ? 'All' : profileName(id)}</Button>)}
+      {['all', ...filter.used].map(id => { const Icon = id === 'all' ? LayoutGrid : profileIcon(id); return <Button key={id} type="button" variant="ghost" aria-pressed={filter.cli === id} onClick={() => filter.pick(id)}><Icon size={15} aria-hidden="true"/>{id === 'all' ? 'All' : profileName(id)}</Button>; })}
     </div>}
     <SearchInput value={filter.query} onChange={filter.setQuery} label="Find a session" placeholder="Find a session"/>
   </div>;
@@ -62,13 +62,13 @@ function SessionRow({ session, ...props }) {
 
 const Nothing = ({ filter }) => filter.page.items.length === 0 && <p className="cli-none">No session matches.</p>;
 
-export function RecentSessions({ sessions, workspaceId, onOpened, onRead }) {
+export function RecentSessions({ sessions, workspaceId, onOpened, onRead, narrow }) {
   const filter = useFilter(sessions, recentSize), { busy, problem, start } = useContinue(workspaceId, onOpened);
   if (!sessions?.length) return null;
-  return <section className="cli-recent" aria-label="Earlier sessions">
+  return <section className="cli-recent" data-narrow={narrow ? '' : undefined} aria-label="Earlier sessions">
     <header><h2>Pick up where you left off</h2><Filters filter={filter}/></header>
     <Problem>{problem}</Problem>
-    <div className="cli-rows">{filter.page.items.map(session => <SessionRow key={session.id} session={session} disabled={busy !== null} onClick={() => session.gone ? onRead(session.id) : start(session)}/>)}</div>
+    <div className="cli-rows" data-narrow={narrow ? '' : undefined}>{filter.page.items.map(session => <SessionRow key={session.id} session={session} disabled={busy !== null} onClick={() => session.gone ? onRead(session.id) : start(session)}/>)}</div>
     <Nothing filter={filter}/><Pager paged={filter.page} label="Session pages"/>
   </section>;
 }

@@ -38,6 +38,28 @@ export function TerminalStream({ ids, children }) {
   return <Stream.Provider value={stream}>{children}</Stream.Provider>;
 }
 
+const lineHeight = 19;
+// A trackpad reports many small moves. They add up to whole lines, and what arrives during a request goes out with the next one.
+function useWheel(el, post) {
+  const wheel = useRef({ pixels: 0, busy: false }).current;
+  async function flush() {
+    const lines = Math.trunc(wheel.pixels / lineHeight);
+    if (wheel.busy || !lines) return;
+    wheel.busy = true; wheel.pixels -= lines * lineHeight;
+    await post({ wheel: lines, row: wheel.row, col: wheel.col });
+    wheel.busy = false;
+    flush();
+  }
+  return event => {
+    const { left, top } = el.current.getBoundingClientRect(), cell = el.current.querySelector('i').getBoundingClientRect().width;
+    const unit = event.deltaMode === 1 ? lineHeight : event.deltaMode === 2 ? el.current.clientHeight : 1;
+    wheel.pixels += event.deltaY * unit;
+    wheel.row = Math.max(0, Math.floor((event.clientY - top) / lineHeight));
+    wheel.col = Math.max(0, Math.floor((event.clientX - left) / (cell || 1)));
+    flush();
+  };
+}
+
 export function Screen({ session, onFrame, easyPaste = false }) {
   const [frame, setFrame] = useState(null),
     [problem, setProblem] = useState(''),
@@ -48,7 +70,7 @@ export function Screen({ session, onFrame, easyPaste = false }) {
   const path = '/api/terminals/' + session.id;
   useEffect(() => { if (frame) onFrame?.(frame); }, [frame]);
   function send(data) {
-    queue.current = queue.current.then(() => api(path, data)).catch((error) => setProblem(error.message));
+    return queue.current = queue.current.then(() => api(path, data)).catch((error) => setProblem(error.message));
   }
   useEffect(() => {
     const update = value => { setFrame(value); setProblem(''); };
@@ -82,6 +104,7 @@ export function Screen({ session, onFrame, easyPaste = false }) {
       stream?.listeners.delete(session.id);
     };
   }, [path, session.status, stream]);
+  const onWheel = useWheel(el, send);
   function appKey(e) {
     const selected = e.key.toLowerCase() === 'c' && getSelection().toString();
     if (!selected) return;
@@ -120,7 +143,7 @@ export function Screen({ session, onFrame, easyPaste = false }) {
         aria-label={session.profile + ' terminal'}
         onPaste={paste}
         onKeyDown={key}
-        onWheel={(e) => session.status === 'running' && send({ scroll: Math.max(0, (frame?.scroll || 0) - Math.sign(e.deltaY) * 4) })}
+        onWheel={(e) => session.status === 'running' && onWheel(e)}
       >
         <i>M</i>
         {frame?.spans.map(([row, col, text, fg, bg, bold, underline, dim, inverse, italic]) => (
