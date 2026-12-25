@@ -424,6 +424,8 @@ test('New tab supports keyboard launch, native history, searchable folders and o
   await expect(dialog.getByRole('alert')).toHaveText('CLI unavailable');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('application')).toHaveCount(2);
 });
 

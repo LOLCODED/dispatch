@@ -94,7 +94,7 @@ export function DetachedPanel({ id, panel }) {
 const tabNameLength = 60;
 
 function NewTab({ close }) {
-  return <div className="session-tab new-tab" data-active="true"><span aria-current="page">New tab</span>{close && <IconButton className="session-dismiss" label="Close the new tab" icon={X} onClick={close}/>}</div>;
+  return <div className="new-tab"><span aria-current="page">New tab</span>{close && <IconButton className="session-dismiss" label="Close the new tab" icon={X} onClick={close}/>}</div>;
 }
 
 function CliScreen({ screen, choices, earlier: { scope, ...earlier }, reading, read }) {
