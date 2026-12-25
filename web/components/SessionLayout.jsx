@@ -4,7 +4,7 @@ import { Link, useWorkspace } from '@/lib/workspace';
 import { useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@/lib/tiles';
 import { glide, hold, makeRoom, useGlide } from '@/lib/drag';
-import { closePopout, tabAddress } from '@/lib/popouts';
+import { closePopout } from '@/lib/popouts';
 import { profileIcon, profileName } from '@/lib/terminal-profiles';
 import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
@@ -54,12 +54,12 @@ function RenameField({ label, name, rename, done }) {
 
 const Mark = ({ profile }) => { const Icon = profileIcon(profile); return <Icon size={14} aria-hidden="true"/>; };
 
-export function SessionTab({ sessions, name, active, popped, drag, select, rename, close }) {
+export function SessionTab({ sessions, name, active, drag, select, rename, close }) {
   const [editing, edit] = useState(false);
   const tab = useRef(null);
   const activity = ['Waiting', 'Input likely', 'Running'].find(a => sessions.some(s => s.activity === a)) ?? sessions[0].activity;
   const inside = sessions.map(session => profileName(session.profile)).join(', ');
-  const hint = [name, inside, activity, popped && 'In its own window',
+  const hint = [name, inside, activity,
     'Double-click or press F2 to rename', drag && 'Drag to split or move'].filter(Boolean).join(' · ');
   return <div className="session-tab" data-session-tab={sessions[0].id} data-active={active}>
     <button ref={tab} {...drag} aria-pressed={active} title={hint} aria-keyshortcuts="F2"
@@ -67,7 +67,7 @@ export function SessionTab({ sessions, name, active, popped, drag, select, renam
       onDoubleClick={() => edit(true)}
       onKeyDown={event => { if (event.key === 'F2') { event.preventDefault(); edit(true); } }}>
       <i data-activity={activity}/><span className="session-label">{name}</span>
-      <span className="tab-marks">{sessions.slice(0, 5).map(session => <Mark key={session.id} profile={session.profile}/>)}{popped && <PictureInPicture2 className="tab-popped" size={14} aria-hidden="true"/>}</span><span className="sr-only">{inside}</span>
+      <span className="tab-marks">{sessions.slice(0, 5).map(session => <Mark key={session.id} profile={session.profile}/>)}</span><span className="sr-only">{inside}</span>
     </button>
     {editing && <RenameField label="Tab name" name={name} rename={rename} done={() => { edit(false); tab.current?.focus(); }}/>}
     <CloseSessions tab sessions={sessions} name={name} close={close}/>
@@ -135,12 +135,12 @@ function Divider({ ratio, save, stacked }) {
 const outside = ({ clientX, clientY }) => clientX < 0 || clientY < 0 || clientX > innerWidth || clientY > innerHeight;
 const samePlace = (left, right) => ['target', 'edge', 'index', 'label'].every(key => left?.[key] === right?.[key]);
 
-export function useSessionLayout({ drop, tabs, panes, popOut = false, compact = false }) {
+export function useSessionLayout({ drop, tabs, panes, outsideLabel, compact = false }) {
   const narrow = useMediaQuery('(max-width:760px)') || compact;
   const surface = useRef(null), start = useRef(null), moved = useRef(false);
   const [preview, show] = useState(null), beforeMove = useGlide(surface, 'data-pane-id');
   function at(event, id, kind) {
-    if (popOut && outside(event)) return kind === 'add' || kind === 'result' ? null : { label: 'Open in its own window', out: { x: event.screenX, y: event.screenY } };
+    if (outsideLabel && outside(event)) return kind === 'add' || kind === 'result' ? null : { label: outsideLabel, out: { x: event.screenX, y: event.screenY } };
     const target = document.elementFromPoint(event.clientX, event.clientY);
     if (target?.closest('.desk-tabs')) {
       if (kind === 'grip') return { label: 'Move to new tab', separate: true, index: tabs.indexOf(target.closest('[data-session-tab]')?.dataset.sessionTab) };
@@ -251,16 +251,19 @@ export const evidence = { diff: 'Diff', browser: 'Preview', files: 'Files', chec
 export const panelNames = { terminal: 'Terminal', ...evidence };
 export const panelIcons = { terminal: SquareTerminal, diff: GitCompare, browser: Globe, files: FolderOpen, checks: ListChecks };
 
-export function PoppedTab({ bringBack }) {
-  return <div className="desk-empty session-empty">
-    <PictureInPicture2 size={36} strokeWidth={1.5} aria-hidden="true"/><strong>In its own window</strong>
-    <Button type="button" variant="outline" onClick={bringBack}>Bring it back</Button>
-  </div>;
+const tabCount = count => count === 1 ? '1 tab' : `${count} tabs`;
+
+export function TabsElsewhere({ count, bringBack, compact }) {
+  if (!count) return null;
+  const label = `Bring back ${tabCount(count)}`;
+  return <Button type="button" className="tabs-elsewhere" variant={compact ? 'ghost' : 'outline'} aria-label={label} title={`${tabCount(count)} in other windows · ${label}`} onClick={bringBack}>
+    <Undo2 size={16} aria-hidden="true"/>{compact ? count : label}
+  </Button>;
 }
 
-export function TabWindowButton({ tab, layout, away, prepare }) {
-  if (tab) return <IconButton label="Put back in the main window" icon={Undo2} onClick={() => closePopout(tab)}/>;
-  return !away && <IconButton label="Pop out this tab" icon={PictureInPicture2} href={tabAddress(layout.current, layout.key)} target="_blank" rel="noreferrer" onClick={prepare}/>;
+export function TabWindowButton({ address, prepare, putBack }) {
+  if (putBack) return <IconButton label="Put back in the main window" icon={Undo2} onClick={putBack}/>;
+  return <IconButton label="Pop out this tab" icon={PictureInPicture2} href={address} target="_blank" rel="noreferrer" onClick={prepare}/>;
 }
 
 export function SessionPane({ session, shell, children, restart, focused, focus, visible, panel, switchTo, drag, expand, add, close, preview, hover, detached, renaming, rename, renamed }) {

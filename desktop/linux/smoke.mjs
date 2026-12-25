@@ -110,9 +110,9 @@ async function popOut(page) {
   await page.mouse.move(400, height + 80, { steps: 5 });
   await shot(page, 'tab-dragged-out');
   await page.mouse.up();
-  const popped = await until(async () => (await pages()).find(item => item.page.url().includes('/sessions?tab='))?.page, 'the tab in its own window');
+  const popped = await until(async () => (await pages()).find(item => item.page.url().includes('/sessions?tabs='))?.page, 'the tab in its own window');
   await until(async () => (await popped.getByRole('application', { name: 'shell terminal' }).textContent()).includes('42dispatch'), 'the terminal in its own window');
-  await page.getByText('In its own window', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Bring back 1 tab' }).waitFor();
   await shot(popped, 'tab-popped-out');
   await dismiss(popped.getByRole('button', { name: 'Put back in the main window' }));
   await until(async () => (await windows()).length === 1, 'the tab to return');

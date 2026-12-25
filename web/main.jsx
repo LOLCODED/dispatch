@@ -101,7 +101,7 @@ function App() {
   if (!loaded && (path.startsWith('/chat/') || ['/', '/sessions', '/director', '/workflows', '/activity'].includes(path))) return <main className="desk-empty" role="status">Connecting to dispatch…</main>;
   if (state.desktop && path === '/welcome' && !loaded) return <main className="desk-empty" role="status">Connecting to dispatch…</main>;
   const page = route(path, firstRun.finish, state.desktop), welcoming = path === '/welcome';
-  if (state.desktop && path === '/sessions' && /[?&](id|tab)=/.test(location.search)) return <div className="desktop-shell">{page}</div>;
+  if (state.desktop && path === '/sessions' && /[?&](id|tabs)=/.test(location.search)) return <div className="desktop-shell">{page}</div>;
   return <>
     {state.desktop && !welcoming ? <div className="desktop-shell"><DesktopNav path={path}/>{page}<JoinRequests/><WhatsNew/></div>
       : <>{!welcoming && <AppHeader path={path}/>}{page}{state.desktop && <JoinRequests/>}<WhatsNew/></>}

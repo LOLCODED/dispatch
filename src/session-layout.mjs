@@ -59,7 +59,15 @@ export function adoptLayout(here, shared) {
   return { ...shared, current: next?.focus ?? null };
 }
 
-// A window with one tab leaves the tab that the main window has open alone.
+// Other tabs can be in other windows, so a place counts only the tabs that this window shows.
+export function placeTab(groups, id, index, shown) {
+  const moving = holding(groups, id), next = groups.filter(group => group !== moving), strip = next.filter(shown);
+  const at = strip[index] ? next.indexOf(strip[index]) : strip.length ? next.indexOf(strip.at(-1)) + 1 : next.length;
+  next.splice(at, 0, moving);
+  return next;
+}
+
+// A popped out window leaves the tab that the main window has open alone.
 export const keepCurrent = (groups, current) => (holding(groups, current) ?? groups[0])?.focus ?? null;
 
 export function placePanel(groups, source, target, edge, wholeTab = false) {

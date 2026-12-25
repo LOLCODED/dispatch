@@ -102,7 +102,7 @@ Every icon that is a control or carries meaning says what it is on hover and on 
 
 ## Dragging
 
-Everything you can move feels the same, and widgets set the example: it lifts, follows the pointer, the rest makes room, and it glides into place. Escape or a drop nowhere glides it home. A CLI tab or panel dropped outside the window opens in its own.
+Everything you can move feels the same, and widgets set the example: it lifts, follows the pointer, the rest makes room, and it glides into place. Escape or a drop nowhere glides it home. A CLI tab or panel dropped outside the window moves to the dispatch window under the pointer, or opens in its own.
 
 - Take the spring, the lift and the glide from `web/lib/drag.js`. `hold` lifts a copy out of a strip or list that would clip it, `makeRoom` moves the neighbours aside, and `useGlide` moves what changed place.
 - Small things wobble while they make room. Panels do not, because people are reading them.

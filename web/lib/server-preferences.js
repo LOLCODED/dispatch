@@ -32,6 +32,9 @@ export function setPreference(key, value) {
   return write;
 }
 
+// A window that closes takes its unfinished writes with it.
+export const preferencesSaved = () => Promise.all(pending.values());
+
 // Another page of this app, such as the one around a chat's frame, changed a setting.
 globalThis.window?.addEventListener('storage', event => {
   const key = Object.keys(preferenceSpecs).find(item => preferenceSpecs[item].cache === event.key), value = key && fromCache(key, event.newValue);
