@@ -14,15 +14,20 @@ const askKey = entry => 'decision:' + entry.key + ':' + entry.latest.id;
 
 const sentKey = ({ id, progress }) => `decision:device-${id}:${progress?.run?.question?.id ?? progress?.phase ?? 'failed'}`;
 
+const chatName = entry => entry.item?.title ?? entry.title ?? entry.latest.title;
+
+const waitingOf = asks => ({ titles: new Map(asks.map(({ key, title }) => [key, title])), links: new Map(asks.map(({ key, href }) => [key, href])) });
+
 export function attentionOf({ runs = [], board = {}, desktop, devices }) {
   if (desktop) {
     const { decisions } = desktopBrief(boardView({ runs, board }));
-    const waiting = [...decisions.map(entry => [askKey(entry), entry.title ?? entry.latest.title]), ...sentWork(devices?.chats).asking.map(chat => [sentKey(chat), chat.title])];
-    return { count: waiting.length, decisions: waiting.length, asks: new Set(waiting.map(([key]) => key)), titles: new Map(waiting) };
+    const waiting = [...decisions.map(entry => ({ key: askKey(entry), title: chatName(entry), href: `/chat/${entry.latest.id}` })),
+      ...sentWork(devices?.chats).asking.map(chat => ({ key: sentKey(chat), title: chat.title, href: `/shared/${chat.chat ?? chat.id}` }))];
+    return { count: waiting.length, decisions: waiting.length, asks: new Set(waiting.map(({ key }) => key)), ...waitingOf(waiting) };
   }
   const { decision, review } = boardView({ runs, board });
-  const asks = decision.filter(entry => entry.state === 'decision').map(runKey);
-  return { count: decision.length + review.length, decisions: decision.length, asks: new Set([...asks, ...review.map(runKey)]) };
+  const waiting = decision.filter(entry => entry.state === 'decision').map(entry => ({ key: runKey(entry), title: chatName(entry), href: `/runs/${entry.latest.id}` }));
+  return { count: decision.length + review.length, decisions: decision.length, asks: new Set([...waiting.map(({ key }) => key), ...review.map(runKey)]), ...waitingOf(waiting) };
 }
 
 export function trayOf({ runs = [], board = {} }) {
@@ -32,13 +37,12 @@ export function trayOf({ runs = [], board = {} }) {
     .filter(section => section.total > 0);
 }
 
-export function attentionTitle(base, count, decisions = 0) {
-  if (decisions <= 0) return count > 0 ? `(${count}) ${base}` : base;
-  const reviews = count - decisions;
-  return `(! ${decisions}${reviews > 0 ? ` · ${reviews}` : ''}) ${base}`;
+export function attentionTitle(base, { count, decisions, titles }) {
+  if (count <= 0) return base;
+  if (decisions <= 0) return `${count} to review · dispatch`;
+  const [name] = titles.values();
+  return `${decisions === 1 ? `${name ?? 'A task'} needs you` : `${decisions} need you`} · dispatch`;
 }
-
-export const decisionAlert = decisions => decisions === 1 ? '! Decision needed' : `! ${decisions} decisions needed`;
 
 export function newAskKind(before, now) {
   if (before === null) return null;
@@ -53,6 +57,16 @@ export function newAskTitle(before, now, titles = new Map()) {
   return `${titles.get(fresh[0])} and ${fresh.length - 1} more`;
 }
 
+export function newNotice(before, now, { titles, links }) {
+  const fresh = before === null ? [] : [...now].filter(ask => !before.has(ask) && titles.has(ask));
+  if (!fresh.length) return null;
+  return { body: newAskTitle(before, now, titles).slice(0, 200), tag: fresh[0], href: fresh.length === 1 ? links.get(fresh[0]) : '/' };
+}
+
 export const hasNewAsk = (before, now) => newAskKind(before, now) !== null;
 
-export const badgedIcon = href => href.replace(/%3C\/svg%3E$/, '%3Ccircle cx=%2731%27 cy=%279%27 r=%278%27 fill=%27%23e5484d%27 stroke=%27%23171918%27 stroke-width=%272%27/%3E%3C/svg%3E');
+export function attentionIcon(base, decisions, flashed = false) {
+  if (decisions <= 0) return base;
+  const label = decisions > 9 ? '9+' : String(decisions), size = label.length > 1 ? 27 : 34, [ground, ink] = flashed ? ['#fff', '#e5484d'] : ['#e5484d', '#fff'];
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect x='1' y='1' width='38' height='38' rx='10' fill='${ground}'/><text x='20' y='20' dy='.36em' text-anchor='middle' font-family='sans-serif' font-weight='700' font-size='${size}' fill='${ink}'>${label}</text></svg>`)}`;
+}

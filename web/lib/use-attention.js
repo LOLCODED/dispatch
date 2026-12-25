@@ -1,46 +1,42 @@
 import { useEffect, useRef } from 'react';
-import { attentionOf, attentionTitle, badgedIcon, decisionAlert, newAskKind, newAskTitle } from '@/lib/attention.mjs';
+import { attentionOf, attentionTitle, attentionIcon, newAskKind, newAskTitle, newNotice } from '@/lib/attention.mjs';
+import { showNotice } from '@/lib/notices';
 import { playPing } from '@/lib/ping';
+import { prefersReducedMotion } from '@/lib/motion';
 import { reportAttention } from '@/lib/shell.mjs';
 import { usePreferences } from '@/lib/preferences';
+import { usePreference } from '@/lib/server-preferences';
 import { useWorkspace } from '@/lib/workspace';
 
 const baseTitle = document.title, icon = document.querySelector('link[rel="icon"]'), baseIcon = icon?.href ?? '';
-const alternateEvery = 2000;
+const flashEvery = 1000;
 
-function useTabTitle(count, decisions) {
+function useTabIcon(decisions) {
   useEffect(() => {
-    const title = attentionTitle(baseTitle, count, decisions);
-    document.title = title;
-    if (decisions <= 0) return;
-    let alerting = false, timer = null;
-    const alternate = () => { alerting = !alerting; document.title = alerting ? decisionAlert(decisions) : title; };
+    if (!icon) return;
+    let flashed = false, timer = null;
+    const draw = next => { flashed = next; icon.href = attentionIcon(baseIcon, decisions, flashed); };
     const follow = () => {
       clearInterval(timer);
-      document.title = title;
-      alerting = false;
-      if (document.hidden) timer = setInterval(alternate, alternateEvery);
+      draw(false);
+      if (decisions > 0 && document.hidden && !prefersReducedMotion()) timer = setInterval(() => draw(!flashed), flashEvery);
     };
     follow();
     document.addEventListener('visibilitychange', follow);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', follow); };
-  }, [count, decisions]);
-}
-
-function useTabIcon(decisions) {
-  const badged = decisions > 0;
-  useEffect(() => { if (icon) icon.href = badged ? badgedIcon(baseIcon) : baseIcon; }, [badged]);
+  }, [decisions]);
 }
 
 export function useAttention() {
-  const { state, loaded } = useWorkspace(), { attentionSound, attentionVolume } = usePreferences(), seen = useRef(null);
-  const { count, decisions, asks, titles } = attentionOf(state);
-  useTabTitle(count, decisions);
+  const { state, loaded } = useWorkspace(), { attentionSound, attentionVolume } = usePreferences(), notify = usePreference('attention.notify') === 'on', seen = useRef(null);
+  const attention = attentionOf(state), { decisions, asks, titles } = attention, title = attentionTitle(baseTitle, attention);
+  useEffect(() => { document.title = title; }, [title]);
   useTabIcon(decisions);
   useEffect(() => {
     if (!loaded) return;
-    const kind = newAskKind(seen.current, asks);
+    const kind = newAskKind(seen.current, asks), notice = newNotice(seen.current, asks, attention);
     if (attentionSound && kind) playPing(attentionVolume, kind);
+    if (notify && notice && !document.hasFocus()) showNotice(notice);
     if (state.desktop) reportAttention({ decisions, alert: newAskTitle(seen.current, asks, titles) });
     seen.current = asks;
   }, [loaded, state]);

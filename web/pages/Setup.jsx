@@ -7,6 +7,7 @@ import { SettingsTabs } from '@/components/SettingsTabs';
 import { StorageSettings } from '@/components/StorageSettings';
 import { ChangelogDialog } from '@/components/ChangelogDialog';
 import { IconButton } from '@/components/IconButton';
+import { NoticeSetting } from '@/components/NoticeSetting';
 import { SwitchRow } from '@/components/Switch';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/Select';
@@ -85,6 +86,7 @@ function HomeAlerts() {
 function Notifications() {
   const { attentionSound, setAttentionSound, attentionVolume, setAttentionVolume } = usePreferences();
   return <><section className="panel" id="notifications"><h2>Notifications</h2>
+    <NoticeSetting/>
     <div className="setting-row"><span>Sound</span><div className="segmented" role="group" aria-label="Sound">
       <IconButton label="Stay silent" icon={BellOff} aria-pressed={!attentionSound} onClick={() => setAttentionSound(false)}/>
       <IconButton label="Ping when a task needs you or is ready for review" icon={Bell} aria-pressed={attentionSound} onClick={() => setAttentionSound(true)}/>
@@ -97,7 +99,7 @@ function Notifications() {
       <IconButton label="Play the decision ping" icon={Volume2} onClick={() => playPing(attentionVolume)}/>
       <IconButton label="Play the ready for review ping" icon={Volume1} onClick={() => playPing(attentionVolume, 'review')}/>
     </div></div>
-    <p className="muted">The tab title shows how many tasks need you. A decision adds “!” and a red dot to the tab, and the title alternates while the tab is in the background.</p>
+    <p className="muted">The tab names what needs you, and its icon counts how many.</p>
   </section><HomeAlerts/></>;
 }
 

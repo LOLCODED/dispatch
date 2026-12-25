@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attentionOf, attentionTitle, clampVolume, defaultVolume, hasNewAsk, trayLimit, trayOf } from '../web/lib/attention.mjs';
+import { attentionOf, clampVolume, defaultVolume, hasNewAsk, trayLimit, trayOf } from '../web/lib/attention.mjs';
 
 const run = (id, status, extra = {}) => ({ id, title: id, mode: 'live', status, createdAt: '2026-09-30T10:00:00Z', ...extra });
 
@@ -17,11 +17,6 @@ test('lists what needs you, what is ready for review and what is running, capped
   const sections = trayOf({ runs });
   assert.deepEqual(sections.map(section => [section.state, section.total, section.entries.length]), [['decision', 1, 1], ['review', trayLimit + 2, trayLimit], ['active', 1, 1]]);
   assert.deepEqual(trayOf({ runs: [] }), []);
-});
-
-test('prefixes the tab title with the count only when something waits', () => {
-  assert.equal(attentionTitle('dispatch', 0), 'dispatch');
-  assert.equal(attentionTitle('dispatch', 2), '(2) dispatch');
 });
 
 test('pings for a new ask but not on first load or when asks clear', () => {

@@ -141,6 +141,8 @@ Delivery and ticket writeback are tested with doubles and a local bare remote (`
 
 ### Notifications
 
+In a browser, the tab names the chat that needs you, or says how many do, and its icon turns into a red count that flashes while the tab is in the background (not with reduced motion). **Settings → Notifications → Browser notifications** (`attention.notify`, off by default) also shows a system notification when something starts waiting and dispatch is not in front; clicking it opens the chat. Each browser has to allow it once, and browsers only offer it over https or on localhost. The desktop app does not need this setting.
+
 A connector can react to a run becoming ready, blocked, failed or cancelled, for example by sending you an email. These are write actions, so they start off.
 
 ## Execution boundaries
