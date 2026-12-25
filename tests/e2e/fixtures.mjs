@@ -7,5 +7,10 @@ export const test = base.extend({
     for (const [key, spec] of Object.entries(preferenceSpecs)) await request.post('/api/settings', { data: { key, value: spec.default } });
     await use();
   }, { auto: true }],
+  // The machine running the tests has its own earlier sessions. None of them may show up in a test or its pictures.
+  earlierSessions: [async ({ context }, use) => {
+    await context.route('/api/cli-sessions', route => route.fulfill({ json: [] }));
+    await use();
+  }, { auto: true }],
 });
 export { expect };

@@ -1,13 +1,15 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { InputError } from './engine.mjs';
 import { workspaceOf } from './workspaces.mjs';
 import { TerminalProfiles } from './terminal-profiles.mjs';
 import { shellDirectories } from './shell-directories.mjs';
 import { terminal } from './catalog.mjs';
+import { CliSessions } from './cli-sessions.mjs';
 import { openEventStream } from './event-stream.mjs';
 import { installerFor } from './provider-setup.mjs';
 import { providerName } from './providers.mjs';
@@ -35,6 +37,7 @@ export class Terminals {
   constructor(engine, resources) {
     this.engine = engine;
     this.profiles = new TerminalProfiles(engine.live?.providers, { hosted: engine.hosted === true });
+    this.earlier = new CliSessions({ projects: () => engine.store?.state.projects ?? [] });
     this.executable = join(resources, 'dispatch-terminal');
   }
   list() {
@@ -61,6 +64,18 @@ export class Terminals {
     if (!cwd) throw new InputError('Choose an existing project.');
     return this.#launch(cwd, command, { profile, access, workspaceId: scope?.id,
       projectId: run?.projectId ?? project?.id, runId, name: login ? 'Sign in' : run?.title || project?.name || 'Home' }, login);
+  }
+  // Continues a session of Claude Code or Codex in the folder it belongs to. One that is already open here is not started twice.
+  async resume(id, workspaceId) {
+    const session = await this.earlier.find(id), { cwd, cli } = session;
+    const current = () => [...this.sessions.values()].find(({ info }) => info.sessionId === id && info.status === 'running')?.info;
+    if (current()) return current();
+    if (!existsSync(cwd)) throw new InputError('The folder of this session is gone, so it cannot continue.', 409);
+    const command = await this.profiles.resolve(cli, { access: 'standard', history: id });
+    if (this.engine.stopping) throw new InputError('Service is stopping.', 503);
+    const project = this.engine.store.state.projects.find(({ repositoryPath }) => repositoryPath === cwd);
+    return current() ?? this.#launch(cwd, command, { profile: cli, access: 'standard', sessionId: id, projectId: project?.id,
+      workspaceId: workspaceOf(this.engine.live, workspaceId)?.id, name: project?.name ?? (cwd === homedir() ? 'Home' : basename(cwd)) });
   }
   // Runs the installer where the owner can watch it. The page shows this same command before it is asked for.
   install(id) {

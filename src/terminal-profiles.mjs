@@ -2,6 +2,7 @@ import { accessSync, constants, statSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { InputError } from './engine.mjs';
+import { sessionPattern } from './cli-sessions.mjs';
 import { localEnvironment } from './local-tools.mjs';
 import { runProcess } from './process.mjs';
 
@@ -23,10 +24,12 @@ const loginArgs = { codex: ['login'], claude: ['auth', 'login'], cursor: ['login
 // Codex signs in through a browser on the same machine. On a server it gives a code to enter anywhere instead.
 const remoteLoginArgs = { codex: ['--device-auth'] };
 
+// `history` is true for the CLI's own list of sessions, or the id of the one to continue.
 export function commandFor(profile, access, history = false) {
   if (history) {
     if (access !== 'standard' || !['codex', 'claude'].includes(profile)) throw new InputError('History requires a supported CLI with default access.');
-    return profile === 'codex' ? ['codex', 'resume'] : ['claude', '--resume'];
+    if (history !== true && (typeof history !== 'string' || !sessionPattern.test(history))) throw new InputError('Choose a session from the list.');
+    return [...(profile === 'codex' ? ['codex', 'resume'] : ['claude', '--resume']), ...(history === true ? [] : [history])];
   }
   if (typeof profile !== 'string' || !Object.hasOwn(commands, profile)) throw new InputError('Unknown terminal profile.');
   const args = [commands[profile][0]];

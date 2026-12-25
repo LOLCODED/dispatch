@@ -383,11 +383,10 @@ test('New tab supports keyboard launch, native history, searchable folders and o
   await page.setViewportSize({ width: 1120, height: 760 });
   await page.goto('/');
   await page.getByRole('link', { name: 'CLI', exact: true }).click();
-  const launch = page.getByRole('button', { name: 'New tab' });
-  await expect(launch).toHaveCount(0);
+  await expect(page.locator('.new-tab')).toHaveText('New tab');
   await page.screenshot({ path: test.info().outputPath('launcher-empty.png') });
   const dialog = page.getByRole('dialog', { name: /New (tab|panel)/ });
-  const menu = page.locator('.terminal-choices, .terminal-tiles');
+  const menu = page.locator('.terminal-tiles');
   await expect(menu.getByRole('button', { name: 'Shell' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('launcher.png') });
   await menu.getByRole('button', { name: 'Claude Code' }).click();
