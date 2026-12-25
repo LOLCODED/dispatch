@@ -77,7 +77,7 @@ export function SearchList({ options, groupLimit, filterLabel, value, onChoose, 
   if (groupLimit && !browsing) for (const section of sections) {
     if (!section.group || section.options.length <= groupLimit) continue;
     section.total = section.options.length;
-    section.options = section.options.slice(0, groupLimit);
+    section.options = shortList(section.options, groupLimit, selected);
   }
   const focusSearch = () => content.current?.querySelector('input')?.focus();
   const filter = name => { setGroup(name); setActive(null); setQuery(''); paged.setPage(0); focusSearch(); };

@@ -17,11 +17,9 @@ export function modelOptions(models, key, defaultLabel, unavailable, addProvider
   }
   const options = defaultLabel == null ? [] : [{ value: '', label: defaultLabel }];
   if (unavailable) options.push({ value: key, label: unavailable + ' · unavailable', disabled: true });
-  // Keep catalog order within each provider, promoting the current choice and provider default.
-  const rank = model => modelKey(model) === key ? 0 : model.isDefault ? 1 : 2;
   for (const [provider, group] of groups) {
     const name = providerName(provider);
-    for (const model of group.sort((a, b) => rank(a) - rank(b))) {
+    for (const model of group.sort((a, b) => Boolean(b.isDefault) - Boolean(a.isDefault))) {
       options.push({ value: modelKey(model), label: model.displayName || model.model, group: name, icon: providerIcon(provider), hint: model.isDefault ? 'Default' : undefined });
     }
   }

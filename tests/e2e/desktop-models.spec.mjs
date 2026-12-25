@@ -70,6 +70,22 @@ test('Model search supports keyboard selection, reasoning adjustments and narrow
   await page.screenshot({ path: testInfo.outputPath('model-narrow.png'), animations: 'disabled' });
 });
 
+test('Choosing a model never moves it, and a choice further down stays in view', { tag: '@ui' }, async ({ page, request }) => {
+  const { trigger, search, popup } = await openCatalog(page, request, 6);
+  const order = () => popup.getByRole('group', { name: 'Codex', exact: true }).getByRole('option').evaluateAll(options => options.map(option => option.dataset.value.replace('codex:star-', '')));
+  const reopen = async () => { await page.keyboard.press('Escape'); await expect(popup).toHaveCount(0); await trigger.click(); };
+  expect(await order()).toEqual(['5', '0', '1']);
+  await popup.locator('[data-value="codex:star-1"]').click();
+  await reopen();
+  await expect(popup.locator('[data-value="codex:star-1"]')).toHaveAttribute('aria-selected', 'true');
+  expect(await order()).toEqual(['5', '0', '1']);
+  await search.fill('star 3');
+  await search.press('Enter');
+  await reopen();
+  await expect(popup.locator('[data-value="codex:star-3"]')).toHaveAttribute('aria-selected', 'true');
+  expect(await order()).toEqual(['5', '0', '1', '3']);
+});
+
 test('a chat sends an immediate follow-up only after the model change is saved', { tag: '@ui' }, async ({ page, request }) => {
   const original = await (await request.get('/api/workspace')).json();
   const models = ['first', 'second'].map(model => ({ provider: 'codex', model, displayName: model, supportedReasoningEfforts: [] }));
