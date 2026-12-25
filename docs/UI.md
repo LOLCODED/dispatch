@@ -61,6 +61,7 @@ Every icon that is a control or carries meaning says what it is on hover and on 
 ## Show it, then let it be changed
 
 - Show state as a picture with a word or a mark, not as a sentence. The thing that shows a state is also what changes it.
+- What takes a moment to load shows `Skeleton` from `components/ui/skeleton.jsx` in the place and size of what comes, so nothing jumps when it arrives. `SkeletonLines` stands in for text.
 - What is normal gets no mark. Mark only what differs, and put the fix beside what needs the owner.
 - `FileCard` is a card for a file that is too big for the chat. It opens over the conversation with Back to chat at the top left. Do not add a tile for a file.
 - `ChoiceTile` in `components/ui/choice-tile.jsx` is a choice shown as an icon with a word.

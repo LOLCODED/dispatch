@@ -5,6 +5,7 @@
 .desk .terminal-where .select-trigger:hover { background:var(--secondary); }
 .terminal-grid { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; width:100%; }
 .desk .terminal-grid .terminal-tile { flex-direction:column; justify-content:center; gap:14px; width:var(--tile); height:128px; max-width:none; padding:12px; border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--card); box-shadow:none; color:var(--foreground); font-size:var(--text-body); font-weight:550; transition:transform .15s, border-color .15s, background-color .15s; }
+.terminal-grid .terminal-tile-loading { width:var(--tile); height:128px; border-radius:var(--radius-panel); }
 .terminal-grid .terminal-tile>svg { width:30px; height:30px; }
 .desk .terminal-grid .terminal-tile:hover:not(:disabled) { border-color:var(--primary); background:var(--secondary); transform:translateY(-2px); }
 .desk .terminal-grid .terminal-tile[data-more] { border-style:dashed; background:transparent; color:var(--muted-foreground); }

@@ -30,7 +30,7 @@ const formats = {
   },
   codex({ type, payload }) {
     const spoke = payload?.type === 'message' && ['user', 'assistant'].includes(payload.role);
-    return { ...(type === 'session_meta' && { cwd: payload?.cwd, automated: payload?.originator === 'dispatch' || !['cli', 'vscode'].includes(payload?.source) }),
+    return { ...(type === 'session_meta' && { cwd: payload?.cwd, began: payload?.timestamp, automated: payload?.originator === 'dispatch' || !['cli', 'vscode'].includes(payload?.source) }),
       message: spoke ? message(payload.role === 'user', payload.content) : null };
   },
 };
@@ -45,7 +45,7 @@ function digest(cli, lines) {
   const found = {};
   for (const line of lines) {
     const { message: said, automated, ...facts } = understood(cli, line);
-    if (facts.cwd && found.cwd) delete facts.cwd;
+    if (found.cwd) { delete facts.cwd; delete facts.began; }
     Object.assign(found, known(facts));
     if (automated !== undefined) found.automated ||= automated;
     if (said?.you) found.first ??= said.text;
@@ -147,6 +147,11 @@ export class CliSessions {
   }
   async list() {
     return (await this.#own()).map(({ id, cli, name, cwd, at }) => ({ id, cli, name: short(name), at: new Date(at).toISOString(), ...this.#folder(cwd) }));
+  }
+  // Codex picks the id of a new session itself. Only a session that can be no other one counts.
+  async begun(cli, cwd, since, taken) {
+    const fresh = (await this.#own()).filter(entry => entry.cli === cli && entry.cwd === cwd && Date.parse(entry.began) >= since && !taken.includes(entry.id));
+    return fresh.length === 1 ? fresh[0].id : undefined;
   }
   async find(id) {
     const session = sessionPattern.test(id) && (await this.#own()).find(entry => entry.id === id);

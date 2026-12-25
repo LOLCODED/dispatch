@@ -2,9 +2,12 @@ import { useState } from 'react';
 import { Folder, Settings2 } from 'lucide-react';
 import { SearchSelect } from '@/components/SearchSelect';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Problem } from '@/components/ui/notice';
 import { canStart, displayName, profileIcon, startTerminal, terminalProfiles, useTerminalProfiles } from '@/lib/terminal-profiles';
 import './terminal-tiles.css';
+
+const expectedTiles = 4;
 
 function useTerminalStart({ state, workspaceId, projectId, onOpened }) {
   const { catalog, error } = useTerminalProfiles(), [chosen, setFolder] = useState(projectId ?? (state.projects.length === 1 ? state.projects[0].id : '')), [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
@@ -31,7 +34,7 @@ export function TerminalTiles(props) {
   return <div className="terminal-tiles">
     <div className="terminal-where"><span>in</span><FolderPicker projects={props.state.projects} folder={folder} disabled={busy} onChange={setFolder}/></div>
     <div className="terminal-grid" aria-busy={looking || busy}>
-      {looking && <p role="status">Looking for CLIs…</p>}
+      {looking && <><span role="status" className="sr-only">Looking for CLIs</span>{Array.from({ length: expectedTiles }, (_, index) => <Skeleton key={index} className="terminal-tile-loading"/>)}</>}
       {choices.map(({ id, name, Icon }) => <Button key={id} type="button" variant="outline" className="terminal-tile" disabled={busy} onClick={() => start(id)}><Icon size={30} aria-hidden="true"/>{name}</Button>)}
       {!looking && <Button type="button" variant="outline" className="terminal-tile" data-more="" title="More options: access, worktrees, sign in to a CLI" disabled={busy} onClick={props.onMore}><Settings2 size={30} strokeWidth={1.5} aria-hidden="true"/>More options</Button>}
     </div>

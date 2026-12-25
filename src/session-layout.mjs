@@ -12,7 +12,7 @@ function mapPanels(tree, change) {
 
 export function replacePanel(groups, previous, next) {
   const replace = id => id === previous ? next : id;
-  return groups.map(g => leaves(g.tree).includes(previous) ? { ...g, tree: mapPanels(g.tree, replace), focus: next } : g);
+  return prune(groups, id => id !== next).map(g => leaves(g.tree).includes(previous) ? { ...g, tree: mapPanels(g.tree, replace), focus: replace(g.focus) } : g);
 }
 
 export function prune(groups, keep) {

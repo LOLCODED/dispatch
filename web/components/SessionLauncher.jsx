@@ -19,11 +19,11 @@ const guides = {
 const actions = { login: 'Sign in', connect: 'Connect', error: 'Retry check' };
 
 function EarlierPanel({ scope, onOpened, onRead }) {
-  const { sessions, problem } = useCliSessions(scope);
-  return <><Problem>{problem}</Problem><RecentSessions narrow sessions={sessions} workspaceId={scope?.id} onOpened={onOpened} onRead={onRead}/></>;
+  const { problem, ...found } = useCliSessions(scope);
+  return <><Problem>{problem}</Problem><RecentSessions narrow {...found} workspaceId={scope?.id} onOpened={onOpened} onRead={onRead}/></>;
 }
 
-export function SessionLauncher({ open, onChange, state, scope, initialFolder, restore, opened, onRead, panel }) {
+export function SessionLauncher({ open, onChange, state, scope, initialFolder, opened, onRead, panel }) {
   const [busy, starting] = useState(false);
   const launched = useRef(false), finish = (...result) => { launched.current = true; opened(...result); };
   return <Dialog.Root open={open} onOpenChange={next => { if (!busy) onChange(next); }}>
@@ -40,7 +40,7 @@ export function SessionLauncher({ open, onChange, state, scope, initialFolder, r
           <Dialog.Close aria-label="Cancel" disabled={busy}><X size={18}/></Dialog.Close>
         </header>
         <div className="launcher-choices">
-          <div><LaunchOptions state={state} workspaceId={scope?.id} initialFolder={initialFolder} restore={restore} busy={busy} starting={starting} opened={finish}/></div>
+          <div><LaunchOptions state={state} workspaceId={scope?.id} initialFolder={initialFolder} busy={busy} starting={starting} opened={finish}/></div>
           {panel && <EarlierPanel scope={scope} onOpened={finish} onRead={onRead}/>}
         </div>
       </Dialog.Content>
@@ -48,8 +48,8 @@ export function SessionLauncher({ open, onChange, state, scope, initialFolder, r
   </Dialog.Root>;
 }
 
-function LaunchOptions({ state, workspaceId, initialFolder, restore, opened, busy, starting }) {
-  const [selection, pick] = useState(restore?.profile), [access, permit] = useState('standard');
+function LaunchOptions({ state, workspaceId, initialFolder, opened, busy, starting }) {
+  const [selection, pick] = useState(), [access, permit] = useState('standard');
   const [catalog, show] = useState(null), [checking, check] = useState('all');
   const group = useRef(null);
   const available = profiles.filter(([id]) => canStart(catalog?.[id]));
@@ -58,7 +58,7 @@ function LaunchOptions({ state, workspaceId, initialFolder, restore, opened, bus
   const profile = canStart(catalog?.[selection]) ? selection : available[0]?.[0];
   const [error, fail] = useState('');
   const worktrees = state.runs.filter(r => r.worktree && !r.supersededBy && !r.worktreeRemovedAt && terminal.has(r.status));
-  const [folder, choose] = useState(() => initialFolder ? 'run:' + initialFolder : restore ? restore.projectId ?? '' : state.projects.length === 1 ? state.projects[0].id : '');
+  const [folder, choose] = useState(() => initialFolder ? 'run:' + initialFolder : state.projects.length === 1 ? state.projects[0].id : '');
   const worktree = folder.startsWith('run:');
   const unavailable = worktree ? !worktrees.some(r => r.id === folder.slice(4)) : folder && !state.projects.some(p => p.id === folder);
   const history = ['codex', 'claude'].includes(profile);

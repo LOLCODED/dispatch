@@ -7,7 +7,7 @@ import { CliSessions } from '../src/cli-sessions.mjs';
 import { commandFor } from '../src/terminal-profiles.mjs';
 import { Terminals } from '../src/terminals.mjs';
 import { claudeSaid, claudeSession, codexNames, codexSession, sessionId } from './cli-sessions-double.mjs';
-import { liveFixture } from './live-double.mjs';
+import { liveFixture, until } from './live-double.mjs';
 
 function device(t, projects) {
   const home = mkdtempSync(join(tmpdir(), 'dispatch-cli-sessions-')), store = join(home, 'store');
@@ -88,6 +88,28 @@ test('continuing starts the CLI once, in the session’s own folder, and only by
   assert.deepEqual(asked[0], ['codex', { access: 'standard', history: sessionId(1) }]);
   await assert.rejects(terminals.resume(sessionId(2)), { status: 409 });
   await assert.rejects(terminals.resume(sessionId(3)), { status: 404 });
+});
+
+test('a new terminal knows its session: Claude Code is told one, Codex is recognized when it can be no other', async t => {
+  const { home, store, sessions } = device(t), { engine, dir } = await liveFixture(t, { desktop: true }), started = [];
+  writeFileSync(join(dir, 'dispatch-terminal'), `#!/usr/bin/env node\nconst frame = () => console.log(JSON.stringify({ spans: [[0, 0, process.argv.slice(2).join(' ')]] })); frame(); process.stdin.on('data', frame);\n`, { mode: 0o700 });
+  const terminals = new Terminals(engine, dir), project = engine.store.state.projects[0];
+  t.after(() => terminals.close());
+  terminals.earlier = sessions;
+  terminals.profiles.resolve = async profile => { started.push(profile); return [profile]; };
+  const start = profile => terminals.start({ profile, access: 'standard', projectId: project.id }), shown = id => terminals.get(id).frame ?? '';
+  const claude = await start('claude'), codex = await start('codex'), shell = await start('shell');
+  await until(() => shown(claude.id) && shown(codex.id));
+  assert.match(claude.sessionId, /^[0-9a-f-]{36}$/); assert.ok(shown(claude.id).includes(`--session-id ${claude.sessionId}`));
+  assert.equal(shell.sessionId, undefined); assert.equal(codex.sessionId, undefined);
+  codexSession(home, 1, { cwd: project.repositoryPath, began: '2026-01-01T00:00:00Z', talk: [['user', 'Before']] });
+  codexSession(home, 2, { cwd: store, began: new Date().toISOString(), talk: [['user', 'Elsewhere']] });
+  codexSession(home, 3, { cwd: project.repositoryPath, began: new Date().toISOString(), talk: [['user', 'This one']] });
+  terminals.get(codex.id).identifyAt = 0;
+  terminals.control(codex.id, { input: 'x' });
+  await until(() => codex.sessionId);
+  assert.equal(codex.sessionId, sessionId(3));
+  assert.equal(await sessions.begun('codex', project.repositoryPath, 0, []), undefined);
 });
 
 test('only a session id can follow the resume command', () => {

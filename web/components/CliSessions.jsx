@@ -4,6 +4,7 @@ import { AgentText } from '@/components/AgentText';
 import { IconButton } from '@/components/IconButton';
 import { Pager, SearchInput, usePage } from '@/components/ListControls';
 import { Button } from '@/components/ui/button';
+import { Skeleton, SkeletonLines } from '@/components/ui/skeleton';
 import { Problem } from '@/components/ui/notice';
 import { textMatches } from '@/lib/list-view.mjs';
 import { relativeTime } from '@/lib/status.mjs';
@@ -23,7 +24,7 @@ export function useCliSessions(scope) {
     return () => controller.abort();
   }, []);
   const sessions = found?.filter(({ projectId }) => !scope?.projectIds?.length || scope.projectIds.includes(projectId));
-  return { sessions, problem };
+  return { sessions, problem, loading: !found && !problem };
 }
 
 export function useContinue(workspaceId, onOpened) {
@@ -60,16 +61,20 @@ function SessionRow({ session, ...props }) {
   </Button>;
 }
 
+const LoadingRows = ({ rows }) => <><span role="status" className="sr-only">Looking for earlier sessions</span>{Array.from({ length: rows }, (_, index) => <div key={index} className="cli-session" data-loading="" aria-hidden="true">
+  <Skeleton className="cli-session-mark"/><Skeleton className="cli-session-name" width={`${70 - index * 17 % 40}%`}/><Skeleton width="90px"/><Skeleton className="cli-session-when" width="48px"/>
+</div>)}</>;
+
 const Nothing = ({ filter }) => filter.page.items.length === 0 && <p className="cli-none">No session matches.</p>;
 
-export function RecentSessions({ sessions, workspaceId, onOpened, onRead, narrow }) {
+export function RecentSessions({ sessions, loading, workspaceId, onOpened, onRead, narrow }) {
   const filter = useFilter(sessions, recentSize), { busy, problem, start } = useContinue(workspaceId, onOpened);
-  if (!sessions?.length) return null;
+  if (!sessions?.length && !loading) return null;
   return <section className="cli-recent" data-narrow={narrow ? '' : undefined} aria-label="Earlier sessions">
-    <header><h2>Pick up where you left off</h2><Filters filter={filter}/></header>
+    <header><h2>Pick up where you left off</h2>{loading ? <Skeleton className="cli-filters-loading" width="390px"/> : <Filters filter={filter}/>}</header>
     <Problem>{problem}</Problem>
-    <div className="cli-rows" data-narrow={narrow ? '' : undefined}>{filter.page.items.map(session => <SessionRow key={session.id} session={session} disabled={busy !== null} onClick={() => session.gone ? onRead(session.id) : start(session)}/>)}</div>
-    <Nothing filter={filter}/><Pager paged={filter.page} label="Session pages"/>
+    <div className="cli-rows" data-narrow={narrow ? '' : undefined}>{loading && <LoadingRows rows={recentSize}/>}{filter.page.items.map(session => <SessionRow key={session.id} session={session} disabled={busy !== null} onClick={() => session.gone ? onRead(session.id) : start(session)}/>)}</div>
+    {!loading && <Nothing filter={filter}/>}<Pager paged={filter.page} label="Session pages"/>
   </section>;
 }
 
@@ -98,6 +103,7 @@ function Conversation({ session, back, workspaceId, onOpened }) {
     </header>
     <Problem>{problem || failed}</Problem>
     <div ref={end} className="cli-talk" tabIndex={0} aria-label="Conversation" aria-busy={!talk && !problem}>
+      {!talk && !problem && <SkeletonLines label="Opening the conversation" lines={6}/>}
       {talk?.hidden > 0 && <p className="cli-none">Showing the latest {talk.messages.length} messages.</p>}
       {talk?.messages.map((message, index) => message.you ? <p key={index} className="cli-you">{message.text}</p> : <div key={index} className="cli-answer"><AgentText results={false}>{message.text}</AgentText></div>)}
       {talk?.messages.length === 0 && <p className="cli-none">Nothing was said in this session.</p>}
@@ -105,14 +111,15 @@ function Conversation({ session, back, workspaceId, onOpened }) {
   </section>;
 }
 
-export function SessionHistory({ sessions, workspaceId, onOpened, chosen, choose }) {
+export function SessionHistory({ sessions, loading, workspaceId, onOpened, chosen, choose }) {
   const filter = useFilter(sessions, historySize), session = sessions?.find(({ id }) => id === chosen), shown = session ?? filter.page.items[0];
   return <div className="cli-history" data-reading={session ? '' : undefined}>
     <nav aria-label="Earlier sessions">
-      <Filters filter={filter}/>
-      <div className="cli-rows" data-narrow="">{filter.page.items.map(item => <SessionRow key={item.id} session={item} aria-pressed={item === shown} onClick={() => choose(item.id)}/>)}</div>
+      {loading ? <><Skeleton className="cli-filters-loading"/><Skeleton className="cli-filters-loading"/></> : <Filters filter={filter}/>}
+      <div className="cli-rows" data-narrow="">{loading && <LoadingRows rows={12}/>}{filter.page.items.map(item => <SessionRow key={item.id} session={item} aria-pressed={item === shown} onClick={() => choose(item.id)}/>)}</div>
       {sessions && <Nothing filter={filter}/>}<Pager paged={filter.page} label="Session pages"/>
     </nav>
+    {loading && <SkeletonLines label="Opening the conversation" lines={6}/>}
     {shown && <Conversation key={shown.id} session={shown} back={() => choose(null)} workspaceId={workspaceId} onOpened={onOpened}/>}
   </div>;
 }

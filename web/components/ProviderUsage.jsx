@@ -1,3 +1,4 @@
+import { Skeleton } from '@/components/ui/skeleton';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -20,9 +21,9 @@ const expectedWindows = { codex: 2, claude: 3 };
 function LimitsSkeleton({ windows }) {
   return <div className="limit-windows" role="status" aria-label="Reading plan usage">
     {Array.from({ length: windows }, (_, index) => <div key={index} className="limit-window" aria-hidden="true">
-      <div className="limit-heading"><span className="skeleton" style={{ width: '40%' }}/><span className="skeleton" style={{ width: '18%' }}/></div>
-      <span className="skeleton limit-bar"/>
-      <span className="skeleton" style={{ width: '55%' }}/>
+      <div className="limit-heading"><Skeleton width="40%"/><Skeleton width="18%"/></div>
+      <Skeleton className="limit-bar"/>
+      <Skeleton width="55%"/>
     </div>)}
   </div>;
 }

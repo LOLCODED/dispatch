@@ -930,10 +930,13 @@ test('a shared ticket queue needs no repository and never activates on selection
     connector: 'tracker', connectionId: 'queue-shared', paused: true, notify: 'attention', times: ['09:00','12:30','16:00'] }]);
 });
 
-test('CLI keeps completed work out of the switcher and restores a split without browser storage', { tag: '@ui' }, async ({ page, request }) => {
+test('CLI keeps completed work out of the switcher and restores a split of its conversations without browser storage', { tag: '@ui' }, async ({ page, request }) => {
   const state = await desktop(page, request);
   state.runs = [{ id: 'c', title: 'Completed review', status: 'ready', kind: 'answer' }];
-  state.sessions = ['a', 'b'].map(id => ({ id, profile: 'shell', name: 'Shell ' + id, status: 'running', activity: 'Quiet' }));
+  state.sessions = ['a', 'b'].map(id => ({ id, profile: 'claude', sessionId: `00000000-0000-4000-8000-00000000000${id}`, name: 'Shell ' + id, status: 'running', activity: 'Quiet' }));
+  const kept = state.sessions.map(({ sessionId }) => ({ id: sessionId, cli: 'claude', name: 'Work', where: 'x', path: '~', at: new Date().toISOString(), gone: false }));
+  await page.route('/api/cli-sessions', route => route.fulfill({ json: kept }));
+  await page.route(/\/api\/cli-sessions\/.+$/, route => route.fulfill({ status: 409, json: { error: 'Not signed in' } }));
   const launches = [];
   await page.route('/api/settings', route => {
     const { key, value } = route.request().postDataJSON();
@@ -953,11 +956,11 @@ test('CLI keeps completed work out of the switcher and restores a split without 
   state.sessions = [];
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await expect(page.getByText(/Terminal disconnected/)).toHaveCount(2);
+  await expect(page.getByText('Not signed in')).toHaveCount(2);
   await expect(page.getByRole('separator', { name: 'Pane size' })).toHaveAttribute('aria-valuenow', '55');
   await expect(page.getByRole('application')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Close tab · Shell b (shell)' }).click();
-  await expect(page.getByText(/Terminal disconnected/)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Close tab · Shell b (claude)' }).click();
+  await expect(page.getByText('Not signed in')).toHaveCount(1);
   await expect(page.getByRole('separator', { name: 'Pane size' })).toHaveCount(0);
   expect(launches).toEqual([]);
 });

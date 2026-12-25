@@ -8,6 +8,8 @@ import { closePopout } from '@/lib/popouts';
 import { profileIcon, profileName } from '@/lib/terminal-profiles';
 import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
+import { Problem } from '@/components/ui/notice';
+import { SkeletonLines } from '@/components/ui/skeleton';
 import { GitCompare, FolderOpen, ListChecks, MessageSquare, Globe, ShieldAlert, GripVertical, Plus, SquareTerminal, Columns2, LayoutPanelLeft, Pencil, PictureInPicture2, Rows2, Undo2, X } from 'lucide-react';
 import { AlertDialog } from 'radix-ui';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
@@ -272,7 +274,7 @@ export function TabWindowButton({ address, prepare, putBack }) {
   return <IconButton label="Pop out this tab" icon={PictureInPicture2} href={address} target="_blank" rel="noreferrer" onClick={prepare}/>;
 }
 
-export function SessionPane({ session, shell, children, restart, focused, focus, visible, panel, switchTo, drag, expand, add, close, preview, hover, detached, renaming, rename, renamed }) {
+export function SessionPane({ session, shell, children, retry, focused, focus, visible, panel, switchTo, drag, expand, add, close, preview, hover, detached, renaming, rename, renamed }) {
   const { state } = useWorkspace();
   const id = !shell && session.runId;
   const run = id && state.runs.find(item => item.id === id);
@@ -311,11 +313,11 @@ export function SessionPane({ session, shell, children, restart, focused, focus,
       {detached ? <IconButton label="Put back in its tab" icon={Undo2} onClick={() => closePopout(session.id)}/> : !session.disconnected && (shell || selected !== 'terminal') && <a href={selected === 'terminal' ? '/sessions?id=' + session.id + '&panel=terminal' : '/chat/' + id + '?panel=' + selected} aria-label="Pop out" title="Pop out" target="_blank" rel="noreferrer"><PictureInPicture2 size={16}/></a>}
       {!detached && <CloseSessions sessions={[session]} name={session.name} close={close}/>}
     </header>
-    {session.disconnected ? <div className="desk-empty">
+    {session.disconnected ? session.problem ? <div className="desk-empty">
       <SquareTerminal size={26}/><strong>{title}</strong>
-      <span>Terminal disconnected. No commands were replayed.</span>
-      <button onClick={restart}>Reopen…</button>
-    </div> : visible && (selected === 'terminal' ? <Screen key={session.id} session={session}/> :
+      <Problem>{session.problem}</Problem>
+      <button onClick={retry}>Try again</button>
+    </div> : <SkeletonLines label="Continuing where you left off" lines={8}/> : visible && (selected === 'terminal' ? <Screen key={session.id} session={session}/> :
       children(selected))}
     {preview?.target === session.id && <div className="session-drops">
       <div data-area={preview.edge || 'whole'}><span>{preview.label}</span></div>

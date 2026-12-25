@@ -20,6 +20,12 @@
 .cli-rows { display:grid; }
 :is(.desk,.session-launcher) .cli-session { display:grid; grid-template-columns:18px minmax(0,1fr) 170px 84px; align-items:center; gap:14px; width:100%; max-width:none; min-height:44px; height:auto; padding:8px 12px; border-radius:var(--radius-control); background:transparent; box-shadow:none; color:var(--foreground); font-size:var(--text-body); font-weight:400; text-align:left; }
 :is(.desk,.session-launcher) .cli-session:is(:hover,[aria-pressed=true]) { background:var(--secondary); color:var(--foreground); }
+:is(.desk,.session-launcher) .cli-session[data-loading] { background:transparent; }
+.cli-session .cli-session-mark { width:18px; height:18px; border-radius:var(--radius-control); }
+.cli-session .cli-session-when { justify-self:end; }
+.cli-rows[data-narrow] .cli-session-mark { grid-row:1/3; }
+.cli-recent .cli-filters-loading,.cli-history .cli-filters-loading { height:36px; max-width:100%; border-radius:var(--radius-control); flex:none; }
+.cli-history .cli-filters-loading + .cli-filters-loading { height:28px; }
 .cli-session-name,.cli-session-place>span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cli-session-place { display:flex; align-items:center; gap:7px; min-width:0; color:var(--muted-foreground); font-size:var(--text-small); }
 .cli-session-place[data-gone] { color:var(--attention); }
@@ -48,13 +54,13 @@
 @media (max-width:760px) {
   .session-launcher[data-panel]:has(.cli-recent) .launcher-choices { grid-template-columns:minmax(0,1fr); }
   :is(.desk,.session-launcher) .cli-session { grid-template-columns:18px minmax(0,1fr) auto; gap:2px 12px; min-height:54px; }
-  .cli-session>svg { grid-row:1/3; }
+  .cli-session>:is(svg,.cli-session-mark) { grid-row:1/3; }
   .cli-session-name { grid-column:2/4; }
   .cli-page { padding-top:28px; }
   .cli-recent .cli-filters { width:100%; flex-wrap:wrap; }
   .cli-history { grid-template-columns:minmax(0,1fr); }
   .cli-history>nav { border-right:0; }
-  .cli-history[data-reading]>nav,.cli-history:not([data-reading])>.cli-conversation { display:none; }
+  .cli-history>.skeleton-lines,.cli-history[data-reading]>nav,.cli-history:not([data-reading])>.cli-conversation { display:none; }
   .cli-conversation>header { padding:10px 12px; gap:8px; }
   .desk .cli-conversation .cli-back { display:inline-flex; }
   .cli-talk { padding:16px 12px; }

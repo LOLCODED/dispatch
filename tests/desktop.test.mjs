@@ -698,8 +698,10 @@ test('an older split becomes one tab and keeps nested splits, swaps and names in
   assert.equal(moved[0].name, 'Pair');
   assert.equal(prune(moved, id => id !== 'b')[0].name, 'Pair');
   const replaced = replacePanel(moved, 'b', 'd');
-  assert.ok(validSessionLayout({ groups: replaced, current: 'd' }));
+  assert.ok(validSessionLayout({ groups: replaced, current: 'c' }));
   assert.deepEqual(leaves(replaced[0].tree), ['c','d','a']);
+  assert.equal(replacePanel(moved, 'a', 'd')[0].focus, moved[0].focus);
+  assert.deepEqual(replacePanel([...moved, single('d')], 'b', 'd').map(group => leaves(group.tree)), [['c','d','a']]);
   const merged = placePanel([...replaced, single('e')], 'd', 'e', 'right', true);
   assert.deepEqual(leaves(merged[0].tree), ['e','c','d','a']);
   assert.ok(validSessionLayout({ groups: merged, current: 'd' }));

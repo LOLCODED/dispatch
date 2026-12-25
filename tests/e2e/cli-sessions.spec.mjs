@@ -33,6 +33,7 @@ async function cli(page, request, { sessions = [], found = earlier, open = [] } 
   await page.route(/\/api\/cli-sessions\/.+$/, route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: route.request().url().endsWith(id(5)) ? longTalk : talk });
     continued.push(route.request().url().split('/').at(-1));
+    if (state.reopened) { const opened = state.reopened(continued.at(-1)); state.sessions = [...state.sessions, opened]; return route.fulfill({ status: 201, json: opened }); }
     if (continued.length === 1 && found.failing) return route.fulfill({ status: 409, json: { error: 'Claude Code is not signed in.' } });
     const opened = { id: 'resumed', profile: 'claude', name: 'shop', status: 'running', activity: 'Running' };
     if (!state.sessions.some(item => item.id === 'resumed')) state.sessions = [...state.sessions, opened];
@@ -174,4 +175,60 @@ test('The wheel goes to the terminal as whole lines with the place of the pointe
   const wheel = () => sent.filter(data => 'wheel' in data);
   await expect.poll(() => wheel().reduce((sum, data) => sum + data.wheel, 0)).toBe(-6);
   for (const { row, col } of wheel()) { expect(row).toBe(3); expect(col).toBeGreaterThan(5); }
+});
+
+test('After a restart tabs continue their conversation by themselves, and what cannot come back is gone', { tag: '@ui' }, async ({ page, request }) => {
+  const terminal = (letter, profile, name, sessionId) => ({ id: letter, profile, name, sessionId, status: 'running', activity: 'Running' });
+  const { state, continued, strip } = await cli(page, request, { sessions: [terminal('a', 'claude', 'Shop', id(1)), terminal('b', 'codex', 'Notes', id(2)), terminal('c', 'shell', 'Server'), terminal('d', 'claude', 'Never used', id(99))], open: ['a', 'b', 'c', 'd'] });
+  const saved = () => state.preferences.values['desktop.sessions'].all;
+  await page.route('/api/settings', route => { const { key, value } = route.request().postDataJSON(); state.preferences.values[key] = value; return route.fulfill({ json: {} }); });
+  await page.route(/\/api\/terminals\/stream/, route => route.fulfill({ contentType: 'text/event-stream', body: ': attached\n\n' }));
+  await page.route('/sessions', async route => route.fulfill({ response: await request.get('/') }));
+  await strip.locator('.session-tab').filter({ hasText: 'Notes' }).locator('button').first().click();
+  await strip.locator('.session-tab').filter({ hasText: 'Shop' }).locator('button').first().click();
+  await expect.poll(() => saved().terminals?.map(({ sessionId }) => sessionId)).toEqual([id(1), id(2), undefined, id(99)]);
+  state.reopened = session => ({ ...terminal(session === id(1) ? 'e' : 'f', 'claude', session === id(1) ? 'Shop' : 'Notes', session) });
+  state.sessions = [];
+  await page.goto('/sessions');
+  await expect(strip.locator('.session-tab')).toHaveCount(2);
+  await expect(page.getByRole('application')).toBeVisible();
+  expect(continued).toEqual([id(1)]);
+  await strip.locator('.session-tab').filter({ hasText: 'Notes' }).locator('button').first().click();
+  await expect(page.getByRole('application')).toBeVisible();
+  await expect.poll(() => continued).toEqual([id(1), id(2)]);
+  await expect(strip.locator('.session-tab')).toHaveCount(2);
+  await expect.poll(() => saved().groups.map(({ tree }) => tree)).toEqual(['e', 'f']);
+});
+
+test('A session that ended by itself does not come back after a restart', { tag: '@ui' }, async ({ page, request }) => {
+  const talk = { id: 'a', profile: 'claude', name: 'Shop', sessionId: id(1), status: 'running', activity: 'Running' }, other = { ...running, id: 'b' };
+  const { state, continued } = await cli(page, request, { sessions: [talk, other], open: ['a', 'b'] }), terminals = () => state.preferences.values['desktop.sessions'].all.terminals;
+  await page.route('/api/settings', route => { const { key, value } = route.request().postDataJSON(); state.preferences.values[key] = value; return route.fulfill({ json: {} }); });
+  await page.route('/sessions', async route => route.fulfill({ response: await request.get('/') }));
+  await page.locator('.session-tab').filter({ hasText: 'Shop' }).locator('button').first().click();
+  await expect.poll(() => terminals()?.[0].sessionId).toBe(id(1));
+  state.sessions = [{ ...talk, status: 'exited', activity: 'Completed' }, other];
+  await expect.poll(() => terminals()[0].sessionId).toBe(undefined);
+  state.sessions = [];
+  await page.goto('/sessions');
+  await expect(page.getByText('Open a terminal')).toBeVisible();
+  await expect(page.locator('.session-tab')).toHaveCount(0); expect(continued).toEqual([]);
+});
+
+test('While sessions load, their places are already there', { tag: '@ui' }, async ({ page, request }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const { rows } = await cli(page, request, { found: [] }), hold = Promise.withResolvers();
+  await page.route('/api/cli-sessions', async route => { await hold.promise; return route.fulfill({ json: earlier }); });
+  await page.route('/api/terminals/profiles', async route => { await hold.promise; return route.fulfill({ json: profiles }); });
+  await page.goto('/'); await page.getByRole('link', { name: 'CLI', exact: true }).click();
+  await expect(page.locator('.cli-session[data-loading]')).toHaveCount(8);
+  const top = async () => Math.round((await page.locator('.cli-rows').boundingBox()).y), before = await top();
+  await picture(page, 'loading');
+  await page.getByRole('button', { name: 'Earlier sessions' }).click();
+  await picture(page, 'loading-history');
+  await page.getByRole('button', { name: 'New tab' }).click();
+  hold.resolve();
+  await expect(page.locator('.cli-session[data-loading]')).toHaveCount(0);
+  await expect(rows).toHaveCount(8);
+  expect(Math.abs(await top() - before)).toBeLessThan(12);
 });

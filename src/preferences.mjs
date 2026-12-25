@@ -33,7 +33,7 @@ export function validSessionLayout(layout) {
     record(layout.views ?? {}) && Object.entries(layout.views ?? {}).every(([id, panel]) =>
       sessionId(id) && ['chat','terminal','diff','browser','files','checks'].includes(panel)) &&
     Array.isArray(layout.terminals ?? []) && (layout.terminals ?? []).every(t => record(t) && ids.has(t.id) &&
-      typeof t.profile === 'string' && typeof t.name === 'string' && (!t.projectId || sessionId(t.projectId)) && (!t.runId || sessionId(t.runId)));
+      typeof t.profile === 'string' && typeof t.name === 'string' && (!t.sessionId || sessionId(t.sessionId)) && (!t.projectId || sessionId(t.projectId)) && (!t.runId || sessionId(t.runId)));
 }
 
 const idList = value => Array.isArray(value) && value.length <= 500 && value.every(item => typeof item === 'string' && item.length <= 1000);

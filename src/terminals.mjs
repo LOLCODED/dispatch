@@ -32,6 +32,8 @@ export function promptVisible(data) {
   } catch { return false; }
 }
 
+const identifyEvery = 5000;
+
 export class Terminals {
   sessions = new Map();
   constructor(engine, resources) {
@@ -52,6 +54,8 @@ export class Terminals {
   async start({ projectId, runId, profile, access, history, workspaceId, login = false }) {
     if (login && (login !== true || access !== 'standard' || history || projectId || runId)) throw new InputError('Sign in from home with CLI defaults.');
     const command = await this.profiles.resolve(profile, { login, access, history: history === true });
+    const sessionId = profile === 'claude' && !login && !history ? randomUUID() : undefined;
+    if (sessionId) command.push('--session-id', sessionId);
     if (this.engine.stopping) throw new InputError('Service is stopping.', 503);
     const scope = workspaceOf(this.engine.live, workspaceId);
     const run = runId && this.engine.get(runId);
@@ -62,7 +66,7 @@ export class Terminals {
       throw new InputError('Choose a folder in this workspace.');
     const cwd = run ? run.workspace : projectId ? project?.repositoryPath : homedir();
     if (!cwd) throw new InputError('Choose an existing project.');
-    return this.#launch(cwd, command, { profile, access, workspaceId: scope?.id,
+    return this.#launch(cwd, command, { profile, access, sessionId, workspaceId: scope?.id,
       projectId: run?.projectId ?? project?.id, runId, name: login ? 'Sign in' : run?.title || project?.name || 'Home' }, login);
   }
   // Continues a session of Claude Code or Codex in the folder it belongs to. One that is already open here is not started twice.
@@ -110,6 +114,15 @@ export class Terminals {
     return this.#launch(directory.path, command, { profile: 'shell', access: 'standard', chatShell: true,
       workspaceId: run.scope?.id, runId, projectId: directory.projectId, directoryId, name: directory.name });
   }
+  // Knowing the session lets its tab continue after a restart.
+  async #identify(item, cwd) {
+    const { info } = item, open = [...this.sessions.values()].map(other => other.info), now = Date.now();
+    if (info.profile !== 'codex' || info.sessionId || now < (item.identifyAt ?? 0)) return;
+    item.identifyAt = now + identifyEvery;
+    if (open.some(other => other !== info && other.profile === 'codex' && other.status === 'running' && !other.sessionId)) return;
+    const id = await this.earlier.begun('codex', cwd, Date.parse(info.createdAt), open.map(other => other.sessionId)).catch(() => undefined);
+    if (id) info.sessionId = id;
+  }
   #launch(cwd, [command, ...args], details, login = false, provider = details.profile) {
     if (this.sessions.size >= 40) throw new InputError('Close an existing session first.');
     const id = randomUUID(), info = { ...details, id, createdAt: new Date().toISOString(), status: 'running' };
@@ -130,6 +143,7 @@ export class Terminals {
       }
       item.frame = data;
       item.lastOutput = Date.now();
+      this.#identify(item, cwd);
       // Parsing the entire screen on every frame is expensive during output bursts.
       if (!item.sampledAt || item.lastOutput - item.sampledAt >= 250) {
         item.prompt = promptVisible(data);
