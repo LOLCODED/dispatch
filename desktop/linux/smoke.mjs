@@ -9,7 +9,9 @@ import { runningEndpoint } from './service.mjs';
 
 const data = mkdtempSync(join(tmpdir(), 'dispatch-smoke-')), shots = process.argv[2];
 const { DISPLAY: _x11, WAYLAND_DISPLAY: _wayland, ...hidden } = process.env;
-const app = await _electron.launch({ args: ['--ozone-platform=headless', import.meta.dirname], env: { ...hidden, DISPATCH_DESKTOP_DATA: data } });
+// CI has a virtual display and no desktop session. There the tray menu is drawn by GTK, which crashes without a display.
+const launch = process.env.CI ? { args: [], env: process.env } : { args: ['--ozone-platform=headless'], env: hidden };
+const app = await _electron.launch({ args: [...launch.args, import.meta.dirname], env: { ...launch.env, DISPATCH_DESKTOP_DATA: data } });
 const electronProcess = app.process(), services = new Set(), limitMs = 60000;
 app.context().setDefaultTimeout(8000);
 

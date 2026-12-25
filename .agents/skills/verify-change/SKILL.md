@@ -14,5 +14,6 @@ The bar is [docs/QUALITY.md](../../../docs/QUALITY.md). Read it, then:
 5. For a screen, take screenshots with long, empty, failed, light, dark and narrow content. Open each one and fix what looks wrong before showing it.
 6. Break it on purpose: tool missing, signed out, offline, stopped halfway.
 7. For a connector, also follow the `build-connector` skill.
+8. Before a push to `main` or `v2`, run `npm run ci`. It repeats GitHub's checks in Ubuntu, where some things fail that pass on this computer.
 
 Finish with what changed, what you ran and saw, and what is unchecked. If a check failed or was skipped, say so first.

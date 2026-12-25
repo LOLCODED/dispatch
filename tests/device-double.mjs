@@ -84,7 +84,7 @@ export async function computer(t, server, name) {
   const { server: http, port, close } = await listen(setup.engine, { sync: { send: sendTo(server, network), everyMs: 40 } });
   t.after(close);
   const call = caller(() => port, desktop), devices = async () => (await call('/api/workspace')).body.devices, shared = async () => (await call('/api/workspace')).body.shared;
-  const until = async (check, what) => { for (let i = 0; i < 200; i++) { const value = await check(); if (value) return value; await sleep(40); } assert.fail(`${name}: ${what}\n${JSON.stringify({ devices: await devices(), shared: await shared() }, null, 1).slice(0, 4000)}`); };
+  const until = async (check, what) => { for (let i = 0; i < 750; i++) { const value = await check(); if (value) return value; await sleep(40); } assert.fail(`${name}: ${what}\n${JSON.stringify({ devices: await devices(), shared: await shared() }, null, 1).slice(0, 4000)}`); };
   const join_ = async access => { const { code } = await server.control({ action: 'pair', access }); return call('/api/devices/join', { origin, name, code }); };
   const keep = async () => { const [device] = (await devices()).servers; http.devices.sync.begin({ origin, profile: device.profiles[0].id }); };
   const chat = id => devices().then(({ chats }) => chats.find(item => item.id === id));

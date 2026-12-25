@@ -1,0 +1,10 @@
+#!/bin/sh
+# Pushes to main and v2 start CI, so the pushed files must have passed `npm run ci` first.
+stamps="$(git rev-parse --path-format=absolute --git-common-dir)/dispatch-ci"
+while read -r _ sha ref _; do
+  case "$ref" in refs/heads/main | refs/heads/v2) ;; *) continue ;; esac
+  case "$sha" in *[!0]*) ;; *) continue ;; esac
+  [ -e "$stamps/$(git rev-parse "$sha^{tree}")" ] && continue
+  echo "Not pushed: these files have not passed CI on this computer. Run npm run ci, then push again." >&2
+  exit 1
+done
