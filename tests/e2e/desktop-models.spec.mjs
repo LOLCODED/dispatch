@@ -114,7 +114,7 @@ test('a chat sends an immediate follow-up only after the model change is saved',
   await expect.poll(() => calls).toEqual(['second', 'Continue the review']);
 });
 
-test('Home starts with the saved composer model and keeps one-off Auto choices local', { tag: '@ui' }, async ({ page, request }) => {
+test('Home starts with the model picked last, also when that was Auto', { tag: '@ui' }, async ({ page, request }) => {
   const original = await (await request.get('/api/workspace')).json();
   const saved = { provider: 'codex', model: 'compact', effort: 'low' };
   const models = ['compact', 'regular'].map(model => ({ provider: 'codex', model, displayName: model,
@@ -124,6 +124,7 @@ test('Home starts with the saved composer model and keeps one-off Auto choices l
   state.preferences.values['composer.model'] = saved;
   state.preferences.unset = state.preferences.unset.filter(key => key !== 'composer.model');
   await page.route('/api/workspace', route => route.fulfill({ json: state }));
+  await page.route('/api/settings', route => { const { key, value } = route.request().postDataJSON(); state.preferences.values[key] = value; return route.fulfill({ json: {} }); });
   const choices = [];
   await page.route('/api/director/messages', route => {
     choices.push(route.request().postDataJSON().execution);
@@ -131,7 +132,7 @@ test('Home starts with the saved composer model and keeps one-off Auto choices l
   });
   await page.goto('/');
   const options = page.getByLabel('Model', { exact: true });
-  await expect(options).toHaveAttribute('title', /Composer default.*compact/);
+  await expect(options).toHaveAttribute('title', /Your last pick.*compact/);
   const draft = page.getByRole('textbox', { name: 'Request' });
   await draft.fill('Summarize the notes');
   await draft.press('Enter');
@@ -144,5 +145,5 @@ test('Home starts with the saved composer model and keeps one-off Auto choices l
   await draft.press('Enter');
   await expect.poll(() => choices).toEqual([saved, 'auto']);
   await page.reload();
-  await expect(options).toHaveAttribute('title', /Composer default.*compact/);
+  await expect(options).toHaveAttribute('title', /First tier.*regular/);
 });

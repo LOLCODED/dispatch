@@ -1,9 +1,9 @@
+import { useDeviceModel } from '@/lib/device-model';
 import { Problem } from '@/components/ui/notice';
 import { Dictate } from '@/components/Dictate';
 import { WorkflowEditor } from '@/components/WorkflowEditor';
 import { workflowRequest } from '../../src/workflow-definition.mjs';
 import { usePreferences } from '@/lib/preferences';
-import { usePreference } from '@/lib/server-preferences';
 import { ActionPreview, previewAction } from '@/components/ActionPreview';
 import { ModelMenu } from '@/components/ModelMenu';
 import { AccessMenu } from '@/components/AccessMenu';
@@ -45,17 +45,15 @@ function Composer({ state, workspace, taskRef, children }) {
   const [connectionId, setConnection] = useState();
   const draftKey = workspaceId ? 'desk.draft.' + workspaceId : 'desk.draft';
   const [input, write] = useState(() => preference(draftKey));
-  const savedModel = usePreference('composer.model');
   const devices = useDevices(), { away } = devices;
   const [chosen, project] = useState(() => { const asked = new URLSearchParams(location.search).get('repository'); return state.projects.some(p => p.id === asked) || awayItem(away, asked) ? asked : 'auto'; }),
     [mode, setMode] = useState('auto'),
     [access, setAccess] = useState(''),
-    [awayNow, setAfk] = useState(null),
-    [model, setModel] = useState(() => savedModel?.model ? savedModel : null);
+    [awayNow, setAfk] = useState(null);
   const placedAway = awayItem(away, chosen), projectId = placedAway?.id ?? chosen;
   const pendingModel = useRef(null);
   const [device, setDevice] = useState(''), server = devices.usable.find(item => item.origin === device), placed = useRef(false);
-  const chooseDevice = value => { placed.current = true; setDevice(value); setModel(value ? null : savedModel?.model ? savedModel : null); fail(''); }, usual = usualDevice(devices, projectId);
+  const chooseDevice = value => { placed.current = true; setDevice(value); fail(''); }, usual = usualDevice(devices, projectId);
   useEffect(() => { if (usual && !placed.current) chooseDevice(usual); }, [usual]);
   const [busy, setBusy] = useState(false),
     [error, fail] = useState(''),
@@ -81,12 +79,13 @@ function Composer({ state, workspace, taskRef, children }) {
   const usualAccess = server ? server.defaults?.access : chatAccessDefault(selected, state);
   const afk = awayNow ?? (server ? server.defaults?.afk : state.afk) === true;
   const models = (server ? server.models : state.modelCatalog?.models) ?? [];
+  const [model, setModel] = useDeviceModel(server?.origin ?? '', models);
   const learned = state.modelSuggestions?.[projectId];
   const fallback = learned?.mode === 'auto' ? learned : state.modelDefault;
   const effectiveModel = model ?? (server ? server.defaults?.model ?? null : fallback);
   const displayModel = models.find(m => modelKey(m) === modelKey(effectiveModel))?.displayName || effectiveModel?.model;
   const source = learned?.mode === 'auto' ? 'Repository preference' : fallback?.source === 'tier' ? 'First tier' : 'Provider default';
-  const origin = !model ? server ? `${server.name}’s default` : source : model === savedModel ? 'Composer default' : 'Selected here';
+  const origin = !model ? server ? `${server.name}’s default` : source : 'Your last pick';
   const details = [origin, effectiveModel?.provider && providerName(effectiveModel.provider), displayModel, effectiveModel?.effort].filter(Boolean).join(' · ');
   function edit(value) {
     write(value);
@@ -268,7 +267,6 @@ function Composer({ state, workspace, taskRef, children }) {
                     setConnection(r.connectionId);
                     setMode('auto');
                     setAccess('');
-                    setModel(null);
                   }}
                 >
                   Use ticket

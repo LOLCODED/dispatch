@@ -32,6 +32,22 @@ for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone'
     expect(await fits(page)).toBe(true);
   });
 
+test('Each device keeps the model picked last for it', { tag: '@ui' }, async ({ page, request }) => {
+  const { state } = await openDevices(page, request, { shared: { state: 'local' } }), saved = [];
+  const local = ['sol', 'luna'].map(model => ({ provider: 'codex', model, displayName: model, supportedReasoningEfforts: [] }));
+  state.modelCatalog = { models: local, allModels: local };
+  await page.route('/api/settings', route => { const { key, value } = route.request().postDataJSON(); if (key.startsWith('composer.')) saved.push([key, value]); state.preferences.values[key] = value; state.preferences.unset = state.preferences.unset.filter(item => item !== key); return route.fulfill({ json: {} }); });
+  await page.goto('/');
+  const model = page.getByLabel('Model', { exact: true }), runOn = async (from, to) => { await page.getByRole('button', { name: new RegExp(`^Runs on ${from}`) }).click(); await page.getByRole('menuitem', { name: new RegExp(to) }).click(); };
+  const pick = async name => { await model.click(); await page.getByRole('option', { name }).click(); await page.keyboard.press('Escape'); };
+  await pick(/luna/); await runOn('This computer', 'Shed');
+  await expect(model).not.toContainText('luna'); await pick(/Opus/); await expect(model).toContainText('Opus');
+  await runOn('Shed', 'This computer'); await expect(model).toContainText('luna');
+  await page.reload(); await expect(model).toContainText('luna');
+  await runOn('This computer', 'Shed'); await expect(model).toContainText('Opus');
+  expect(saved.map(([key]) => key)).toEqual(['composer.model', 'composer.deviceModels']); expect(saved[1][1][shedOrigin]).toMatchObject({ provider: 'claude', model: 'opus' });
+});
+
 test('A chat for a server that is off waits in view, and can move here or be cancelled', { tag: '@ui' }, async ({ page, request }) => {
   const { state, calls } = await openDevices(page, request, { devices: clientDevices({ servers: [offlineShed], chats: [waiting] }) });
   await visit(page, `/shared/${ids.waiting}`);
