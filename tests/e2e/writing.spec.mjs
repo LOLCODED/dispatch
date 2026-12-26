@@ -54,7 +54,8 @@ test('An answer being written only grows, and the page moves up with it without 
   const frames = await page.evaluate(() => window.frames);
   const seen = { shrinks: steps(frames, 'length').filter(step => step < 0).length, headings: frames.filter(frame => frame.headings).length, raw: frames.filter(frame => frame.raw).length, back: steps(frames, 'top').filter(step => step < -1).length, jump: Math.max(...steps(frames, 'top').filter((_, index) => frames[index + 1].at - frames[index].at < 25)) };
   expect(seen).toMatchObject({ shrinks: 0, headings: 0, raw: 0, back: 0 });
-  expect(seen.jump).toBeLessThan(12);
+  const line = await page.locator('.streaming-message p').first().evaluate(node => parseFloat(getComputedStyle(node).lineHeight));
+  expect(seen.jump).toBeLessThan(line * 0.8);
 });
 
 test('Scrolling up while an answer is written stays there, and Latest follows it again', { tag: '@ui' }, async ({ page, request }, testInfo) => {
