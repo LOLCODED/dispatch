@@ -49,7 +49,7 @@ export function claudeArgs({ desktop = false, sessionId, resume, execution, read
   return args;
 }
 
-export const ownToolsBrief = ' To show or test something, use the dispatch tools first. Claude Code\'s own tools work too: the operator\'s Chrome (claude-in-chrome) for their browser or a site they are signed in to, and Claude artifacts. An artifact leaves this computer, so publish one only when the operator asks for it; dispatch_show with save turns a page of this chat into the file to publish.';
+export const ownToolsBrief = ' To show or test something, use the dispatch tools first. Claude Code\'s own tools work too: the operator\'s Chrome (claude-in-chrome) for their browser or a site they are signed in to, and Claude artifacts. An artifact leaves this computer, so publish one only when the operator asks for it, in any words; dispatch_show with save turns a page or document of this chat into the file to publish.';
 
 export function claudeInput(prompt, images = [], read = readFileSync) {
   if (!images.length) return prompt;

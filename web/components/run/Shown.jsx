@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { artifactUrl } from '@/components/run/Artifacts';
 import { CodeLines } from '@/components/run/CodeLines';
 import { FileCard, GuideCard } from '@/components/run/FileCard';
-import { SharePage } from '@/components/run/SharePage';
 import { attachFile } from '@/components/work/Attachments';
 import { frameTokens } from '@/lib/frame-appearance';
 import { opensOver, shownKind } from '@/lib/shown.mjs';
@@ -63,7 +62,6 @@ export function Shown({ runId, artifact, siblings = [artifact], onAnswer, onOpen
   return <figure ref={figure} className="shown" data-kind={kind} data-full={full || undefined}>
     {(caption || page || kind === 'code') && <figcaption>
       {kind === 'code' && <><FileCode2 size={14} aria-hidden="true"/><code>{artifact.name}</code></>}<span>{caption}</span>
-      {page && <SharePage title={artifact.caption || artifact.name} onShare={() => setFull(false)}/>}
       {page && <Button type="button" variant="ghost" size="icon-sm" aria-label={label} title={label} aria-pressed={full} onClick={() => setFull(!full)}><Icon aria-hidden="true"/></Button>}
     </figcaption>}
     <Body kind={kind} src={artifactUrl(runId, artifact)} artifact={artifact} runId={runId} full={full} onAnswer={answer} onLeave={() => setFull(false)} onOpen={onOpen} siblings={siblings}/>
