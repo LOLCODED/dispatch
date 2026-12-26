@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -15,8 +15,11 @@ function addLauncher(installation) {
   const share = process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), icons = join(share, 'icons/hicolor/256x256/apps'), applications = join(share, 'applications'), current = installation.path('current');
   for (const folder of [icons, applications]) mkdirSync(folder, { recursive: true });
   copyFileSync(join(current, 'dist/linux/icon.png'), join(icons, 'dispatch-desktop.png'));
-  writeFileSync(join(applications, 'dispatch-desktop.desktop'), ['[Desktop Entry]', 'Type=Application', 'Name=dispatch', 'Comment=Organize work with your coding agents', `Exec=${quoted(join(current, 'electron'))} ${quoted(join(current, 'desktop/linux'))}`,
+  // KDE rereads its menu when the folder changes, which a file written in place does not do.
+  const entry = join(applications, 'dispatch-desktop.desktop'), next = `${entry}.new`;
+  writeFileSync(next, ['[Desktop Entry]', 'Type=Application', 'Name=dispatch', 'Comment=Organize work with your coding agents', `Exec=${quoted(join(current, 'electron'))} ${quoted(join(current, 'desktop/linux'))}`,
     'Icon=dispatch-desktop', 'Terminal=false', 'Categories=Development;', 'StartupWMClass=dispatch-desktop', ''].join('\n'));
+  renameSync(next, entry);
 }
 
 async function main() {

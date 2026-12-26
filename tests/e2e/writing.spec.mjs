@@ -75,7 +75,7 @@ test('Scrolling up while an answer is written stays there, and Latest follows it
   expect(latest.y + latest.height).toBeLessThanOrEqual(box.y);
   await page.setViewportSize({ width: 1280, height: 260 });
   const [button, room] = await Promise.all([page.getByRole('button', { name: 'Latest' }), page.locator('.conversation-area')].map(item => item.boundingBox()));
-  expect(room.height).toBeLessThan(48); expect(button.y).toBeGreaterThanOrEqual(room.y);
+  expect(room.height).toBeLessThan(48); expect(button.y).toBeGreaterThan(room.y + room.height - 8);
   await page.setViewportSize({ width: 1280, height: 620 });
   await page.screenshot({ path: test.info().outputPath('latest.png'), animations: 'disabled' });
   await page.getByRole('button', { name: 'Latest' }).click();
