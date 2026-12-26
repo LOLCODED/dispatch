@@ -559,7 +559,7 @@ a.board-title:hover { text-decoration:underline; text-underline-offset:4px; text
 .conversation-end { display:flex; justify-content:center; padding:18px 0 8px; font-size:10px; color:var(--muted-foreground); }
 .latest-space { position:absolute; inset:0; z-index:2; container-type:size; pointer-events:none; }
 .latest-button { position:absolute; left:50%; bottom:12px; translate:-50%; }
-@container (height < 96px) { .latest-button { top:calc(100% - 6px); bottom:auto; } }
+@container (height < 96px) { .latest-button { top:100%; bottom:auto; } }
 .latest-button button { pointer-events:auto; box-shadow:var(--shadow); border-radius:4px; }
 .run-dock { flex:none; padding:8px 18px 14px; display:grid; gap:8px; }
 .conversation>*, .run-dock>* { width:100%; max-width:880px; margin-inline:auto; }
