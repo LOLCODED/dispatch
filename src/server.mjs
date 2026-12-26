@@ -32,7 +32,7 @@ import { openEventStream } from './event-stream.mjs';
 import { thereRoute } from './devices/there.mjs';
 import { LocalCopies } from './devices/local-copies.mjs';
 import { Library, libraryRoute } from './library/library.mjs';
-import { LocalServices } from './devices/local-services.mjs';
+import { activityOf, LocalServices } from './devices/local-services.mjs';
 import { contentsOf, removalReport } from './devices/removal.mjs';
 import { firstServerProfile, firstStart } from './devices/opening.mjs';
 import { aboutPath } from './devices/app-profiles.mjs';
@@ -69,6 +69,9 @@ import { changelog } from './changelog.mjs';
 import { parseSubject } from './conventional-commit.mjs';
 import { completeSetup, setupNeeded } from './onboarding.mjs';
 import { Updates } from './updates.mjs';
+import { DeviceUpdates } from './updates/device-updates.mjs';
+import { UpdatesEverywhere } from './updates/everywhere.mjs';
+import { Installation } from './updates/installation.mjs';
 
 const appVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 const releaseVersion = /^\d+\.\d+\.\d+$/;
@@ -204,7 +207,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   engine.hosted = Boolean(thisDevice?.staysOn);
   const terminals = desktop && new Terminals(engine, desktop.resources);
   const sync = desktop && new SyncService({ engine, live, thisDevice, summaries: () => engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)), ...desktop.sync });
-  const devices = desktop && connectDevices({ engine, live, sync, thisDevice, terminals, headless, resources: desktop.resources, options: desktop.sync });
+  const devices = desktop && connectDevices({ engine, live, sync, thisDevice, terminals, headless, resources: desktop.resources, options: { ...desktop.sync, updates: desktop.updates, quit: () => desktop.quit?.() } });
   const door = devices?.door;
   if (desktop) { live.ownerCommands.connect(terminals); live.parked.ready = true; }
   if (desktop) live.widgets.connect({ activity: () => director.recent(), checks: () => director.latest(), terminals: () => terminals.list(), devices: () => devicesOverview(devices) });
@@ -250,7 +253,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           if (check !== true && typeof confirmed !== 'boolean') throw new InputError('Specify whether quitting was confirmed.');
           const running = terminals.list().filter(t => t.status === 'running').length;
           const working = Boolean(engine.active.size || live.pending.size || live.openingPullRequests.size || director.busy);
-          if (check === true) return json(res, 200, { running, working });
+          if (check === true) return json(res, 200, { running, working, chats: engine.active.size });
           if (!confirmed && (running || working)) return json(res, 409, { running, working });
           res.setHeader('Connection', 'close');
           await desktop.quit();
@@ -622,12 +625,12 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const server = http.createServer(answer);
   if (desktop) {
     const tick = () => { live.parked.tick().catch(error => console.error('Parked chats:', error.message)); return director.tick().catch(error => console.error('Workflow tick:',error.message)).finally(wakeOnEvent); };
-    let timer;
+    let timer, stopUpdates;
     const describe = () => { try { saveAbout(devices); } catch (error) { console.error('Profile summary:', error.message); } };
-    server.once('listening', () => { timer = setInterval(() => { tick(); describe(); }, 30000); tick(); describe(); sync.start(); devices.servers.start(); openDoor(devices, answer).catch(error => console.error('Front door:', error.message)); });
+    server.once('listening', () => { timer = setInterval(() => { tick(); describe(); }, 30000); tick(); describe(); sync.start(); devices.servers.start(); stopUpdates = devices.updates.schedule(); openDoor(devices, answer).catch(error => console.error('Front door:', error.message)); });
     const stop = () => { stopped = true; clearInterval(timer); clearTimeout(wakeTimer); };
     server.once('close', stop);
-    server.stopDesktop = () => { stop(); sync.stop(); devices.servers.stop(); devices.joining.stop(); door?.stop(); terminals.close(); };
+    server.stopDesktop = () => { stop(); stopUpdates?.(); sync.stop(); devices.servers.stop(); devices.joining.stop(); door?.stop(); terminals.close(); };
     server.devices = devices;
     server.stopProfiles = () => headless ? devices.profiles.close(devices.profiles.list().map(({ id }) => id).filter(id => id !== primaryId)) : null;
   }
@@ -637,14 +640,16 @@ const isAway = (req, front) => front || req.headers['x-dispatch-away'] === '1';
 
 function connectDevices({ engine, live, sync, thisDevice, terminals, headless, resources, options = {} }) {
   const { send } = options, profiles = new LocalServices({ dataDir: engine.dataDir, resources });
+  const activity = async () => { const { running, chats, working } = await activityOf(profiles.running()); return { terminals: running, chats, working }; };
+  const updates = new DeviceUpdates({ installation: Installation.of(root), device: thisDevice, activity, quit: options.quit, ...options.updates });
   const servers = new Servers({ engine, sync, send, everyMs: options.everyMs }), joining = new Joining({ device: thisDevice, servers, send, everyMs: options.everyMs });
   const runs = new HostRuns({ live, thisDevice, sync, clone: options.clone });
   Object.assign(servers, { runs, made: new MadeThere({ engine, servers }) });
   const keeper = new ProfileKeeper({ db: engine.store.db, records: sync.records, identity: sync.identity, runs, details: sync.details, sync });
-  const door = thisDevice.root === engine.dataDir ? new Door({ device: thisDevice, profiles, keeper, send, headless }) : null;
+  const door = thisDevice.root === engine.dataDir ? new Door({ device: thisDevice, profiles, keeper, send, headless, updates }) : null;
   const copies = new LocalCopies({ live, sync, clone: options.clone }), library = new Library({ live, sync, copies, servers });
   Object.assign(sync, { servers, keeper, library });
-  return { engine, live, sync, copies, library, device: thisDevice, profiles, terminals, servers, joining, keeper, door, headless, send, network: { nearby: [], suggested: null }, link: new DoorLink({ device: thisDevice, profiles, door }) };
+  return { engine, live, sync, copies, library, device: thisDevice, profiles, terminals, servers, joining, keeper, door, headless, send, updates, everywhere: new UpdatesEverywhere({ updates, servers }), network: { nearby: [], suggested: null }, link: new DoorLink({ device: thisDevice, profiles, door }) };
 }
 
 // A server's profiles all run from the start, so their workflows keep their times. On a computer, the app starts them.
@@ -659,6 +664,7 @@ async function openDoor({ door, profiles, headless }, answer) {
 }
 
 async function insideRoute(devices, area, action, input) {
+  if (area === 'host' && action === 'version') return { build: devices.updates.release?.build ?? null };
   if (area === 'host' && action === 'setup') return hostSetup(devices, input);
   if (area === 'host' && action === 'devices') return devices.link.call('manage', input);
   if (area === 'keeper' && action === 'report') return removalReport(devices);

@@ -126,6 +126,7 @@ Persistence is atomic file replacement, not a transactional distributed store. S
 | `POST /api/settings` | Change one setting `{key, value, repository?}` through the same setter as its settings page; text values are coerced to the setting's type |
 | `GET /api/update` | `{ current, latest, checkedAt, error, installed }`: the running version and a newer release tag on the install's origin, if one was found (`src/updates.mjs`); only the installed service (its systemd unit or launchd plist points at this app) checks |
 | `POST /api/update/check` | List the origin's release tags now |
+| `POST /api/devices/update` | `{action: start, cancel, check or dismiss, origins?, self?, now?}` updates installed copies of this device and of devices it manages (`src/updates/`); the state is in `devices.self.update`, `devices.servers[].update` and `devices.updating` |
 | `GET /api/tasks` | Persistent saved tasks with linked run/status |
 | `POST /api/tasks` | Save `{projectId or projectIds: [...] or "all",input,execution,sourceRunId?}` locally, without provider or tracker calls; `sourceRunId` must be a run in the same repository |
 | `POST /api/tasks/:id/start` | Explicit live start; repeated calls return the existing linked execution |

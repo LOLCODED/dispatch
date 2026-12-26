@@ -18,7 +18,15 @@ Enable the providers you use in Settings. You can start conversations, save work
 
 ## Linux
 
-Install dependencies, then run `npm run desktop`. It needs Cargo and downloads Electron, about 250 MB, on the first build. `npm run desktop:launcher` adds dispatch to your app launcher with the paths of this checkout. Run it again if you move the checkout.
+To install the app, run this. It needs `curl`, `tar` and `git`, and downloads about 185 MB the first time and about 6 MB for each update:
+
+```sh
+curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh
+```
+
+It goes into `~/.local/share/dispatch-app`, appears in your app launcher and [updates itself](HOSTING.md#update-a-server). It uses the same data as an app built from a checkout, so quit that one first.
+
+To run it from a checkout instead, install dependencies, then run `npm run desktop`. It needs Cargo and downloads Electron, about 250 MB, on the first build. `npm run desktop:launcher` adds dispatch to your app launcher with the paths of this checkout. Run it again if you move the checkout.
 
 - Closing the last window keeps dispatch in the tray, with its terminals and agents running. Click the tray icon or start dispatch again to bring it back. The icon shows when a chat needs you, and a notification names it.
 - **Ctrl+Shift+Q** or **Quit dispatch** in the tray menu stops the local services, and asks first if work is running. **Ctrl+Shift+N** opens a window and **Ctrl+Shift+W** closes one. **Ctrl+Shift+T** starts a terminal tab.

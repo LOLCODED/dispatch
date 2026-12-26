@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { InputError } from '../engine.mjs';
 import { HostAccess, hostOrigin, readCookie } from '../host-access.mjs';
 import { syncVersion } from '../sync/keeper.mjs';
+import { updateHere } from '../updates/device-updates.mjs';
 import { appProfiles } from './app-profiles.mjs';
 import { addProfile, dropProfile, freeName, primaryId, saveCatalog } from './catalog.mjs';
 import { deviceName, digest, Grants, permissions } from './grants.mjs';
@@ -23,8 +24,8 @@ export class Door {
   access = null;
   problem = null;
   stopped = false;
-  constructor({ device, profiles, keeper, send = fetch, headless = false }) {
-    Object.assign(this, { device, profiles, keeper, send, headless });
+  constructor({ device, profiles, keeper, updates, send = fetch, headless = false }) {
+    Object.assign(this, { device, profiles, keeper, updates, send, headless });
     mkdirSync(device.root, { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(join(device.root, 'device.db'));
     this.grants = new Grants(this.db);
@@ -101,7 +102,7 @@ export class Door {
       version: syncVersion, me: { id: device.id, name: device.name, access: device.access.filter(item => permissions.includes(item)) },
       server: { pages: true, name: this.device.name, staysOn: this.device.staysOn, account: this.device.account, runs: this.device.runs, ...(has('run') && main && await this.service(main).perform(device, 'describe', {})) },
       profiles: this.kept().filter(({ id }) => has(id)).map(({ id, name, detail }) => ({ id, name, detail })),
-      ...(has('manage') && { asks: this.access.requests.list(), ...(made?.length && home && { made: await this.service(home).perform({ ...device, access: ['manage'] }, 'made', { ids: made }) }) }),
+      ...(has('manage') && { update: this.updates?.status() ?? null, asks: this.access.requests.list(), ...(made?.length && home && { made: await this.service(home).perform({ ...device, access: ['manage'] }, 'made', { ids: made }) }) }),
     };
   }
 
@@ -187,6 +188,7 @@ export class Door {
     const actions = {
       hello: () => this.hello(device, profile, data), meet: () => this.meet(device, profile), rename: () => this.rename(device, data), leave: () => ({ left: this.revoke(device.id) }),
       take: () => this.take(device, data), release: () => this.release(device, profile),
+      update: () => { this.need(device, 'manage'); return updateHere(this.updates, data); },
       devices: () => { this.need(device, 'manage'); return data.action === 'screen' ? this.access.screenFor(device, data.show, this.homeOf(device, profile)) : this.access.control(data); },
     };
     if (!Object.hasOwn(actions, action)) throw new InputError('Not found', 404);

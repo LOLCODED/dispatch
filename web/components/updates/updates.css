@@ -1,0 +1,42 @@
+.rail nav .update-notice { justify-content:flex-start; height:auto; border:1px solid var(--border); background:var(--card); color:var(--foreground); margin-bottom:6px; cursor:pointer; }
+.update-notice>svg { flex:none; }
+.update-notice>strong { margin-left:auto; padding:4px 10px; border-radius:var(--radius-control); background:var(--primary); color:var(--primary-foreground); font-size:var(--text-small); font-weight:600; }
+.update-notice:not([data-phase=ready])>strong { background:var(--secondary); color:var(--foreground); }
+.rail nav .update-notice[data-phase=failed]>svg { color:var(--danger); }
+:is(.update-notice[data-phase=updating],.update-notice[data-phase=waiting])>svg { animation:update-turn 1.4s steps(12) infinite; }
+.rail[data-collapsed=true] .update-notice>strong { display:none; }
+.rail[data-collapsed=true] .update-notice[data-phase=ready] { background:var(--primary); color:var(--primary-foreground); }
+@keyframes update-turn { to { transform:rotate(360deg); } }
+
+.update-dialog { display:grid; gap:18px; }
+.update-news { display:grid; gap:10px; max-height:240px; overflow:auto; margin:0; padding:0; list-style:none; font-size:var(--text-body); line-height:1.45; }
+.update-news li { display:flex; align-items:center; gap:12px; overflow-wrap:anywhere; }
+.update-news svg { flex:none; box-sizing:content-box; width:15px; height:15px; padding:7px; border-radius:var(--radius-control); background:var(--secondary); }
+.update-devices { display:flex; flex-wrap:wrap; justify-content:center; gap:16px 12px; margin:0; padding:20px 12px; list-style:none; border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--background); }
+.update-devices li { display:grid; justify-items:center; align-content:start; gap:7px; flex:1 1 110px; max-width:170px; text-align:center; }
+.update-devices strong { font-size:var(--text-body); font-weight:600; overflow-wrap:anywhere; }
+.update-devices small { color:var(--muted-foreground); font-size:var(--text-small); line-height:1.4; }
+.update-face { position:relative; display:grid; place-items:center; width:66px; height:66px; }
+.update-face>svg { position:absolute; inset:0; transform:rotate(-90deg); fill:none; stroke:var(--border); stroke-width:3; }
+.update-face .update-ring { stroke:var(--active); stroke-linecap:round; transition:stroke-dasharray .4s ease; }
+.update-face>span { display:grid; place-items:center; width:54px; height:54px; border-radius:var(--radius-round); background:var(--secondary); }
+.update-face>span>svg { width:24px; height:24px; }
+.update-devices [data-state=done] :is(.update-ring,.update-face>span>svg) { stroke:var(--success); }
+.update-devices [data-state=done] small { color:var(--success); }
+.update-devices [data-state=waiting] small { color:var(--attention); }
+.update-devices [data-state=failed] :is(small,.update-face>span) { color:var(--danger); }
+
+.update-banner { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin-top:12px; padding:16px 18px; border-radius:var(--radius-panel); background:var(--primary); color:var(--primary-foreground); }
+.update-banner>svg { flex:none; width:22px; height:22px; }
+.update-banner>div { flex:1; min-width:180px; }
+.update-banner h2 { font-size:var(--text-heading); font-weight:600; }
+.update-banner>div>button { padding:0; color:inherit; font-size:var(--text-small); text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.update-banner>button { font-size:var(--text-body); background:var(--primary-foreground); color:var(--primary); }
+.version-chip { flex:none; padding:4px 11px; border-radius:var(--radius-round); background:var(--secondary); font-size:var(--text-small); font-weight:600; }
+.version-chip[data-state=failed] { color:var(--danger); }
+.version-choice { display:grid; gap:10px; margin-top:22px; }
+.version-choice header { display:flex; align-items:center; justify-content:space-between; }
+.version-choice h2 { font-size:var(--text-body); font-weight:600; }
+@media (max-width:850px) { .update-notice>strong { display:none; } .rail nav .update-notice { margin:0; } .rail nav .update-notice[data-phase=ready] { background:var(--primary); color:var(--primary-foreground); } }
+@media (max-width:550px) { .rail nav .update-notice { flex:none; order:-1; } }
+@media (prefers-reduced-motion:reduce) { .update-notice>svg { animation:none; } }

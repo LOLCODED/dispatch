@@ -133,7 +133,25 @@ The profile list at the bottom of the sidebar shows the profiles kept here and, 
 - **Disconnect a device** under **Settings → Devices**. Copies of the profiles it keeps move from this computer to the system trash. The device keeps the originals.
 - **Delete a profile** from the profile list. dispatch lists uncommitted and unpushed work first, moves the profile to the system trash, and leaves your own repositories and other devices' copies alone. Stop its chats and terminals first. A profile kept on a server cannot be renamed or deleted from a browser: move it to a computer first.
 - **A lost device:** remove it under **Settings → Devices** on the device it could reach, or with `revoke`.
-- **Update a server:** finish active work, stop it, rebuild and start it with the same data directory and address. Devices stay connected. Connected devices need the same version of dispatch.
+- **Update a server:** see below. Devices stay connected.
+
+## Update a server
+
+A server that was installed with the installer updates itself:
+
+```sh
+curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh -s -- --server
+```
+
+It prints the command that starts it. Give that command to systemd, your container or whatever keeps it running. The launcher it starts stays in place, runs the server as its child, and starts it again on the new version after an update.
+
+- **From another device:** when a new version is out, the sidebar of a computer that may **Manage this device** offers it for both. It updates the other devices side by side and itself last. A device that is off is told once it is back on, while this computer is on. Nothing but the request goes from one device to the other: each downloads and checks the new version itself.
+- **What happens:** it downloads, waits for running chats, stops, copies the databases and settings, and starts the new version. Open terminals close. If the new version does not answer, the old version and that copy come back by themselves. The last three copies are in `backups` in the install folder, `~/.local/share/dispatch-server` unless you chose another with `--dir`.
+- **Which versions:** **Stable** gives finished releases, **Preview** every change that passed its checks. Devices you update from here follow this choice.
+- **Trust:** every release is signed. A device refuses one that is not signed with the key built into it.
+- **Different versions** cannot share chats until both are updated, but asking for the update still works.
+
+A server that runs from a checkout or an image you build, such as the container above, is not changed by dispatch. Finish active work, stop it, rebuild and start it with the same data directory and address.
 
 Connections made before profiles could be kept on any device do not carry over. Connect those devices again.
 

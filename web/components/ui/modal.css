@@ -7,4 +7,4 @@
 .modal>header h2 { margin:0; font-size:var(--text-heading); font-weight:600; }
 .modal>p { margin:-8px 0 0; color:var(--muted-foreground); }
 .modal-body { min-height:0; overflow:auto; display:flex; flex-direction:column; gap:14px; }
-.modal>footer { display:flex; justify-content:flex-end; gap:8px; }
+.modal>footer { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }

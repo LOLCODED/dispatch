@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const root = fileURLToPath(new URL('../', import.meta.url));
+// Without links, because an installed copy is opened through one that later points at a newer version.
+export const root = join(realpathSync(fileURLToPath(new URL('../', import.meta.url))), '/');
 
 // Pin UI bytes to this server process. Rebuilding a checkout cannot replace
 // its HTML underneath an open browser or remove the JS that HTML references.

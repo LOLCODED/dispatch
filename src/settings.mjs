@@ -1,6 +1,8 @@
 import { queueSetting, ticketSources } from './ticket-sources.mjs';
 import { savedPolicies } from './director.mjs';
 import { InputError } from './engine.mjs';
+import { channelOf } from './updates/device-updates.mjs';
+import { channels } from './updates/releases.mjs';
 import { ThisDevice } from './devices/this-device.mjs';
 import { accessModes } from './access.mjs';
 import { branchModes } from './branch.mjs';
@@ -80,6 +82,7 @@ export class SettingsRegistry {
     return [
       { key: 'devices.runs', ...enumOf(['off', ...accessModes]), description: 'Run chats that your other devices send here: off, or on with at most this access. Off until you turn it on.', get: () => device.runs, set: value => device.update({ runs: value }) },
       { key: 'devices.name', ...text, description: 'What this device is called on your other devices.', get: () => device.name, set: value => device.update({ name: short(value) }) },
+      { key: 'devices.channel', ...enumOf(channels), description: 'Which new versions this device is offered: stable for finished releases, preview for every change that passed its checks. Devices you update from here follow it.', get: () => channelOf(device), set: value => device.update({ channel: value }) },
       { key: 'devices.account', ...text, description: 'Whose provider accounts this device uses, such as personal. Shown wherever you choose where a chat runs.', get: () => device.account, set: value => device.update({ account: short(value) }) },
     ];
   }

@@ -20,7 +20,7 @@ const accessNames = { run: 'runs chats here', manage: 'manages this device' };
 
 function start(values, dataDir) {
   const origin = hostOrigin(values.origin).origin;
-  const resources = join(root, '.dispatch-build/target/release');
+  const resources = ['dist/linux', '.dispatch-build/target/release'].map(folder => join(root, folder)).find(folder => existsSync(join(folder, 'dispatch-terminal'))) ?? '';
   if (!existsSync(join(resources, 'dispatch-terminal')) || !existsSync(join(root, 'dist/client/index.html')))
     throw new Error('Run npm run host:build before starting the host.');
   console.log(`Private HTTPS origin: ${origin}\nForward this origin to the loopback listener. No network routes are enabled automatically.\nThen run npm run host -- pair in another terminal, and open its link.`);

@@ -4,6 +4,8 @@ import { AgentSetup, ConnectionSetup } from '@/components/devices/AgentSetup';
 import { ConnectDevice } from '@/components/devices/ConnectDevice';
 import { DeviceIcon } from '@/components/devices/DeviceIcon';
 import { SharedDevice } from '@/components/devices/SharedDevice';
+import { UpdateBanner } from '@/components/updates/UpdateBanner';
+import { VersionChip, VersionChoice } from '@/components/updates/Versions';
 import { IconButton } from '@/components/IconButton';
 import { SettingsLayout } from '@/components/SettingsLayout';
 import { Button } from '@/components/ui/button';
@@ -26,13 +28,13 @@ function RemoveDevice({ device, onClose }) {
   </Modal>;
 }
 
-const status = device => device.revoked ? ['problem', 'It removed this computer. Disconnect it, then connect again.'] : device.online ? ['online', 'Online'] : ['offline', lastSeen(device.seen)];
+const status = device => device.revoked ? ['problem', 'It removed this computer. Disconnect it, then connect again.'] : device.behind ? ['problem', device.problem] : device.online ? ['online', 'Online'] : ['offline', lastSeen(device.seen)];
 const runsText = device => !device.access.includes('run') || device.runs === 'off' ? 'No' : `Yes, ${{ worktrees: 'in separate worktrees', home: 'in its home folder', full: 'with full access' }[device.runs]}`;
 
 function ConnectedDevice({ device }) {
   const [removing, remove] = useState(false), { error, perform } = useAction(), [state, text] = status(device);
   return <section className="device-card" aria-label={device.name}>
-    <header><DeviceIcon device={device}/><div><h2>{device.name}</h2><small>{hostOf(device.origin)} · <span className="device-status" data-state={state} role="status">{text}</span></small></div>
+    <header><DeviceIcon device={device}/><div><h2>{device.name}</h2><small>{hostOf(device.origin)} · <span className="device-status" data-state={state} role="status">{text}</span></small></div><VersionChip origin={device.origin}/>
       <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Options for ${device.name}`} title="Options"><Ellipsis aria-hidden="true"/></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
         {device.access.includes('manage') && <DropdownMenuItem onSelect={() => perform(() => openScreen(device))}><ExternalLink aria-hidden="true"/>Open its own screen</DropdownMenuItem>}
         <DropdownMenuItem onSelect={() => remove(true)}><Trash2 aria-hidden="true"/>Disconnect</DropdownMenuItem></DropdownMenuContent></DropdownMenu></header>
@@ -59,7 +61,7 @@ function EditSelf({ self, onClose }) {
 
 function ThisDevice({ self, away }) {
   const [editing, edit] = useState(false), about = [!away && 'This computer', self.account && `${self.account} accounts`, self.staysOn ? 'Stays on' : 'Its chats stop when you turn it off'].filter(Boolean).join(' · ');
-  return <section className="device-card" aria-label="This device"><header><DeviceIcon device={self}/><div><h2>{self.name}</h2><small>{about}</small></div><IconButton label="Name and accounts" icon={Pencil} size="icon-sm" onClick={() => edit(true)}/></header>
+  return <section className="device-card" aria-label="This device"><header><DeviceIcon device={self}/><div><h2>{self.name}</h2><small>{about}</small></div><VersionChip origin={null}/><IconButton label="Name and accounts" icon={Pencil} size="icon-sm" onClick={() => edit(true)}/></header>
     <AgentSetup place={self.name}/><ConnectionSetup place={self.name}/><SharedDevice/>{editing && <EditSelf self={self} onClose={() => edit(false)}/>}</section>;
 }
 
@@ -67,8 +69,10 @@ export function Devices() {
   const { self, servers, server } = useDevices(), [connecting, connect] = useState(false);
   return <SettingsLayout title="Devices" description={deviceMeaning} actions={!server && <Button size="sm" onClick={() => connect(true)}><Plus aria-hidden="true"/>Connect a device</Button>}>
     {server && <Notice kind="note" title={`You are on ${self.name}’s own screen.`}>Everything here belongs to {self.name}, not to the computer in front of you.</Notice>}
+    <UpdateBanner/>
     <ThisDevice self={self} away={Boolean(server)}/>
     {servers.map(device => <ConnectedDevice key={device.origin} device={device}/>)}
+    <VersionChoice/>
     {connecting && <ConnectDevice onClose={() => connect(false)}/>}
   </SettingsLayout>;
 }

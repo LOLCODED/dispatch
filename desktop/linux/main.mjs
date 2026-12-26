@@ -1,18 +1,20 @@
 import { app, dialog, ipcMain, Menu, Notification, shell } from 'electron';
-import { mkdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { panelAction } from './panel-actions.mjs';
 import { discard, otherProfile, outcome, removalReport, restoreStaged, retire } from './profile-removal.mjs';
 import { appProfiles } from '../../src/devices/app-profiles.mjs';
 import { LocalServices } from '../../src/devices/local-services.mjs';
-import { ThisDevice } from '../../src/devices/this-device.mjs';
+import { ThisDevice, writePrivate } from '../../src/devices/this-device.mjs';
+import { processStarted } from '../../src/process-identity.mjs';
+import { Installation } from '../../src/updates/installation.mjs';
 import { addProfile, dataRoot, deviceScreen, dropProfile, forgetScreen, freeName, localProfiles, primaryId, profileDirectory, readCatalog, saveCatalog, selectedProfile } from './profiles.mjs';
 import { sameOrigin } from './navigation.mjs';
 import { connectService, quitServices, quitWarning, runningEndpoint } from './service.mjs';
 import { DesktopTray } from './tray.mjs';
 import { profileSession, WorkspaceWindow } from './workspace-window.mjs';
 
-const root = resolve(import.meta.dirname, '../..'), resources = join(root, 'dist/linux'), data = dataRoot();
+const root = realpathSync(resolve(import.meta.dirname, '../..')), resources = join(root, 'dist/linux'), data = dataRoot();
 
 class Desktop {
   resources = resources;
@@ -66,7 +68,15 @@ class Desktop {
     if (this.quitting) return;
     const target = window && this.windows.has(window) ? window : this.addWindow(place);
     target.show(profile, origin, address);
+    this.sayOpen();
     this.remember(profile);
+  }
+
+  // After an update, the launcher looks here to see that the new version opened its window.
+  sayOpen() {
+    if (this.saidOpen) return;
+    this.saidOpen = true;
+    writePrivate(join(data, 'app.json'), { pid: process.pid, started: processStarted(process.pid), build: Installation.of(root) ? Number(basename(root)) : null });
   }
 
   openFromMenu(profile) { this.open(profile, this.recent()).catch(error => this.fail(error)); }

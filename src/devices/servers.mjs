@@ -88,8 +88,9 @@ export class Servers {
     const { origin } = server, before = this.known.get(origin), made = this.made?.ids(origin);
     try {
       const answer = await this.remote(server).call('hello', { made });
-      if (answer.version !== syncVersion) throw new InputError('It runs a different version of dispatch. Update both.', 409);
-      this.known.set(origin, { ...answer, online: true, seen: Date.now(), problem: null });
+      await this.deliverUpdate(server, answer);
+      if (answer.version !== syncVersion) { this.known.set(origin, { ...before, update: answer.update, me: answer.me, online: false, behind: true, seen: Date.now(), problem: 'It runs a different version of dispatch. Update both.' }); return; }
+      this.known.set(origin, { ...answer, behind: false, online: true, seen: Date.now(), problem: null });
       this.rememberServer(origin, answer);
       this.made?.learn(origin, made, answer.made);
       if (!answer.me.access.includes('run')) return;
@@ -101,14 +102,23 @@ export class Servers {
     }
   }
 
+  callUpdate(origin, input) { return this.remote(this.find(origin)).call('update', input); }
+  // An update asked for while that device was off. It is sent as soon as it answers again.
+  wantUpdate(origin, update) { this.save(this.list().map(item => { if (item.origin !== origin) return item; const { update: _, ...rest } = item; return update ? { ...rest, update } : rest; })); }
+  async deliverUpdate({ origin, update }, answer) {
+    if (!update || !answer.update) return;
+    this.wantUpdate(origin, null);
+    await this.callUpdate(origin, { action: 'start', ...update }).catch(error => console.error('Update of a device:', error.message));
+  }
+
   // A restart or a moment of bad network is not a device that is off, so what it offers stays in place for a while.
   mayBeBack(before, error) { return Boolean(before?.online) && error.status === 502 && Date.now() - before.seen < this.everyMs * missesAllowed; }
   // Until it was asked once, a device that worked before counts as there.
   isOnline(origin) { return this.known.get(origin)?.online ?? Boolean(this.find(origin)?.last); }
 
   // What was last known, so a server that is off is still named and offered after a restart here.
-  rememberServer(origin, { me, server: { name, runs, account, providers, connections, staysOn }, profiles }) {
-    const last = { access: me.access, runs, account, providers, connections, staysOn, profiles }, saved = this.find(origin);
+  rememberServer(origin, { me, update, server: { name, runs, account, providers, connections, staysOn }, profiles }) {
+    const last = { access: me.access, runs, account, providers, connections, staysOn, profiles, ...(update?.managed && { version: { managed: true, build: update.build, name: update.name } }) }, saved = this.find(origin);
     if (saved && (saved.server !== name || JSON.stringify(saved.last) !== JSON.stringify(last))) this.save(this.list().map(item => item.origin === origin ? { ...item, server: name, last } : item));
   }
 
@@ -256,10 +266,10 @@ export class Servers {
 
   overview() {
     const here = appProfiles(this.engine.dataDir);
-    return this.list().map(({ origin, last }) => {
-      const { online = this.isOnline(origin), seen = null, problem = null, revoked = false, me, server = {}, asks = [], profiles = last?.profiles ?? [] } = this.known.get(origin) ?? {};
+    return this.list().map(({ origin, last, update: wanted }) => {
+      const { online = this.isOnline(origin), seen = null, problem = null, revoked = false, me, server = {}, asks = [], update = last?.version ?? null, behind = false, profiles = last?.profiles ?? [] } = this.known.get(origin) ?? {};
       const opened = new Set(here.filter(profile => profile.keptOn === origin).map(profile => profile.remote));
-      return { origin, online, seen: online ? null : seen, problem, revoked, access: [], runs: 'off', ...last, ...(me && { access: me.access }), asks, ...server, name: this.nameOf(origin), profiles: profiles.map(profile => ({ ...profile, open: opened.has(profile.id) })) };
+      return { origin, online, seen: online ? null : seen, problem, revoked, access: [], runs: 'off', ...last, ...(me && { access: me.access }), asks, update, behind, updateLater: Boolean(wanted), ...server, name: this.nameOf(origin), profiles: profiles.map(profile => ({ ...profile, open: opened.has(profile.id) })) };
     });
   }
 }

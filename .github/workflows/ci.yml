@@ -57,3 +57,45 @@ jobs:
       # Ubuntu blocks the user namespaces Electron's sandbox needs.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: xvfb-run --auto-servernum npm run desktop:smoke
+
+  # Installs, updates and goes back with real packages, before anyone is offered them.
+  updates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run desktop:build && npm run release:terminal
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: xvfb-run --auto-servernum npm run release:smoke
+
+  # What installed copies set to Preview update to.
+  preview:
+    needs: [validate, browser, linux-app, updates]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: preview
+    env:
+      RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Say so when there is no key yet
+        if: env.RELEASE_KEY == ''
+        run: echo "::notice::RELEASE_KEY is not set, so no preview was published. Run npm run release:key."
+      - if: env.RELEASE_KEY != ''
+        run: npm ci && npm run desktop:build && npm run release:terminal && npm run release:build -- preview && node scripts/release/publish.mjs

@@ -13,6 +13,7 @@ const setup = ['mkdir -p ~/.cache', 'ln -sfn /ms-playwright ~/.cache/ms-playwrig
 const jobs = {
   validate: 'npm run check && npm run test:unit',
   'linux-app': 'xvfb-run --auto-servernum npm run desktop:smoke',
+  updates: 'npm run release:terminal && xvfb-run --auto-servernum npm run release:smoke',
   ...Object.fromEntries(Array.from({ length: parts }, (_, index) => [`browser-${index + 1}`, `npm run e2e -- --shard=${index + 1}/${parts} --output=test-results/${index + 1} --max-failures=5`])),
 };
 

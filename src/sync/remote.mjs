@@ -23,7 +23,7 @@ export class SyncRemote {
     } catch (error) { throw this.unreachable(error); }
     return this.read(response);
   }
-  unreachable(error) { return Object.assign(new InputError(`Could not reach ${new URL(this.origin).host}. Check the address and your network.`, 502), { unsent: neverConnected.has(error?.cause?.code) }); }
+  unreachable(error) { return Object.assign(new InputError(`Could not reach ${new URL(this.origin).host}. Check the address and your network.`, 502), { unreachable: true, unsent: neverConnected.has(error?.cause?.code) }); }
   async read(response) {
     const result = await response.json().catch(() => null);
     if (response.ok && result) return result;

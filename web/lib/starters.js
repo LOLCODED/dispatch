@@ -14,7 +14,7 @@ export const startersElsewhere = (servers, own) => servers.filter(server => !ser
   .filter(({ id, starter }) => starter && !own.some(item => item.id === id)).map(({ id, starter }) => ({ id, label: starter, server })));
 
 // The message waits in the box. A draft that was already there stays above it.
-export function draftChat({ project, prompt }) {
+export function draftChat({ project = null, prompt }) {
   savePreference('desk.draft', [preference('desk.draft').trimEnd(), prompt].filter(Boolean).join('\n\n'));
-  newChat({ automatic: true, projectIds: [project.id] });
+  newChat(project && { automatic: true, projectIds: [project.id] });
 }

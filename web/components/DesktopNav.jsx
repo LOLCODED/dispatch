@@ -9,6 +9,7 @@ import { extensionPath } from './ExtensionFrame';
 import { ListControls, Pager, useListControls, usePage } from './ListControls';
 import { ChatList } from './chats/ChatList';
 import { StarterDialog } from './starters/StarterDialog';
+import { UpdateNotice } from './updates/UpdateNotice';
 import { ProjectDialog } from './chats/ProjectDialog';
 import { newChat, useChats } from '@/lib/chat-list';
 import { boardView } from '@/lib/board.mjs';
@@ -154,6 +155,7 @@ export function DesktopNav({ path }) {
     <StarterDialog/>
     <nav className="rail-foot" aria-label="Settings and plugins">
       {collapsed && <Button variant="ghost" className="rail-expand" aria-label="Expand sidebar" title="Expand sidebar" onClick={() => fold(false)}><PanelLeftOpen size={18}/></Button>}
+      <UpdateNotice/>
       {plugins.map(view => item([extensionPath(view), view.title, Puzzle]))}
       {item(['/setup', 'Settings', Settings])}
       <ProfileControl hosted={state.hosted}/>

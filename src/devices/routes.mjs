@@ -5,6 +5,7 @@ import { freePort, nearbyDevices, ownAddress, tailscaleStatus } from './network.
 import { nameProfile, openProfile } from './opening.mjs';
 import { connectionSwitches } from '../connectors/setup.mjs';
 import { contentsOf, removalReport } from './removal.mjs';
+import { updateHere } from '../updates/device-updates.mjs';
 
 const manageActions = new Set(['pair', 'devices', 'requests', 'approve', 'decline', 'revoke', 'rename', 'access']);
 
@@ -68,7 +69,16 @@ async function keepOn({ sync, servers }, { keepOn: origin }) {
   return sync.moveTo(server);
 }
 
+// One device or several, this one included. Each of the others is asked to update itself; no code goes from here to there.
+function update({ updates, everywhere }, { action, origins, origin, self, now }) {
+  if (action === 'start') { everywhere.start({ origins, self: self === true, now: now === true })?.catch(error => console.error('Updating devices:', error)); return everywhere.status(); }
+  if (action === 'cancel') return everywhere.cancel({ origin });
+  if (action === 'dismiss') return everywhere.dismiss();
+  return updateHere(updates, { action });
+}
+
 const actions = {
+  update,
   manage, diff: ({ servers }, input) => servers.diff(input), repository: ({ copies }, input) => copies.add(input), connection: setConnection, share: ({ link }, input) => link.call('share', { on: input.on === true, address: input.address }), nearby: lookAround, profile: keepOn, open: openProfile, name: nameProfile, made: ({ servers }, input) => servers.made.act(input),
   join: ({ joining }, input) => joining.join(input), joining: ({ joining }) => joining.cancel(), forget: ({ servers }, { origin }) => servers.forget(origin), screen: screenAddress,
 };
@@ -87,9 +97,9 @@ export async function devicesRoute(devices, req, path, readBody, limit) {
   if (chat) return [201, await devices.servers.submit(input)];
 }
 
-function selfView({ device, network, live }, kept, problem, repositories) {
+function selfView({ device, network, live, updates }, kept, problem, repositories) {
   const command = network.suggested && `tailscale serve --bg http://127.0.0.1:${device.port}`;
-  return { name: device.name, account: device.account, staysOn: device.staysOn, runs: device.runs, repositories, connections: connectionSwitches(live.connectors), reach: device.reachable ? 'on' : command ? 'ready' : 'off', address: device.address, suggested: network.suggested ?? null, command: command ?? null, problem, profiles: kept.map(({ id, name, detail }) => ({ id, name, detail })) };
+  return { name: device.name, update: updates.status(), account: device.account, staysOn: device.staysOn, runs: device.runs, repositories, connections: connectionSwitches(live.connectors), reach: device.reachable ? 'on' : command ? 'ready' : 'off', address: device.address, suggested: network.suggested ?? null, command: command ?? null, problem, profiles: kept.map(({ id, name, detail }) => ({ id, name, detail })) };
 }
 
 function currentView(devices, profile, openOn) {
@@ -101,7 +111,7 @@ function currentView(devices, profile, openOn) {
 export async function overview(devices, { away = false } = {}) {
   const { servers, joining, sync, device, link, network } = devices, { asks, openOn, problem } = await link.status(), profiles = appProfiles(sync.engine.dataDir), repositories = await sync.remotesByProject();
   return {
-    self: selfView(devices, profiles.filter(profile => !profile.keptOn), problem, repositories), copies: devices.copies.list(), nearby: network.nearby, asks, servers: servers.overview(), made: servers.made.list(), chats: servers.chats(), joining: joining.status().joining,
+    self: selfView(devices, profiles.filter(profile => !profile.keptOn), problem, repositories), copies: devices.copies.list(), nearby: network.nearby, asks, updating: devices.everywhere.status(), servers: servers.overview(), made: servers.made.list(), chats: servers.chats(), joining: joining.status().joining,
     profiles: profiles.map(profile => profile.current ? currentView(devices, profile, openOn) : profile), ...(away && { server: { name: device.name, origin: device.address } }),
   };
 }

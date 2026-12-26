@@ -56,9 +56,9 @@ function awayRepositories({ repositories = [] }, made, self, usable) {
 export const awayItem = (away, id) => away.find(item => item.id === id || item.made === id);
 
 export function useDevices() {
-  const { state } = useWorkspace(), { self = {}, nearby = [], servers = [], chats = [], copies = [], made = [], profiles = [], joining = null, server = null, asks = [] } = state.devices ?? {};
+  const { state } = useWorkspace(), { self = {}, nearby = [], servers = [], chats = [], copies = [], made = [], profiles = [], joining = null, server = null, asks = [], updating = [] } = state.devices ?? {};
   const shared = state.shared ?? {}, usable = servers.filter(runsChats);
-  return { self, nearby, servers, chats, copies, made, profiles, joining, server, asks, shared, usable, away: awayRepositories(shared, made, self, usable) };
+  return { self, nearby, servers, chats, copies, made, profiles, joining, server, asks, updating, shared, usable, away: awayRepositories(shared, made, self, usable) };
 }
 
 // A device that already delivers each of these repositories through a working connection does not need another one for that.

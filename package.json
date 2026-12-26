@@ -36,6 +36,10 @@
     "desktop": "npm run desktop:build && node desktop/build.mjs --open",
     "desktop:launcher": "node desktop/build.mjs --launcher",
     "terminal:test": "cargo test --locked --manifest-path desktop/terminal/Cargo.toml --target-dir .dispatch-build/target",
+    "release:key": "node scripts/release/new-key.mjs",
+    "release:terminal": "rustup target add x86_64-unknown-linux-musl && cargo build --locked --release --target x86_64-unknown-linux-musl --manifest-path desktop/terminal/Cargo.toml --target-dir .dispatch-build/target",
+    "release:build": "node scripts/release/build.mjs",
+    "release:smoke": "node scripts/release/smoke.mjs",
     "desktop:smoke": "node desktop/linux/smoke.mjs",
     "desktop:test": "node --test tests/desktop.test.mjs tests/desktop-workspaces.test.mjs && node desktop/terminal-smoke.mjs && vite build --ssr ../desktop/view-smoke.jsx --outDir ../.dispatch-build/views && node .dispatch-build/views/view-smoke.js"
   },
