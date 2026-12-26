@@ -93,7 +93,7 @@ test('A widget is moved and resized from the keyboard, resized by its corner and
   await widget(page, 'My sprint').getByRole('button', { name: 'Remove' }).click();
   await page.screenshot({ path: testInfo.outputPath('remove.png') });
   await page.getByRole('dialog', { name: 'Remove My sprint?' }).getByRole('button', { name: 'Cancel' }).click();
-  await expect(widget(page, 'My sprint')).toBeVisible();
+  await expect(widget(page, 'My sprint').getByRole('button', { name: 'Remove' })).toBeFocused();
   await widget(page, 'My sprint').focus();
   await page.keyboard.press('Delete');
   await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();

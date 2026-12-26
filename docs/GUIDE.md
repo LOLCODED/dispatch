@@ -12,7 +12,7 @@ Everything dispatch does, in the order you meet it. For what is live-verified ve
 
 ## Run a task
 
-Paste a ticket or describe the change and press **dispatch** (or **Ctrl/⌘ + Enter**). **Save for later** stores it locally without provider usage; saved tasks appear under **Todo** and start from the state dot.
+Paste a ticket or describe the change and press **dispatch** (or **Enter**; **Shift+Enter** starts a new line). **Save for later** stores it locally without provider usage; saved tasks appear under **Todo** and start from the state dot.
 
 - **Repository:** there is no picker. dispatch routes each ticket and shows where it will run in a chip under the composer, labelled sure, likely, learned or unsure, with the reason. It tries, in order:
   1. A saved repository named in the ticket (by name, folder name or path).
@@ -25,6 +25,7 @@ Paste a ticket or describe the change and press **dispatch** (or **Ctrl/⌘ + En
 - **Questions:** appear in chat with two or three options and a typed answer. Answering resumes the same session and reruns the checks, except checks that already passed on the identical tree, which are reused.
 - **Questions only:** a ticket that just asks something gets an answer without edits, checks or a commit. A follow-up in the same session can then make the change.
 - **Interrupt:** send new instructions while the agent works; the turn stops and continues in the same session.
+- **Pause:** press **Escape** or the pause button while the agent works. The turn stops and keeps its session. **Continue** picks it up again, or say what to do instead.
 
 **From a terminal.** `dispatch add "instructions"` saves a task to **Todo** in a running dispatch (text from arguments or stdin; `--answer` for a question, `--repo <name|path>` to choose the repository, `--repo api,web` for several with the first as primary, `--repo all` to let the agent decide; otherwise the one containing the current folder or the one the text names). `dispatch tasks` lists saved tasks. `dispatch repo add <folder>` saves a repository with the settings the connect form suggests; `--name`, `--base`, `--check`, `--setup`, `--text-only`, `--instruction`, `--browser`/`--no-browser` and `--review` override them, and `--link <repo>` links it to a saved repository. An already saved folder keeps its settings and is only linked. `dispatch repo list` shows saved repositories and their links. `npm link` in the checkout puts `dispatch` on your PATH; `DISPATCH_URL` points it at another port. Nothing starts until you press Start.
 
@@ -52,7 +53,7 @@ Use `scope: "change"` for newly changed behavior. The report shows expected and 
 
 If Claude Code or Codex stops an implementation turn at its usage limit, the run shows **Retry** and any compatible enabled alternatives. You can leave it waiting and return later. Choosing another provider starts its CLI in the same worktree with the original task, the latest follow-up, recent written replies and a diff summary. A retry uses the original provider's native session when it is available. The follow-up runs the repository's required checks on the resulting candidate before handoff.
 
-The follow-up box suggests a reply from the run state (take the recommended option, fix the failing check, continue); **Tab** accepts it. Press **/** to focus the task and **Escape** to close a drawer or preview. Every shortcut has a visible control.
+The follow-up box suggests a reply from the run state (take the recommended option, fix the failing check, continue); **Tab** accepts it. Press **/** to focus the task and **Escape** to close a drawer or preview, or to pause the agent when nothing is open. Every shortcut has a visible control.
 
 ## Checks
 

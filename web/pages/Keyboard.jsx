@@ -9,7 +9,8 @@ import { shortcutLabel, usePreferences } from '@/lib/preferences';
 import { isMac } from '@/lib/shell.mjs';
 
 const fixed = [
-  ['Escape', 'Leave full screen, close the drawer or a preview'],
+  ['Escape', 'Leave full screen, close the drawer or a preview, or else pause the agent'],
+  ['Shift+Enter', 'Start a new line'],
   ['Tab', 'Accept the suggested reply'],
   ['←  →', 'Step through the timeline or previews'],
 ];

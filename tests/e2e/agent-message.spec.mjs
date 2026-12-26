@@ -91,7 +91,7 @@ for (const [size, answer] of [['short', 'The form works.'], ['long', long]]) tes
   await expect(main(page)).not.toContainText(/read.only/i);
   await page.getByPlaceholder('Reply to dispatch…').fill('And the reason field?');
   await watchPage(page);
-  await page.getByPlaceholder('Reply to dispatch…').press('ControlOrMeta+Enter');
+  await page.getByPlaceholder('Reply to dispatch…').press('Enter');
   await expect(page).toHaveURL(new RegExp(replied));
   await expect(main(page).locator('.operator')).toHaveCount(2);
   await page.waitForTimeout(120);

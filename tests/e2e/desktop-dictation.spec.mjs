@@ -79,7 +79,7 @@ for (const { name, path, field, submit } of surfaces) {
     await start.click();
     await expect(send).toBeDisabled();
     await draft.fill('Edited draft');
-    await draft.press(name === 'Home' ? 'Enter' : 'Control+Enter');
+    await draft.press('Enter');
     await stop.click();
     await expect(draft).toHaveValue('Edited draft new words');
     await expect(send).toBeEnabled();

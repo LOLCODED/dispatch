@@ -24,6 +24,7 @@ import { prefersReducedMotion } from '@/lib/motion';
 import { agentName } from '@/lib/providers.mjs';
 import { AgentText } from '@/components/AgentText';
 import { HandoffOutcome, LandingTurn, useTaskEntry } from '@/components/run/ChatHandoff';
+import { pausedByOwner } from '@/lib/pause.mjs';
 import { plainMessage } from '../../../src/agent-message.mjs';
 import { actionRequest } from '../../../src/network-ask.mjs';
 
@@ -91,7 +92,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const asking = asksQuestion(run, request, question);
   const showComposer = !run.supersededBy && !request && !asking && Boolean(!done || run.sessionId || draft.trim());
   const { state } = useWorkspace(), entry = useTaskEntry(run.id), landing = entry?.landing;
-  const paused = Boolean(state.desktop) && pausedByRestart(run);
+  const pausedHere = pausedByOwner(run, entry), paused = pausedHere || Boolean(state.desktop) && pausedByRestart(run);
   const summary = Boolean(state.desktop && !paused && !decisionElsewhere && entry?.latest.id === run.id &&
     (request || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
@@ -115,7 +116,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
     <AnimatePresence>{!scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
     {(run.supersededBy || showComposer) && <div className="run-dock" inert={Boolean(opened)}>
       {run.supersededBy && <Button variant="outline" asChild><Link href={`/runs/${run.supersededBy}`}>Back to the chat<ArrowUpRight aria-hidden="true"/></Link></Button>}
-      {paused && <PausedBar run={run}/>}
+      {paused && <PausedBar run={run} itemKey={pausedHere ? entry.key : undefined}/>}
       {showComposer && <RunComposer paused={paused} onContinue={onContinue} key={run.id} run={run} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} onUpdate={onUpdate}/>}
     </div>}
   </div></OpenFileContext>;

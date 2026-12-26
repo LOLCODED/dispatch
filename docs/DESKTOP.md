@@ -23,6 +23,7 @@ Install dependencies, then run `npm run desktop`. It needs Cargo and downloads E
 - Closing the last window keeps dispatch in the tray, with its terminals and agents running. Click the tray icon or start dispatch again to bring it back. The icon shows when a chat needs you, and a notification names it.
 - **Ctrl+Shift+Q** or **Quit dispatch** in the tray menu stops the local services, and asks first if work is running. **Ctrl+Shift+N** opens a window and **Ctrl+Shift+W** closes one. **Ctrl+Shift+T** starts a terminal tab.
 - In a terminal, plain Ctrl shortcuts go to the shell. Use **Ctrl+Shift+C** and **Ctrl+Shift+V** to copy and paste.
+- Right-click for Cut, Copy, Paste and Select all, spelling suggestions, and copying a link or an image. In a terminal it offers Copy and Paste.
 - Data is in `~/.local/share/dispatch-desktop`, separate from an installed release. If the service does not start, read `service.log` there.
 - Dictation is macOS only. Without a system tray, start dispatch again to reopen a closed window.
 - Electron keeps its sandbox on. Distributions that block unprivileged user namespaces, such as recent Ubuntu, need an AppArmor profile that allows them for the Electron binary.

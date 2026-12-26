@@ -8,7 +8,9 @@ import { TrackerOffers } from '@/components/run/TrackerOffer';
 import { LinkOffer } from '@/components/run/LinkOffer';
 import { usePreferences } from '@/lib/preferences';
 import { RiskDecision } from '@/components/run/RiskDecision';
+import { useTaskEntry } from '@/components/run/ChatHandoff';
 import { currentChecks } from '@/lib/checks.mjs';
+import { pausedByOwner } from '@/lib/pause.mjs';
 
 const isAnswer = run => run.kind === 'answer' || run.answered === true;
 const inPlace = run => run.project?.git === false;
@@ -122,7 +124,7 @@ function FinishAsIs({ run, onUpdate }) {
 }
 
 export function Verdict({ run, onUpdate }) {
-  const verdict = handingOff[run.handingOff] ?? verdicts[run.status]?.(run);
+  const paused = pausedByOwner(run, useTaskEntry(run.id)), verdict = paused ? 'Paused' : handingOff[run.handingOff] ?? verdicts[run.status]?.(run);
   if (!verdict) return null;
   const list = warnings(run), base = baseLine(run), changed = run.changedPaths?.length ?? run.blockedTree?.files ?? 0, tone = run.handingOff ? 'active' : tones[run.status] ?? 'muted';
   return <section className={`verdict tone-${tone}`} aria-label="Verdict">

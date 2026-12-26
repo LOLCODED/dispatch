@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { comboOf, conflictOf, formatCombo, keybindDefaults, matches, readKeybinds, tileIndex, usesCommandModifier } from '../web/lib/keybinds.mjs';
+import { comboOf, conflictOf, formatCombo, keybindDefaults, matches, readKeybinds, submitOnShortcut, tileIndex, usesCommandModifier } from '../web/lib/keybinds.mjs';
 
 const press = (code, key, modifiers = {}) => ({ code, key, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...modifiers });
 
@@ -38,6 +38,23 @@ test('reads saved bindings over defaults and migrates the old full screen letter
   assert.equal(readKeybinds(null, 'g').fullScreen, 'Alt+G');
   assert.equal(readKeybinds({ fullScreen: 'Alt+K' }, 'g').fullScreen, 'Alt+K');
   assert.deepEqual(readKeybinds({ unknown: 'X', send: '' }, ''), keybindDefaults);
+});
+
+test('Enter sends by default, and an old saved Ctrl+Enter default follows', () => {
+  assert.equal(readKeybinds({ fullScreen: 'Alt+K', send: 'Mod+Enter' }, '').send, 'Enter');
+  assert.equal(readKeybinds({ send: 'Ctrl+Enter' }, '').send, 'Ctrl+Enter');
+});
+
+test('Enter submits once, while Shift+Enter, a held key and an unfinished composition do not', () => {
+  const type = (modifiers = {}) => {
+    const seen = { sent: 0, prevented: 0 };
+    submitOnShortcut({ ...press('Enter', 'Enter', modifiers), preventDefault: () => seen.prevented++, currentTarget: { form: { requestSubmit: () => seen.sent++ } } }, 'Enter');
+    return seen;
+  };
+  assert.deepEqual(type(), { sent: 1, prevented: 1 });
+  assert.deepEqual(type({ shiftKey: true }), { sent: 0, prevented: 0 });
+  assert.deepEqual(type({ repeat: true }), { sent: 0, prevented: 1 });
+  assert.deepEqual(type({ nativeEvent: { isComposing: true } }), { sent: 0, prevented: 0 });
 });
 
 test('reports conflicts, command modifiers and platform labels', () => {

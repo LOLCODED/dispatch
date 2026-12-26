@@ -2,7 +2,7 @@ import { Problem } from '@/components/ui/notice';
 import { ActionPreview, previewAction } from '@/components/ActionPreview';
 import { Dictate } from '@/components/Dictate';
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, Eraser, ListChecks, ListPlus, Square } from 'lucide-react';
+import { ArrowUpRight, Eraser, ListChecks, ListPlus, Pause, Square } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { RunModel } from '@/components/run/RunModel';
 import { AccessMenu } from '@/components/AccessMenu';
@@ -18,6 +18,7 @@ import { useDevices } from '@/lib/devices';
 import { chatCommands, parseCommand } from '@/lib/commands.mjs';
 import { useWorkspace } from '@/lib/workspace';
 import { submitOnShortcut } from '@/lib/keybinds.mjs';
+import { usePause } from '@/lib/use-pause';
 import { usePreferences } from '@/lib/preferences';
 import { AttachButton, AttachmentList, savedTaskImages, useAttachments } from '@/components/work/Attachments';
 
@@ -77,7 +78,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
   const [forget, setForget] = useState(null), [savedTask, setSavedTask] = useState('');
   const devices = useDevices(), [device, setDevice] = useState(''), server = devices.usable.find(item => item.origin === device);
   const { state } = useWorkspace(), { keybinds } = usePreferences(), command = question ? null : parseCommand(draft);
-  const { busy, error, setError, perform, question: choice, setQuestion } = useAction(), drop = useReferenceDrop(setDraft);
+  const { busy, error, setError, perform, question: choice, setQuestion } = useAction(), drop = useReferenceDrop(setDraft), pausing = usePause(run);
   const attachments = useAttachments(`run:${run.id}`, setError), reading = attachments.documents.reading;
   const mode = composerMode(run), locked = mode === 'handoff', canSend = mode === 'followup' || mode === 'interrupt', suggestion = mode === 'followup' && !paused && !(state.desktop && run.kind === 'answer') ? suggestedReply(run) : null;
   const movable = state.desktop && mode === 'followup' && !question;
@@ -165,11 +166,11 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
           composerRef.current?.focus();
         }}/>}
         {!command && <AttachButton attachments={attachments} disabled={busy || locked}/>}
-        <SubmitButton mode={mode} command={command} question={question} disabled={busy || dictating || locked || (command ? command.name === 'todo' && !command.text : !canSend || !draft.trim() || reading)}/>
+        {pausing.available && !draft.trim() && !attachments.any ? <IconButton type="button" variant="default" label="Pause" shortcut="Escape" icon={Pause} disabled={busy || pausing.busy} onClick={pausing.pause}/> : <SubmitButton mode={mode} command={command} question={question} disabled={busy || dictating || locked || (command ? command.name === 'todo' && !command.text : !canSend || !draft.trim() || reading)}/>}
       </div>
     </div>
     {movable && <DeviceNote value={device} projects={[run.projectId, ...(run.linked ?? []).map(member => member.projectId)]}/>}
     {savedTask && <p className="muted" role="status">Saved to Todo: {savedTask}</p>}
-    <Problem>{error}</Problem>
+    <Problem>{error || pausing.error}</Problem>
   </form></>;
 }

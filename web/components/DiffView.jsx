@@ -20,7 +20,7 @@ function referenceProps(reference, onReference, selection) {
     onDragStart: event => startDrag(event, selection.reference(reference)), onKeyDown: event => {
       if (event.key === 'Enter') { event.preventDefault(); onReference(selection.reference(reference)); }
       if (event.key === ' ') { event.preventDefault(); selection.select(reference, event.shiftKey); }
-      if (event.key === 'Escape') selection.clear();
+      if (event.key === 'Escape') { event.preventDefault(); selection.clear(); }
     } };
 }
 

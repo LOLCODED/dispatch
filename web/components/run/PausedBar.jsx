@@ -7,14 +7,15 @@ import './paused-bar.css';
 
 export const pausedByRestart = run => run.status === 'interrupted' && Boolean(run.sessionId) && !run.supersededBy;
 
-export function PausedBar({ run }) {
+export function PausedBar({ run, itemKey }) {
   const { busy, error, send } = useBoardAction();
   const resume = async () => {
-    const next = await send(`/api/runs/${run.id}/followup`, { input: 'Continue.' });
-    if (next?.id) navigate(`/runs/${next.id}`);
+    const next = itemKey ? await send(`/api/board/items/${itemKey}/resume`) : await send(`/api/runs/${run.id}/followup`, { input: 'Continue.' });
+    const id = next?.runId ?? next?.id;
+    if (id) navigate(`/runs/${id}`);
   };
   return <><div className="paused-bar" role="status">
-    <CirclePause size={18} aria-hidden="true"/><span>Paused when dispatch restarted</span>
+    <CirclePause size={18} aria-hidden="true"/><span>{itemKey ? 'Paused by you' : 'Paused when dispatch restarted'}</span>
     <Button disabled={busy} onClick={resume}><Play aria-hidden="true"/>Continue</Button>
   </div><Problem>{error}</Problem></>;
 }

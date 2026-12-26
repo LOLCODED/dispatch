@@ -101,6 +101,39 @@ test('A chat is one page: an earlier turn leads to the latest, and its sub-chats
   await expect(page).toHaveURL(/\/chat\/aa2$/);
 });
 
+test('Escape pauses a working agent, but first closes what is open, and Continue picks it up', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const working = { ...base, id: 'ac1', title: 'Set up the storage', input: 'Set up the storage.', status: 'implementing' }, calls = [];
+  const stopped = { ...working, status: 'cancelled', finishedAt: at }, next = { ...working, id: 'ac2', input: 'Continue.', previousRunId: 'ac1' };
+  let runs = [working], board = {};
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await show(page, request, [working, next]);
+  const original = await (await request.get('/api/workspace')).json();
+  await page.route('/api/workspace', route => route.fulfill({ json: { ...original, desktop: true, runs, tasks: [], board, sessions: [], workflows: [] } }));
+  await page.route('/api/runs/ac1/events', route => route.fulfill({ contentType: 'text/event-stream', body: 'retry: 250\ndata: ' + JSON.stringify(runs.at(-1)) + '\n\n' }));
+  await page.route('/api/board/items/ac1/*', route => {
+    const action = new URL(route.request().url()).pathname.split('/').at(-1);
+    calls.push(action);
+    if (action === 'pause') { runs = [stopped]; board = { folders: [], items: { ac1: { pause: { runId: 'ac1', at, stoppedTurn: true } } } }; return route.fulfill({ json: { key: 'ac1' } }); }
+    runs = [next, { ...stopped, supersededBy: 'ac2' }]; board = {};
+    return route.fulfill({ json: { key: 'ac1', runId: 'ac2' } });
+  });
+  await page.goto('/chat/ac1');
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Result', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Result', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  expect(calls).toEqual([]);
+  await page.getByLabel('Continue this ticket').press('Escape');
+  await expect(page.locator('.paused-bar')).toContainText('Paused by you');
+  await expect(page.locator('.run-state')).toContainText('Paused');
+  await expect(page.getByRole('status', { name: 'Claude Code is working' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0);
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('paused-by-you.png') });
+  await page.locator('.paused-bar').getByRole('button', { name: 'Continue' }).click();
+  await expect(page).toHaveURL(/\/chat\/ac2$/);
+  expect(calls).toEqual(['pause', 'resume']);
+});
+
 for (const [size, viewport, colorScheme] of [['wide', { width: 1200, height: 800 }, 'dark'], ['phone', { width: 390, height: 820 }, 'light']]) test(`A chat paused by a restart keeps its page and offers Continue (${size})`, { tag: '@ui' }, async ({ page, request }, testInfo) => {
   const said = 'I am moving the wall behind the plaza, which leaves room for a crowd.';
   const paused = { ...base, id: 'ab1', title: 'Redo the start', input: 'Can we redo the start?', status: 'interrupted', events: [{ id: 'e', at, kind: 'message', message: said }, { id: 'i', at, kind: 'interrupted', message: 'Paused when dispatch restarted.' }], summary: said };

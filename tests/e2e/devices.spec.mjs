@@ -554,7 +554,7 @@ for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone'
     expect(await fits(page)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`new-there-${size}.png`) });
     await composer(page).getByRole('textbox').first().fill('Make the canyon deeper');
-    await page.keyboard.press('ControlOrMeta+Enter');
+    await page.keyboard.press('Enter');
     await expect.poll(() => calls.find(([url]) => url === '/api/devices/chats')?.[1]).toMatchObject({ origin: shedOrigin, projectId: 'elsewhere:aa', input: 'Make the canyon deeper' });
   });
 

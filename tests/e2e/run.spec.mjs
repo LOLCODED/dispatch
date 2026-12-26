@@ -56,6 +56,33 @@ test('a working turn shows live progress and can be interrupted with new instruc
   expect(previous.status).toBe('cancelled'); expect(previous.handoff).toBeNull();
 });
 
+test('Escape pauses a working turn, Continue resumes its session, and Enter sends a reply', { tag: '@run' }, async ({ page, request }, testInfo) => {
+  const state = await (await request.get('/api/state')).json();
+  const first = await (await request.post('/api/runs', { data: { mode: 'live', projectId: state.projects[0].id, input: 'Wait for an interruption, then pause' } })).json();
+  await page.goto(`/runs/${first.id}`);
+  const reply = page.getByLabel('Continue this ticket'), main = page.locator('main.run-page');
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled();
+  await reply.press('Escape');
+  await expect(page.locator('.paused-bar')).toContainText('Paused by you');
+  await expect(page.getByRole('status', { name: 'Codex is working' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Paused', exact: true })).toBeVisible();
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('paused.png') });
+  expect((await exportRun(request, first.id)).handoff).toBeNull();
+  await page.locator('.paused-bar').getByRole('button', { name: 'Continue' }).click();
+  await expect(main).not.toHaveAttribute('data-run-id', first.id);
+  const resumed = await main.getAttribute('data-run-id');
+  expect((await exportRun(request, resumed)).previousRunId).toBe(first.id);
+  await expect(page.locator('.run-state')).toContainText('Ready for review');
+  await expect(page.getByRole('region', { name: 'Walkthrough', exact: true })).toBeVisible();
+  await view(page, 'Chat');
+  await reply.fill('Check this once more');
+  await reply.press('Shift+Enter');
+  await reply.pressSequentially('and say so');
+  await expect(reply).toHaveValue('Check this once more\nand say so');
+  const [sent] = await Promise.all([page.waitForRequest(sent => sent.url().endsWith('/followup')), reply.press('Enter')]);
+  expect(sent.postDataJSON().input).toBe('Check this once more\nand say so');
+});
+
 test('retains screenshots and traces from browser checks', { tag: '@run' }, async ({ page, request }) => {
   const state = await (await request.get('/api/state')).json();
   const response = await request.post('/api/runs', { data: { mode: 'live', projectId: state.projects[0].id, input: 'Watch a browser check' } }); const run = await response.json();

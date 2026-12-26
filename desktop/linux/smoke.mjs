@@ -104,6 +104,23 @@ async function terminal(page) {
   await shot(page, 'terminal');
 }
 
+// The menu itself is drawn by the system, so its items are recorded and pressed instead.
+async function rightClick(page) {
+  await app.evaluate(({ Menu, clipboard }) => {
+    clipboard.writeText('echo pasted$((40+2))');
+    globalThis.menus = []; globalThis.buildMenu = Menu.buildFromTemplate;
+    Menu.buildFromTemplate = items => { globalThis.menus.push(items); return { popup: () => {} }; };
+  });
+  const screen = page.getByRole('application', { name: 'shell terminal' });
+  await screen.click({ button: 'right' });
+  assert.deepEqual(await until(() => app.evaluate(() => globalThis.menus[0]?.map(item => item.label)), 'the right-click menu'), ['Copy', 'Paste']);
+  await app.evaluate(() => globalThis.menus[0][1].click());
+  await until(async () => (await screen.textContent()).includes('echo pasted'), 'the pasted command');
+  await page.keyboard.press('Enter');
+  await until(async () => (await screen.textContent()).includes('pasted42'), 'the pasted command to run');
+  await app.evaluate(({ Menu }) => { Menu.buildFromTemplate = globalThis.buildMenu; });
+}
+
 async function popOut(page) {
   const tab = page.locator('.session-tab button').first(), { height } = await page.evaluate(() => ({ height: innerHeight }));
   await tab.hover();
@@ -199,7 +216,7 @@ async function start() {
 
 async function smoke() {
   const first = await start();
-  for (const step of [switchProfiles, offlineDevice, deleteProfile, links, attention, terminal, popOut, closeToTray, quit]) {
+  for (const step of [switchProfiles, offlineDevice, deleteProfile, links, attention, terminal, rightClick, popOut, closeToTray, quit]) {
     const began = Date.now();
     await step(first);
     console.log(`${step.name}: ${Date.now() - began} ms`);

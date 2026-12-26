@@ -43,6 +43,8 @@ import { reviewableChange } from '../../src/run-review.mjs';
 import { lineReference } from '@/lib/diff.mjs';
 import { diffWanted, layoutPolicy, relevantTiles } from '@/lib/run-layouts.mjs';
 import { useBrowserFocus, useDecisionFocus, useDiffFocus } from '@/lib/run-layout-hooks';
+import { pausesAgent } from '@/lib/pause.mjs';
+import { usePause } from '@/lib/use-pause';
 import { hashStep } from '@/lib/timeline.mjs';
 
 export function blockedQuestion(run) {
@@ -54,10 +56,11 @@ export function blockedQuestion(run) {
 
 const editable = target => target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable]'));
 
-function useTileShortcuts(available, layout, compact, keybinds, shells) {
+function useTileShortcuts(available, layout, compact, keybinds, shells, pause) {
   const press = useEffectEvent(event => {
     if (event.defaultPrevented || event.target.closest?.('[role=dialog], [role=alertdialog]')) return;
     if (event.key === 'Escape' && layout.full && !editable(event.target)) { layout.exitFull(); return; }
+    if (pause && pausesAgent(event)) { event.preventDefault(); pause(); return; }
     const typing = editable(event.target);
     if (!compact && matches(event, keybinds.fullScreen) && (usesCommandModifier(keybinds.fullScreen) || !typing)) { event.preventDefault(); layout.toggleFull(); return; }
     const tile = available[tileIndex(event, keybinds.tileFocus)];
@@ -120,8 +123,9 @@ function RunWorkspace({ run, setRun, mode }) {
   const answerRef = useRef(null);
   const focusMode = usePreference('runs.tileFocus'), strokeMode = usePreference('runs.tileStroke'), { keybinds } = usePreferences(), fullKey = shortcutLabel(keybinds.fullScreen);
   const shells = useChatTerminal(run, layout, compact, compact && drawer);
+  const pausing = usePause(run);
   const subChats = useSubChats(run, history, layout, compact);
-  useTileShortcuts(available, layout, compact, keybinds, shells);
+  useTileShortcuts(available, layout, compact, keybinds, shells, pausing.available && !pausing.busy && !drawer && !preview ? pausing.pause : null);
   useOpenOnFinish(done, compact, reviewing || state.desktop, setDrawer);
   const request = run.interactions?.find(item => item.status === 'pending'), question = blockedQuestion(run), decision = request?.id ?? question?.question ?? null;
   const barred = policy.question === 'bar' && hasPendingDecision(run, request, question);
@@ -174,7 +178,7 @@ function RunWorkspace({ run, setRun, mode }) {
     <MissingRemotes only={[run.projectId]} placement="bar"/>
     <UsageRecovery run={run} onUpdate={setRun}/>
     {reviewing && <RunReview run={run} onChecks={available.includes('checks') ? showChecks : null} decision={Boolean(question)} onContinue={!run.supersededBy && !run.handingOff && !run.worktreeRemovedAt && run.sessionId ? continueTask : null}/>}
-    {error && <p className="error run-error" role="alert">{error}</p>}
+    {(error || pausing.error) && <p className="error run-error" role="alert">{error || pausing.error}</p>}
     {shells.error && <div className="error run-error shell-error" role="alert">{shells.error}<IconButton label="Dismiss terminal error" icon={X} onClick={shells.clear}/></div>}
     {barred && <QuestionBar run={run} request={request} question={question} onUpdate={setRun} onOpenArtifact={setPreview} answerRef={answerRef}/>}
     <div className="run-main"><div className="run-body"><TileLayout tiles={tiles} layout={layout} compact={compact} focusMode={focusMode} stroke={strokeMode === 'on'} fullKey={fullKey}/><RunDrawer open={Boolean(drawer)} focus={drawer === 'manual'} onClose={() => setDrawer(null)} run={run} elapsed={elapsed} totalElapsed={totalElapsed} durations={durations} done={done} onUpdate={setRun} timeline={hasTimeline ? timeline : null} timelineOpen={timelineOpen} onTimelineOpen={setTimelineOpen}/></div>{!compact && <TileBar tiles={tiles} available={available} layout={layout}/>}</div>

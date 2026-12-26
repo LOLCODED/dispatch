@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { logoPng } from '../desktop/linux/icon.mjs';
+import { contextMenuItems } from '../desktop/linux/context-menu.mjs';
 import { externalAddress, sameOrigin, shellShortcut, windowPlace } from '../desktop/linux/navigation.mjs';
 import { panelAction } from '../desktop/linux/panel-actions.mjs';
 import { addProfile, dataRoot, deviceScreen, dropProfile, emptyCatalog, forgetScreen, localProfiles, primaryId, profileDirectory, readCatalog, renameProfile, saveCatalog, selectedProfile, serverOrigin } from '../desktop/linux/profiles.mjs';
@@ -18,6 +19,23 @@ function folder(t) {
   t.after(() => rmSync(path, { recursive: true, force: true }));
   return path;
 }
+
+test('the right-click menu offers what works where it was opened', () => {
+  const used = [], contents = new Proxy({}, { get: (_target, name) => (...args) => used.push([name, ...args]) });
+  const menu = (params, inTerminal) => contextMenuItems(params, contents, { inTerminal, copyText: text => used.push(['link', text]) });
+  const labels = (...args) => menu(...args).map(item => item.type ?? item.label);
+  const field = { isEditable: true, selectionText: 'teh', editFlags: { canCut: true, canCopy: true, canPaste: true } };
+  assert.deepEqual(labels({ selectionText: '' }), []);
+  assert.deepEqual(labels({ selectionText: 'words' }), ['Copy']);
+  assert.deepEqual(labels(field), ['Cut', 'Copy', 'Paste', 'Select all']);
+  assert.deepEqual(labels({ ...field, misspelledWord: 'teh', dictionarySuggestions: ['the'] }).slice(0, 3), ['the', 'separator', 'Cut']);
+  assert.deepEqual(labels({ selectionText: '' }, true), ['Copy', 'Paste']);
+  assert.deepEqual(labels({ linkURL: 'javascript:alert(1)' }), []);
+  menu({ linkURL: 'https://example.test/' })[0].click();
+  menu({ mediaType: 'image', x: 3, y: 4 })[0].click();
+  menu(field).at(2).click();
+  assert.deepEqual(used, [['link', 'https://example.test/'], ['copyImageAt', 3, 4], ['paste']]);
+});
 
 test('profiles are saved privately and a damaged list is refused', t => {
   const root = folder(t), { catalog, profile } = addProfile(emptyCatalog(), { name: ' Work ' });

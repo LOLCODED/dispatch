@@ -1,4 +1,4 @@
-export const keybindDefaults = { focusComposer: '/', send: 'Mod+Enter', sendAndStay: 'Mod+Shift+Enter', fullScreen: 'Alt+F', tileFocus: 'Alt' };
+export const keybindDefaults = { focusComposer: '/', send: 'Enter', sendAndStay: 'Mod+Shift+Enter', fullScreen: 'Alt+F', tileFocus: 'Alt' };
 export const keybindActions = [
   { id: 'focusComposer', label: 'Focus the composer' },
   { id: 'send', label: 'Dispatch or send a reply' },
@@ -49,8 +49,9 @@ export function matches(event, combo) {
 }
 
 export function submitOnShortcut(event, combo) {
-  if (!matches(event, combo)) return;
-  event.preventDefault(); event.currentTarget.form.requestSubmit();
+  if (event.nativeEvent?.isComposing || !matches(event, combo)) return;
+  event.preventDefault();
+  if (!event.repeat) event.currentTarget.form.requestSubmit();
 }
 
 export function tileIndex(event, modifiers) {
@@ -64,10 +65,13 @@ export function formatCombo(combo, mac = false) {
   return combo.split('+').map(part => part === 'Mod' ? (mac ? '⌘' : 'Ctrl') : part === 'Meta' && mac ? '⌘' : part === 'Plus' ? '+' : part).join('+');
 }
 
+// Changing any shortcut saved all of them, so this is the old default. A recorded shortcut is stored as Ctrl+Enter or Meta+Enter.
+const oldSend = 'Mod+Enter';
+
 export function readKeybinds(saved, legacyFullScreenLetter) {
   const legacy = /^[a-z]$/.test(legacyFullScreenLetter ?? '') ? { fullScreen: `Alt+${legacyFullScreenLetter.toUpperCase()}` } : {};
   const stored = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
-  const valid = Object.fromEntries(Object.entries(stored).filter(([id, value]) => id in keybindDefaults && typeof value === 'string' && value.trim()));
+  const valid = Object.fromEntries(Object.entries(stored).filter(([id, value]) => id in keybindDefaults && typeof value === 'string' && value.trim() && !(id === 'send' && value === oldSend)));
   return { ...keybindDefaults, ...legacy, ...valid };
 }
 

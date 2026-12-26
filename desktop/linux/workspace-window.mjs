@@ -1,6 +1,7 @@
-import { BaseWindow, nativeTheme, session, shell, WebContentsView } from 'electron';
+import { BaseWindow, clipboard, Menu, nativeTheme, session, shell, WebContentsView } from 'electron';
 import { join } from 'node:path';
 import { appProfiles, switcherProfiles } from '../../src/devices/app-profiles.mjs';
+import { contextMenuItems } from './context-menu.mjs';
 import { externalAddress, sameOrigin, shellShortcut, windowPlace } from './navigation.mjs';
 import { askService } from './profile-removal.mjs';
 import { primaryId, profileDirectory, selectedProfile } from './profiles.mjs';
@@ -99,6 +100,7 @@ export class WorkspaceWindow {
       return { action: 'deny' };
     });
     this.shortcuts(webContents);
+    this.contextMenu(webContents);
   }
 
   shortcuts(webContents) {
@@ -109,6 +111,15 @@ export class WorkspaceWindow {
       if (action === 'close') this.window.close();
       else if (action === 'inspect') webContents.toggleDevTools();
       else this.host.shortcut(action);
+    });
+  }
+
+  contextMenu(webContents) {
+    webContents.on('context-menu', async (_event, params) => {
+      const inTerminal = await webContents.executeJavaScript("Boolean(document.activeElement?.matches('.desk-screen'))").catch(() => false);
+      if (this.window.isDestroyed() || webContents.isDestroyed()) return;
+      const items = contextMenuItems(params, webContents, { inTerminal, copyText: text => clipboard.writeText(text) });
+      if (items.length) Menu.buildFromTemplate(items).popup({ window: this.window });
     });
   }
 
@@ -125,6 +136,7 @@ export class WorkspaceWindow {
     panel.webContents.on('will-navigate', event => event.preventDefault());
     panel.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     this.shortcuts(panel.webContents);
+    this.contextMenu(panel.webContents);
     this.window.contentView.addChildView(panel);
     this.layout();
     await panel.webContents.loadFile(join(this.host.resources, 'panel.html')).catch(() => {});
