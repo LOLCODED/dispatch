@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { receivePreferences } from '@/lib/server-preferences';
+import { receivePreferences, refreshStarted } from '@/lib/server-preferences';
 import { framed, leavesFrame, pathNow, there } from '@/lib/there.mjs';
 export const terminal = new Set(['planned', 'ready', 'failed', 'cancelled', 'interrupted', 'blocked', 'budget_exceeded']);
 async function send(path, data, signal) {
@@ -53,8 +53,8 @@ export function WorkspaceProvider({ children }) {
       if (stopped || pending) return;
       pending = true;
       try {
-        const result = await api('/api/workspace', undefined, controller.signal);
-        if (!stopped) { if (!framed) receivePreferences(result.preferences); draw(result); setLoaded(true); setConnected(true); }
+        const asked = refreshStarted(), result = await api('/api/workspace', undefined, controller.signal);
+        if (!stopped) { if (!framed) receivePreferences(result.preferences, asked); draw(result); setLoaded(true); setConnected(true); }
       } catch { if (!stopped) setConnected(false); }
       finally { pending = false; if (!stopped) timer = setTimeout(refresh, document.hidden ? 10000 : 2000); }
     };
