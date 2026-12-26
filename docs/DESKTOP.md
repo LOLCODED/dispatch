@@ -175,6 +175,8 @@ A future option for process continuity is to let the existing terminal helper ow
 
 ## Workflows
 
+**Once** lists parked chats: work or reminders with one set time. Open one to change it. Pausing all workflows also holds parked work; a plan held past its time asks what to do.
+
 The previous source switches made it hard to tell how to create a workflow. Choose **+ New workflow**, pick a starter from an empty list, or start a fresh Home request with “Create a workflow to…” or `/workflow`. Both routes open the same editor. Home suggests a type and timing locally. Review the structured behavior before saving. Only read-only investigations send custom instructions to a provider.
 
 **Preview** summarizes the definition without running anything. **Save paused** creates or edits a workflow. **Resume** requires a separate confirmation. The same rule applies to `director.workflows` changes through settings. Save the definition first, then set `paused` to false on the unchanged saved definition. Global pause takes precedence.

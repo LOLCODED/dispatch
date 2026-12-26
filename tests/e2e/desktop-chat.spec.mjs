@@ -1089,12 +1089,15 @@ test('A tab pops out with its split, is changed there and comes back the same', 
   await page.screenshot({ path: test.info().outputPath('main.png') });
   await popup.locator('[data-pane-id="b"] .pane-grip').dragTo(popup.locator('[data-pane-id="a"]'), { targetPosition: { x: 8, y: 200 } });
   await expect.poll(() => saved().groups[0].tree).toMatchObject({ a: 'b', b: 'a' });
+  // A dropped pane takes the focus one frame later, which would swallow the key.
+  await popup.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   await popup.getByRole('separator', { name: 'Pane size' }).press('ArrowRight');
   await expect.poll(() => saved().groups[0].tree.ratio).toBe(55);
   await popup.getByRole('button', { name: 'New tab' }).click();
   await popup.screenshot({ path: test.info().outputPath('popped-out.png') });
   await popup.keyboard.press('Escape');
-  await Promise.all([popup.waitForEvent('close'), popup.getByRole('button', { name: 'Put back in the main window' }).click()]);
+  // The click closes its own window, so the click itself can be reported as interrupted.
+  await Promise.all([popup.waitForEvent('close'), popup.getByRole('button', { name: 'Put back in the main window' }).click().catch(error => { if (!popup.isClosed()) throw error; })]);
   await expect(tab('Checkout')).toHaveAttribute('data-active', 'true');
   await expect(screens).toHaveCount(2); await expect(screens.first()).toHaveAccessibleName('shell terminal');
   await expect(page.getByRole('separator', { name: 'Pane size' })).toHaveAttribute('aria-valuenow', '55');

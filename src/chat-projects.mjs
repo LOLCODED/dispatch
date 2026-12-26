@@ -1,4 +1,4 @@
-import { activityAt, isLanding } from './board-state.mjs';
+import { activityAt, isBack, isLanding } from './board-state.mjs';
 
 export const looseId = 'chats';
 export const repositoryGroupId = projectId => `repo:${projectId}`;
@@ -55,7 +55,7 @@ function chatRow(entry, context) {
   const repositories = names(chatRepositories(entry, context.homeProjectId), context.projects);
   return {
     key: entry.key, runId: entry.latest.id, href: `/chat/${entry.latest.id}`, title: entry.item.title ?? entry.title, repositories, home: chatHome(entry, context), pinned: Boolean(entry.item.pinned),
-    needs: needsYou(entry), working: isWorking(entry), fresh: isFresh(entry, context.seenFrom), settled: isSettled(entry), entry,
+    needs: needsYou(entry), working: isWorking(entry), fresh: isFresh(entry, context.seenFrom), settled: isSettled(entry), parkedUntil: entry.latest.parked?.state === 'waiting' ? entry.latest.parked.at : null, back: isBack(entry.latest), entry,
   };
 }
 
@@ -143,7 +143,7 @@ function sharedSections(rows) {
 // last chat is settled, and settled chats wait folded inside it.
 export function chatSections(entries, context) {
   const rows = withSent(mergeShared(entries.filter(entry => entry.latest && !isLanding(entry)).map(entry => chatRow(entry, context)), context.threads, context), context)
-    .sort((a, b) => activityAt(b.entry) - activityAt(a.entry));
+    .sort((a, b) => Boolean(b.back) - Boolean(a.back) || activityAt(b.entry) - activityAt(a.entry));
   const listed = rows.filter(row => !row.settled), pinned = listed.filter(row => row.pinned), rest = listed.filter(row => !row.pinned), done = rows.filter(row => row.settled), filed = [...rest, ...done];
   const saved = context.groups.map(group => ({ ...group, repositories: names(group.projectIds, context.projects), automatic: false }));
   const sections = inOrder([...saved, ...repositorySections(filed, context), ...sharedSections(filed)], context.order ?? []);

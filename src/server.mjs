@@ -119,7 +119,7 @@ function handoffView(run, live) {
 function runSummary(run, live) {
   return {
     ...(live.engine.desktop && { director: run.director === true, readOnly: run.readOnly, sharedFrom: run.shared?.previous, workspaceId: run.scope?.id, ...ticketOf(live, run), preview: Boolean(run.stepSummary?.browser), hasChecks: Boolean(run.checks?.length || run.artifacts?.length || run.reviews?.length || run.delivery?.pr), worktree: Boolean(run.baseSha && !run.shadow && run.kind !== 'answer'), provider: run.provider, execution: run.execution, nextExecution: run.nextExecution, excerpt: reviewExcerpt(run), reviewOutcome: reviewOutcome(run), linkedBlockers: linkedBlockers(run) }),
-    id: run.id, mode: run.mode, kind: run.kind ?? 'change', title: run.title, summary: workerSummary(run), request: cap(run.input, requestLength), status: run.status, projectId: run.projectId, project: { name: run.project?.name },
+    id: run.id, parked: live.parked.markFor(run), mode: run.mode, kind: run.kind ?? 'change', title: run.title, summary: workerSummary(run), request: cap(run.input, requestLength), status: run.status, projectId: run.projectId, project: { name: run.project?.name },
     ticketId: run.ticketId, taskId: run.taskId, createdAt: run.createdAt, startedAt: run.startedAt, finishedAt: run.finishedAt, previousRunId: run.previousRunId, supersededBy: run.supersededBy,
     resumable: Boolean(run.sessionId), question: cap(run.question && plainMessage(run.question), 2000), plan: run.plan === true, remaining: run.remaining && { items: run.remaining.items.slice(0, 12), resolution: run.remaining.resolution ?? null, asks: closingQuestion(run.summary) }, networkAsk: run.networkAsk ?? null, pendingRequest: pendingRequest(run),
     reason: cap(plainMessage(run.events?.findLast(event => event.kind === run.status)?.message), 240) || undefined, insights: runInsights(run), ...handoffView(run, live), worktreeRemovedAt: run.worktreeRemovedAt, delivery: deliveryView(run.delivery),
@@ -206,7 +206,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const sync = desktop && new SyncService({ engine, live, thisDevice, summaries: () => engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)), ...desktop.sync });
   const devices = desktop && connectDevices({ engine, live, sync, thisDevice, terminals, headless, resources: desktop.resources, options: desktop.sync });
   const door = devices?.door;
-  if (desktop) live.ownerCommands.connect(terminals);
+  if (desktop) { live.ownerCommands.connect(terminals); live.parked.ready = true; }
   if (desktop) live.widgets.connect({ activity: () => director.recent(), checks: () => director.latest(), terminals: () => terminals.list(), devices: () => devicesOverview(devices) });
   if (desktop) director.sharedSlot = (policy, window) => sync.slot(policy, window);
   let wakeTimer, stopped = false;
@@ -347,6 +347,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         const shells = path.match(/^\/api\/runs\/([a-f0-9-]+)\/shells$/);
         if (shells && req.method === 'GET') return json(res, 200, terminals.shells(shells[1]));
         if (shells && req.method === 'POST') return json(res, 201, await terminals.startShell(shells[1], await jsonBody(req, 1024)));
+        const parkedPlan = req.method === 'POST' && path.match(/^\/api\/parked\/([a-f0-9-]+)$/);
+        if (parkedPlan) return json(res, 200, await live.parked.act(parkedPlan[1], await jsonBody(req, 4096)));
         const ownerCommand = req.method === 'POST' && path.match(/^\/api\/runs\/([a-f0-9-]+)\/command$/);
         if (ownerCommand) return json(res, 200, await live.ownerCommands.act(ownerCommand[1], await jsonBody(req, 1024)));
         if (path === '/api/terminals/stream' && req.method === 'GET') return terminals.stream((url.searchParams.get('ids') ?? '').split(','), res);
@@ -379,7 +381,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.method === 'POST' && path === '/api/queue/hold') return json(res, 200, engine.holdQueue((await jsonBody(req)).seconds));
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
       if (req.method === 'GET' && path === '/api/workspace') { await live.connectorPlugins.loadAll(); live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
-      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, widgets: live.widgets.catalog(), shared: sync.overview(), devices: await devicesOverview(devices, { away: isAway(req, front) }), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list().filter(item => !item.command), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), staged,
+      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, widgets: live.widgets.catalog(), shared: sync.overview(), devices: await devicesOverview(devices, { away: isAway(req, front) }), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list().filter(item => !item.command), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), parked:live.parked.list(), staged,
         ...(isAway(req, front) && { hosted: true }), ticketSources:ticketCatalog(live), chatActions:hasChatActions(live), modelDefault: live.modelDefault,
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
@@ -619,7 +621,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   };
   const server = http.createServer(answer);
   if (desktop) {
-    const tick = () => director.tick().catch(error => console.error('Workflow tick:',error.message)).finally(wakeOnEvent);
+    const tick = () => { live.parked.tick().catch(error => console.error('Parked chats:', error.message)); return director.tick().catch(error => console.error('Workflow tick:',error.message)).finally(wakeOnEvent); };
     let timer;
     const describe = () => { try { saveAbout(devices); } catch (error) { console.error('Profile summary:', error.message); } };
     server.once('listening', () => { timer = setInterval(() => { tick(); describe(); }, 30000); tick(); describe(); sync.start(); devices.servers.start(); openDoor(devices, answer).catch(error => console.error('Front door:', error.message)); });

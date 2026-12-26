@@ -33,6 +33,10 @@ An agent's words go through `AgentText`, and nothing else renders them. `readMes
 - `StillToCheck` shows `DISPATCH_REMAINING`. Once saved for later, the same list says so and holds the button that starts it; never add a second list. A report that ends on a question (`closingQuestion`) asks that question instead of what to do with the rest, and what the agent showed for it stays above the folded conversation. A commit line is never shown.
 - Show values as words, not JSON. Say what happened, not the id or code behind it.
 
+## Work for later
+
+dispatch offers to park a chat with `ParkCard`; there is no Park button. A parked chat keeps its place in the list and stays open, with `ParkedBar` above the message box. When its time comes, or was missed, it counts as needing its owner. The card always says what has and has not started.
+
 ## Commands and the agent's work
 
 A command someone can run or read back uses `CommandShell` from `components/ui/command-shell`. The agent's steps use `WorkLog`: plain words while it works, one line once it is done, the full shell when opened. New text, tables and commands arrive with a short motion; with reduced motion they are simply there (`useTyped`, `prefersReducedMotion`).
@@ -97,6 +101,7 @@ Whatever waits for data shows a placeholder in the place and size of what comes.
 - `followEvents` in `web/lib/event-stream.js` is the only way to open a live stream. It opens it again after a restart and reports only an interruption that lasts.
 - `SearchInput` is the only search field. `ListControls` adds sorting and `Pager` adds pages.
 - `OptionList` when each choice needs its own explanation or size, such as what to delete.
+- `Calendar` and `TimeField` in `components/ui/date-time` pick a day and a time. A time can be typed to the minute; never list every half hour. Times read as `1:13 PM`, through `web/lib/when.mjs`.
 - `Select` for a short list, `SearchSelect` for a long one or several choices, `Switch` for on or off.
 
 - `CommandTextarea` is the message box. Pass `commands` with the names it can act on: a slash lists them and nothing else. Add a new command to `web/lib/commands.mjs` and its icon to `CommandMenu`.

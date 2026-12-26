@@ -48,6 +48,7 @@ import { runProcess } from './process.mjs';
 import { installedEditors, openPath, openTargets } from './open-path.mjs';
 import { Interactions } from './interactions.mjs';
 import { commandBrief, OwnerCommands } from './owner-commands.mjs';
+import { laterBrief, ParkedChats } from './parked.mjs';
 import { activeTiers, isHiddenModel, modelChoice, modelLabel, modelPreferenceKey, modelValue, nextTier, parseModelValue, sameModel, selectExecution, tierList, toggleHiddenModel } from './execution.mjs';
 import { agentPrimary, resolveRepository } from './repository.mjs';
 import { agentMembers, taskRepositories } from './repository-selection.mjs';
@@ -222,7 +223,7 @@ export class LiveService {
     for (const run of engine.runs) if (run.status === 'interrupted') finishSubagents(run);
     for (const run of engine.runs) if (run.mode === 'live' && run.project?.repositoryPath === this.homePath) run.scratch = true;
     this.pending = new Set(); this.clients = new Set();
-    this.interactions = new Interactions(this); this.ownerCommands = new OwnerCommands(this); this.recipeQueue = []; this.recipeActive = false;
+    this.interactions = new Interactions(this); this.ownerCommands = new OwnerCommands(this); this.parked = new ParkedChats(this); this.recipeQueue = []; this.recipeActive = false;
     this.workspaceRoot = join(resolve(engine.dataDir), 'live-workspaces'); this.shadowRoot = join(resolve(engine.dataDir), 'shadow');
     this.logRoot = join(resolve(engine.dataDir), 'live-logs');
     mkdirSync(this.workspaceRoot, { recursive: true }); mkdirSync(this.logRoot, { recursive: true });
@@ -836,7 +837,7 @@ export class LiveService {
     if (scripts === null && run.scriptsAtBase && run.baselineScripts) scripts = run.baselineScripts;
     return digest({ setup: project.setup, checks: project.validation, scripts });
   }
-  async followup(id, input, { project, mergeIn, mergeInto, asIs, byLanding = false, usageExecution, remote, attachments = decodeAttachments(input) } = {}) {
+  async followup(id, input, { project, mergeIn, mergeInto, asIs, byLanding = false, planned = false, usageExecution, remote, attachments = decodeAttachments(input) } = {}) {
     const previous = this.engine.get(id);
     if (previous.mode !== 'live' || !terminal.has(previous.status)) throw new InputError('Wait for the live run to stop before continuing.', 409);
     if (!byLanding && previous.status === 'ready' && (this.openingPullRequests.has(previous.id) || this.landings.landingOf(previous))) throw new InputError('This task is being landed or opened as a pull request. Continue it after that finishes.', 409);
@@ -856,7 +857,8 @@ export class LiveService {
     const run = this.newRun(project ?? previous.project, previous.ticket, input.input.trim(), remote?.id);
     Object.assign(run, { kind: previous.kind ?? 'change', provider: previous.execution?.provider ?? 'codex', execution: structuredClone(previous.execution ?? { provider: 'codex', model: null, effort: null, mode: 'auto', reason: 'Continuing the original CLI defaults.' }), repositorySelection: structuredClone(previous.repositorySelection ?? { mode: 'manual', reason: 'Continuing in the original repository.' }), previousRunId: previous.id, workspace: previous.workspace, shadow: previous.shadow ?? null, branch: previous.branch, baseSha: previous.baseSha, baseSource: previous.baseSource, baseFetchedAt: previous.baseFetchedAt, sessionId: previous.sessionId, commitSubject: previous.commitSubject ?? null, protectedDigest: previous.protectedDigest, setupComplete: previous.setupComplete, scriptsAtBase: previous.scriptsAtBase, baselineScripts: previous.baselineScripts, scriptsAccepted: previous.scriptsAccepted, baseChecks: structuredClone(previous.baseChecks ?? {}), linked: [...this.linked.continued(previous), ...this.linked.snapshot(previous.project, run.id, joining.map(item => item.id))] });
     if (previous.landed?.pushed) continuePushed(this, run, previous);
-    if (run.kind === 'answer') Object.assign(run, chatAccess(previous.ownerAccess, input.input));
+    // The owner ticked these steps, so a phrase in one never makes the turn read-only.
+    if (run.kind === 'answer') Object.assign(run, chatAccess(previous.ownerAccess, planned ? '' : input.input));
     if (this.engine.desktop && previous.kind === 'answer' && previous.conversational) {
       run.conversational = true;
       if (intent(input.input) === 'change') {
@@ -1124,6 +1126,7 @@ export class LiveService {
         : writableChatBrief;
       return role + (this.isAway(run) ? afkBrief : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'command') ? commandBrief : '') +
+        (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'later') ? laterBrief(this.parked.planFor(run)) : '') +
         (canRequest ? ' If the objective requires editing code, call dispatch_worktrees with only the necessary saved Git paths, then end this turn.' : '') +
         (widgetRequest(run.input) ? widgetBrief : '') +
         (readOnly ? '' : this.delegation(run)) +
@@ -1136,7 +1139,7 @@ export class LiveService {
   workerPrompt(run, { fresh = false } = {}) {
     if (run.kind === 'answer') return this.answerPrompt(run);
     const place = run.fromInvestigation ? 'in the isolated Git worktree ' + run.workspace + ' now that investigation is complete' : run.shadow ? `directly in the folder ${run.workspace}. It is not a Git repository: do not run git init, create version control or move the folder; dispatch snapshots it itself` : 'in the current isolated worktree';
-    const offered = this.offeredTools(run), asking = ` When a requirement is unclear or the operator must choose, ask instead of guessing or ending: ${offered.has('dispatch_question') ? 'dispatch_question' : 'a native question'} with two or three choices, recommended first and labelled "(Recommended)". If you need a decision you cannot make, finish with DISPATCH_BLOCKED: and the question with two or three numbered options you can act on ("1. Option — why"), recommended first; operator-only steps go above.${offered.has('dispatch_command') ? commandBrief : ''}`;
+    const offered = this.offeredTools(run), asking = ` When a requirement is unclear or the operator must choose, ask instead of guessing or ending: ${offered.has('dispatch_question') ? 'dispatch_question' : 'a native question'} with two or three choices, recommended first and labelled "(Recommended)". If you need a decision you cannot make, finish with DISPATCH_BLOCKED: and the question with two or three numbered options you can act on ("1. Option — why"), recommended first; operator-only steps go above.${offered.has('dispatch_command') ? commandBrief : ''}${offered.has('dispatch_later') ? laterBrief(this.parked.planFor(run)) : ''}`;
     const brief = `Work on this ticket ${place}. ${effortBrief(run)} Keep the final report concise: changes, checks you ran, remaining risks. If the ticket only asks a question, answer it without editing files, conclusion first with path:line evidence, and end with ${answerMarker} on its own line; if it asks for a plan, write it without editing files and end with ${planMarker}. ${limitsBrief(run)} Pushing, pull requests and landing are dispatch buttons the operator picks once ready; name one, not git steps. Publish or deploy anything else (a game, a package) only when the ticket asks. ${writesBrief(run)}${this.isAway(run) ? afkBrief : asking} Steps only the operator can take (access, networks, settings) are no reason to block: finish the rest. After ${remainingMarker} list work left unbuilt and operator steps, one per line.`;
     const rules = ' Constraints given in a follow-up bind the rest of the run. Never run migrations or DDL; write the statements to a .sql file instead. Preserve existing test assertions unless the ticket asks; name tests you edit. No attribution lines. When you change files, end with "DISPATCH_COMMIT: <type>(<scope>): <summary>", a Conventional Commits subject (feat, fix, perf, refactor, docs, test, build, chore; at most 120 characters) saying what the task changes for users.';
     const notes = run.project.memory === false ? '' : ` End your final message with a section "Notes for next time:" holding at most three one-line bullets about setup, checks or conventions that would help a future task, or "none".${offered.has('dispatch_memory') ? ' Use dispatch_memory to keep a repository fact worth remembering (remember) or retract one (forget).' : ''}`;

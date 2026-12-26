@@ -271,3 +271,70 @@ test('A command that ran stays in the chat with what it said', { tag: '@ui' }, a
   await expect(card.getByRole('button', { name: 'Run here' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+const parkedPlan = (runId, extra = {}) => ({ id: 'a0b1', chat: runId, runId, latestRunId: runId, state: 'offered', reason: 'You are out on Sunday.', at: new Date(2026, 0, 4, 10).toISOString(), place: { name: 'homeserver', staysOn: true },
+  steps: [{ name: 'Set up the mirror', password: true, on: true }, { name: 'Copy everything over', note: 'About 80 minutes', on: true }, { name: 'Erase the old drive', note: 'Cannot be undone, so it is up to you', on: false }], ...extra });
+
+async function openParked(page, request, extra) {
+  await page.clock.setFixedTime(new Date(2026, 0, 2, 21));
+  const state = await seeded(page, request, everyday()), sent = [];
+  await page.route('/api/parked/*', route => { sent.push(route.request().postDataJSON()); return route.fulfill({ json: {} }); });
+  const { id } = await readyRun(request, 'Seeded conversation');
+  state.parked = [parkedPlan(id, extra)];
+  Object.assign(state.runs[0], { status: 'ready', question: null, ...(extra && { parked: { state: extra.state, at: state.parked[0].at } }) });
+  await openChat(page, request, state, { id, kind: 'answer', director: true, baseSha: null, checks: [], artifacts: [], events: [], summary: 'Then Sunday fits well.' });
+  return { sent, state };
+}
+
+test('An offer to park a chat sets the day, any time and the steps', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const { sent } = await openParked(page, request), card = page.getByRole('region', { name: 'Park this until' });
+  await expect(card.getByRole('button', { name: 'Start, but wait for my password' })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('offer.png') });
+  await card.getByRole('button', { name: /Change the time/ }).click();
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await page.getByRole('button', { name: 'Tuesday, February 3' }).click();
+  await page.getByRole('button', { name: 'Time: 10 AM' }).click();
+  await page.getByRole('textbox', { name: 'Type a time' }).fill('1:13');
+  await page.screenshot({ path: testInfo.outputPath('time.png') });
+  await page.getByRole('textbox', { name: 'Type a time' }).press('Enter');
+  await page.screenshot({ path: testInfo.outputPath('calendar.png') });
+  await page.getByRole('button', { name: 'Feb 3, 1:13 PM', exact: true }).click();
+  await card.getByRole('checkbox', { name: /Set up the mirror/ }).uncheck();
+  await card.getByRole('button', { name: 'Do 1 step without me' }).click();
+  await expect.poll(() => sent).toEqual([{ action: 'park', at: new Date(2026, 1, 3, 13, 13).toISOString(), steps: [1] }]);
+});
+
+test('A parked chat stays in the list and open, and can be changed or started', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const { sent } = await openParked(page, request, { state: 'waiting', mode: 'start' });
+  await expect(page.getByRole('status').filter({ hasText: 'Parked until Sunday, 10 AM' })).toContainText('I will do 2 steps then.');
+  await expect(list(page).getByRole('img', { name: 'Parked until Sunday, 10 AM' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: /Reply|Continue|message/i }).first()).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath('parked.png'), animations: 'disabled' });
+  await page.getByRole('button', { name: 'Change', exact: true }).click();
+  await page.getByRole('button', { name: 'Just remind me' }).click();
+  await expect.poll(() => sent[0]?.action).toBe('remind');
+  await page.getByRole('link', { name: 'Workflows', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Once' }).getByRole('link')).toContainText('Does 2 steps without you');
+  await page.screenshot({ path: testInfo.outputPath('workflows.png') });
+});
+
+test('A plan that did not run asks what to do, also on a phone', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { sent } = await openParked(page, request, { state: 'missed', mode: 'start', at: new Date(2026, 0, 2, 2).toISOString() });
+  const card = page.getByRole('region', { name: 'This did not run' });
+  await expect(card).toContainText('today, 2 AM, but dispatch was not running. Nothing has started.');
+  await page.screenshot({ path: testInfo.outputPath('missed.png') });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await card.getByRole('button', { name: 'Pick a new time' }).click();
+  await expect(card.getByRole('button', { name: /Change the time/ })).toHaveText('Tomorrow, 2 AM');
+  await card.getByRole('button', { name: 'Back' }).click();
+  await card.getByRole('button', { name: 'Do 2 steps now' }).click();
+  await expect.poll(() => sent).toEqual([{ action: 'start', steps: [0, 1] }]);
+});
+
+test('A plan that was moved again and again asks what still matters', { tag: '@ui' }, async ({ page, request }) => {
+  const { sent } = await openParked(page, request, { state: 'due', mode: 'remind', moved: 2, at: new Date(2026, 0, 2, 20).toISOString() }), card = page.getByRole('region', { name: 'This keeps moving' });
+  await expect(card).toContainText('What still matters?');
+  await card.getByRole('button', { name: 'Let it go' }).click();
+  await expect.poll(() => sent).toEqual([{ action: 'drop' }]);
+});

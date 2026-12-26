@@ -1,0 +1,7 @@
+.parked-chats { margin-bottom:28px; } .parked-chats>h2,.workflows .workflow-repeats { margin-bottom:8px; font-size:var(--text-body); font-weight:600; }
+.parked-chats>a { display:flex; align-items:center; gap:14px; padding:12px 0; border-top:1px solid var(--border); font-size:var(--text-body); }
+.parked-chats>a:hover strong { text-decoration:underline; text-underline-offset:3px; }
+.parked-chats>a>svg { width:19px; height:19px; color:var(--muted-foreground); } .parked-chats>a[data-asks]>svg { color:var(--attention); }
+.parked-chats>a>span { flex:1; min-width:0; overflow-wrap:anywhere; } .parked-chats strong { font-weight:600; }
+.parked-chats small { display:block; margin-top:3px; color:var(--muted-foreground); font-size:var(--text-small); }
+.parked-chats>a>.parked-when { flex:none; text-align:right; }

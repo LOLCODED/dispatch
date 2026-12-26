@@ -22,6 +22,8 @@ import { useScrollShadow } from '@/lib/scroll-shadow';
 import { useSmoothText } from '@/lib/smooth-text';
 import { wholeWords } from '@/lib/rehype-words.mjs';
 import { CommandCard } from '@/components/run/CommandCard';
+import { ParkCard, ParkedBar } from '@/components/run/ParkCard';
+import { usePlanFor } from '@/lib/parked';
 import { prefersReducedMotion } from '@/lib/motion';
 import { agentName } from '@/lib/providers.mjs';
 import { AgentText } from '@/components/AgentText';
@@ -96,7 +98,8 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const showComposer = !run.supersededBy && !request && !asking && Boolean(!done || run.sessionId || draft.trim());
   const { state } = useWorkspace(), entry = useTaskEntry(run.id), landing = entry?.landing;
   const pausedHere = pausedByOwner(run, entry), paused = pausedHere || Boolean(state.desktop) && pausedByRestart(run);
-  const summary = Boolean(state.desktop && !paused && !decisionElsewhere && entry?.latest.id === run.id &&
+  const plan = usePlanFor(run.id), parked = done && plan?.state === 'waiting';
+  const summary = Boolean(state.desktop && !plan && !paused && !decisionElsewhere && entry?.latest.id === run.id &&
     (request && !request.command || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
   const scroll = useFollowScroll(summary, run.id), [opening, setOpened] = useState(null), opened = currentVersion(opening, [run, ...history], useGuideChanges());
@@ -112,6 +115,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
       {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request} onAnswer={answerPage} onOpenArtifact={onOpenArtifact}>{transcript}</DecisionSummary> : transcript}
       {run.streamingMessage && <StreamingMessage agent={direct ? 'dispatch' : agent} text={run.streamingMessage}/>}
       {!decisionElsewhere && <PendingDecision onContinue={onContinue} run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
+      {done && plan && !parked && <ParkCard key={plan.id + plan.state} plan={plan}/>}
       {done && <HandoffOutcome run={run}/>}
       {landing && <LandingTurn landing={landing}/>}
       <AnimatePresence initial={false}>{working && !request && <motion.div key="pulse" exit={{ opacity: 0, y: 24 }} transition={{ duration: 0.3 }}><AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/></motion.div>}</AnimatePresence>
@@ -119,6 +123,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
     <AnimatePresence>{!scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
     {(run.supersededBy || showComposer) && <div className="run-dock" inert={Boolean(opened)}>
       {run.supersededBy && <Button variant="outline" asChild><Link href={`/runs/${run.supersededBy}`}>Back to the chat<ArrowUpRight aria-hidden="true"/></Link></Button>}
+      {parked && <ParkedBar key={plan.id} plan={plan}/>}
       {paused && <PausedBar run={run} itemKey={pausedHere ? entry.key : undefined}/>}
       {showComposer && <RunComposer paused={paused} onContinue={onContinue} key={run.id} run={run} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} onUpdate={onUpdate}/>}
     </div>}

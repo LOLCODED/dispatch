@@ -1,0 +1,17 @@
+.calendar>header { display:flex; align-items:center; gap:2px; margin-bottom:4px; } .calendar>header>strong { flex:1; font-size:var(--text-body); }
+.calendar-days { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; }
+.calendar-days>span { display:grid; place-items:center; height:28px; color:var(--muted-foreground); font-size:var(--text-small); }
+.calendar-days>button { height:36px; padding:0; border:0; border-radius:var(--radius-box); background:none; color:var(--foreground); font-size:var(--text-body); }
+.calendar-days>button:hover:not(:disabled) { background:var(--secondary); }
+.calendar-days>button:disabled { color:var(--muted-foreground); opacity:.5; }
+.calendar-days>button[aria-current=date] { box-shadow:inset 0 0 0 1px var(--border); }
+.calendar-days>button[aria-pressed=true] { background:var(--primary); color:var(--primary-foreground); font-weight:650; }
+.choice-trigger { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 8px; border:0; border-radius:var(--radius-box); background:none; color:var(--foreground); font-size:var(--text-body); font-weight:600; }
+.choice-trigger:is(:hover,[data-state=open]) { background:var(--secondary); }
+.choice-trigger>svg { width:15px; height:15px; color:var(--primary); } .choice-trigger>svg:last-child { color:var(--muted-foreground); transition:transform .16s; } .choice-trigger[data-state=open]>svg:last-child { transform:rotate(180deg); }
+:root:not(.dark) .choice-trigger>svg:first-child:not(:last-child) { color:var(--success); }
+.menu-popup.time-choices { width:200px; min-width:0; }
+.time-choices>input { width:100%; height:36px; margin-bottom:4px; padding:0 10px; border:0; border-radius:var(--radius-box); background:var(--secondary); color:var(--foreground); font-size:var(--text-body); }
+.time-choices>button { width:100%; border:0; background:none; color:var(--foreground); text-align:left; } .time-choices>button:hover { background:var(--secondary); }
+.time-choices>p { padding:8px 10px; color:var(--muted-foreground); font-size:var(--text-small); }
+@media (max-width:600px) { .time-choices>input { font-size:16px; } }

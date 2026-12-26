@@ -4,6 +4,9 @@ import { openRemaining } from './remaining.mjs';
 
 export const activeStatuses = new Set(['queued', 'preparing', 'implementing', 'validating', 'reviewing', 'repairing', 'publishing', 'landing']);
 const decisionStatuses = new Set(['blocked', 'budget_exceeded', 'failed', 'interrupted']);
+// A parked chat whose moment came, or passed, waits for its owner again.
+export const returned = new Set(['due', 'missed', 'stuck']);
+export const isBack = latest => returned.has(latest?.parked?.state);
 export const groupOrder = ['decision', 'active', 'reviewing', 'queued', 'review', 'awaiting', 'todo', 'completed'];
 
 export const conversationKey = root => root.taskId ?? root.id;
@@ -27,6 +30,7 @@ export function taskState({ latest, item = {} }) {
   if (!latest) return item.archivedAt ? 'archived' : 'todo';
   if (activeStatuses.has(latest.status)) return hasPendingRequest(latest) ? 'decision' : latest.status === 'queued' ? 'queued' : 'active';
   if (latest.handingOff) return 'reviewing';
+  if (isBack(latest)) return 'decision';
   if (item.archivedAt) return 'archived';
   if (item.pause?.runId === latest.id) return 'paused';
   const pullRequest = pullRequestState(latest);

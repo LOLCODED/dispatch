@@ -10,6 +10,7 @@ import { Tooltip } from '@/components/IconButton';
 import { connections, WorkflowEditor, saveWorkflows } from '@/components/WorkflowEditor';
 import { needsAttention, timing, workflowAction, workflowKey, workflowSources } from '../../src/workflow-definition.mjs';
 import { PlacedWorkflows, useWorkflowPlaces } from '@/components/devices/PlacedWorkflows';
+import { ParkedChats } from '@/components/ParkedChats';
 import { api, Link, useWorkspace } from '@/lib/workspace';
 import { WorkspacePicker, useDesktopWorkspace } from '@/components/DesktopWorkspace';
 
@@ -122,6 +123,8 @@ export function Workflows() {
       else if (action === 'Resume') change(current, { ...current, paused: false });
       else scan(current ?? {});
     }}/>}
+    <ParkedChats/>
+    {list.length > 0 && state.parked?.length > 0 && <h2 className="workflow-repeats">Repeats</h2>}
     {!list.length && !places.list.some(item => !item.here) && <section className="workflow-start">
       <h2>Start with a routine</h2>
       <p>Choose an example or describe a workflow on Home.</p>

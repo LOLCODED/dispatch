@@ -45,6 +45,11 @@ function GroupingRow({ label, name }) {
     {Object.entries(groupingChoices).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</Select></div>;
 }
 
+function OfferLaterRow() {
+  const offers = usePreference('desktop.offerLater') === 'ask';
+  return <SwitchRow label="Offer to park a chat for later" description="When the work would better wait. You can always ask for it yourself." checked={offers} onChange={on => setPreference('desktop.offerLater', on ? 'ask' : 'never')}/>;
+}
+
 function Home() {
   const { state } = useWorkspace();
   const { homeList, setHomeList, afterDispatch, setAfterDispatch } = usePreferences();
@@ -57,7 +62,7 @@ function Home() {
       <IconButton label="Open the run" icon={ArrowUpRight} aria-pressed={afterDispatch === 'open'} onClick={() => setAfterDispatch('open')}/>
       <IconButton label="Stay on home" icon={House} aria-pressed={afterDispatch === 'stay'} onClick={() => setAfterDispatch('stay')}/>
     </div></div>
-    {state.desktop && <><GroupingRow label="Group chats about one ticket" name="desktop.groupTickets"/><GroupingRow label="Group repositories changed together" name="desktop.groupRepositories"/></>}
+    {state.desktop && <><GroupingRow label="Group chats about one ticket" name="desktop.groupTickets"/><GroupingRow label="Group repositories changed together" name="desktop.groupRepositories"/><OfferLaterRow/></>}
   </section>;
 }
 

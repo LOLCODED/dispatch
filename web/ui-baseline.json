@@ -71,12 +71,12 @@
     "web/chats.css": 12,
     "web/desktop.css": 74,
     "web/profile-panel.css": 6,
-    "web/styles.css": 252
+    "web/styles.css": 250
   },
   "fixed-radius": {
     "web/chats.css": 9,
     "web/desktop.css": 35,
     "web/profile-panel.css": 1,
-    "web/styles.css": 118
+    "web/styles.css": 114
   }
 }
