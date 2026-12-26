@@ -126,16 +126,18 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   useScrollShadow(scroll.ref);
   return <OpenFileContext value={openFile}><div className="chat-tile" data-direct={direct || undefined}>
     {opened && <OpenedFile {...opened} waiting={Boolean(request) || asking} onBack={() => setOpened(null)}/>}
-    <section inert={Boolean(opened)} ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
-      {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request} onAnswer={answerPage} onOpenArtifact={onOpenArtifact}>{transcript}</DecisionSummary> : transcript}
-      {run.streamingMessage && <StreamingMessage agent={direct ? 'dispatch' : agent} text={run.streamingMessage}/>}
-      {!decisionElsewhere && <PendingDecision onContinue={onContinue} run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
-      {done && plan && !parked && <ParkCard key={plan.id + plan.state} plan={plan}/>}
-      {done && <HandoffOutcome run={run}/>}
-      {landing && <LandingTurn landing={landing}/>}
-      <AnimatePresence initial={false}>{working && !request && <motion.div key="pulse" exit={{ opacity: 0, y: 24 }} transition={{ duration: 0.3 }}><AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/></motion.div>}</AnimatePresence>
-    </section>
-    <AnimatePresence>{!scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
+    <div className="conversation-area">
+      <section inert={Boolean(opened)} ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
+        {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request} onAnswer={answerPage} onOpenArtifact={onOpenArtifact}>{transcript}</DecisionSummary> : transcript}
+        {run.streamingMessage && <StreamingMessage agent={direct ? 'dispatch' : agent} text={run.streamingMessage}/>}
+        {!decisionElsewhere && <PendingDecision onContinue={onContinue} run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
+        {done && plan && !parked && <ParkCard key={plan.id + plan.state} plan={plan}/>}
+        {done && <HandoffOutcome run={run}/>}
+        {landing && <LandingTurn landing={landing}/>}
+        <AnimatePresence initial={false}>{working && !request && <motion.div key="pulse" exit={{ opacity: 0, y: 24 }} transition={{ duration: 0.3 }}><AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/></motion.div>}</AnimatePresence>
+      </section>
+      <AnimatePresence>{!scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
+    </div>
     {(run.supersededBy || showComposer) && <div className="run-dock" inert={Boolean(opened)}>
       {run.supersededBy && <Button variant="outline" asChild><Link href={`/runs/${run.supersededBy}`}>Back to the chat<ArrowUpRight aria-hidden="true"/></Link></Button>}
       {parked && <ParkedBar key={plan.id} plan={plan}/>}
