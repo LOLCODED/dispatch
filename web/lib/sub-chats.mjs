@@ -13,3 +13,10 @@ export function subChat(steps, id) {
   }
   return { task: steps.find(step => startsSubChat(step) && step.callId === id)?.input?.prompt ?? null, parts };
 }
+
+const underWay = new Set(['running', 'waiting']), wentWrong = new Set(['failed', 'unknown']);
+
+export function subChatSummary(agents) {
+  const done = agents.filter(agent => agent.status === 'completed').length, total = agents.length;
+  return { live: agents.some(agent => underWay.has(agent.status)), troubles: agents.filter(agent => wentWrong.has(agent.status)), text: done === total ? `${total} sub-chats, all done` : `${done} of ${total} sub-chats done` };
+}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { latestRun } from '../src/conversations.mjs';
 import { liveFixture, settle } from './live-double.mjs';
-import { subChat } from '../web/lib/sub-chats.mjs';
+import { subChat, subChatSummary } from '../web/lib/sub-chats.mjs';
 import { workRows } from '../web/lib/timeline.mjs';
 
 const helped = async ({ onTool }) => {
@@ -53,4 +53,11 @@ test('subagents are on until they are turned off, and agents hear when to use th
 test('every turn of a chat leads to its latest one', () => {
   const runs = [{ id: 'c' }, { id: 'b', supersededBy: 'c' }, { id: 'a', supersededBy: 'b' }];
   assert.equal(latestRun(runs, runs[2]).id, 'c');
+});
+
+test('finished sub-chats fold into one line, and one that went wrong is named', () => {
+  const agents = (...states) => states.map((status, id) => ({ id, status })), read = (...states) => { const { live, text, troubles } = subChatSummary(agents(...states)); return [live, text, troubles.map(agent => agent.id)]; };
+  assert.deepEqual(read('completed', 'completed'), [false, '2 sub-chats, all done', []]);
+  assert.deepEqual(read('completed', 'waiting'), [true, '1 of 2 sub-chats done', []]);
+  assert.deepEqual(read('failed', 'completed', 'stopped', 'unknown'), [false, '1 of 4 sub-chats done', [0, 3]]);
 });

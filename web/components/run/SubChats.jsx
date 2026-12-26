@@ -1,16 +1,16 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, CircleHelp, CircleSlash, Clock, LoaderCircle, MessagesSquare, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, CircleHelp, CircleSlash, Clock, LoaderCircle, MessagesSquare, TriangleAlert, X } from 'lucide-react';
 import { AgentText } from '@/components/AgentText';
 import { IconButton, Tooltip } from '@/components/IconButton';
 import { AuthorLogo, ProviderMark } from '@/components/ProviderIcon';
 import { AgentPulse } from '@/components/run/AgentPulse';
-import { StepList } from '@/components/run/WorkLog';
+import { Fold, StepList, useFolded } from '@/components/run/WorkLog';
 import { Button } from '@/components/ui/button';
 import { useFollowLatest } from '@/lib/follow-latest';
 import { useRunSteps } from '@/lib/steps';
 import { modelName, providerName } from '@/lib/providers.mjs';
 import { useWorkspace } from '@/lib/workspace';
-import { subChat } from '@/lib/sub-chats.mjs';
+import { subChat, subChatSummary } from '@/lib/sub-chats.mjs';
 import './sub-chats.css';
 
 const states = {
@@ -34,18 +34,30 @@ function Using({ agent, full = false }) {
   </span>;
 }
 
-export function SubChatRows({ run, onOpen, selected = null }) {
-  const agents = run.subagents ?? [], [all, showAll] = useState(false), hidden = all ? 0 : Math.max(0, agents.length - recent);
+function SubChatRows({ run, agents = run.subagents ?? [], onOpen }) {
+  const [all, showAll] = useState(false), hidden = all ? 0 : Math.max(0, agents.length - recent);
   if (!agents.length) return null;
   return <div className="sub-chats">
     {hidden > 0 && <Button variant="ghost" size="xs" onClick={() => showAll(true)}>Show {hidden} earlier</Button>}
     <ul aria-label="Sub-chats">{agents.slice(hidden).map(agent => <li key={agent.id} data-nested={agent.parentId ? true : undefined}>
       <State status={agent.status}/>
-      <Button variant="ghost" size="sm" aria-current={selected === agent.id || undefined} onClick={() => onOpen(run.id, agent.id)}>
+      <Button variant="ghost" size="sm" onClick={() => onOpen(run.id, agent.id)}>
         <span>{agent.title}</span>{agent.status === 'running' && agent.tool && <small>{agent.tool}</small>}<Using agent={agent}/><ChevronRight size={14} aria-hidden="true"/>
       </Button>
     </li>)}</ul>
   </div>;
+}
+
+// Rows while they work, one line once they are done. One that went wrong stays in sight.
+export function SubChatSummary({ run, onOpen }) {
+  const agents = run.subagents ?? [], { live, text, troubles } = subChatSummary(agents), { folded } = useFolded(live), [open, setOpen] = useState(false), Icon = troubles.length ? X : Check;
+  if (agents.length < 2) return <SubChatRows run={run} onOpen={onOpen}/>;
+  return <section className="work-log" aria-label="Sub-chats">
+    {folded && <Button variant="ghost" className="work-line" aria-expanded={open} title={open ? 'Hide the sub-chats' : 'Show the sub-chats'} onClick={() => setOpen(!open)}>
+      <Icon className="drawn" aria-hidden="true" data-failed={troubles.length > 0 || undefined}/><span>{text}</span><ChevronRight aria-hidden="true"/></Button>}
+    <Fold open={!folded || open}><SubChatRows run={run} onOpen={onOpen}/></Fold>
+    {folded && !open && <SubChatRows run={run} agents={troubles} onOpen={onOpen}/>}
+  </section>;
 }
 
 function SubChat({ run, agent, onBack }) {

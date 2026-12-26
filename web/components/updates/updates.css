@@ -3,7 +3,7 @@
 .update-notice>strong { margin-left:auto; padding:4px 10px; border-radius:var(--radius-control); background:var(--primary); color:var(--primary-foreground); font-size:var(--text-small); font-weight:600; }
 .update-notice:not([data-phase=ready])>strong { background:var(--secondary); color:var(--foreground); }
 .rail nav .update-notice[data-phase=failed]>svg { color:var(--danger); }
-:is(.update-notice[data-phase=updating],.update-notice[data-phase=waiting])>svg { animation:update-turn 1.4s steps(12) infinite; }
+:is(.update-notice[data-phase=updating],.update-notice[data-phase=waiting])>svg { animation:update-turn 1.4s steps(84) infinite; }
 .rail[data-collapsed=true] .update-notice>strong { display:none; }
 .rail[data-collapsed=true] .update-notice[data-phase=ready] { background:var(--primary); color:var(--primary-foreground); }
 @keyframes update-turn { to { transform:rotate(360deg); } }

@@ -19,6 +19,6 @@
 .opened-document h2 { margin:32px 0 10px; font-size:var(--text-composer); }
 .opened-document h3 { margin:24px 0 8px; font-size:var(--text-heading); }
 .opened-file>.shown-code { flex:1; min-height:0; max-height:none; }
-.file-busy { animation:file-spin 1s steps(12) infinite; }
+.file-busy { animation:file-spin 1s steps(60) infinite; }
 @keyframes file-spin { to { rotate:1turn; } }
 @media (max-width:520px) { .opened-bar { gap:4px; padding:6px; } .opened-bar [data-size=sm] { padding-inline:8px; } }

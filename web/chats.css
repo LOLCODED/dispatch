@@ -17,7 +17,7 @@
 .chat-parked { color:var(--success); } .chat-parked>svg { width:14px; height:14px; }
 .chat-marker::before { content:none; box-sizing:border-box; border-radius:50%; }
 .chat-marker[data-kind=needs]::before { content:'!'; width:14px; height:14px; background:var(--attention); color:var(--background); font-size:10.5px; font-weight:800; line-height:14px; text-align:center; }
-.chat-marker[data-kind=working]::before { content:''; width:12px; height:12px; border:2px solid var(--active); border-top-color:transparent; animation:chat-working 1.1s steps(12) infinite; }
+.chat-marker[data-kind=working]::before { content:''; width:12px; height:12px; border:2px solid var(--active); border-top-color:transparent; animation:chat-working 1.1s steps(66) infinite; }
 .chat-marker[data-kind=fresh]::before { content:''; width:7px; height:7px; background:var(--success); }
 @keyframes chat-working { to { rotate:360deg; } }
 :root[data-motion=reduce] .chat-marker::before { animation:none; }

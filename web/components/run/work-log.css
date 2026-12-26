@@ -13,7 +13,7 @@
 .work-step small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted-foreground); font-size:var(--text-small); }
 .work-step[data-failed] small { color:var(--danger); }
 .work-live { position:relative; width:10px; height:10px; margin:6px 0 0 3px; border-radius:50%; background:var(--active); }
-.work-live::after { content:''; position:absolute; inset:0; border-radius:50%; background:var(--active); animation:work-ping 1.4s steps(14) infinite; }
+.work-live::after { content:''; position:absolute; inset:0; border-radius:50%; background:var(--active); animation:work-ping 1.4s steps(84) infinite; }
 .work-command { margin-top:8px; padding:10px 14px; border:1px solid var(--border); border-radius:var(--radius-box); }
 .work-shell { display:grid; gap:10px; border:1px solid var(--border); border-radius:var(--radius-panel); animation:work-arrive .4s cubic-bezier(.22,1,.36,1); }
 .work-shell>div>div { display:flex; gap:12px; } .work-shell>div>div>:first-child { flex:1; min-width:0; overflow-wrap:anywhere; } .work-shell>button { justify-self:start; color:inherit; }

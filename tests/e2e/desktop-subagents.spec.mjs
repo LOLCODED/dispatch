@@ -153,3 +153,26 @@ for (const [size, viewport, colorScheme] of [['wide', { width: 1200, height: 800
   await expect(page).toHaveURL(/\/chat\/ab2$/);
   expect(sent).toEqual(['Continue.']);
 });
+
+test('Finished sub-chats are one line that opens, and one that failed stays in sight', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const helpers = states => states.map((status, index) => ({ id: `h${index}`, title: `Helper ${index + 1}`, status, toolCount: 1, provider: 'claude', model: 'claude-haiku-5-5' }));
+  const run = { ...base, id: 'aad', title: 'Find a workstation', input: 'Find a workstation.', status: 'implementing', subagents: helpers(['completed', 'completed', 'running']) };
+  await show(page, request, [run]);
+  await page.goto('/chat/aad');
+  const chat = page.getByLabel('Task conversation'), rows = chat.locator('.sub-chats:not([inert] *) li');
+  await expect(rows).toHaveCount(3);
+  const starts = () => page.evaluate(() => document.getAnimations().filter(item => item.effect.getTiming().iterations === Infinity).map(item => item.startTime));
+  await expect.poll(async () => { const all = await starts(); return all.length > 4 && all.every(start => start === 0); }).toBe(true);
+  run.subagents = helpers(['completed', 'completed', 'completed']);
+  const line = chat.getByRole('button', { name: '3 sub-chats, all done' });
+  await expect(line).toHaveAttribute('aria-expanded', 'false');
+  await expect(rows).toHaveCount(0); await expect.poll(() => chat.locator('.work-fold').evaluate(fold => fold.offsetHeight)).toBe(0);
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('folded.png') });
+  await line.click(); await expect(rows).toHaveCount(3);
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('opened.png') });
+  await line.click();
+  run.subagents = helpers(['completed', 'failed', 'completed']);
+  await expect(chat.getByRole('button', { name: '2 of 3 sub-chats done' })).toBeVisible();
+  await expect(rows).toHaveCount(1); await expect(rows).toContainText('Helper 2');
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('failed.png') });
+});

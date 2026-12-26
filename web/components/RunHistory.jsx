@@ -15,7 +15,7 @@ import { isShown, waitingIds } from '@/lib/shown.mjs';
 import { AuthorLogo } from '@/components/ProviderIcon';
 import { CommandRecord } from '@/components/run/CommandCard';
 import { finishedCommands } from '@/lib/command-outcome.mjs';
-import { SubChatRows } from '@/components/run/SubChats';
+import { SubChatSummary } from '@/components/run/SubChats';
 import { Speaker } from '@/components/chats/ElsewhereTurns';
 
 const attachmentSources = new Set(['context', 'context-file']), messageOrigins = new Set(['Ticket', 'Follow-up']);
@@ -102,7 +102,7 @@ function Turn({ cycle, index, current, single, onOpenArtifact, activity, direct,
       ? <AgentMessage key={bundle.entry.id} agent={agent} provider={provider} text={bundle.entry.message} saved={saved}/>
       : <details className="activity-bundle" key={position}><summary>Activity · {bundle.entries.length} {bundle.entries.length === 1 ? 'update' : 'updates'}</summary><div>{bundle.entries.map(entry => <ActivityEntry key={entry.id} entry={entry} runId={cycle.id} onOpenArtifact={onOpenArtifact}/>)}</div></details>)}</div>
     {worklog && <WorkLog run={cycle} current={current} live={activeStatuses.has(cycle.status)} onOpenArtifact={onOpenArtifact}/>}
-    {onSubChat && <SubChatRows run={cycle} onOpen={onSubChat}/>}
+    {onSubChat && <SubChatSummary run={cycle} onOpen={onSubChat}/>}
     {cycle.summary && !activeStatuses.has(cycle.status) && !summaryShown(cycle) && <AgentMessage agent={agent} provider={provider} text={cycle.summary} saved={saved} className="result-summary"/>}
   </section>;
 }

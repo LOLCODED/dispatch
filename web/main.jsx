@@ -33,6 +33,7 @@ import { TooltipLayer } from '@/components/TooltipLayer';
 import { Workflows } from '@/pages/Workflows';
 import { PageLoading } from '@/components/PageLoading';
 import { Sessions, DetachedPanel } from '@/pages/Sessions';
+import { shareMotionClock } from '@/lib/motion-clock';
 import { framed, passShortcuts } from '@/lib/there.mjs';
 import './styles.css';
 import './desktop.css';
@@ -111,4 +112,5 @@ function App() {
 
 redirectMovedSettings();
 passShortcuts();
+shareMotionClock();
 createRoot(document.getElementById('root')).render(<ThemeProvider><PreferencesProvider><WorkspaceProvider>{framed ? <FramedApp/> : <App/>}<OpeningReveal/><TooltipLayer/></WorkspaceProvider></PreferencesProvider></ThemeProvider>);

@@ -14,6 +14,7 @@ const bridge = `(() => {
   });
   window.dispatch = { answer: (text, data) => send({ type: 'answer', text: String(text), ...(data !== undefined && { data: JSON.stringify(data, null, 1) }) }) };
   addEventListener('DOMContentLoaded', () => new ResizeObserver(() => send({ type: 'height', height: Math.ceil(document.body.getBoundingClientRect().height) })).observe(document.body));
+  addEventListener('keydown', event => { if (event.key === 'Escape' && !event.defaultPrevented) send({ type: 'leave' }); });
   send({ type: 'ready' });
 })();`;
 const kitFor = html => `<style>${frameKit}html,body{height:auto}${extra}</style><script>${bridge}</script>${html.includes('dispatch.board') ? `<script>${board}</script>` : ''}`;
@@ -38,5 +39,5 @@ Many things: never ask about them one by one. Put them all on one page: a grid t
 Look: the page already matches dispatch. Use plain h1-h3, p, table, button (class primary for the main one), and the classes card, grid, row, muted, big, meter and dot. Colours: var(--foreground), --background, --card, --secondary, --muted-foreground, --border, --primary, --primary-foreground, --attention, --active, --success, --danger. They follow light and dark. Show the operator's own product in its own colours.
 What follows is advice, not a template. Invent the form that fits the question best, and leave the advice when you have a reason; only the check at the end is fixed.
 Layout, the way dispatch does it: the thing itself first, at full width; then its controls; one primary button last, named for what it sends. One idea per row, 12 to 16 pixels between things, few borders. Show state with an icon or colour plus a word, keep labels to one to three words, and give every icon-only button a title. No hero, no gradients, no emoji, no decoration. Rows wrap: use .grid or flex-wrap, never a fixed page width.
-Size: about 700 pixels wide in a chat and 380 on a phone, as tall as its body, with a full screen button. Give a canvas a fixed height. Nothing may depend on hover.
+Size: about 700 pixels wide in a chat and 380 on a phone, as tall as its body, with a full screen button. Full screen can be over 2000 pixels wide: unless the page is a canvas or a board, give the body a max-width and centre it. Give a canvas a fixed height. Nothing may depend on hover.
 Check: call dispatch_show with preview: true first. You get pictures of it in a chat and on a phone, and a list of anything cut off, covered, unreadable or broken in light or dark. Fix what you see, then show it. A page with such problems, or one you never looked at, is sent back to you.`;

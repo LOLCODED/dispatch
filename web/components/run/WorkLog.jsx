@@ -34,7 +34,7 @@ function Clock({ since }) {
   return <time>{duration(Math.floor(Math.max(0, now - Date.parse(since)) / 1000) * 1000)}</time>;
 }
 
-const Fold = ({ open, children, ...props }) => <div className="work-fold" data-open={open || undefined} inert={!open} {...props}><div>{children}</div></div>;
+export const Fold = ({ open, children, ...props }) => <div className="work-fold" data-open={open || undefined} inert={!open} {...props}><div>{children}</div></div>;
 const marks = { failed: [X, 'Failed'], unfinished: [Minus, 'Not finished'], ok: [Check, 'Done'] };
 function Mark({ row }) {
   if (row.running) return <i className="work-live" role="img" aria-label="Running"/>;
@@ -67,7 +67,7 @@ function Shell({ rows, name }) {
 }
 
 // Stays open for a moment after the work ends, so the last step is seen to finish.
-function useFolded(live) {
+export function useFolded(live) {
   const [folded, fold] = useState(!live), [watched, watch] = useState(live);
   useEffect(() => { if (live) { fold(false); watch(true); return; } const timer = setTimeout(() => fold(true), foldAfterMs); return () => clearTimeout(timer); }, [live]);
   return { folded, watched };

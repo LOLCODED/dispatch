@@ -39,7 +39,15 @@ dispatch offers to park a chat with `ParkCard`; there is no Park button. A parke
 
 ## Commands and the agent's work
 
-A command someone can run or read back uses `CommandShell` from `components/ui/command-shell`. The agent's steps use `WorkLog`: plain words while it works, one line once it is done, the full shell when opened. New text, tables and commands arrive with a short motion; with reduced motion they are simply there (`useTyped`, `prefersReducedMotion`).
+A command someone can run or read back uses `CommandShell` from `components/ui/command-shell`. The agent's steps use `WorkLog`: plain words while it works, one line once it is done, the full shell when opened. Sub-chats fold the same way (`SubChatSummary`). New text, tables and commands arrive with a short motion; with reduced motion they are simply there (`useTyped`, `prefersReducedMotion`).
+
+## Motion (hard rule)
+
+- An animation that never ends moves 60 times a second: `steps(n)` with 60 steps for each second between two keyframes, such as `spin 1.1s steps(66) infinite`. Fewer looks jerky. No steps at all redraws a fast screen up to 360 times a second.
+- It moves only `transform`, `rotate` or `opacity`. `shareMotionClock` makes all of them redraw at the same moments.
+- For a curve, add keyframes; `steps()` has no easing. A blinking caret is meant to jump.
+- Motion that ends uses normal easing: `settle` from `lib/motion`, or a CSS transition.
+- `tests/animation-cost.test.mjs` fails on any other.
 
 ## Buttons
 

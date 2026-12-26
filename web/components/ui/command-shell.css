@@ -18,7 +18,7 @@
 .command-secret { display:flex; align-items:center; gap:8px; margin-top:4px; animation:command-fade .35s ease-out; }
 .command-secret input { flex:1; min-width:0; padding:4px 0; border:0; outline:0; border-bottom:1px solid #596252; background:none; color:inherit; caret-color:#d3f66b; font:inherit; }
 .command-secret input:focus { border-color:#d3f66b; }
-.command-spin { flex:none; width:14px; height:14px; border:2px solid color-mix(in srgb, var(--active) 25%, transparent); border-top-color:var(--active); border-radius:50%; animation:spin 1s steps(12) infinite; }
+.command-spin { flex:none; width:14px; height:14px; border:2px solid color-mix(in srgb, var(--active) 25%, transparent); border-top-color:var(--active); border-radius:50%; animation:spin 1s steps(60) infinite; }
 .drawn path { stroke-dasharray:24; animation:command-draw .35s ease-out; }
 @keyframes command-in { from { opacity:0; transform:translateY(10px); } }
 @keyframes command-fade { from { opacity:0; } }

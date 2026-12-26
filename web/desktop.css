@@ -121,7 +121,7 @@
 .composer-tips>span { display:flex; align-items:center; gap:9px; min-width:0; }
 .composer-tips small { flex:none; margin-left:7px; padding:0 7px; border:1px solid var(--border); border-radius:var(--radius-round); font-size:var(--text-small); line-height:20px; }
 .composer-tip { min-width:0; overflow:hidden; text-overflow:ellipsis; position:relative; color:var(--foreground); -webkit-mask:linear-gradient(90deg,black 46%,transparent 54%) 0 0/210% 100%; mask:linear-gradient(90deg,black 46%,transparent 54%) 0 0/210% 100%; animation:tip-reveal .9s cubic-bezier(.22,1,.36,1) both; }
-.composer-tip::after { content:''; position:absolute; inset:0 -100%; background:linear-gradient(100deg,var(--tip-cover) 44%,transparent 50%,var(--tip-cover) 56%); animation:shimmer 3.4s steps(48) .7s 1 both; }
+.composer-tip::after { content:''; position:absolute; inset:0 -100%; background:linear-gradient(100deg,var(--tip-cover) 44%,transparent 50%,var(--tip-cover) 56%); animation:shimmer 3.4s steps(204) .7s 1 both; }
 .composer-tips { --tip-cover:color-mix(in srgb,var(--card) 52%,transparent); }
 .composer-tips b { font-weight:550; }
 @keyframes tip-reveal { from { -webkit-mask-position:100% 0; mask-position:100% 0; } to { -webkit-mask-position:0 0; mask-position:0 0; } }

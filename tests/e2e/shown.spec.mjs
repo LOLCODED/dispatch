@@ -16,11 +16,11 @@ async function arrange(page, decision) {
   const drag = async (locator, dx, dy) => { const { x, y } = await at(locator); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 5 }); await page.mouse.up(); };
   const coins = board.getByText('Coins', { exact: true }), health = board.getByText('Health', { exact: true });
   await coins.scrollIntoViewIfNeeded();
-  const before = await at(coins);
+  const apart = async () => { const [one, other] = [await at(coins), await at(health)]; return { x: one.x - other.x, y: one.y - other.y }; }, before = await apart();
   await drag(coins, 60, 80);
-  expect((await at(coins)).y).toBeGreaterThan(before.y + 40);
+  expect((await apart()).y).toBeGreaterThan(before.y + 40);
   await board.getByRole('button', { name: 'Undo' }).click();
-  expect(await at(coins)).toEqual(before);
+  expect(await apart()).toEqual(before);
   await drag(coins, 70, 3);
   await health.click();
   await drag(board.locator('[data-edge=e]'), 60, 0);
@@ -43,7 +43,18 @@ test('a question shows a picture for each answer, and a playable page fills in t
   await decision.getByRole('button', { name: 'Next question' }).click();
   await arrange(page, decision);
   const tuner = decision.locator('iframe').contentFrame();
-  await decision.getByRole('button', { name: 'Full screen' }).click();
+  const jump = decision.locator('.shown').last(), fullScreen = decision.getByRole('button', { name: 'Full screen' }), leave = decision.getByRole('button', { name: 'Exit full screen' });
+  await tuner.getByRole('slider').fill('9');
+  for (const exit of [() => leave.click(), () => page.keyboard.press('Escape'), async () => { await tuner.getByRole('slider').focus(); await page.keyboard.press('Escape'); }]) {
+    await fullScreen.click();
+    expect(await jump.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+    for (const x of [4, page.viewportSize().width / 2]) expect(await jump.evaluate((element, x) => element.contains(document.elementFromPoint(x, 300)), x)).toBe(true);
+    await expect(tuner.getByRole('slider')).toHaveValue('9');
+    await exit(); await expect(leave).toHaveCount(0);
+  }
+  await fullScreen.click(); await leave.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Exit full screen');
+  await page.screenshot({ path: test.info().outputPath('full-screen.png'), animations: 'disabled' });
   await tuner.getByRole('slider').fill('12');
   await tuner.getByRole('button', { name: 'Use this jump' }).click();
   await expect(decision.getByRole('textbox')).toHaveValue('Jump height 12');

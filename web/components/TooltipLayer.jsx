@@ -40,8 +40,9 @@ export function TooltipLayer() {
   }, []);
   useLayoutEffect(() => {
     if (!shown) return;
+    if (!bubble.current.matches(':popover-open')) bubble.current.showPopover();
     const { left, top } = place(shown.box, bubble.current.getBoundingClientRect());
     Object.assign(bubble.current.style, { left: `${left}px`, top: `${top}px` });
   }, [shown]);
-  return shown && createPortal(<div ref={bubble} role="tooltip" className="action-tooltip tooltip-layer">{shown.label}</div>, document.body);
+  return shown && createPortal(<div ref={bubble} popover="manual" role="tooltip" className="action-tooltip tooltip-layer">{shown.label}</div>, document.body);
 }

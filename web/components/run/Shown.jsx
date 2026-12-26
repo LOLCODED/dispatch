@@ -1,6 +1,5 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { FileCode2, Maximize2, Minimize2 } from 'lucide-react';
-import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
 import { artifactUrl } from '@/components/run/Artifacts';
 import { CodeLines } from '@/components/run/CodeLines';
@@ -14,8 +13,8 @@ import './shown.css';
 const answerLimit = 4000, tallest = 2000;
 export const attachAnswer = (key, data) => data ? attachFile(key, 'page-answer.json', data) : null;
 
-// A sealed page that wears dispatch's colours. It can only ask to be this tall and offer an answer.
-function PageFrame({ src, title, full, onAnswer }) {
+// A sealed page that wears dispatch's colours. It can only ask to be this tall, offer an answer and leave full screen.
+function PageFrame({ src, title, full, onAnswer, onLeave }) {
   const frame = useRef(null), [height, setHeight] = useState(240), { resolved } = useTheme();
   const dress = () => frame.current?.contentWindow?.postMessage({ type: 'appearance', theme: resolved, tokens: frameTokens() }, '*');
   const receive = useEffectEvent(event => {
@@ -23,6 +22,7 @@ function PageFrame({ src, title, full, onAnswer }) {
     if (event.origin !== 'null' || event.source !== frame.current?.contentWindow || data?.dispatch !== 'shown') return;
     if (data.type === 'ready') dress();
     if (data.type === 'height' && Number.isFinite(data.height)) setHeight(Math.min(tallest, Math.max(80, data.height)));
+    if (data.type === 'leave') onLeave();
     if (data.type === 'answer' && typeof data.text === 'string' && data.text.trim() && navigator.userActivation?.isActive) onAnswer?.(data.text.trim().slice(0, answerLimit), typeof data.data === 'string' ? data.data : null);
   });
   useEffect(() => { window.addEventListener('message', receive); return () => window.removeEventListener('message', receive); }, []);
@@ -30,29 +30,41 @@ function PageFrame({ src, title, full, onAnswer }) {
   return <iframe ref={frame} className="shown-page" title={title} sandbox="allow-scripts allow-pointer-lock" allow="autoplay; fullscreen; gamepad" src={src} height={full ? undefined : height}/>;
 }
 
-function Body({ kind, src, artifact, runId, full, onAnswer, onOpen, siblings }) {
+function Body({ kind, src, artifact, runId, full, onAnswer, onLeave, onOpen, siblings }) {
   const label = artifact.caption || artifact.name;
-  if (kind === 'page') return <PageFrame src={`${src}?page`} title={label} full={full} onAnswer={onAnswer}/>;
+  if (kind === 'page') return <PageFrame src={`${src}?page`} title={label} full={full} onAnswer={onAnswer} onLeave={onLeave}/>;
   if (kind === 'video') return <video src={`${src}?inline`} controls playsInline loop preload="metadata" aria-label={label}/>;
   if (kind === 'audio') return <audio src={`${src}?inline`} controls preload="metadata" aria-label={label}/>;
   if (kind === 'code') return <CodeLines src={src} artifact={artifact}/>;
   return <Button type="button" variant="ghost" className="shown-image" aria-label={`Open ${label}`} onClick={() => onOpen?.({ runId, artifact, items: siblings })}><img src={`${src}?inline`} alt={label}/></Button>;
 }
 
+// The conversation fades at its edges, which would also clip this. The browser's top layer is outside of that, and the page keeps its state.
+function useTopLayer(ref, on) {
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!on) return;
+    element.popover = 'manual'; element.showPopover();
+    return () => { element.popover = null; };
+  }, [ref, on]);
+}
+
 export function Shown({ runId, artifact, siblings = [artifact], onAnswer, onOpen }) {
-  const [full, setFull] = useState(false), kind = shownKind(artifact), page = kind === 'page', caption = artifact.caption ?? (kind === 'code' ? null : '');
+  const figure = useRef(null), [full, setFull] = useState(false), kind = shownKind(artifact), page = kind === 'page', caption = artifact.caption ?? (kind === 'code' ? null : '');
+  useTopLayer(figure, full);
   useEffect(() => {
     if (!full) return;
     const leave = event => { if (event.key === 'Escape') { event.stopPropagation(); setFull(false); } };
     window.addEventListener('keydown', leave, true); return () => window.removeEventListener('keydown', leave, true);
   }, [full]);
+  const [label, Icon] = full ? ['Exit full screen', Minimize2] : ['Full screen', Maximize2];
   const answer = onAnswer && ((text, data) => { onAnswer(text, data); setFull(false); });
-  return <figure className="shown" data-kind={kind} data-full={full || undefined}>
+  return <figure ref={figure} className="shown" data-kind={kind} data-full={full || undefined}>
     {(caption || page || kind === 'code') && <figcaption>
       {kind === 'code' && <><FileCode2 size={14} aria-hidden="true"/><code>{artifact.name}</code></>}<span>{caption}</span>
-      {page && <IconButton type="button" size="icon-sm" label={full ? 'Exit full screen' : 'Full screen'} icon={full ? Minimize2 : Maximize2} aria-pressed={full} onClick={() => setFull(!full)}/>}
+      {page && <Button type="button" variant="ghost" size="icon-sm" aria-label={label} title={label} aria-pressed={full} onClick={() => setFull(!full)}><Icon aria-hidden="true"/></Button>}
     </figcaption>}
-    <Body kind={kind} src={artifactUrl(runId, artifact)} artifact={artifact} runId={runId} full={full} onAnswer={answer} onOpen={onOpen} siblings={siblings}/>
+    <Body kind={kind} src={artifactUrl(runId, artifact)} artifact={artifact} runId={runId} full={full} onAnswer={answer} onLeave={() => setFull(false)} onOpen={onOpen} siblings={siblings}/>
   </figure>;
 }
 

@@ -10,7 +10,7 @@
 .sub-chats li>button>svg { flex:none; margin-left:auto; color:var(--muted-foreground); }
 .sub-chat-state { display:inline-flex; flex:none; color:var(--state,var(--muted-foreground)); }
 .sub-chat-state[data-status=running] { --state:var(--active); }
-.sub-chat-state[data-status=running] svg { animation:spin 1.1s steps(12) infinite; }
+.sub-chat-state[data-status=running] svg { animation:spin 1.1s steps(66) infinite; }
 .sub-chat-state[data-status=waiting] { --state:var(--attention); }
 .sub-chat-state[data-status=completed] { --state:var(--success); }
 .sub-chat-state[data-status=failed] { --state:var(--danger); }
