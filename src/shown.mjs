@@ -6,6 +6,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { InputError } from './engine.mjs';
 import { redact } from './redact.mjs';
 import { checkPage, PageRefused } from './page-check.mjs';
+import { savePage } from './page-export.mjs';
 import { pageGuide } from './shown-page.mjs';
 
 const media = {
@@ -28,8 +29,8 @@ export const showItemSchema = { type: 'object', properties: {
 }, additionalProperties: false };
 
 export const showTool = {
-  name: 'dispatch_show', kind: 'show', description: 'Show the operator something in the chat instead of describing it or naming a file: a picture, GIF, video, sound, lines of code, a document (.md), or a page you made in HTML (comparison, diagram, prototype, playable demo). They cannot open file paths. Call with guide: true before your first page, and with preview: true to see a page yourself before they do.',
-  inputSchema: { type: 'object', properties: { items: { type: 'array', minItems: 1, maxItems: limits.items, items: showItemSchema }, guide: { type: 'boolean' }, preview: { type: 'boolean' } }, additionalProperties: false },
+  name: 'dispatch_show', kind: 'show', description: 'Show the operator something in the chat instead of describing it or naming a file: a picture, GIF, video, sound, lines of code, a document (.md), or a page you made in HTML (comparison, diagram, prototype, playable demo). They cannot open file paths. Call with guide: true before your first page, and with preview: true to see a page yourself before they do. With save and the title of a page already in this chat, you get it as one HTML file to publish or send.',
+  inputSchema: { type: 'object', properties: { items: { type: 'array', minItems: 1, maxItems: limits.items, items: showItemSchema }, guide: { type: 'boolean' }, preview: { type: 'boolean' }, save: { type: 'string', maxLength: limits.caption } }, additionalProperties: false },
 };
 
 const localReference = /(\b(?:src|href|poster)\s*=\s*)(["'])([^"'#?:]+)(?:[?#][^"']*)?\2|(\burl\(\s*)(["']?)([^"')#?:]+)(?:[?#][^"')]*)?\5\s*\)/gi;
@@ -120,8 +121,9 @@ export class Shown {
     return { content };
   }
 
-  async call(run, { items, guide, preview }) {
+  async call(run, { items, guide, preview, save }) {
     if (guide === true) return pageGuide;
+    if (typeof save === 'string') return savePage(this.live, run, save);
     if (!Array.isArray(items) || !items.length || items.length > limits.items) throw new InputError(`Give 1 to ${limits.items} items to show.`);
     if (preview === true) return this.preview(run, items);
     await this.judge(run, items);

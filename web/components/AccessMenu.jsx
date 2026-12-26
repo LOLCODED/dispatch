@@ -6,9 +6,9 @@ import '@/components/devices/devices.css';
 import './composer-choices.css';
 
 const modes = {
-  full: ['Full access', 'Can change anything on that device', ShieldAlert],
-  home: ['Home sandbox', 'Only inside its home folder', Folder],
-  worktrees: ['Worktrees only', 'Only its own copy of the project', GitBranch],
+  full: ['Full access', 'Everything on that device, and Claude’s own tools like Chrome', ShieldAlert],
+  home: ['Home folder', 'Changes only your home folder. No network', Folder],
+  worktrees: ['Worktrees only', 'Changes only its own copy of the project. No network', GitBranch],
 };
 
 // What the next message may touch. `usual` is the mode that applies when nothing is chosen, and `only` the one a project insists on.

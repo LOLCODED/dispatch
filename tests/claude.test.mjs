@@ -47,6 +47,14 @@ test('Claude args keep owner turns in the sandbox and review turns away from mut
   assert.ok(!review.includes('--settings') && !review.includes('mcp__dispatch__dispatch_question'));
 });
 
+test('Full access in the desktop app brings Claude Code’s own Chrome and artifacts, and nothing narrower does', async () => {
+  const own = async (options, providerEnv) => {
+    let seen; await adapter(encode([init, done()]), {}, (args, { env }) => { seen = [args.includes('--chrome'), env.CLAUDE_CODE_ARTIFACT]; }).run({ workspace: '/tmp', prompt: 'go', desktop: true, ...options }, providerEnv); return seen;
+  };
+  assert.deepEqual(await own({ fullAccess: true }), [true, '1']);
+  for (const [options, providerEnv] of [[{}], [{ fullAccess: true, readOnly: true }], [{ fullAccess: true, desktop: false }], [{ fullAccess: true }, { ANTHROPIC_BASE_URL: 'http://localhost:11434' }]]) assert.deepEqual(await own(options, providerEnv), [false, undefined]);
+});
+
 test('Claude usage counts cache writes and reads as input and keeps missing fields unknown', () => {
   assert.deepEqual(claudeUsage({ input_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 20, output_tokens: 7 }), { input_tokens: 35, cached_input_tokens: 20, output_tokens: 7 });
   assert.deepEqual(claudeUsage({ output_tokens: 3 }), { input_tokens: null, cached_input_tokens: 0, output_tokens: 3 });

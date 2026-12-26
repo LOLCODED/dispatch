@@ -40,7 +40,7 @@ export function composerMode(run) {
   return run.sessionId ? 'interrupt' : 'starting';
 }
 
-const openedReadOnly = run => run.ownerAccess === false || run.ownerAccess !== true && !run.conversational;
+export const openedReadOnly = run => run.ownerAccess === false || run.ownerAccess !== true && !run.conversational;
 const noCommands = [];
 const placeholders = {
   followup: 'Add a detail, answer a question, or ask for a change…',

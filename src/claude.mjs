@@ -16,6 +16,8 @@ const ultracode = 'ultracode', efforts = ['low', 'medium', 'high', 'xhigh', 'max
 const aliases = [['fable', 'Fable', efforts], ['opus', 'Opus', efforts], ['sonnet', 'Sonnet', efforts], ['haiku', 'Haiku', []]];
 // A dispatch_question call waits for the user; larger values overflow Node timers and fire at once.
 const unboundedToolTimeoutMs = 2 ** 31 - 1;
+// Claude Code leaves artifacts out of -p runs unless this is set; a person's own enableArtifact: false still wins.
+const artifactTools = { CLAUDE_CODE_ARTIFACT: '1' };
 const mutating = ['Bash', 'Edit', 'Write', 'NotebookEdit'];
 // Plan mode waits for an approval nobody gives in a dispatch turn, and session messaging reaches agents outside the ticket's one owner.
 const subagentTools = ['Agent', 'Task', 'ListAgents', 'SendMessage', 'Workflow'];
@@ -28,9 +30,10 @@ const sandbox = (writableRoots, network, reads, protectedRoots) => ({ ...protect
 // Owner turns write through Claude's OS sandbox unless the operator chose full access. Prompts go to dispatch's
 // permission tool when the turn has it (it approves sandboxed shell commands and file writes in the worktrees) and are refused otherwise.
 // Review turns cannot call mutating tools.
-export function claudeArgs({ desktop = false, sessionId, resume, execution, readOnly = false, mcpConfig, mcpTools = [], writableRoots = [], readableRoots = [], protectedRoots = [], fullAccess = false, streamInput = false, network = null, reads = null, subagents = false }) {
+export function claudeArgs({ desktop = false, sessionId, resume, execution, readOnly = false, mcpConfig, mcpTools = [], writableRoots = [], readableRoots = [], protectedRoots = [], fullAccess = false, streamInput = false, network = null, reads = null, subagents = false, ownTools = false }) {
   const prompts = mcpConfig && !readOnly && mcpTools.includes(permissionTool.name) ? ['host', '--permission-prompt-tool', `mcp__dispatch__${permissionTool.name}`] : ['none'];
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-prompts', ...prompts];
+  if (ownTools) args.push('--chrome');
   if (streamInput) args.push('--input-format', 'stream-json');
   args.push(...(resume ? ['--resume', sessionId] : ['--session-id', sessionId]));
   if (execution?.model) args.push('--model', execution.model);
@@ -45,6 +48,8 @@ export function claudeArgs({ desktop = false, sessionId, resume, execution, read
   if (mcpConfig) args.push('--mcp-config', mcpConfig);
   return args;
 }
+
+export const ownToolsBrief = ' To show or test something, use the dispatch tools first. Claude Code\'s own tools work too: the operator\'s Chrome (claude-in-chrome) for their browser or a site they are signed in to, and Claude artifacts. An artifact leaves this computer, so publish one only when the operator asks for it; dispatch_show with save turns a page of this chat into the file to publish.';
 
 export function claudeInput(prompt, images = [], read = readFileSync) {
   if (!images.length) return prompt;
@@ -172,12 +177,13 @@ export class ClaudeAdapter {
   }
   async run({ desktop = false, workspace, sessionId, prompt, images = [], signal, onEvent, onSession, onSpawn, timeoutMs = null, readOnly = false, interactive = false, execution, onQuestion, onMemory, tools, onTool, writableRoots = [], readableRoots = [], protectedRoots = [], fullAccess = false, network = null, reads = null, subagents = false, onProgress, onBrowser, onLimits, onEnvironment }, providerEnv = {}) {
     const id = sessionId ?? randomUUID();
+    const ownTools = desktop && fullAccess && !readOnly && !providerEnv.ANTHROPIC_BASE_URL;
     const handlers = tools?.list?.length ? { tools: tools.list, call: tools.call } : interactive && !readOnly ? { onQuestion, onMemory } : null;
     const bridge = handlers ? await this.bridge(handlers) : null;
     try {
       const mcpConfig = bridge && await bridge.writeConfig('claude-mcp.json', claudeMcpConfig(bridge.mcp));
       const stream = claudeStream({ sessionId: id, onEvent, onProgress, onSession, onBrowser, onLimits, onTool, onEnvironment });
-      const result = await runJsonLines(this.execute, this.command, claudeArgs({ desktop, sessionId: id, resume: Boolean(sessionId), execution, readOnly, mcpConfig, mcpTools: bridge?.names ?? [], writableRoots, readableRoots, protectedRoots, fullAccess, network, reads, subagents, streamInput: images.length > 0 }), { cwd: workspace, signal, timeoutMs, input: claudeInput(prompt, images), inheritEnv: false, env: agentEnvironment(fullAccess, { ...(subagents && { CLAUDE_CODE_FORWARD_SUBAGENT_TEXT: '1' }), MCP_TOOL_TIMEOUT: String(timeoutMs ?? unboundedToolTimeoutMs), ...providerEnv }), onSpawn, onEvent: stream.consume });
+      const result = await runJsonLines(this.execute, this.command, claudeArgs({ desktop, sessionId: id, resume: Boolean(sessionId), execution, readOnly, mcpConfig, mcpTools: bridge?.names ?? [], writableRoots, readableRoots, protectedRoots, fullAccess, network, reads, subagents, ownTools, streamInput: images.length > 0 }), { cwd: workspace, signal, timeoutMs, input: claudeInput(prompt, images), inheritEnv: false, env: agentEnvironment(fullAccess, { ...(ownTools && artifactTools), ...(subagents && { CLAUDE_CODE_FORWARD_SUBAGENT_TEXT: '1' }), MCP_TOOL_TIMEOUT: String(timeoutMs ?? unboundedToolTimeoutMs), ...providerEnv }), onSpawn, onEvent: stream.consume });
       onProgress?.('');
       return claudeOutcome({ result, state: stream.state, sessionId: id });
     } finally { await bridge?.close(); }

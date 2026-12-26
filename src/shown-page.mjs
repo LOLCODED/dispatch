@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { frameThemes } from './frame-tokens.mjs';
 import { frameKit } from './widget-page.mjs';
 
 const board = readFileSync(new URL('./shown-board.js', import.meta.url), 'utf8');
@@ -17,14 +18,21 @@ const bridge = `(() => {
   addEventListener('keydown', event => { if (event.key === 'Escape' && !event.defaultPrevented) send({ type: 'leave' }); });
   send({ type: 'ready' });
 })();`;
-const kitFor = html => `<style>${frameKit}html,body{height:auto}${extra}</style><script>${bridge}</script>${html.includes('dispatch.board') ? `<script>${board}</script>` : ''}`;
+const kitFor = (html, script = bridge) => `<style>${frameKit}html,body{height:auto}${extra}</style><script>${script}</script>${html.includes('dispatch.board') ? `<script>${board}</script>` : ''}`;
+const coloursOf = theme => `color-scheme:${theme};${Object.entries(frameThemes[theme]).map(([name, value]) => `--${name}:${value}`).join(';')}`;
+const ownColours = `<style>:root{${coloursOf('light')}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${coloursOf('dark')}}}:root[data-theme=dark]{${coloursOf('dark')}}body{background:var(--background)}</style>`;
+const alone = `window.dispatch = { answer() {} }; matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => dispatchEvent(new Event('dispatch-theme')));`;
 
 // The kit goes first, so whatever the page styles itself wins.
-export function shownPage(html) {
-  const kit = kitFor(html), head = /<head(?:\s[^>]*)?>/i.exec(html);
+function withKit(html, kit, title = '') {
+  const head = /<head(?:\s[^>]*)?>/i.exec(html);
   if (head) return html.slice(0, head.index + head[0].length) + kit + html.slice(head.index + head[0].length);
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">${kit}<body>${html}</body></html>`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">${title && `<title>${title.replace(/[<&]/g, ' ')}</title>`}${kit}<body>${html}</body></html>`;
 }
+
+export const shownPage = html => withKit(html, kitFor(html));
+// The same page outside dispatch: it brings both themes, and answering does nothing because nobody is asking.
+export const standalonePage = (html, title) => withKit(html, kitFor(html, alone) + ownColours, title);
 
 export const shownPageHeaders = {
   'Content-Type': 'text/html; charset=utf-8',

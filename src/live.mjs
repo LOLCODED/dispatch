@@ -29,7 +29,7 @@ import { toolNames, toolSchemaCharacters } from './dispatch-tools.mjs';
 import { reviewPrompt, reviewVerdict } from './review.mjs';
 import { Delivery, deliveryRecord, ciRepairPrompt, failingChecks } from './delivery.mjs';
 import { CodexAdapter } from './codex.mjs';
-import { ClaudeAdapter } from './claude.mjs';
+import { ClaudeAdapter, ownToolsBrief } from './claude.mjs';
 import { CursorAdapter } from './cursor.mjs';
 import { LocalModelAdapter, defaultEndpoints, endpointList, localAgents } from './local-models.mjs';
 import { OpencodeAdapter } from './opencode.mjs';
@@ -1167,7 +1167,8 @@ export class LiveService {
     const provider = run.execution?.provider ?? 'codex';
     const own = this.subagents && (provider === 'claude' || provider === 'codex' && this.engine.desktop && this.runAccess(run) === 'full') ? delegationBrief : '';
     const others = this.helpers.others(run);
-    return own + (others.length && this.offeredTools(run).has('dispatch_agent') ? ` When the operator wants another provider for a part (here: ${others.map(providerName).join(', ')}), use dispatch_agent.` : '');
+    const native = provider === 'claude' && this.engine.desktop && this.runAccess(run) === 'full' ? ownToolsBrief : '';
+    return own + native + (others.length && this.offeredTools(run).has('dispatch_agent') ? ` When the operator wants another provider for a part (here: ${others.map(providerName).join(', ')}), use dispatch_agent.` : '');
   }
   // The prompt names only the dispatch tools this turn's provider receives; a provider without them would go looking.
   offeredTools(run) {

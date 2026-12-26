@@ -188,14 +188,11 @@ test('turning on local models reveals endpoint settings that save and validate',
 
 test('settings switch agent access and the usage page shows plan limits and tokens per provider', { tag: '@setup' }, async ({ page, request }) => {
   await page.goto('/setup#access');
-  const access = page.getByRole('group', { name: 'Agent access' });
-  await expect(access.getByRole('button', { name: 'Home folder' })).toHaveAttribute('aria-pressed', 'true');
-  await access.getByRole('button', { name: 'Full access' }).click();
-  await expect(access.getByRole('button', { name: 'Full access' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText(/No sandbox/)).toBeVisible();
+  const access = page.locator('#access').getByRole('button', { name: /^Worker access/ }), pick = async name => { await access.click(); await page.getByRole('menuitem', { name }).click(); await expect(access).toHaveAccessibleName(`Worker access · ${name}`); };
+  await expect(access).toHaveAccessibleName('Worker access · Home folder');
+  await pick('Full access');
   expect((await (await request.get('/api/state')).json()).accessMode).toBe('full');
-  await access.getByRole('button', { name: 'Home folder' }).click();
-  await expect(access.getByRole('button', { name: 'Home folder' })).toHaveAttribute('aria-pressed', 'true');
+  await pick('Home folder');
   await page.goto('/admin');
   const codex = page.getByRole('article', { name: 'Codex usage' });
   await expect(codex.getByRole('meter', { name: 'Weekly limit used' })).toHaveAttribute('aria-valuenow', '42');

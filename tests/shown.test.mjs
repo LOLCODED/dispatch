@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { BrowserEvidence } from '../src/browser-evidence.mjs';
 import { bridgeQuestions } from '../src/dispatch-tools.mjs';
@@ -49,6 +49,20 @@ test('a page packs the files next to it and takes nothing from elsewhere', async
   await assert.rejects(packPage('<img src="../outside.png">', workspace), /not next to it/);
   assert.match(shownPage('<html><head><title>x</title></head></html>'), /<head><style>.*<title>x/s);
   assert.match(shownPage('<p>x</p>'), /^<!doctype html>.*<p>x<\/p><\/body>/s);
+});
+
+test('a page of the chat is saved as one file that works without dispatch', async t => {
+  const { run, shown } = setup(t), later = { id: 'b'.repeat(36), previousRunId: run.id, artifacts: [] };
+  shown.live.engine.runs = [later, run];
+  await assert.rejects(shown.call(later, { save: 'Plan' }), /not shown a page yet/);
+  await shown.call(run, { items: [{ html: '<p>old</p>', caption: 'Plan' }, { html: '<p>new</p><script>dispatch.answer("x")</script>', caption: 'Plan' }] });
+  const path = /Saved as (.+\.html):/.exec(await shown.call(later, { save: ' plan ' }))[1], html = readFileSync(path, 'utf8');
+  t.after(() => rmSync(dirname(path), { recursive: true, force: true }));
+  assert.ok(html.includes('<p>new</p>') && html.includes('<title>Plan</title>') && !html.includes('postMessage'));
+  for (const { background } of Object.values(frameThemes)) assert.ok(html.includes(`--background:${background}`));
+  const alone = await checkPage(html);
+  assert.deepEqual(alone.problems, []);
+  await assert.rejects(shown.call(later, { save: 'Other' }), /Pages: “Plan”/);
 });
 
 test('a question shows its files and one picture for each option, also when it only names a file', async t => {

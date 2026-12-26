@@ -50,6 +50,12 @@ test('subagents are on until they are turned off, and agents hear when to use th
   assert.equal(live.delegation({ execution: { provider: 'claude' } }), '');
 });
 
+test('only a Claude turn with full access hears about its own Chrome and artifacts', async t => {
+  const { live } = await liveFixture(t), brief = (provider, access) => /dispatch_show with save/.test(live.delegation({ access, execution: { provider } }));
+  live.engine.desktop = true;
+  assert.deepEqual([brief('claude', 'full'), brief('claude', 'home'), brief('codex', 'full')], [true, false, false]);
+});
+
 test('every turn of a chat leads to its latest one', () => {
   const runs = [{ id: 'c' }, { id: 'b', supersededBy: 'c' }, { id: 'a', supersededBy: 'b' }];
   assert.equal(latestRun(runs, runs[2]).id, 'c');

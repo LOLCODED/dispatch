@@ -8,6 +8,7 @@ import { Problem } from '@/components/ui/notice';
 import { artifactUrl } from '@/components/run/Artifacts';
 import { CodeLines, useFileText } from '@/components/run/CodeLines';
 import { cardKind, fileTitle } from '@/components/run/FileCard';
+import { SharePage } from '@/components/run/SharePage';
 import { savePdf } from '@/lib/guide-actions';
 import { openFrom } from '@/lib/open-from';
 
@@ -47,6 +48,7 @@ export function OpenedFile({ runId, artifact, waiting, onBack }) {
     <div className="opened-bar">
       <Button ref={back} type="button" size="sm" variant="ghost" onClick={onBack}><ArrowLeft aria-hidden="true"/>Back to chat{waiting && <i className="opened-waiting" role="img" aria-label="The chat is waiting for your answer" title="The chat is waiting for your answer"/>}</Button>
       <strong>{title}</strong>
+      {artifact.guide && <SharePage title={title} onShare={onBack}/>}
       <Actions src={src} title={title} onError={setError}/>
     </div>
     <Problem>{error}</Problem>

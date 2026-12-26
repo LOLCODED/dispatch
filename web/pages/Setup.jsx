@@ -1,11 +1,12 @@
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
 import { Slider } from 'radix-ui';
-import { ArrowUpRight, Bell, BellOff, ChevronsDown, Code, Database, FolderLock, FolderOpen, GitBranch, MessageCircleQuestion, Sparkles, HardDrive, House, Info, LayoutGrid, ScrollText, ListOrdered, Palette, ShieldCheck, MousePointer2, MousePointerClick, PanelBottomOpen, Square, SquareDashed, Volume1, Volume2 } from 'lucide-react';
+import { ArrowUpRight, Bell, BellOff, ChevronsDown, Code, Database, GitBranch, MessageCircleQuestion, Sparkles, House, Info, LayoutGrid, ScrollText, ListOrdered, Palette, ShieldCheck, MousePointer2, MousePointerClick, PanelBottomOpen, Square, SquareDashed, Volume1, Volume2 } from 'lucide-react';
 import { SettingsLayout } from '@/components/SettingsLayout';
 import { SettingsTabs } from '@/components/SettingsTabs';
 import { StorageSettings } from '@/components/StorageSettings';
 import { ChangelogDialog } from '@/components/ChangelogDialog';
+import { AccessMenu } from '@/components/AccessMenu';
 import { IconButton } from '@/components/IconButton';
 import { NoticeSetting } from '@/components/NoticeSetting';
 import { SwitchRow } from '@/components/Switch';
@@ -143,19 +144,11 @@ function Editor() {
   </section>;
 }
 
-const accessNotes = {
-  worktrees: 'Agents can read and write only the run’s worktrees: your home folder, other checkouts and their history stay closed, and network access stays off. Reads are confined for Claude Code; other agents can still read your files.',
-  home: 'Agents can write in the run’s worktree and anywhere in your home folder. The OS sandbox stays on and network access stays off.',
-  full: 'No sandbox: agents can write anywhere your user can, including the dispatch checkout, its data and hidden folders like ~/.ssh, and can use the network.',
-};
-
 function AgentAccess({ busy, onChange, onSwitch }) {
   const { state } = useWorkspace(), mode = state.accessMode ?? 'home';
-  return <section className="panel" id="access"><h2>Agent access</h2><div className="segmented" role="group" aria-label="Agent access">
-    <IconButton label="Worktrees only" icon={FolderLock} aria-pressed={mode === 'worktrees'} disabled={busy} onClick={() => onChange('worktrees')}/>
-    <IconButton label="Home folder" icon={FolderOpen} aria-pressed={mode === 'home'} disabled={busy} onClick={() => onChange('home')}/>
-    <IconButton label="Full access" icon={HardDrive} aria-pressed={mode === 'full'} disabled={busy} onClick={() => onChange('full')}/>
-  </div><p className={mode === 'full' ? 'error' : 'muted'}>{accessNotes[mode]}</p><p className="muted">Applies to runs started after the change. dispatch checks and commits only the worktree.</p>
+  return <section className="panel" id="access"><h2>Agent access</h2>
+    <div className="setting-row"><span>New chats and tasks start with</span><AccessMenu usual={mode} disabled={busy} onChange={onChange}/></div>
+    <p className="muted">You can pick another for one chat in its message box.</p>
     <ul className="row-list">
       <li><SwitchRow label="Subagents" description={state.desktop ? "Agents may hand independent parts to sub-chats you can open beside the chat." : "Let Claude Code start subagents during a turn. They work under the same access as the turn, and their steps show indented under it in the timeline."} checked={state.subagents === true} disabled={busy} onChange={value => onSwitch('access.subagents', value)}/></li>
       {!state.desktop && <li><SwitchRow label="AFK" description="Agents never stop to ask and run with full access, no sandbox, while it is on: they take the recommended option, say so in their report and keep going. A blocked turn with numbered options continues with the recommended one, up to three times in a row. dispatch's own approvals, such as testing plans, still ask." checked={state.afk === true} disabled={busy} onChange={value => onSwitch('access.afk', value)}/></li>}

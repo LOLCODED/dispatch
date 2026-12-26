@@ -10,11 +10,12 @@ import { OpenedFile } from '@/components/run/OpenedFile';
 import { useGuideChanges } from '@/lib/guide-actions';
 import { currentVersion } from '@/lib/guides.mjs';
 import { OpenFileContext } from '@/lib/open-file';
+import { SharePageContext, shareRequest } from '@/lib/share-page';
 import { RunHistory } from '@/components/RunHistory';
 import { EarlierTurns } from '@/components/chats/ElsewhereTurns';
 import { Decision } from '@/components/Decision';
 import { PausedBar, pausedByRestart } from '@/components/run/PausedBar';
-import { composerMode, RunComposer } from '@/components/run/RunComposer';
+import { appendReference, composerMode, openedReadOnly, RunComposer } from '@/components/run/RunComposer';
 import { AgentPulse } from '@/components/run/AgentPulse';
 import { runningAppUrl } from '@/components/run/AppFrame';
 import { api, Link, navigate, terminal, useWorkspace } from '@/lib/workspace';
@@ -92,6 +93,12 @@ const answerQuestion = (run, options) => ({ answers: { answer }, requestId, ...a
   return api(`/api/runs/${run.id}/followup`, { input: chosen?.value ?? answer, ...attachments });
 };
 
+// Publishing goes through the chat's own Claude, so only a Claude chat that may act offers it.
+function pageSharing(run, setDraft, focus) {
+  if (run.execution?.provider !== 'claude' || run.kind !== 'change' && openedReadOnly(run)) return null;
+  return { ready: (run.nextAccess ?? run.access) === 'full', share: title => { setDraft(current => appendReference(current, shareRequest(title))); focus(); } };
+}
+
 const asksQuestion = (run, request, question) => Boolean(question) && !run.supersededBy && !request && composerMode(run) === 'followup';
 export const hasPendingDecision = (run, request, question) => Boolean(request) || asksQuestion(run, request, question);
 
@@ -121,10 +128,11 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const openFile = file => { setOpened(file); onRead?.(); };
   const earlier = [run, ...history].find(item => item.shared)?.shared.previous;
   const answerPage = showComposer ? (text, data) => { attachAnswer(`run:${run.id}`, data); setDraft(text); composerRef?.current?.focus?.(); } : undefined;
+  const sharing = showComposer && state.desktop ? pageSharing(run, setDraft, () => composerRef?.current?.focus?.()) : null;
   const transcript = <>{earlier && <EarlierTurns from={earlier}/>}
     <RunHistory onSubChat={onSubChat} direct={direct} worklog={state.desktop && activity} device={earlier && state.shared?.name} run={run} runs={history} onOpenArtifact={onOpenArtifact} activity={activity} onAnswer={answerPage}/></>;
   useScrollShadow(scroll.ref);
-  return <OpenFileContext value={openFile}><div className="chat-tile" data-direct={direct || undefined}>
+  return <SharePageContext value={sharing}><OpenFileContext value={openFile}><div className="chat-tile" data-direct={direct || undefined}>
     {opened && <OpenedFile {...opened} waiting={Boolean(request) || asking} onBack={() => setOpened(null)}/>}
     <div className="conversation-area">
       <section inert={Boolean(opened)} ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
@@ -144,5 +152,5 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
       {paused && <PausedBar run={run} itemKey={pausedHere ? entry.key : undefined}/>}
       {showComposer && <RunComposer paused={paused} onContinue={onContinue} key={run.id} run={run} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} onUpdate={onUpdate}/>}
     </div>}
-  </div></OpenFileContext>;
+  </div></OpenFileContext></SharePageContext>;
 }
