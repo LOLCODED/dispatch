@@ -186,13 +186,13 @@ test('turning on local models reveals endpoint settings that save and validate',
   await request.post('/api/providers', { data: { id: 'local-models', enabled: false } });
 });
 
-test('settings switch agent access and the usage page shows plan limits and tokens per provider', { tag: '@setup' }, async ({ page, request }) => {
+test('settings list the tools that never ask, and the usage page shows plan limits and tokens per provider', { tag: '@setup' }, async ({ page, request }) => {
+  await request.post('/api/settings', { data: { key: 'access.toolApprovals', value: ['mcp__plugin_chrome__click', 'mcp__mail__send'] } });
   await page.goto('/setup#access');
-  const access = page.locator('#access').getByRole('button', { name: /^Worker access/ }), pick = async name => { await access.click(); await page.getByRole('menuitem', { name }).click(); await expect(access).toHaveAccessibleName(`Worker access · ${name}`); };
-  await expect(access).toHaveAccessibleName('Worker access · Home folder');
-  await pick('Full access');
-  expect((await (await request.get('/api/state')).json()).accessMode).toBe('full');
-  await pick('Home folder');
+  await page.getByRole('button', { name: 'Ask again for click from plugin chrome' }).click();
+  await expect(page.locator('#access')).not.toContainText('plugin chrome'); await expect(page.locator('#access')).toContainText('send from mail');
+  expect((await (await request.get('/api/workspace')).json()).toolApprovals).toEqual(['mcp__mail__send']);
+  await request.post('/api/settings', { data: { key: 'access.toolApprovals', value: [] } });
   await page.goto('/admin');
   const codex = page.getByRole('article', { name: 'Codex usage' });
   await expect(codex.getByRole('meter', { name: 'Weekly limit used' })).toHaveAttribute('aria-valuenow', '42');

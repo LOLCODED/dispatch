@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sandboxAccess, worktreeReads } from '../src/access.mjs';
+import { lowerAccess, sandboxAccess, worktreeReads } from '../src/access.mjs';
 import { sandboxedShell } from '../src/sensitive-writes.mjs';
 import { liveFixture, settle } from './live-double.mjs';
 
@@ -25,7 +25,7 @@ test('runs snapshot the access setting when queued and pass it to the owner turn
   const home = fakeHome(t);
   const { live, engine, project, adapter } = await liveFixture(t);
   assert.equal(live.accessMode, 'home');
-  assert.throws(() => live.setAccess({ mode: 'everything' }), /worktrees, home or full/);
+  assert.throws(() => live.setAccess({ mode: 'everything' }), /Choose ask, auto, full/);
   const first = await live.create({ projectId: project.id, input: 'Build a todo app in ~/code' });
   await settle(engine, first);
   assert.deepEqual(live.setAccess({ mode: 'full' }), { accessMode: 'full' });
@@ -53,5 +53,24 @@ test('worktrees access closes the home folder to the sandbox and reopens only th
   assert.deepEqual(call.reads.denyRead, [home]); assert.ok(call.reads.allowRead.includes(run.workspace));
   assert.ok(call.writableRoots.includes(run.workspace) && call.writableRoots.includes(join(project.repositoryPath, '.git')));
   assert.match(call.prompt, /Only this task's worktrees are readable/);
-  assert.throws(() => live.setAccess({ mode: 'everything' }), /worktrees, home or full/);
+  assert.throws(() => live.setAccess({ mode: 'everything' }), /Choose ask, auto, full/);
+});
+
+test('Ask first and Auto drop the sandbox but keep the task’s other worktrees writable, and a limit still wins', async t => {
+  assert.deepEqual(sandboxAccess('auto'), { fullAccess: false, approvals: 'auto', writableRoots: [] });
+  assert.deepEqual([lowerAccess('auto', 'home'), lowerAccess('ask', 'full'), lowerAccess('full', 'auto')], ['home', 'ask', 'auto']);
+  const { live, engine, project, adapter } = await liveFixture(t);
+  await live.saveProject({ ...project, confirmed: true, access: 'full' }, project.id);
+  live.setAccess({ mode: 'ask', projectId: project.id });
+  const contract = live.providers.contract('codex');
+  live.providers.contract = () => ({ ...contract, approvals: ['ask', 'auto'] });
+  const run = await live.create({ projectId: project.id, input: 'Change it' }); await settle(engine, run);
+  assert.equal(run.access, 'ask'); assert.deepEqual([adapter.calls[0].fullAccess, adapter.calls[0].approvals], [false, 'ask']);
+});
+
+test('an agent that cannot ask is refused in words that name the way out', async t => {
+  const { live } = await liveFixture(t), refusal = (contract, access) => { live.providers.contract = () => contract; return live.sandboxRefusal({ access }, 'cursor'); };
+  assert.match(refusal({ approvals: ['auto'] }, 'ask'), /Cursor does not support Ask first/);
+  assert.match(refusal({ sandbox: false }, 'auto'), /no sandbox and cannot ask/);
+  for (const [contract, access] of [[{ approvals: ['auto'] }, 'auto'], [{ sandbox: false }, 'full'], [{}, 'home']]) assert.equal(refusal(contract, access), null);
 });

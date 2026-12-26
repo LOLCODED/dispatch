@@ -1,3 +1,4 @@
+import { approvalModes } from './approval-modes.mjs';
 import { readModels, readRateLimits } from './codex-models.mjs';
 import { runProcess } from './process.mjs';
 import { cliProblem, commandOnPath, localEnvironment } from './local-tools.mjs';
@@ -7,7 +8,7 @@ import { codexMcpArgs, openToolBridge } from './tool-bridge.mjs';
 
 export class CodexAdapter {
   constructor({ execute = runProcess, command = 'codex', bridge = openToolBridge } = {}) { this.execute = execute; this.command = command; this.bridge = bridge; }
-  get contract() { return { questions: 'native', tools: 'mcp', browserTools: 'mcp', sessions: true, modelSwitch: true, streaming: true, readOnlyTurns: true, readOnlyTools: false, discovery: true, writableRoots: true }; }
+  get contract() { return { approvals: approvalModes, questions: 'native', tools: 'mcp', browserTools: 'mcp', sessions: true, modelSwitch: true, streaming: true, readOnlyTurns: true, readOnlyTools: false, discovery: true, writableRoots: true }; }
   installed() { return commandOnPath(this.command); }
   models() { return readModels(); }
   limits() { return readRateLimits(); }
@@ -23,8 +24,8 @@ export class CodexAdapter {
     try { return await this.turn(options, bridge ? codexMcpArgs(bridge) : []); }
     finally { await bridge?.close(); }
   }
-  async turn({ desktop, subagents, workspace, sessionId, prompt, images = [], signal, onEvent, onSession, onSpawn, timeoutMs = null, readOnly = false, interactive = false, execution, onQuestion, writableRoots, fullAccess, onProgress, onBrowser, onTool, onEnvironment, onToolApproval, protectedRoots }, extraArgs) {
-    if (interactive && !readOnly) return runAppServer({ subagents: Boolean(desktop && fullAccess && subagents), command: this.command, workspace, writableRoots, fullAccess, sessionId, prompt, images, signal, onEvent, onSession, onSpawn, timeoutMs, execution, onQuestion, onProgress, onBrowser, onTool, onEnvironment, onToolApproval, protectedRoots, extraArgs });
+  async turn({ desktop, subagents, workspace, sessionId, prompt, images = [], signal, onEvent, onSession, onSpawn, timeoutMs = null, readOnly = false, interactive = false, execution, onQuestion, writableRoots, fullAccess, onProgress, onBrowser, onTool, onEnvironment, onToolApproval, protectedRoots, approvals }, extraArgs) {
+    if (interactive && !readOnly) return runAppServer({ subagents: Boolean(desktop && fullAccess && subagents), command: this.command, workspace, writableRoots, fullAccess, sessionId, prompt, images, signal, onEvent, onSession, onSpawn, timeoutMs, execution, onQuestion, onProgress, onBrowser, onTool, onEnvironment, onToolApproval, protectedRoots, approvals, extraArgs });
     const args = ['exec', ...extraArgs];
     if (sessionId) args.push('resume', sessionId);
     args.push('--skip-git-repo-check');

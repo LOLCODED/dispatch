@@ -21,6 +21,7 @@ import { api, Link, navigate, terminal, useWorkspace } from '@/lib/workspace';
 import { useScrollShadow } from '@/lib/scroll-shadow';
 import { useSmoothText } from '@/lib/smooth-text';
 import { endChaser } from '@/lib/end-chaser';
+import { ApprovalCard } from '@/components/run/ApprovalCard';
 import { CommandCard } from '@/components/run/CommandCard';
 import { ParkCard, ParkedBar } from '@/components/run/ParkCard';
 import { usePlanFor } from '@/lib/parked';
@@ -99,6 +100,7 @@ export function PendingDecision({ run, request, question, onContinue, onUpdate, 
   const agent = agentName(run);
   const answered = next => { onUpdate(next); if (next.id !== run.id) onContinue ? onContinue(next.id) : navigate(`/runs/${next.id}`); };
   if (request?.command) return <CommandCard key={request.id} run={run} request={request} agent={agent}/>;
+  if (request?.approval) return <ApprovalCard key={request.id} run={run} request={request} onUpdate={onUpdate}/>;
   if (request) return <Decision key={request.id} runId={run.id} request={request} agent={agent} onAnswered={onUpdate} screenshot={run.artifacts?.find(artifact => artifact.id === request.screenshotId) ?? null} artifacts={run.artifacts ?? []} appUrl={request.source === 'risk' ? null : runningAppUrl(run)} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>;
   if (!asksQuestion(run, request, question)) return null;
   return <>
@@ -115,7 +117,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const pausedHere = pausedByOwner(run, entry), paused = pausedHere || Boolean(state.desktop) && pausedByRestart(run);
   const plan = usePlanFor(run.id), parked = done && plan?.state === 'waiting';
   const summary = Boolean(state.desktop && !plan && !paused && !decisionElsewhere && entry?.latest.id === run.id &&
-    (request && !request.command || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
+    (request && !request.command && !request.approval || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
   const scroll = useFollowScroll(summary, run.id, Boolean(run.streamingMessage)), [opening, setOpened] = useState(null), opened = currentVersion(opening, [run, ...history], useGuideChanges());
   const openFile = file => { setOpened(file); onRead?.(); };

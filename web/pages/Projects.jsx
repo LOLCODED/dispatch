@@ -1,3 +1,4 @@
+import { accessIsWalled } from '@/lib/access';
 import { Problem } from '@/components/ui/notice';
 import { useState } from 'react';
 import { motion } from 'motion/react';
@@ -58,11 +59,11 @@ export function Projects() {
 }
 
 function NewRepositoryRow({ path }) {
-  const [access, setAccess] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const create = async git => { setBusy(true); setError(''); try { const project = await api('/api/projects/create', { repositoryPath: path, confirmed: true, access: access ? 'full' : 'inherit', git }); window.dispatchEvent(new Event('dispatch-refresh')); navigate(`/admin/projects/${project.id}`); } catch (failure) { setError(failure.message); setBusy(false); } };
+  const walled = accessIsWalled(useWorkspace().state), [access, setAccess] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const create = async git => { setBusy(true); setError(''); try { const project = await api('/api/projects/create', { repositoryPath: path, confirmed: true, access: walled && access ? 'full' : 'inherit', git }); window.dispatchEvent(new Event('dispatch-refresh')); navigate(`/admin/projects/${project.id}`); } catch (failure) { setError(failure.message); setBusy(false); } };
   return <section className="repository-offer" aria-label="New repository">
     <p>New at <code className="break-all">{path}</code> · a Git repository (folder, git init) or a plain folder (no Git); either starts with the browser smoke check</p>
-    <Checkbox checked={access} onChange={setAccess}>Full access for this project: the agent can install packages (no sandbox, network on)</Checkbox>
+    {walled && <Checkbox checked={access} onChange={setAccess}>Full access for this project: the agent can install packages (no sandbox, network on)</Checkbox>}
     <div className="verdict-actions"><IconButton label="Create repository" icon={GitBranch} variant="default" disabled={busy} onClick={() => create(true)}/><IconButton label="Create folder (no Git)" icon={FolderPlus} variant="outline" disabled={busy} onClick={() => create(false)}/></div>
     <Problem>{error}</Problem>
   </section>;

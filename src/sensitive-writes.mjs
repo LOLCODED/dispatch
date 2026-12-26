@@ -1,3 +1,6 @@
+import { toolLabel } from './tool-label.mjs';
+import { askOperator } from './approvals.mjs';
+import { approvalModes } from './approval-modes.mjs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 const approve = 'Allow', decline = 'Not now';
@@ -26,11 +29,6 @@ export function sandboxedShell(run, args) {
   return allow(args.input);
 }
 
-export function toolLabel(name) {
-  const [, server, tool] = /^mcp__(.+?)__(.+)$/.exec(name) ?? [];
-  return tool ? `${tool} from ${server.replace(/^plugin_/, 'plugin ').replaceAll('_', ' ')}` : name;
-}
-
 export const needsOperator = ({ inner }) => inner.split(sep).some(part => alwaysAsk.includes(part));
 
 // Answers Claude Code's permission prompts for a run. Shell commands pass while the OS sandbox contains them: Claude Code
@@ -48,7 +46,9 @@ export class SensitiveWrites {
   }
 
   async decide(run, args, { signal } = {}) {
-    if (args?.tool_name === 'Bash') return sandboxedShell({ ...run, access: this.live.runAccess?.(run) ?? run.access }, args);
+    const access = this.live.runAccess?.(run) ?? run.access;
+    if (approvalModes.includes(access)) return askOperator(this.live, run, args, signal);
+    if (args?.tool_name === 'Bash') return sandboxedShell({ ...run, access }, args);
     if (this.approvable(args?.tool_name)) return this.tool(run, args, signal);
     const target = writeTarget(run, args);
     if (!target) return deny('dispatch only approves file edits inside this task\'s worktrees; nobody can approve anything else during a run.');

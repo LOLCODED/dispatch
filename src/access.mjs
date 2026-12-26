@@ -2,8 +2,11 @@ import { realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { InputError } from './engine.mjs';
+import { approvalModes } from './approval-modes.mjs';
 
-export const accessModes = ['worktrees', 'home', 'full'];
+// From narrow to wide. The first two are walls around folders; new choices offer `ask`, `auto` and `full`.
+export const reachModes = ['worktrees', 'home', 'full'];
+export const accessModes = ['worktrees', 'home', ...approvalModes, 'full'];
 
 // The narrower of two access modes, so a limit can only ever take access away.
 export const lowerAccess = (a, b) => accessModes[Math.min(accessModes.indexOf(a), accessModes.indexOf(b))];
@@ -11,7 +14,7 @@ export const lowerAccess = (a, b) => accessModes[Math.min(accessModes.indexOf(a)
 export const accessMode = state => accessModes.includes(state.accessMode) ? state.accessMode : 'home';
 
 export function setAccessMode(store, mode) {
-  if (!accessModes.includes(mode)) throw new InputError('Choose worktrees, home or full access.');
+  if (!accessModes.includes(mode)) throw new InputError('Choose ask, auto, full, worktrees or home access.');
   store.state.accessMode = mode; store.save();
   return mode;
 }
@@ -30,7 +33,11 @@ export function setSwitch(store, key, enabled) {
   return enabled;
 }
 
-export const sandboxAccess = mode => mode === 'full' ? { fullAccess: true, writableRoots: [] } : mode === 'worktrees' ? { fullAccess: false, writableRoots: [realpathSync(tmpdir())] } : { fullAccess: false, writableRoots: [realpathSync(homedir())] };
+export function sandboxAccess(mode) {
+  if (mode === 'full') return { fullAccess: true, writableRoots: [] };
+  if (approvalModes.includes(mode)) return { fullAccess: false, approvals: mode, writableRoots: [] };
+  return { fullAccess: false, writableRoots: [realpathSync(mode === 'worktrees' ? tmpdir() : homedir())] };
+}
 
 // Worktrees-only access closes the home folder to the sandbox's commands, then reopens the task's worktrees, the Git
 // metadata they point at and the Node install that runs their tools, so other checkouts and their history stay unread.

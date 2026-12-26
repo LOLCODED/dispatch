@@ -39,7 +39,7 @@ dispatch offers to park a chat with `ParkCard`; there is no Park button. A parke
 
 ## Commands and the agent's work
 
-A command someone can run or read back uses `CommandShell` from `components/ui/command-shell`. The agent's steps use `WorkLog`: plain words while it works, one line once it is done, the full shell when opened. Sub-chats fold the same way (`SubChatSummary`). New text, tables and commands arrive with a short motion; with reduced motion they are simply there (`useTyped`, `prefersReducedMotion`).
+A command someone can run or read back uses `CommandShell` from `components/ui/command-shell`. A step that waits for a yes uses `ApprovalShell` from the same file: `ApprovalCard` fills it. The agent's steps use `WorkLog`: plain words while it works, one line once it is done, the full shell when opened. Sub-chats fold the same way (`SubChatSummary`). New text, tables and commands arrive with a short motion; with reduced motion they are simply there (`useTyped`, `prefersReducedMotion`).
 
 ## Motion (hard rule)
 

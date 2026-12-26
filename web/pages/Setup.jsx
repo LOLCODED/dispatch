@@ -1,12 +1,13 @@
+import { accessLook } from '@/lib/access';
+import { toolLabel } from '../../src/tool-label.mjs';
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
 import { Slider } from 'radix-ui';
-import { ArrowUpRight, Bell, BellOff, ChevronsDown, Code, Database, GitBranch, MessageCircleQuestion, Sparkles, House, Info, LayoutGrid, ScrollText, ListOrdered, Palette, ShieldCheck, MousePointer2, MousePointerClick, PanelBottomOpen, Square, SquareDashed, Volume1, Volume2 } from 'lucide-react';
+import { ArrowUpRight, Bell, BellOff, ChevronsDown, Code, Database, GitBranch, MessageCircleQuestion, Sparkles, X, House, Info, LayoutGrid, ScrollText, ListOrdered, Palette, ShieldCheck, MousePointer2, MousePointerClick, PanelBottomOpen, Square, SquareDashed, Volume1, Volume2 } from 'lucide-react';
 import { SettingsLayout } from '@/components/SettingsLayout';
 import { SettingsTabs } from '@/components/SettingsTabs';
 import { StorageSettings } from '@/components/StorageSettings';
 import { ChangelogDialog } from '@/components/ChangelogDialog';
-import { AccessMenu } from '@/components/AccessMenu';
 import { IconButton } from '@/components/IconButton';
 import { NoticeSetting } from '@/components/NoticeSetting';
 import { SwitchRow } from '@/components/Switch';
@@ -144,15 +145,16 @@ function Editor() {
   </section>;
 }
 
-function AgentAccess({ busy, onChange, onSwitch }) {
-  const { state } = useWorkspace(), mode = state.accessMode ?? 'home';
+function AgentAccess({ busy, onSwitch }) {
+  const { state } = useWorkspace(), tools = state.toolApprovals ?? [];
   return <section className="panel" id="access"><h2>Agent access</h2>
-    <div className="setting-row"><span>New chats and tasks start with</span><AccessMenu usual={mode} disabled={busy} onChange={onChange}/></div>
-    <p className="muted">You can pick another for one chat in its message box.</p>
+    <p className="muted">New chats start with {accessLook(state.accessMode)[0]}. Pick another with the shield in the message box, then “Use … for new chats” in the same menu.</p>
     <ul className="row-list">
       <li><SwitchRow label="Subagents" description={state.desktop ? "Agents may hand independent parts to sub-chats you can open beside the chat." : "Let Claude Code start subagents during a turn. They work under the same access as the turn, and their steps show indented under it in the timeline."} checked={state.subagents === true} disabled={busy} onChange={value => onSwitch('access.subagents', value)}/></li>
       {!state.desktop && <li><SwitchRow label="AFK" description="Agents never stop to ask and run with full access, no sandbox, while it is on: they take the recommended option, say so in their report and keep going. A blocked turn with numbered options continues with the recommended one, up to three times in a row. dispatch's own approvals, such as testing plans, still ask." checked={state.afk === true} disabled={busy} onChange={value => onSwitch('access.afk', value)}/></li>}
-    </ul></section>;
+    </ul>
+    {tools.length > 0 && <><h3>Tools that never ask</h3><ul className="row-list">{tools.map(tool => <li key={tool}><div className="setting-row"><span className="break-all">{toolLabel(tool)}</span><IconButton label={`Ask again for ${toolLabel(tool)}`} icon={X} disabled={busy} onClick={() => onSwitch('access.toolApprovals', tools.filter(item => item !== tool))}/></div></li>)}</ul></>}
+  </section>;
 }
 
 const branchNotes = {
@@ -187,7 +189,7 @@ export function Setup() {
     { value: 'notifications', label: 'Notifications', icon: Bell, content: <Notifications/> },
     { value: 'tiles', label: 'Tiles', icon: LayoutGrid, content: <Tiles/> },
     { value: 'editor', label: 'Editor', icon: Code, content: <Editor/> },
-    { value: 'access', label: 'Agent access', icon: ShieldCheck, content: <AgentAccess busy={busy} onChange={mode => perform(async () => { await api('/api/access', { mode }); window.dispatchEvent(new Event('dispatch-refresh')); })} onSwitch={(key, value) => perform(async () => { await api('/api/settings', { key, value }); window.dispatchEvent(new Event('dispatch-refresh')); })}/> },
+    { value: 'access', label: 'Agent access', icon: ShieldCheck, content: <AgentAccess busy={busy} onSwitch={(key, value) => perform(async () => { await api('/api/settings', { key, value }); window.dispatchEvent(new Event('dispatch-refresh')); })}/> },
     { value: 'branches', label: 'Branches', icon: GitBranch, content: <Branches busy={busy} onChange={mode => perform(async () => { await api('/api/branch-naming', { mode }); window.dispatchEvent(new Event('dispatch-refresh')); })}/> },
     { value: 'queue', label: 'Queue', icon: ListOrdered, content: <Queue busy={busy} onChange={concurrency => perform(async () => { await api('/api/concurrency', { concurrency }); window.dispatchEvent(new Event('dispatch-refresh')); })}/> },
     { value: 'storage', label: 'Storage', icon: Database, content: <StorageSettings/> },

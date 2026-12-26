@@ -1,3 +1,4 @@
+import { accessLook } from '@/lib/access';
 import { there } from '@/lib/there.mjs';
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -8,13 +9,12 @@ import { useScrollShadow } from '@/lib/scroll-shadow';
 import { choiceLabel, runModel } from '@/lib/execution';
 import { Verdict } from '@/components/run/Verdict';
 
-const accessNames = { 'read-only': 'Read only', worktrees: 'Worktrees only', home: 'Home folder', full: 'Full access' };
 const loaded = server => ['connected', 'ready'].includes(server.status);
 
 function AgentEnvironment({ environment }) {
   const { access, plugins, servers, problems, refused } = environment, missing = servers.filter(server => !loaded(server));
   return <>
-    {access && <><dt>Access</dt><dd>{accessNames[access] ?? access}</dd></>}
+    {access && <><dt>Access</dt><dd>{access === 'read-only' ? 'Read only' : accessLook(access)[0]}</dd></>}
     {!!plugins.length && <><dt>Plugins</dt><dd>{plugins.join(', ')}</dd></>}
     {servers.some(loaded) && <><dt>MCP servers</dt><dd>{servers.filter(loaded).map(server => server.name).join(', ')}</dd></>}
     {!!missing.length && <><dt>Not connected</dt><dd className="break-words">{missing.map(server => `${server.name} (${server.status})`).join(', ')}</dd></>}

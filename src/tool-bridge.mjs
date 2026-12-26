@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { bridgeQuestions, bridgeTools, toolNames } from './dispatch-tools.mjs';
 
 const mcpServer = fileURLToPath(new URL('./mcp-server.mjs', import.meta.url));
-const maxRequestBytes = 1_000_000, maxActive = 4, maxResponseBytes = 4_000_000;
+const maxRequestBytes = 1_000_000, maxActive = 16, maxResponseBytes = 4_000_000;
 const tooLarge = 'The answer was too large to send. Ask for less, or for a smaller picture.';
 const text = value => [{ type: 'text', text: JSON.stringify(value).slice(0, 24000) }];
 

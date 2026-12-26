@@ -118,11 +118,11 @@ Agents run commands as your user, so use repositories you trust. You pick how fa
 
 | Access | What it means |
 | --- | --- |
-| **Worktrees only** | Sandboxed, no network. Writes only to the task's worktrees. |
-| **Home folder** | Sandboxed, no network. Can write anywhere in your home folder. |
-| **Full access** | No sandbox. Reaches your files, credentials and network, like your own terminal. |
+| **Full access** | Never asks. Reaches your files, credentials and network, like your own terminal. |
+| **Auto** | The agent's own safety review checks each step and stops at risky ones. |
+| **Ask first** | You allow each command and change in the chat. |
 
-**A new desktop install starts changes with Full access.** Pick another under **Settings → General → Agent access**. The sandbox is the agent CLI's own; OpenCode and pi have none. [The guide](docs/GUIDE.md) has the details.
+**A new desktop install starts with Full access.** Pick another with the shield in the message box, and keep it with **Use … for new chats** in the same menu. OpenCode and pi run only with Full access. [The guide](docs/GUIDE.md) has the details.
 
 - **Local by default.** dispatch listens only on your own machine. Reaching it from other devices is off until you turn it on, over your own private network.
 - **No dispatch account.** Your code goes to the model provider your CLI already uses, and nowhere else unless you connect something. dispatch itself only asks GitHub whether there is a new release.

@@ -11,7 +11,7 @@ import { useWorkspace } from '@/lib/workspace';
 
 const endpointLimit = 8;
 const agents = [
-  { id: 'claude', name: 'Claude Code', note: 'Works with Ollama and any server that also speaks the Anthropic API (LM Studio, llama.cpp, vLLM). Runs inside Claude Code’s sandbox, so any Agent access setting works.' },
+  { id: 'claude', name: 'Claude Code', note: 'Works with Ollama and any server that also speaks the Anthropic API (LM Studio, llama.cpp, vLLM). It has no safety review of its own, so pick Full access or Ask first.' },
   { id: 'opencode', name: 'OpenCode', note: 'No sandbox: dispatch runs it only with Full access. On first use it downloads its OpenAI-compatible connector package.' },
   { id: 'pi', name: 'pi', note: 'Smallest prompt, so it suits small context windows. No sandbox: dispatch runs it only with Full access.' },
 ];

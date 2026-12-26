@@ -179,3 +179,27 @@ test('A reply can turn AFK on and change what the next turn may touch', { tag: '
   await page.getByRole('button', { name: 'Expand sidebar' }).click();
   await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible();
 });
+
+const approval = { id: 'ask-1', kind: 'question', source: 'access', status: 'pending', createdAt: at(2), approval: { kind: 'command', title: 'Run this command?', text: 'npm install left-pad', reason: 'The form needs it.' },
+  questions: [{ id: 'access', header: 'Permission', question: 'Run this command?', options: [{ label: 'Allow', description: 'This time only.' }, { label: 'Deny', description: 'Keep working without it.' }] }] };
+
+test('A step that needs a yes shows the command and waits in the chat', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const item = run({ kind: 'answer', status: 'implementing', finishedAt: null, access: 'ask', ownerAccess: true, interactions: [approval] }), sent = [];
+  await page.route(`/api/runs/${id}/respond`, route => { sent.push(route.request().postDataJSON()); item.interactions = [{ ...approval, status: 'answered' }]; return route.fulfill({ json: item }); });
+  await opened(page, request, item);
+  const card = page.getByRole('region', { name: 'Run this command?' });
+  await expect(card).toContainText('npm install left-pad'); await expect(page.getByText('The form needs it.')).toBeVisible();
+  await expect(page.locator('.reveal')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('approval.png'), animations: 'disabled' });
+  await card.getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(card).toHaveCount(0); expect(sent).toEqual([{ requestId: 'ask-1', answers: { access: 'Allow' } }]);
+});
+
+test('A step that changes a file fits a phone, with its wider choice', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 750 });
+  const edit = { ...approval, approval: { kind: 'edit', title: 'Change src/components/forms/refund-request-form-with-a-long-name.jsx?', text: 'const reason = form.reason;\n'.repeat(40), reason: '' }, questions: [{ ...approval.questions[0], options: [approval.questions[0].options[0], { label: 'Allow all edits in this chat', description: 'Stop asking.' }, approval.questions[0].options[1]] }] };
+  await opened(page, request, run({ kind: 'answer', status: 'implementing', finishedAt: null, access: 'ask', ownerAccess: true, interactions: [edit] }));
+  await expect(page.getByRole('button', { name: 'Allow all edits in this chat' })).toBeInViewport(); await expect(page.getByRole('button', { name: 'Deny' })).toBeInViewport();
+  await expect(page.locator('.reveal')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('approval-phone.png'), animations: 'disabled' });
+});

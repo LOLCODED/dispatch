@@ -85,7 +85,8 @@ export function cursorModels(output) {
 
 export class CursorAdapter {
   constructor({ execute = runProcess, command = 'cursor-agent' } = {}) { this.execute = execute; this.command = command; }
-  get contract() { return { questions: 'none', tools: 'none', browserTools: 'none', sessions: true, modelSwitch: false, streaming: false, readOnlyTurns: true, readOnlyTools: false }; }
+  // It cannot ask, so Auto keeps it in its own sandbox.
+  get contract() { return { approvals: ['auto'], questions: 'none', tools: 'none', browserTools: 'none', sessions: true, modelSwitch: false, streaming: false, readOnlyTurns: true, readOnlyTools: false }; }
   get options() { return { inheritEnv: false, env: localEnvironment() }; }
   async capabilities() {
     const version = await this.execute(this.command, ['--version'], { ...this.options, timeoutMs: 10000 });

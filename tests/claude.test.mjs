@@ -47,11 +47,11 @@ test('Claude args keep owner turns in the sandbox and review turns away from mut
   assert.ok(!review.includes('--settings') && !review.includes('mcp__dispatch__dispatch_question'));
 });
 
-test('Full access in the desktop app brings Claude Code’s own Chrome and artifacts, and nothing narrower does', async () => {
+test('Claude Code’s own Chrome and artifacts come along in the desktop app, except behind a folder limit', async () => {
   const own = async (options, providerEnv) => {
     let seen; await adapter(encode([init, done()]), {}, (args, { env }) => { seen = [args.includes('--chrome'), env.CLAUDE_CODE_ARTIFACT]; }).run({ workspace: '/tmp', prompt: 'go', desktop: true, ...options }, providerEnv); return seen;
   };
-  assert.deepEqual(await own({ fullAccess: true }), [true, '1']);
+  for (const options of [{ fullAccess: true }, { approvals: 'auto' }, { approvals: 'ask' }]) assert.deepEqual(await own(options), [true, '1']);
   for (const [options, providerEnv] of [[{}], [{ fullAccess: true, readOnly: true }], [{ fullAccess: true, desktop: false }], [{ fullAccess: true }, { ANTHROPIC_BASE_URL: 'http://localhost:11434' }]]) assert.deepEqual(await own(options, providerEnv), [false, undefined]);
 });
 

@@ -1,3 +1,4 @@
+import { accessIsWalled } from '@/lib/access';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowUpRight, FolderPlus, GitBranch, X } from 'lucide-react';
@@ -40,9 +41,10 @@ function useModelChoice() {
 }
 
 function NewRepositoryOffer({ offer, busy, onChange, onCreate }) {
+  const walled = accessIsWalled(useWorkspace().state);
   return <section className="repository-offer" aria-label="New repository">
     <p>New at <code className="break-all">{offer.path}</code> · a Git repository (folder, git init) or a plain folder (no Git); either starts with the browser smoke check</p>
-    <Checkbox checked={offer.access} onChange={access => onChange({ ...offer, access })}>Full access for this project: the agent can install packages (no sandbox, network on)</Checkbox>
+    {walled && <Checkbox checked={offer.access} onChange={access => onChange({ ...offer, access })}>Full access for this project: the agent can install packages (no sandbox, network on)</Checkbox>}
     <div className="verdict-actions"><IconButton label="Create repository" icon={GitBranch} variant="default" disabled={busy} onClick={() => onCreate(true)}/><IconButton label="Create folder (no Git)" icon={FolderPlus} variant="outline" disabled={busy} onClick={() => onCreate(false)}/></div>
   </section>;
 }
@@ -118,7 +120,7 @@ export function Composer({ taskRef, hints }) {
     const saved = state.projects.find(project => project.repositoryPath === info.repositoryPath); if (saved) select(saved.id); else navigate(`/admin/projects/new?path=${encodeURIComponent(info.repositoryPath)}`);
   };
   const chooseRepositoryPath = path => perform(() => openRepositoryPath(path));
-  const createRepository = git => perform(async () => { const project = await api('/api/projects/create', { repositoryPath: offer.path, confirmed: true, access: offer.access ? 'full' : 'inherit', git }); window.dispatchEvent(new Event('dispatch-refresh')); chooseProject(project.id); setNotice(`Created ${project.name}${git ? '' : ' as a plain folder'}; the browser smoke check is its only check until you add more.`); });
+  const createRepository = git => perform(async () => { const project = await api('/api/projects/create', { repositoryPath: offer.path, confirmed: true, access: offer.access && accessIsWalled(state) ? 'full' : 'inherit', git }); window.dispatchEvent(new Event('dispatch-refresh')); chooseProject(project.id); setNotice(`Created ${project.name}${git ? '' : ' as a plain folder'}; the browser smoke check is its only check until you add more.`); });
   const readsTracker = ticketReader(state.connectors, state.projects.find(project => project.id === selected)?.connectors);
   const placeholder = readsTracker ? `Paste a ${readsTracker.name} link, or describe the change…` : 'Describe a change or ask a question… (/ for commands)';
   return <>

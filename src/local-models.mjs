@@ -146,7 +146,11 @@ export class LocalModelAdapter {
     this.endpoints = endpoints; this.agent = agent; this.fetchJson = fetchJson; this.adapters = { claude, opencode, pi };
   }
   get harness() { const id = localAgents.includes(this.agent()) ? this.agent() : 'claude'; return { id, name: agentNames[id], adapter: this.adapters[id] }; }
-  get contract() { return this.harness.adapter.contract; }
+  // A self-hosted model has no safety review.
+  get contract() {
+    const { approvals = [], ...contract } = this.harness.adapter.contract;
+    return { ...contract, approvals: approvals.filter(mode => mode !== 'auto') };
+  }
   async capabilities() {
     const { name, adapter } = this.harness, version = await adapter.version();
     if (!version) return { available: false, authenticated: false, detail: `Local models run through ${name}, chosen below. Install it, then refresh; no account is needed.` };

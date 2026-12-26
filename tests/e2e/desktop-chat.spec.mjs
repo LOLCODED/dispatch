@@ -1056,6 +1056,21 @@ test('Composer discloses choices on demand and keeps elevated access visible', {
   await expect(access).toHaveAccessibleName('Worker access · Full access'); await expect(access).toHaveAttribute('data-risk', 'true');
 });
 
+test('The access you pick can become the one for new chats, from the same menu', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await desktop(page, request), sent = [];
+  state.accessMode = 'full'; state.projects = [{ id: 'a', name: 'Example', access: 'full' }];
+  await page.route('/api/access', route => { const change = route.request().postDataJSON(); sent.push(change); state.accessMode = change.mode; return route.fulfill({ json: { accessMode: change.mode } }); });
+  await page.goto('/');
+  const access = page.getByRole('button', { name: /^Worker access/ }), use = page.getByRole('menuitem', { name: /for new chats$/ });
+  await expect(access).toHaveAccessibleName('Worker access · Full access');
+  await access.click(); await expect(use).toHaveCount(0); await page.getByRole('menuitem', { name: /^Auto/ }).click();
+  await expect(access).toHaveAccessibleName('Worker access · Auto'); await access.click();
+  await page.screenshot({ path: test.info().outputPath('access-menu.png'), animations: 'disabled' });
+  await page.getByRole('menuitem', { name: 'Use Auto for new chats' }).click();
+  await expect.poll(() => sent.length).toBe(1); expect(sent[0].mode).toBe('auto');
+  await access.click(); await expect(use).toHaveCount(0); await expect(page.getByRole('menuitem', { name: /^Auto/ })).toContainText('Default');
+});
+
 async function poppable(page, context, request) {
   const state = await desktop(page, request);
   state.sessions = [['a', 'claude', 'Store'], ['b', 'shell', 'Store'], ['c', 'codex', 'Notes']].map(([id, profile, name]) => ({ id, profile, name, project: name, status: 'running', activity: 'Quiet' }));

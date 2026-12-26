@@ -4,7 +4,7 @@ import { InputError } from './engine.mjs';
 import { channelOf } from './updates/device-updates.mjs';
 import { channels } from './updates/releases.mjs';
 import { ThisDevice } from './devices/this-device.mjs';
-import { accessModes } from './access.mjs';
+import { accessModes, reachModes } from './access.mjs';
 import { branchModes } from './branch.mjs';
 import { readyChoices } from './when-ready.mjs';
 import { localAgents } from './local-models.mjs';
@@ -49,10 +49,10 @@ export class SettingsRegistry {
   global() {
     const live = this.live, engine = live.engine;
     return [
-      { key: 'access.mode', ...enumOf(accessModes), description: 'Agent access: worktrees (sandboxed, reads and writes only the task\'s worktrees), home (sandboxed to your home folder) or full.', get: () => live.accessMode, set: mode => live.setAccess({ mode }), stateKey: 'accessMode' },
+      { key: 'access.mode', ...enumOf(accessModes), description: 'What new chats may do: full (never asks), auto (the agent\'s own safety review decides what is risky), ask (asks before commands and changes), worktrees (sandboxed to the task\'s worktrees) or home (sandboxed to your home folder).', get: () => live.accessMode, set: mode => live.setAccess({ mode }), stateKey: 'accessMode' },
       { key: 'access.subagents', ...boolean, description: engine.desktop ? 'Allow Claude Code subagents and full-access Codex subagents.' : 'Let Claude Code start subagents during a turn. They work under the same access as the turn that starts them.', get: () => live.subagents, set: enabled => live.setSubagents(enabled), stateKey: 'subagents' },
       { key: 'access.afk', ...boolean, description: engine.desktop ? 'Take recommended answers without changing access.' : 'AFK: agents never stop to ask and run with full access (no sandbox). They take the recommended option, say so in their report and keep going. dispatch\'s own approvals still ask.', get: () => live.afk, set: enabled => live.setAfk(enabled), stateKey: 'afk' },
-      { key: 'access.toolApprovals', ...json, description: 'Plugin and other tools that sandboxed agents may use without asking, by tool name.', get: () => live.toolApprovals, set: tools => live.setToolApprovals(tools), stateKey: 'toolApprovals' },
+      { key: 'access.toolApprovals', ...json, description: 'Plugin and other tools that agents may use without asking, by tool name.', get: () => live.toolApprovals, set: tools => live.setToolApprovals(tools), stateKey: 'toolApprovals' },
       { key: 'branches.naming', ...enumOf(branchModes), description: 'Name task branches automatically, or ask at dispatch.', get: () => live.branchNaming, set: mode => live.setBranchNaming({ mode }), stateKey: 'branchNaming' },
       ...(engine.desktop ? [
         ...ticketSources(live).flatMap(({ connector }) => queueSetting(live, connector)),
@@ -80,7 +80,7 @@ export class SettingsRegistry {
   deviceEntries() {
     const { device } = this, short = value => { if (value.length > 60) throw new InputError('Use up to 60 characters.'); return value.trim(); };
     return [
-      { key: 'devices.runs', ...enumOf(['off', ...accessModes]), description: 'Run chats that your other devices send here: off, or on with at most this access. Off until you turn it on.', get: () => device.runs, set: value => device.update({ runs: value }) },
+      { key: 'devices.runs', ...enumOf(['off', ...reachModes]), description: 'Run chats that your other devices send here: off, or on with at most this access. Off until you turn it on.', get: () => device.runs, set: value => device.update({ runs: value }) },
       { key: 'devices.name', ...text, description: 'What this device is called on your other devices.', get: () => device.name, set: value => device.update({ name: short(value) }) },
       { key: 'devices.channel', ...enumOf(channels), description: 'Which new versions this device is offered: stable for finished releases, preview for every change that passed its checks. Devices you update from here follow it.', get: () => channelOf(device), set: value => device.update({ channel: value }) },
       { key: 'devices.account', ...text, description: 'Whose provider accounts this device uses, such as personal. Shown wherever you choose where a chat runs.', get: () => device.account, set: value => device.update({ account: short(value) }) },

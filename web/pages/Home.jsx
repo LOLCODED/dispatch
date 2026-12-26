@@ -7,6 +7,7 @@ import { usePreference } from '@/lib/server-preferences';
 import { ActionPreview, previewAction } from '@/components/ActionPreview';
 import { ModelMenu } from '@/components/ModelMenu';
 import { AccessMenu } from '@/components/AccessMenu';
+import { chatAccessDefault, makeAccessDefault } from '@/lib/access';
 import { AfkToggle } from '@/components/AfkToggle';
 import { RequestOptions } from '@/components/work/RequestOptions';
 import { RunModel } from '@/components/run/RunModel';
@@ -77,7 +78,7 @@ function Composer({ state, workspace, taskRef, children }) {
   const [speechError, setSpeechError] = useState('');
   const attachments = useAttachments(draftKey, fail);
   const selected = state.projects.find((p) => p.id === projectId);
-  const usualAccess = server ? server.defaults?.access : ['worktrees', 'full'].includes(selected?.access) ? selected.access : state.accessMode;
+  const usualAccess = server ? server.defaults?.access : chatAccessDefault(selected, state);
   const afk = awayNow ?? (server ? server.defaults?.afk : state.afk) === true;
   const models = (server ? server.models : state.modelCatalog?.models) ?? [];
   const learned = state.modelSuggestions?.[projectId];
@@ -314,7 +315,8 @@ function Composer({ state, workspace, taskRef, children }) {
             onChange={value => { setModel(value); ask(null); }}>
             <Link className="underline underline-offset-2" href="/setup/integrations#models">Model defaults</Link>
           </ModelMenu>
-          {mode !== 'answer' && <AccessMenu value={access} usual={usualAccess} only={selected?.access === 'worktrees' ? 'worktrees' : null} disabled={busy}
+          {mode !== 'answer' && <AccessMenu value={access} usual={usualAccess} only={selected?.access === 'worktrees' ? 'worktrees' : null} provider={effectiveModel?.provider} disabled={busy}
+            onDefault={server ? undefined : mode => makeAccessDefault(mode, selected?.id).then(() => setAccess(''), failure => fail(failure.message))}
             onChange={value => { setAccess(value === usualAccess ? '' : value); ask(null); }}/>}
           <AfkToggle on={afk} disabled={busy} onChange={setAfk}/>
         </>}

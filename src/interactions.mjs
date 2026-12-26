@@ -20,7 +20,7 @@ export class Interactions {
     if (signal.aborted || terminal.has(run.status)) throw new InputError('Run is no longer accepting decisions.', 409);
     if (this.pending.has(run.id)) throw new InputError('Answer the current request first.', 409);
     run.interactions ??= [];
-    if (run.interactions.length >= 50) throw new InputError('Decision limit reached for this run.');
+    if (run.interactions.filter(item => !item.approval).length >= 50) throw new InputError('Decision limit reached for this run.');
     const screenshotIds = details.review?.screenshots.map(item => item.id) ?? (details.source === 'risk' || details.questions?.some(question => question.shows || question.options?.some(option => option.showId)) ? [] : [latestScreenshot(run)?.id].filter(Boolean));
     const screenshotId = screenshotIds.at(-1);
     const request = { ...details, ...(screenshotId && { screenshotId }), id: randomUUID(), status: 'pending', createdAt: new Date().toISOString() };

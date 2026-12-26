@@ -1,27 +1,30 @@
-import { Check, ChevronDown, Folder, GitBranch, Shield, ShieldAlert } from 'lucide-react';
+import { Check, ChevronDown, Pin } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useWorkspace } from '@/lib/workspace';
+import { accessChoices, accessLook, accessProblem } from '@/lib/access';
 import '@/components/devices/devices.css';
 import './composer-choices.css';
 
-const modes = {
-  full: ['Full access', 'Everything on that device, and Claude’s own tools like Chrome', ShieldAlert],
-  home: ['Home folder', 'Changes only your home folder. No network', Folder],
-  worktrees: ['Worktrees only', 'Changes only its own copy of the project. No network', GitBranch],
-};
+function AccessOption({ mode, current, standard, only, provider, onChange }) {
+  const { state } = useWorkspace(), [title, note, Mark] = accessLook(mode), problem = accessProblem(mode, provider, state.providerContracts);
+  return <DropdownMenuItem className="device-option" data-risk={mode === 'full' || undefined} disabled={Boolean(only) && mode !== only || Boolean(problem)} aria-current={mode === current || undefined} onSelect={() => onChange(mode)}>
+    <Mark aria-hidden="true"/><span><strong>{title}</strong><small>{problem ?? note}</small></span>{mode === standard && <Badge variant="outline">Default</Badge>}{mode === current && <Check aria-hidden="true"/>}
+  </DropdownMenuItem>;
+}
 
-// What the next message may touch. `usual` is the mode that applies when nothing is chosen, and `only` the one a project insists on.
-export function AccessMenu({ value, usual, only = null, disabled, onChange }) {
-  const current = value || usual, [name] = modes[current] ?? ['Usual access'], Icon = current === 'full' ? ShieldAlert : Shield;
+// How far the next message may go. `usual` applies when nothing is chosen, `standard` is what new chats start with, and `only` is the one a project insists on.
+export function AccessMenu({ value, usual, standard = usual, only = null, provider, disabled, onChange, onDefault }) {
+  const current = value || usual, [name, , Icon] = accessLook(current), modes = Object.keys(accessChoices);
+  if (current && !modes.includes(current)) modes.push(current);
   return <DropdownMenu>
-    <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="sm" className="composer-choice" data-risk={current === 'full' || undefined} aria-label={`Worker access · ${name}`} title={`What it may touch: ${name}`} disabled={disabled}>
+    <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="sm" className="composer-choice" data-risk={current === 'full' || undefined} aria-label={`Worker access · ${name}`} title={`When it asks you: ${name}`} disabled={disabled}>
       <Icon size={16} aria-hidden="true"/><span>{name}</span><ChevronDown aria-hidden="true"/>
     </Button></DropdownMenuTrigger>
     <DropdownMenuContent align="start" className="device-menu">
-      {Object.entries(modes).map(([id, [title, note, Mark]]) => <DropdownMenuItem key={id} className="device-option" data-risk={id === 'full' || undefined} disabled={Boolean(only) && id !== only} aria-current={id === current || undefined} onSelect={() => onChange(id)}>
-        <Mark aria-hidden="true"/><span><strong>{title}</strong><small>{note}</small></span>{id === usual && <Badge variant="outline">Default</Badge>}{id === current && <Check aria-hidden="true"/>}
-      </DropdownMenuItem>)}
+      {modes.map(mode => <AccessOption key={mode} {...{ mode, current, standard, only, provider, onChange }}/>)}
+      {onDefault && !only && accessChoices[current] && current !== standard && <><DropdownMenuSeparator/><DropdownMenuItem className="device-option" onSelect={() => onDefault(current)}><Pin aria-hidden="true"/><span>Use {name} for new chats</span></DropdownMenuItem></>}
     </DropdownMenuContent>
   </DropdownMenu>;
 }

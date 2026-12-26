@@ -6,6 +6,7 @@ import { ArrowUpRight, Eraser, ListChecks, ListPlus, Pause, Square } from 'lucid
 import { IconButton } from '@/components/IconButton';
 import { RunModel } from '@/components/run/RunModel';
 import { AccessMenu } from '@/components/AccessMenu';
+import { chatAccessDefault, makeAccessDefault } from '@/lib/access';
 import { AfkToggle } from '@/components/AfkToggle';
 import { CommandTextarea } from '@/components/CommandTextarea';
 import { referenceType } from '@/components/run/Artifacts';
@@ -61,7 +62,8 @@ function TurnChoices({ run, busy, onUpdate, onContinue, onError }) {
     } catch (failure) { onError(failure.message); }
   };
   return <>
-    {(run.kind === 'change' || !openedReadOnly(run)) && run.access && <AccessMenu value={run.nextAccess} usual={run.access} only={run.project?.access === 'worktrees' ? 'worktrees' : null} disabled={busy} onChange={access => change({ access })}/>}
+    {(run.kind === 'change' || !openedReadOnly(run)) && run.access && <AccessMenu value={run.nextAccess} usual={run.access} only={run.project?.access === 'worktrees' ? 'worktrees' : null} provider={(run.nextExecution ?? run.execution)?.provider} disabled={busy} onChange={access => change({ access })}
+      standard={chatAccessDefault(state.projects?.find(project => project.id === run.projectId), state)} onDefault={mode => makeAccessDefault(mode, run.projectId).catch(failure => onError(failure.message))}/>}
     <AfkToggle on={afk} disabled={busy} onChange={on => change({ afk: on })}/>
   </>;
 }

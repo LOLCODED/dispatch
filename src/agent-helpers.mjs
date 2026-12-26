@@ -1,3 +1,4 @@
+import { approvalModes } from './approval-modes.mjs';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afkAnswers } from './afk.mjs';
@@ -80,7 +81,7 @@ export class AgentHelpers {
       const { available, authenticated, detail } = await adapter.capabilities();
       if (!available || !authenticated) throw new Error(detail);
       result = await adapter.run({ workspace: run.workspace, sessionId: null, interactive: !options.readOnly, ...(live.engine.desktop && { desktop: true }), ...live.turnReach(run, options.readOnly), ...options, subagents: false,
-        onQuestion: async questions => ({ answers: afkAnswers(questions).answers }), onToolApproval: async () => false,
+        onQuestion: async questions => ({ answers: afkAnswers(questions).answers }), ...this.approvals(run, options),
         onSession: (session, model) => { if (model) live.recordTool(run, { id, name: 'Agent', phase: 'status', model }); },
         onLimits: limits => live.observeLimits(options.execution.provider, limits), onTool: event => this.record(run, id, event),
         onEvent: (kind, text) => { if (kind === 'message') this.record(run, id, { phase: 'said', text }); } });
@@ -89,6 +90,15 @@ export class AgentHelpers {
     live.recordTool(run, { id, name: 'Agent', phase: 'completed', agentStatus: status, isError: status === 'failed', output: report });
     if (result.usage || result.cumulativeUsage) live.recordUsage(run, live.turnUsage(run, result, null));
     return { status, report };
+  }
+  // A helper asks the operator through its owner's chat, and only in a turn that may ask.
+  approvals(run, { execution, readOnly, signal }) {
+    const { live } = this;
+    if (readOnly || !approvalModes.includes(live.runAccess(run))) return { onToolApproval: async () => false };
+    return {
+      onToolApproval: async request => (await live.sensitiveWrites.call(run, request, { signal })).behavior === 'allow',
+      ...(live.providers.contract(execution.provider).permissionPrompts === 'tool' && { tools: live.toolCalls.permissionOnly(run, { signal, readOnly }) }),
+    };
   }
   record(run, id, event) {
     const inside = value => `${id}/${value}`;

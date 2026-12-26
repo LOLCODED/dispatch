@@ -1,3 +1,4 @@
+import { codexPolicy, codexRequest, codexSandboxPolicy, reviewRefusal } from './codex-approvals.mjs';
 import { codexServer } from './agent-environment.mjs';
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
@@ -64,17 +65,15 @@ async function toolApproval({ serverName, message, _meta: meta }, onToolApproval
 
 // One native app-server connection per worker turn. No polling, credential copy,
 // auto-approval, session-wide grant, or model call for routing.
-export function runAppServer({ command = 'codex', spawnProcess = spawn, subagents = false, workspace, writableRoots = [], protectedRoots = [], fullAccess = false, sessionId, prompt, images = [], signal, timeoutMs = null, execution, onSpawn, onSession, onEvent, onProgress, onQuestion, onBrowser, onTool, onEnvironment, onToolApproval, extraArgs = [] }) {
+export function runAppServer({ command = 'codex', spawnProcess = spawn, subagents = false, workspace, writableRoots = [], protectedRoots = [], fullAccess = false, approvals = null, sessionId, prompt, images = [], signal, timeoutMs = null, execution, onSpawn, onSession, onEvent, onProgress, onQuestion, onBrowser, onTool, onEnvironment, onToolApproval, extraArgs = [] }) {
   return new Promise(resolve => {
     if (signal?.aborted) return resolve({ outcome: 'cancelled', sessionId });
     let buffer = '', nextId = 0, threadId = sessionId, turnId, summary = '', usage = null, usageBaseline, terminalResult = null, closing = false, failure = '', timer, killer, progressAt = 0, activeRequests = 0;
     const pending = new Map(), items = new Map(), decoder = new StringDecoder('utf8');
     const reportAgent = subagents && onTool ? agentReporter(onTool) : null;
-    const approvalPolicy = !fullAccess && onToolApproval ? toolApprovalPolicy : 'never';
-    const inspecting = !fullAccess && protectedRoots.includes(workspace);
-    const sandbox = fullAccess ? 'danger-full-access' : inspecting ? 'read-only' : 'workspace-write';
+    const policy = codexPolicy({ approvals, fullAccess, inspecting: protectedRoots.includes(workspace), asksForTools: Boolean(onToolApproval), toolApprovalPolicy }), { sandbox, approvalPolicy, approvalsReviewer } = policy;
     const args = ['app-server', '--listen', 'stdio://', '-c', 'approval_policy="never"', '-c', `sandbox_mode="${sandbox}"`, '-c', 'sandbox_workspace_write.network_access=false', '-c', `features.multi_agent=${subagents}`, ...extraArgs];
-    const child = spawnProcess(command, args, { cwd: workspace, env: agentEnvironment(fullAccess), detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawnProcess(command, args, { cwd: workspace, env: agentEnvironment(fullAccess || Boolean(approvals)), detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
     const kill = sig => { try { if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, sig); else child.kill(sig); } catch { /* Process group already gone. */ } };
     const send = value => { if (!closing) child.stdin.write(JSON.stringify(value) + '\n'); };
     const stop = () => {
@@ -127,6 +126,7 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
         }
         return;
       }
+      if (event.method === 'item/autoApprovalReview/completed') { const refusal = reviewRefusal(p); if (refusal) onEvent?.('tool', refusal); return; }
       if (event.method === 'item/started') {
         const item = p.item; if (!item) return;
         items.set(item.id, item);
@@ -185,8 +185,9 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
       } else if (event.method === 'mcpServer/elicitation/request' && approvalPolicy !== 'never') {
         send({ id: event.id, result: await toolApproval(p, onToolApproval) });
       } else if (['item/fileChange/requestApproval', 'item/commandExecution/requestApproval'].includes(event.method)) {
-        send({ id: event.id, result: { decision: 'decline' } });
-        onEvent?.('tool', 'Native permission escalation declined.');
+        const allowed = Boolean(approvals && onToolApproval) && await onToolApproval(codexRequest(event.method, p, items.get(p.itemId))).catch(() => false);
+        send({ id: event.id, result: { decision: allowed ? 'accept' : 'decline' } });
+        if (!allowed) onEvent?.('tool', approvals ? 'The operator did not allow this step.' : 'Native permission escalation declined.');
       } else send({ id: event.id, error: { code: -32601, message: 'Unsupported request; no permissions granted.' } });
       } finally { activeRequests--; }
     };
@@ -198,7 +199,7 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
         const line = buffer.slice(0, newline); buffer = buffer.slice(newline + 1); if (!line.trim()) continue;
         let event; try { event = JSON.parse(line); } catch { fail('Codex returned malformed JSON.'); return; }
         if (event.method && event.id != null) {
-          if (activeRequests >= 4) { fail('Too many pending Codex requests.'); return; }
+          if (activeRequests >= 16) { fail('Too many pending Codex requests.'); return; }
           activeRequests++;
           void handleRequest(event).catch(() => fail('Could not answer a Codex request.'));
         }
@@ -215,10 +216,10 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
     void (async () => {
       await rpc('initialize', { clientInfo: { name: 'dispatch', title: 'dispatch', version: '1.2.0' }, capabilities: { experimentalApi: true } }); send({ method: 'initialized' });
       const config = { 'features.multi_agent': subagents, 'sandbox_workspace_write.network_access': false };
-      const thread = await rpc(sessionId ? 'thread/resume' : 'thread/start', { ...(sessionId ? { threadId: sessionId, excludeTurns: true } : {}), ...(execution?.model ? { model: execution.model } : {}), cwd: workspace, sandbox, approvalPolicy, approvalsReviewer: 'user', config: { ...config, ...(execution?.effort ? { model_reasoning_effort: execution.effort } : {}) } });
+      const thread = await rpc(sessionId ? 'thread/resume' : 'thread/start', { ...(sessionId ? { threadId: sessionId, excludeTurns: true } : {}), ...(execution?.model ? { model: execution.model } : {}), cwd: workspace, sandbox, approvalPolicy, approvalsReviewer, config: { ...config, ...(execution?.effort ? { model_reasoning_effort: execution.effort } : {}) } });
       if (typeof thread?.thread?.id !== 'string' || sessionId && thread.thread.id !== sessionId) throw new Error('Codex did not resume the expected session.');
       threadId = thread.thread.id; onSession?.(threadId, thread.model);
-      const turn = await rpc('turn/start', { threadId, ...(execution?.model ? { model: execution.model } : {}), ...(execution?.effort ? { effort: execution.effort } : {}), input: [{ type: 'text', text: prompt, text_elements: [] }, ...images.map(path => ({ type: 'localImage', path }))], cwd: workspace, approvalPolicy, sandboxPolicy: fullAccess ? { type: 'dangerFullAccess' } : inspecting ? { type: 'readOnly', networkAccess: false } : { type: 'workspaceWrite', writableRoots: [workspace, ...writableRoots], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true } });
+      const turn = await rpc('turn/start', { threadId, ...(execution?.model ? { model: execution.model } : {}), ...(execution?.effort ? { effort: execution.effort } : {}), input: [{ type: 'text', text: prompt, text_elements: [] }, ...images.map(path => ({ type: 'localImage', path }))], cwd: workspace, approvalPolicy, approvalsReviewer, sandboxPolicy: codexSandboxPolicy(policy, [workspace, ...writableRoots], Boolean(approvals)) });
       if (typeof turn?.turn?.id !== 'string' || turnId && turn.turn.id !== turnId) throw new Error('Codex did not start the expected turn.');
       turnId = turn.turn.id;
     })().catch(error => { if (!closing) fail(error.message); });

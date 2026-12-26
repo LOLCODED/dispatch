@@ -5,7 +5,7 @@ import { widgetsTool } from './widgets.mjs';
 import { randomUUID } from 'node:crypto';
 import { InputError } from './engine.mjs';
 import { riskEnabled } from './risk-policy.mjs';
-import { bridgeQuestions, toolSet } from './dispatch-tools.mjs';
+import { bridgeQuestions, permissionTool, toolSet } from './dispatch-tools.mjs';
 import { browserReview } from './browser-review.mjs';
 import { httpApps, usesBrowser } from './linked-repositories.mjs';
 import { ToolOutput, boundedView } from './views.mjs';
@@ -16,6 +16,8 @@ const limits = { args: 16_000, widget: 40_000, result: 24_000, view: 14_000 };
 const taskDatabaseOf = (live, run) => { const name = live.taskDatabases?.saved(run)?.task.name; return name ? { taskDatabase: name } : {}; };
 const fitting = view => view && JSON.stringify(view).length <= limits.view ? view : null;
 const textContent = value => [{ type: 'text', text: (typeof value === 'string' ? value : JSON.stringify(value)).slice(0, limits.result) }];
+// Claude Code runs the input it gets back, so a large file has to return whole.
+const uncut = value => ({ content: [{ type: 'text', text: JSON.stringify(value) }] });
 
 // A chat from another computer works with this server as its owner set it up. Changing that takes the server's own screen.
 const ownerOnly = { settings: false, repository: false, later: false };
@@ -42,21 +44,26 @@ export class DispatchToolCalls {
     const service = this.live.connectors, shared = chatConnections(this.live, run).find(item => item.connector === service.connectorOfTool(name));
     return service.callTool(shared?.project ?? run.project, name, args, { ...options, readOnly: options.readOnly || readOnlyChat(run) || Boolean(shared) });
   }
+  permissionOnly(run, options) {
+    const list = [permissionTool];
+    return { list, call: (name, args) => this.call(run, name, args, { ...options, tools: list }) };
+  }
   async call(run, name, args, { tools, signal, readOnly = false } = {}) {
     const tool = tools.find(item => item.name === name);
     if (!tool) return { content: textContent({ error: 'Unknown dispatch tool.' }), isError: true };
     // A permission request carries the whole file the agent wants to write.
     if (tool.kind !== 'permission' && JSON.stringify(args ?? {}).length > (['widgets', 'show', 'guide', 'question', 'agent'].includes(tool.kind) ? limits.widget : limits.args)) return { content: textContent({ error: 'Tool arguments are too large.' }), isError: true };
     const callId = randomUUID(), started = Date.now();
-    this.live.steps?.append(run, { kind: 'tool.call', callId, name, server: 'dispatch', input: args ?? {} });
+    const record = step => { if (tool.kind !== 'permission') this.live.steps?.append(run, { callId, name, ...step }); };
+    record({ kind: 'tool.call', server: 'dispatch', input: args ?? {} });
     try {
       const raw = await this.shownFor(run, tool, await this.dispatch(run, tool, args ?? {}, { signal, readOnly })), result = raw instanceof ToolOutput ? raw.value : raw, view = fitting(boundedView(raw instanceof ToolOutput ? raw.view : result?.view));
       const content = Array.isArray(result?.content) ? result.content : textContent(result), isError = result?.isError === true;
-      this.live.steps?.append(run, { kind: 'tool.result', callId, name, output: content.filter(item => item.type === 'text').map(item => item.text).join('\n'), isError, durationMs: Date.now() - started, imageArtifactIds: result?.artifactIds ?? [], ...(view && { view: { ...view, label: view.label ?? this.toolLabel(tool) } }) });
+      record({ kind: 'tool.result', output: content.filter(item => item.type === 'text').map(item => item.text).join('\n'), isError, durationMs: Date.now() - started, imageArtifactIds: result?.artifactIds ?? [], ...(view && { view: { ...view, label: view.label ?? this.toolLabel(tool) } }) });
       return { content, isError };
     } catch (error) {
       const message = String(error.message ?? error).slice(0, 2000);
-      this.live.steps?.append(run, { kind: 'tool.result', callId, name, output: message, isError: true, durationMs: Date.now() - started });
+      record({ kind: 'tool.result', output: message, isError: true, durationMs: Date.now() - started });
       return { content: Array.isArray(error.content) ? error.content : textContent({ error: message }), isError: true };
     }
   }
@@ -84,7 +91,7 @@ export class DispatchToolCalls {
       return 'Requested. End this turn without editing. Dispatch will resume in isolation.';
     }
     if (tool.kind === 'repository') return this.live.repositories.call(run, args, options);
-    if (tool.kind === 'permission') return this.live.sensitiveWrites.call(run, args, options);
+    if (tool.kind === 'permission') return this.live.sensitiveWrites.call(run, args, options).then(uncut);
     if (tool.kind === 'memory') return this.live.memoryTool(run, args);
     if (tool.kind === 'browser') return this.live.browserCall(run, tool.name, args, options);
     if (tool.kind === 'http') return this.live.httpCall(run, args, options);
