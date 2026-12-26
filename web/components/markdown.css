@@ -1,0 +1,14 @@
+.markdown .table-card { max-width:100%; margin:12px 0 16px; overflow-x:auto; border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--card); }
+.markdown .table-card table { display:table; width:100%; margin:0; border-collapse:collapse; font-size:var(--text-body); line-height:1.5; }
+.markdown .table-card :where(th, td) { min-width:7ch; padding:10px 16px; border:0; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; overflow-wrap:normal; }
+.markdown .table-card th { background:var(--secondary); color:var(--foreground); font-size:inherit; font-weight:600; letter-spacing:0; text-transform:none; white-space:nowrap; }
+.markdown .table-card tbody tr:last-child td { border-bottom:0; }
+.markdown .table-card tbody tr:hover td { background:color-mix(in srgb, var(--secondary) 55%, transparent); }
+.markdown .table-card :where(th, td)[style*=right] { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.streaming-message .word { animation:word-in .35s ease-out; }
+.streaming-message .table-card { animation:word-in .3s ease-out; }
+.streaming-message .table-card tr>* { animation:row-in .45s cubic-bezier(.22,1,.36,1); }
+@keyframes word-in { from { opacity:0; } }
+@keyframes row-in { from { opacity:0; transform:translateY(10px); } }
+@media (max-width:600px) { .markdown .table-card :where(th, td) { padding:8px 12px; } }
+.streaming-message .markdown>.table-card:last-child::after { display:none; }

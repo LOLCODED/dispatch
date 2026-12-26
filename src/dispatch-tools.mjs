@@ -10,6 +10,7 @@ import { widgetsTool } from './widgets.mjs';
 import { showItemSchema, showTool } from './shown.mjs';
 import { guideTool } from './guides.mjs';
 import { agentTool } from './agent-helpers.mjs';
+import { commandTool } from './owner-commands.mjs';
 export const questionTool = {
   name: 'dispatch_question', kind: 'question', description: 'Ask the operator 1–3 questions when a requirement is unclear or the choice is theirs (a look, a go-ahead): never list that as work left. Offer 2–3 options with brief descriptions; dispatch adds Other. If it is visual, show it: files on the question or one picture per option. Waits for the answer.',
   inputSchema: { type: 'object', properties: { questions: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'object', properties: { id: { type: 'string' }, header: { type: 'string' }, question: { type: 'string' }, show: { type: 'array', maxItems: 6, items: showItemSchema }, options: { type: 'array', maxItems: 4, items: { type: 'object', properties: { label: { type: 'string' }, description: { type: 'string' }, show: { type: 'string', description: 'Path of its picture or video.' } }, required: ['label'], additionalProperties: false } } }, required: ['question'], additionalProperties: false } } }, required: ['questions'], additionalProperties: false },
@@ -83,11 +84,11 @@ export const browserReviewTool = {
   }, required: ['assessment', 'steps', 'screenshots'], additionalProperties: false },
 };
 
-export const dispatchTools = Object.fromEntries([questionTool, memoryTool, riskTool, worktreeTool, repositoryTool, permissionTool, browserReviewTool, ...browserTools, httpTool, sqlTool, serviceTool, ciTool, databaseTool, settingsTool, directorTool, widgetsTool, showTool, guideTool, agentTool].map(tool => [tool.name, tool]));
+export const dispatchTools = Object.fromEntries([questionTool, memoryTool, riskTool, worktreeTool, repositoryTool, permissionTool, browserReviewTool, ...browserTools, httpTool, sqlTool, serviceTool, ciTool, databaseTool, settingsTool, directorTool, widgetsTool, showTool, guideTool, agentTool, commandTool].map(tool => [tool.name, tool]));
 export const bridgeTools = [questionTool, memoryTool];
 
-export function toolSet({ question = false, memory = false, browser = false, review = false, risk = false, repository = false, discovery = false, permission = false, http = false, sql = false, service = false, ci = false, database = false, settings = false, show = false, agents = false } = {}) {
-  return [...(question ? [questionTool] : []), ...(agents ? [agentTool] : []), ...(show ? [showTool, guideTool] : []), ...(memory ? [memoryTool] : []), ...(browser ? browserTools : []), ...(browser && review ? [browserReviewTool] : []), ...(http ? [httpTool] : []), ...(sql ? [sqlTool] : []), ...(service ? [serviceTool] : []), ...(ci ? [ciTool] : []), ...(database ? [databaseTool] : []), ...(settings ? [settingsTool] : []), ...(risk ? [riskTool] : []), ...(discovery ? [worktreeTool] : []), ...(repository ? [repositoryTool] : []), ...(permission ? [permissionTool] : [])];
+export function toolSet({ question = false, memory = false, browser = false, review = false, risk = false, repository = false, discovery = false, permission = false, http = false, sql = false, service = false, ci = false, database = false, settings = false, show = false, agents = false, command = false } = {}) {
+  return [...(question ? [questionTool] : []), ...(command ? [commandTool] : []), ...(agents ? [agentTool] : []), ...(show ? [showTool, guideTool] : []), ...(memory ? [memoryTool] : []), ...(browser ? browserTools : []), ...(browser && review ? [browserReviewTool] : []), ...(http ? [httpTool] : []), ...(sql ? [sqlTool] : []), ...(service ? [serviceTool] : []), ...(ci ? [ciTool] : []), ...(database ? [databaseTool] : []), ...(settings ? [settingsTool] : []), ...(risk ? [riskTool] : []), ...(discovery ? [worktreeTool] : []), ...(repository ? [repositoryTool] : []), ...(permission ? [permissionTool] : [])];
 }
 export const toolNames = tools => tools.map(tool => tool.name);
 export const toolSchemaCharacters = tools => JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length;

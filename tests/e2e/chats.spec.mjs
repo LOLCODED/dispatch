@@ -232,8 +232,42 @@ test('A chat shows its tool calls and browser steps as they happen', { tag: '@ui
   await page.route(/\/api\/runs\/[^/]+\/steps/, route => route.fulfill({ json: { steps, next: null, total: 4 } }));
   await openChat(page, request, state, { kind: 'answer', director: true, status: 'implementing', finishedAt: null, summary: null, baseSha: null, stepCount: 4, stepSummary: { total: 4, tools: 1, browser: 2 }, checks: [], artifacts: [], events: [] });
   const log = page.getByRole('region', { name: 'Work log' });
-  await expect(log).toContainText('Working · 1 tool call · 2 browser steps');
-  await expect(log.getByRole('listitem')).toHaveText([/Bash npm run dev/, /Open localhost:5173\/invoices/, /Click Paid/]);
+  await expect(log.locator('.work-step')).toHaveText([/npm run dev.*ready/s, /Open localhost:5173\/invoices/, /Click Paid/]);
+  const tiles = page.getByRole('group', { name: 'Tiles' });
+  await expect(tiles.getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
+  await tiles.getByRole('button', { name: 'Chat' }).click();
+  const line = log.getByRole('button', { name: 'Working' });
+  await line.click();
+  await expect(line).toHaveAttribute('aria-expanded', 'true');
+  await expect(log.locator('.work-shell')).toContainText('$ npm run dev');
   await expect(page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Activity' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('work-log.png') });
+});
+
+const commandTurn = (state, extra = {}) => ({ kind: 'answer', director: true, baseSha: null, checks: [], artifacts: [], events: [], status: 'implementing', finishedAt: null, summary: null,
+  interactions: [{ id: 'ask-1', kind: 'command', source: 'command', status: state === 'waiting' ? 'pending' : 'answered', createdAt: '2026-01-02T00:00:00.000Z',
+    questions: [{ id: 'command', question: 'Run this?', options: [{ label: 'I ran it myself' }, { label: 'Not now' }] }], command: { text: 'sudo apt install smartmontools', reason: 'This installs `smartctl`.', state, ...extra } }] });
+
+test('A command waits in the chat until its owner runs it', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const state = await seeded(page, request, everyday()), sent = [];
+  await page.route(/\/api\/runs\/[^/]+\/(?:command|respond)$/, route => { sent.push(route.request().postDataJSON()); return route.fulfill({ json: {} }); });
+  await openChat(page, request, state, commandTurn('waiting'));
+  const card = page.getByRole('region', { name: 'Command for you to run' });
+  await expect(card).toContainText('sudo apt install smartmontools');
+  expect(sent).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath('command.png') });
+  await card.getByRole('button', { name: 'Run here' }).click();
+  await expect.poll(() => sent).toEqual([{ requestId: 'ask-1', action: 'run' }]);
+  await card.getByRole('button', { name: 'I ran it myself' }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ requestId: 'ask-1', answers: { command: 'I ran it myself' } });
+});
+
+test('A command that ran stays in the chat with what it said', { tag: '@ui' }, async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = await seeded(page, request, everyday());
+  await openChat(page, request, state, commandTurn('done', { worked: false, output: 'Unable to locate package' }));
+  const card = page.getByRole('region', { name: 'Command · It did not work' });
+  await expect(card).toContainText('Unable to locate package');
+  await expect(card.getByRole('button', { name: 'Run here' })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

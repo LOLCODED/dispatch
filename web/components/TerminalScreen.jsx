@@ -94,7 +94,7 @@ export function Screen({ session, onFrame, easyPaste = false }) {
       const cell = el.current.querySelector('i').getBoundingClientRect().width;
       const cols = Math.floor(width / cell), rows = Math.floor(height / 19);
       if (!cell || cols < 12 || rows < 2) return;
-      timer = setTimeout(() => send({ rows, cols }), 80);
+      timer = setTimeout(() => { queue.current = queue.current.then(() => api(path, { rows, cols })).catch(() => {}); }, 80);
     });
     resize.observe(el.current);
     return () => {

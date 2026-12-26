@@ -13,6 +13,7 @@ import { CliSessions } from './cli-sessions.mjs';
 import { openEventStream } from './event-stream.mjs';
 import { installerFor } from './provider-setup.mjs';
 import { providerName } from './providers.mjs';
+import { promptIn } from './terminal-prompt.mjs';
 
 export { commandFor } from './terminal-profiles.mjs';
 
@@ -25,11 +26,28 @@ export function terminalActivity(item, now = Date.now()) {
 }
 
 export function promptVisible(data) {
+  try { return promptIn(JSON.parse(data).spans); } catch { return false; }
+}
+
+function lastText(frame) {
   try {
-    const { spans } = JSON.parse(data);
-    const tail = spans.slice(-24).map(s => s[2]).join(' ').trim().slice(-300);
-    return /\[y\/n\]|\(y\/n\)|press enter to (?:confirm|continue)|do you want to (?:proceed|allow)|allow once|esc to cancel.*enter to confirm/i.test(tail);
-  } catch { return false; }
+    const { tail, spans } = JSON.parse(frame), rows = [];
+    if (typeof tail === 'string') return tail;
+    for (const [row, , text] of spans) rows[row] = `${rows[row] ?? ''}${text}`;
+    return Array.from(rows, row => row?.trimEnd() ?? '').join('\n').trim();
+  } catch { return ''; }
+}
+
+function rememberSecret({ typed, frame }, input) {
+  if (!typed) return;
+  let hides = false;
+  try { hides = JSON.parse(frame).secret === true; } catch { return; }
+  if (!hides) { typed.line = ''; return; }
+  for (const character of input) {
+    if (character === '\r' || character === '\n') { if (typed.line) typed.lines.push(typed.line); typed.line = ''; }
+    else if (character === '\x7f') typed.line = typed.line.slice(0, -1);
+    else typed.line += character;
+  }
 }
 
 const identifyEvery = 5000;
@@ -90,6 +108,20 @@ export class Terminals {
   connection({ command, name }) {
     return this.#launch(homedir(), ['/bin/sh', '-c', command], { profile: 'shell', access: 'standard', name });
   }
+  // Runs one command the owner chose to run. What they type while it hides its input stays in memory only, to keep it out of the answer.
+  command({ cwd, command, ...details }) {
+    const info = this.#launch(cwd, ['/bin/sh', '-c', command], { ...details, profile: 'shell', access: 'standard', command: true });
+    const item = this.get(info.id);
+    item.typed = { line: '', lines: [] };
+    return { info, finished: new Promise(resolve => item.child.once('close', code => setImmediate(() => resolve({ code, text: lastText(item.frame), typed: item.typed.lines })))) };
+  }
+  interrupt(id, patienceMs) {
+    const { child, info } = this.get(id);
+    if (info.status !== 'running') return;
+    this.control(id, { input: '\x03' });
+    setTimeout(() => { if (info.status === 'running') child.kill(); }, patienceMs).unref();
+  }
+  discard(id) { if (this.sessions.has(id)) this.control(id, { close: true }); }
   shells(runId) {
     const directories = shellDirectories(this.engine, this.engine.get(runId));
     const ids = new Set(directories.filter(d => !d.error).map(d => d.id));
@@ -236,7 +268,7 @@ export class Terminals {
       this.sessions.delete(id);
     } else {
       if (!item.child.stdin.writable || item.child.stdin.writableNeedDrain) throw new InputError('Terminal unavailable.', 409);
-      if (data.input) item.prompt = false;
+      if (data.input) { rememberSecret(item, data.input); item.prompt = false; }
       item.child.stdin.write(JSON.stringify(data) + '\n');
     }
     return { ok: true };

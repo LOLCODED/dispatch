@@ -33,6 +33,10 @@ An agent's words go through `AgentText`, and nothing else renders them. `readMes
 - `StillToCheck` shows `DISPATCH_REMAINING`. Once saved for later, the same list says so and holds the button that starts it; never add a second list. A report that ends on a question (`closingQuestion`) asks that question instead of what to do with the rest, and what the agent showed for it stays above the folded conversation. A commit line is never shown.
 - Show values as words, not JSON. Say what happened, not the id or code behind it.
 
+## Commands and the agent's work
+
+A command someone can run or read back uses `CommandShell` from `components/ui/command-shell`. The agent's steps use `WorkLog`: plain words while it works, one line once it is done, the full shell when opened. New text, tables and commands arrive with a short motion; with reduced motion they are simply there (`useTyped`, `prefersReducedMotion`).
+
 ## Buttons
 
 | Need | Use |

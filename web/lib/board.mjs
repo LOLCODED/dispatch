@@ -7,6 +7,7 @@ export * from '../../src/board-state.mjs';
 const retryInput = 'Try again from where you stopped.';
 
 function requestAsk(request) {
+  if (request.command) return { kind: 'open', text: request.command.reason };
   if (request.questions?.length !== 1) return { kind: 'open', text: 'The agent has several questions.' };
   const [question] = request.questions;
   return { kind: 'request', requestId: request.id, questionId: question.id, text: question.question, options: answerOptions(question.options).map(option => ({ label: option.text, value: option.label, recommended: option.recommended })) };

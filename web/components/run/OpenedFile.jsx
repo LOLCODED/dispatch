@@ -9,6 +9,7 @@ import { artifactUrl } from '@/components/run/Artifacts';
 import { CodeLines, useFileText } from '@/components/run/CodeLines';
 import { cardKind, fileTitle } from '@/components/run/FileCard';
 import { savePdf } from '@/lib/guide-actions';
+import { openFrom } from '@/lib/open-from';
 
 function DocumentText({ src }) {
   const text = useFileText(src, 'This document is no longer kept.');
@@ -35,14 +36,14 @@ const kinds = {
 
 // Covers the conversation, which stays as it was underneath: same place, same draft.
 export function OpenedFile({ runId, artifact, waiting, onBack }) {
-  const [error, setError] = useState(''), back = useRef(null), src = artifactUrl(runId, artifact), title = fileTitle(artifact), { Body, Actions } = kinds[cardKind(artifact)];
+  const [error, setError] = useState(''), back = useRef(null), cover = useRef(null), src = artifactUrl(runId, artifact), title = fileTitle(artifact), { Body, Actions } = kinds[cardKind(artifact)];
   const leave = useEffectEvent(event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); onBack(); } });
   useEffect(() => {
-    const from = document.activeElement; back.current?.focus();
+    const from = document.activeElement; openFrom(cover.current, from); back.current?.focus();
     window.addEventListener('keydown', leave);
     return () => { window.removeEventListener('keydown', leave); requestAnimationFrame(() => from?.isConnected && from.focus()); };
   }, []);
-  return <section className="opened-file" aria-label={title}>
+  return <section ref={cover} className="opened-file" aria-label={title}>
     <div className="opened-bar">
       <Button ref={back} type="button" size="sm" variant="ghost" onClick={onBack}><ArrowLeft aria-hidden="true"/>Back to chat{waiting && <i className="opened-waiting" role="img" aria-label="The chat is waiting for your answer" title="The chat is waiting for your answer"/>}</Button>
       <strong>{title}</strong>

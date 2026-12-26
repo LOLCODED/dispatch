@@ -1,0 +1,26 @@
+.command-turn { margin-block:16px; }
+.command-shell { margin-block:16px; border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--card); overflow:hidden; animation:command-in .5s cubic-bezier(.22,1,.36,1); }
+.command-shell>header { display:flex; align-items:center; gap:10px; padding:6px 8px 6px 16px; font-size:var(--text-body); color:var(--muted-foreground); }
+.command-shell>header>svg { flex:none; width:16px; height:16px; } .command-shell>header>span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.command-well { padding:12px 16px; border-top:1px solid #373b36; background:#141715; color:#e2ebde; font:13px/19px "Dispatch terminal",monospace; }
+.command-line { display:block; padding:0; background:none; color:inherit; font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; }
+.command-line i { color:#a0a69e; font-style:normal; user-select:none; } .command-line b { color:#d3f66b; font-weight:400; user-select:none; }
+.command-caret { display:inline-block; width:8px; height:15px; vertical-align:-2px; background:#d3f66b; animation:caret-blink 1s steps(2, jump-none) infinite; }
+.command-output { max-height:240px; margin:4px 0 0; padding:0; overflow:auto; background:none; color:#a0a69e; font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; animation:command-fade .35s ease-out; }
+.command-output[data-failed] { color:#ff9d8c; }
+.command-shell>footer { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-height:56px; padding:10px 10px 10px 16px; border-top:1px solid var(--border); font-size:var(--text-body); animation:command-fade .35s ease-out; }
+.command-shell>footer:has(>button:first-child) { padding-left:10px; }
+.command-shell>footer>svg { flex:none; width:18px; height:18px; } .command-shell>footer>.grow { flex:1; min-width:0; } .command-shell>footer>.grow:not(:empty) { flex-basis:12rem; }
+.command-shell>footer>small { color:var(--muted-foreground); font-size:inherit; }
+.command-screen { position:relative; display:flex; margin-top:4px; transition:height .2s ease-out; }
+.command-screen .desk-screen { min-height:0; margin:0; border-radius:0; box-shadow:none; background:none; font:inherit; }
+.command-screen .desk-screen:focus-visible { outline:none; } .command-screen .desk-screen:not(:focus) b { opacity:.5; }
+.command-secret { display:flex; align-items:center; gap:8px; margin-top:4px; animation:command-fade .35s ease-out; }
+.command-secret input { flex:1; min-width:0; padding:4px 0; border:0; outline:0; border-bottom:1px solid #596252; background:none; color:inherit; caret-color:#d3f66b; font:inherit; }
+.command-secret input:focus { border-color:#d3f66b; }
+.command-spin { flex:none; width:14px; height:14px; border:2px solid color-mix(in srgb, var(--active) 25%, transparent); border-top-color:var(--active); border-radius:50%; animation:spin 1s steps(12) infinite; }
+.drawn path { stroke-dasharray:24; animation:command-draw .35s ease-out; }
+@keyframes command-in { from { opacity:0; transform:translateY(10px); } }
+@keyframes command-fade { from { opacity:0; } }
+@keyframes command-draw { from { stroke-dashoffset:24; } }
+@media (max-width:600px) { .command-secret input { font-size:16px; } }

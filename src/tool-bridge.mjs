@@ -59,7 +59,8 @@ function serve(socket, token, handlers, state) {
 const toml = value => `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 // Codex reads MCP servers from config overrides; the default 60 s tool timeout would cut long waits short.
 // Under approval policy "never" Codex rejects MCP calls unless the server's tools are pre-approved (verified on 0.159.0).
-export function codexMcpArgs(bridge, { name = 'dispatch', timeoutSeconds = 600 } = {}) {
+const waitsForOwnerSeconds = 86_400;
+export function codexMcpArgs(bridge, { name = 'dispatch', timeoutSeconds = bridge.names?.includes('dispatch_command') ? waitsForOwnerSeconds : 600 } = {}) {
   const env = Object.entries(bridge.mcp.env).map(([key, value]) => `${key}=${toml(value)}`).join(',');
   return ['-c', `mcp_servers.${name}.command=${toml(bridge.mcp.command)}`, '-c', `mcp_servers.${name}.args=[${bridge.mcp.args.map(toml).join(',')}]`, '-c', `mcp_servers.${name}.env={${env}}`, '-c', `mcp_servers.${name}.tool_timeout_sec=${timeoutSeconds}`, '-c', `mcp_servers.${name}.default_tools_approval_mode="approve"`];
 }

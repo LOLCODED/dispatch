@@ -20,6 +20,8 @@ import { runningAppUrl } from '@/components/run/AppFrame';
 import { api, Link, navigate, terminal, useWorkspace } from '@/lib/workspace';
 import { useScrollShadow } from '@/lib/scroll-shadow';
 import { useSmoothText } from '@/lib/smooth-text';
+import { wholeWords } from '@/lib/rehype-words.mjs';
+import { CommandCard } from '@/components/run/CommandCard';
 import { prefersReducedMotion } from '@/lib/motion';
 import { agentName } from '@/lib/providers.mjs';
 import { AgentText } from '@/components/AgentText';
@@ -59,7 +61,7 @@ function useFollowScroll(summary, turn) {
 }
 
 function StreamingMessage({ agent, text }) {
-  const shown = useSmoothText(text);
+  const shown = wholeWords(useSmoothText(text), text);
   return <article className="message assistant-message streaming-message"><span className="message-author">{agent} · writing</span><AgentText streaming>{shown}</AgentText></article>;
 }
 
@@ -79,6 +81,7 @@ export const hasPendingDecision = (run, request, question) => Boolean(request) |
 export function PendingDecision({ run, request, question, onContinue, onUpdate, onOpenArtifact, answerRef, showQuestion = false }) {
   const agent = agentName(run);
   const answered = next => { onUpdate(next); if (next.id !== run.id) onContinue ? onContinue(next.id) : navigate(`/runs/${next.id}`); };
+  if (request?.command) return <CommandCard key={request.id} run={run} request={request} agent={agent}/>;
   if (request) return <Decision key={request.id} runId={run.id} request={request} agent={agent} onAnswered={onUpdate} screenshot={run.artifacts?.find(artifact => artifact.id === request.screenshotId) ?? null} artifacts={run.artifacts ?? []} appUrl={request.source === 'risk' ? null : runningAppUrl(run)} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>;
   if (!asksQuestion(run, request, question)) return null;
   return <>
@@ -94,7 +97,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const { state } = useWorkspace(), entry = useTaskEntry(run.id), landing = entry?.landing;
   const pausedHere = pausedByOwner(run, entry), paused = pausedHere || Boolean(state.desktop) && pausedByRestart(run);
   const summary = Boolean(state.desktop && !paused && !decisionElsewhere && entry?.latest.id === run.id &&
-    (request || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
+    (request && !request.command || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
   const scroll = useFollowScroll(summary, run.id), [opening, setOpened] = useState(null), opened = currentVersion(opening, [run, ...history], useGuideChanges());
   const openFile = file => { setOpened(file); onRead?.(); };
@@ -111,7 +114,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
       {!decisionElsewhere && <PendingDecision onContinue={onContinue} run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
       {done && <HandoffOutcome run={run}/>}
       {landing && <LandingTurn landing={landing}/>}
-      {working && !request && <AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/>}
+      <AnimatePresence initial={false}>{working && !request && <motion.div key="pulse" exit={{ opacity: 0, y: 24 }} transition={{ duration: 0.3 }}><AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/></motion.div>}</AnimatePresence>
     </section>
     <AnimatePresence>{!scroll.following && <motion.div className="latest-button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}><IconButton variant="secondary" label="Latest" icon={ArrowDown} onClick={scroll.followLatest}/></motion.div>}</AnimatePresence>
     {(run.supersededBy || showComposer) && <div className="run-dock" inert={Boolean(opened)}>

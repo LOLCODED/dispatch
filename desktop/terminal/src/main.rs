@@ -11,6 +11,14 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 const SCROLLBACK_LINES: usize = 1200;
 const LINES_PER_NOTCH: usize = 3;
 const MOST_LINES: i64 = 300;
+const TAIL_LINES: usize = 200;
+const DRAIN: Duration = Duration::from_millis(300);
+const ECHO: u64 = 0x8;
+const CANONICAL: u64 = if cfg!(target_os = "macos") {
+    0x100
+} else {
+    0x2
+};
 
 #[derive(Default)]
 struct TerminalReplies(Vec<u8>);
@@ -159,6 +167,59 @@ fn spans(screen: &Screen) -> Vec<serde_json::Value> {
     output
 }
 
+// A program that reads a whole line without echoing it is asking for a password. Line editors turn both off.
+fn hides_input(local: u64) -> bool {
+    local & CANONICAL != 0 && local & ECHO == 0
+}
+
+#[cfg(unix)]
+fn asks_secret(master: &dyn MasterPty) -> bool {
+    master
+        .get_termios()
+        .is_some_and(|modes| hides_input(modes.local_flags.bits() as u64))
+}
+
+#[cfg(not(unix))]
+fn asks_secret(_: &dyn MasterPty) -> bool {
+    false
+}
+
+// The last lines as plain text, including what already scrolled away.
+fn tail(screen: &mut Screen, limit: usize) -> String {
+    let (rows, cols) = screen.size();
+    let shown = screen.scrollback();
+    screen.set_scrollback(usize::MAX);
+    let mut offset = screen.scrollback();
+    let mut lines: Vec<String> = Vec::new();
+    let mut joins = false;
+    loop {
+        screen.set_scrollback(offset);
+        let page = if offset == 0 {
+            usize::from(rows.get())
+        } else {
+            offset.min(usize::from(rows.get()))
+        };
+        for (index, text) in screen.rows(0, cols.get()).take(page).enumerate() {
+            match lines.last_mut() {
+                Some(line) if joins => line.push_str(&text),
+                _ => lines.push(text),
+            }
+            joins = screen.row_wrapped(index as u16);
+        }
+        if offset == 0 {
+            break;
+        }
+        offset -= page;
+    }
+    screen.set_scrollback(shown);
+    while lines.last().is_some_and(|line| line.trim().is_empty()) {
+        lines.pop();
+    }
+    lines
+        .split_off(lines.len().saturating_sub(limit))
+        .join("\n")
+}
+
 fn wheel_report(encoding: MouseProtocolEncoding, up: bool, row: u16, col: u16) -> Vec<u8> {
     let button = if up { 64 } else { 65 };
     if encoding == MouseProtocolEncoding::Sgr {
@@ -263,6 +324,7 @@ fn run() -> Result<()> {
     let reader_notify = notify.clone();
     let reading_terminal = Arc::clone(&terminal);
     let reply_writer = Arc::clone(&writer);
+    let (reading, drained) = std::sync::mpsc::channel::<()>();
     thread::spawn(move || {
         let mut bytes = [0; 16_384];
         while let Ok(length) = reader.read(&mut bytes) {
@@ -286,6 +348,8 @@ fn run() -> Result<()> {
                 break;
             }
         }
+        drop(reading);
+        let _ = reader_notify.try_send(());
     });
 
     let reading_screen = Arc::clone(&terminal);
@@ -337,13 +401,21 @@ fn run() -> Result<()> {
     let mut previous = None;
     loop {
         let exited = child.try_wait()?;
-        let t = reading_screen.lock().unwrap();
-        if previous != Some(t.revision) {
-            previous = Some(t.revision);
+        if exited.is_some() {
+            let _ = drained.recv_timeout(DRAIN);
+        }
+        let mut t = reading_screen.lock().unwrap();
+        let secret = exited.is_none() && asks_secret(t.master.as_ref());
+        let state = Some((t.revision, secret));
+        if previous != state || exited.is_some() {
+            previous = state;
+            let ending = exited
+                .as_ref()
+                .map(|_| tail(t.parser.screen_mut(), TAIL_LINES));
             let screen = t.parser.screen();
             let (rows, cols) = screen.size();
             let spans = spans(screen);
-            let frame = serde_json::json!({"spans":spans,"cursor":screen.cursor_position(),"hidden":screen.hide_cursor()||screen.scrollback()>0,"scroll":screen.scrollback(),"paste":screen.bracketed_paste(),"application":screen.application_cursor(),"rows":rows.get(),"cols":cols.get()});
+            let frame = serde_json::json!({"spans":spans,"cursor":screen.cursor_position(),"hidden":screen.hide_cursor()||screen.scrollback()>0,"scroll":screen.scrollback(),"paste":screen.bracketed_paste(),"application":screen.application_cursor(),"rows":rows.get(),"cols":cols.get(),"secret":secret,"tail":ending});
             drop(t);
             println!("{frame}");
         } else {
@@ -404,6 +476,25 @@ mod tests {
             wheel_input(application.screen(), 1, 0, 0).unwrap(),
             b"\x1bOB"
         );
+    }
+
+    #[test]
+    fn a_password_is_a_hidden_line_and_a_line_editor_is_not() {
+        assert!(hides_input(CANONICAL));
+        assert!(!hides_input(CANONICAL | ECHO));
+        assert!(!hides_input(0));
+    }
+
+    #[test]
+    fn the_tail_holds_what_scrolled_away_and_joins_wrapped_lines() {
+        let mut parser = Parser::new(dimension(3, 250), dimension(5, 500), 100);
+        parser.process(b"one\r\ntwo\r\nthree-four\r\nfive\r\nsix\r\n");
+        assert_eq!(
+            tail(parser.screen_mut(), 10),
+            "one\ntwo\nthree-four\nfive\nsix"
+        );
+        assert_eq!(tail(parser.screen_mut(), 2), "five\nsix");
+        assert_eq!(parser.screen().scrollback(), 0);
     }
 
     #[test]
