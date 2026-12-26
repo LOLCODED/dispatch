@@ -1,6 +1,7 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { rehypeWords } from '@/lib/rehype-words.mjs';
+import { readableSoFar } from '@/lib/writing-text.mjs';
 import './markdown.css';
 
 const plugins = [remarkGfm], writing = [rehypeWords];
@@ -10,5 +11,5 @@ const components = {
 };
 
 export function Markdown({ children, className = '', streaming = false }) {
-  return <div className={`markdown ${className}`}><ReactMarkdown remarkPlugins={plugins} rehypePlugins={streaming ? writing : undefined} components={components}>{children}</ReactMarkdown></div>;
+  return <div className={`markdown ${className}`}><ReactMarkdown remarkPlugins={plugins} rehypePlugins={streaming ? writing : undefined} components={components}>{streaming ? readableSoFar(children) : children}</ReactMarkdown></div>;
 }

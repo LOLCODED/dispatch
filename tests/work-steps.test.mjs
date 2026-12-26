@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { duration, openFailures, workSteps, workSummary } from '../web/lib/work-steps.mjs';
 import { commandOutcome } from '../web/lib/command-outcome.mjs';
-import { rehypeWords, wholeWords } from '../web/lib/rehype-words.mjs';
+import { rehypeWords } from '../web/lib/rehype-words.mjs';
 import { promptIn } from '../src/terminal-prompt.mjs';
 
 const at = seconds => new Date(Date.UTC(2026, 0, 2, 0, 0, seconds)).toISOString();
@@ -35,9 +35,7 @@ test('a finished command says how it ended, and an unanswered one that it was cu
     ['Done', 'It did not work', 'You stopped it', 'You ran it yourself', undefined, 'Stopped with the agent']);
 });
 
-test('text being written shows whole words, and only its end is split up', () => {
-  assert.equal(wholeWords('The driv', 'The drive is old'), 'The ');
-  assert.equal(wholeWords('The drive', 'The drive is old'), 'The drive');
+test('only the end of text being written is split up', () => {
   const paragraph = text => ({ type: 'element', tagName: 'p', children: [{ type: 'text', value: text }] }), tree = { children: [paragraph('a b'), paragraph('a b'), paragraph('a b')] };
   rehypeWords()(tree);
   assert.deepEqual(tree.children.map(block => block.children.length), [1, 3, 3]);

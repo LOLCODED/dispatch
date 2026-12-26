@@ -10,5 +10,3 @@ function wrap(node) {
 
 // Gives each word of the text being written its own element, so a new one can fade in. Only the end still changes, so the rest stays plain.
 export const rehypeWords = () => tree => { for (const block of tree.children.filter(child => child.type === 'element').slice(-freshBlocks)) wrap(block); };
-
-export const wholeWords = (shown, target) => shown.length < target.length && !/\s/.test(target[shown.length]) ? shown.slice(0, Math.max(0, shown.search(/\S+$/))) : shown;

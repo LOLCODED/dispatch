@@ -20,7 +20,7 @@ import { runningAppUrl } from '@/components/run/AppFrame';
 import { api, Link, navigate, terminal, useWorkspace } from '@/lib/workspace';
 import { useScrollShadow } from '@/lib/scroll-shadow';
 import { useSmoothText } from '@/lib/smooth-text';
-import { wholeWords } from '@/lib/rehype-words.mjs';
+import { endChaser } from '@/lib/end-chaser';
 import { CommandCard } from '@/components/run/CommandCard';
 import { ParkCard, ParkedBar } from '@/components/run/ParkCard';
 import { usePlanFor } from '@/lib/parked';
@@ -41,29 +41,44 @@ function currentActivity(run, labels) {
 }
 
 // Follows content growth (including smoothed streaming text) only while the reader is at the end.
-function useFollowScroll(summary, turn) {
-  const ref = useRef(null), pinned = useRef(true), gliding = useTurnGlide(ref, turn, summary), [following, setFollowing] = useState(true);
+function useFollowScroll(summary, turn, writing) {
+  const ref = useRef(null), chaser = useRef(null), lastTop = useRef(0), isWriting = useRef(writing), pinned = useRef(true), gliding = useTurnGlide(ref, turn, summary), [following, setFollowing] = useState(true);
+  isWriting.current = writing;
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const follow = () => { if (pinned.current && !gliding.current) element.scrollTop = element.scrollHeight; };
+    const chase = chaser.current = endChaser(element);
+    const follow = () => { if (pinned.current && !gliding.current) { chase.stop(); element.scrollTop = element.scrollHeight; } };
+    const followWriting = () => {
+      const near = element.scrollHeight - element.scrollTop - element.clientHeight < element.clientHeight / 2;
+      if (!isWriting.current || !near || prefersReducedMotion()) follow();
+      else if (pinned.current && !gliding.current) chase.start();
+    };
     follow();
-    const mutations = new MutationObserver(follow), resize = new ResizeObserver(follow);
+    const mutations = new MutationObserver(followWriting), resize = new ResizeObserver(follow);
     mutations.observe(element, { childList: true, subtree: true, characterData: true });
     resize.observe(element);
     // Pictures arrive after the text. A summary stops following once it is touched, so unfolding a part of it does not jump.
     element.addEventListener('load', follow, true);
     const release = () => { if (summary) pinned.current = false; };
     for (const touch of ['pointerdown', 'keydown']) element.addEventListener(touch, release);
-    return () => { mutations.disconnect(); resize.disconnect(); element.removeEventListener('load', follow, true); for (const touch of ['pointerdown', 'keydown']) element.removeEventListener(touch, release); };
+    return () => { chase.stop(); mutations.disconnect(); resize.disconnect(); element.removeEventListener('load', follow, true); for (const touch of ['pointerdown', 'keydown']) element.removeEventListener(touch, release); };
   }, [summary]);
-  const onScroll = event => { if (gliding.current) return; const element = event.currentTarget, atEnd = element.scrollHeight - element.scrollTop - element.clientHeight < 64; pinned.current = atEnd; setFollowing(atEnd); };
+  const onScroll = event => {
+    const element = event.currentTarget, top = element.scrollTop, gap = element.scrollHeight - top - element.clientHeight;
+    const wentUp = top < lastTop.current - 1 && gap > 2;
+    lastTop.current = top;
+    if (gliding.current) return;
+    if (wentUp) chaser.current?.stop();
+    const follows = !wentUp && (gap < 64 || Boolean(chaser.current?.moving()));
+    pinned.current = follows; setFollowing(follows);
+  };
   const followLatest = () => { pinned.current = true; setFollowing(true); ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: prefersReducedMotion() ? 'instant' : 'smooth' }); };
   return { ref, following, onScroll, followLatest };
 }
 
 function StreamingMessage({ agent, text }) {
-  const shown = wholeWords(useSmoothText(text), text);
+  const shown = useSmoothText(text);
   return <article className="message assistant-message streaming-message"><span className="message-author">{agent} · writing</span><AgentText streaming>{shown}</AgentText></article>;
 }
 
@@ -102,7 +117,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const summary = Boolean(state.desktop && !plan && !paused && !decisionElsewhere && entry?.latest.id === run.id &&
     (request && !request.command || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
-  const scroll = useFollowScroll(summary, run.id), [opening, setOpened] = useState(null), opened = currentVersion(opening, [run, ...history], useGuideChanges());
+  const scroll = useFollowScroll(summary, run.id, Boolean(run.streamingMessage)), [opening, setOpened] = useState(null), opened = currentVersion(opening, [run, ...history], useGuideChanges());
   const openFile = file => { setOpened(file); onRead?.(); };
   const earlier = [run, ...history].find(item => item.shared)?.shared.previous;
   const answerPage = showComposer ? (text, data) => { attachAnswer(`run:${run.id}`, data); setDraft(text); composerRef?.current?.focus?.(); } : undefined;

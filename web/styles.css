@@ -474,6 +474,7 @@ a.board-title:hover { text-decoration:underline; text-underline-offset:4px; text
 [data-scroll-shadow] { mask-image:linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent); transition:--fade-top .25s ease, --fade-bottom .25s ease; }
 [data-shadow-top=true] { --fade-top:40px; }
 [data-shadow-bottom=true] { --fade-bottom:40px; }
+[data-catching-up] { --fade-bottom:0px; }
 
 /* Chat tile */
 .chat-tile { position:relative; display:flex; flex-direction:column; height:100%; }

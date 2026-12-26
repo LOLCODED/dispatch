@@ -1,25 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { prefersReducedMotion } from '@/lib/motion';
+import { wholeWords } from '@/lib/writing-text.mjs';
 
-const easeMs = 350;
+const easeMs = 350, pauseMs = 500;
 
-// Streamed text arrives in bursts; reveal the backlog with an exponential ease so bursts read as a steady stream.
+// Streamed text arrives in bursts; reveal the backlog with an exponential ease so bursts read as a steady stream of whole words.
+// What is on screen never gets shorter. A last word without a space after it shows once the stream pauses.
 export function useSmoothText(target) {
-  const [shown, setShown] = useState(target), shownRef = useRef(target);
+  const [shown, setShown] = useState(target), reached = useRef(target);
   useEffect(() => {
-    if (!target.startsWith(shownRef.current) || prefersReducedMotion()) {
-      shownRef.current = target; setShown(target); return;
+    if (!target.startsWith(reached.current) || prefersReducedMotion()) {
+      reached.current = target; setShown(target); return;
     }
-    let frame, last = performance.now();
+    let frame, pause, last = performance.now();
     const step = now => {
-      const backlog = target.length - shownRef.current.length;
-      if (backlog <= 0) return;
+      const backlog = target.length - reached.current.length;
+      if (backlog <= 0) { pause = setTimeout(() => setShown(target), pauseMs); return; }
       const count = Math.max(1, Math.round(backlog * Math.min(1, (now - last) / easeMs)));
-      last = now; shownRef.current = target.slice(0, shownRef.current.length + Math.min(backlog, count)); setShown(shownRef.current);
+      last = now; reached.current = target.slice(0, reached.current.length + count);
+      const words = wholeWords(reached.current, target);
+      setShown(current => target.startsWith(current) && words.length < current.length ? current : words);
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    return () => { cancelAnimationFrame(frame); clearTimeout(pause); };
   }, [target]);
   return shown;
 }
