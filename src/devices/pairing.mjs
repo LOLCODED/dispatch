@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { InputError } from '../engine.mjs';
-import { deviceName } from './grants.mjs';
+import { deviceName, wishedFor } from './grants.mjs';
 
 const lifetimeMs = 600_000, openLimit = 5, askLimit = 20, codeAttempts = 10;
 const digestShape = /^[a-f0-9]{64}$/;
@@ -13,7 +13,7 @@ export class PairRequests {
   asked = [];
   constructor(now = Date.now) { this.now = now; }
 
-  ask({ name, kind, tokenDigest }) {
+  ask({ name, kind, tokenDigest, wants }) {
     const label = deviceName(name), now = this.now();
     if (!label) throw new InputError('Name this device, up to 60 characters.');
     if (!digestShape.test(tokenDigest ?? '')) throw new InputError('Unsupported pairing request. Update dispatch on this device.');
@@ -23,7 +23,7 @@ export class PairRequests {
     if (this.waiting().length >= openLimit || this.asked.length >= askLimit) throw new InputError('Too many devices are asking to join. Try again in a few minutes, or use a code.', 429);
     if (earlier) this.requests.delete(earlier.id);
     this.asked.push(now);
-    const request = { id: randomBytes(8).toString('hex'), name: label, kind, tokenDigest, number: this.freeNumber(), state: 'waiting', createdAt: now, expires: now + lifetimeMs };
+    const wished = wishedFor(wants), request = { id: randomBytes(8).toString('hex'), name: label, kind, ...(wished.length && { wants: wished }), tokenDigest, number: this.freeNumber(), state: 'waiting', createdAt: now, expires: now + lifetimeMs };
     this.requests.set(request.id, request);
     return request;
   }
@@ -37,7 +37,7 @@ export class PairRequests {
 
   sweep() { for (const [id, request] of this.requests) if (request.expires <= this.now()) this.requests.delete(id); }
   waiting() { this.sweep(); return [...this.requests.values()].filter(request => request.state === 'waiting'); }
-  list() { return this.waiting().map(({ id, name, kind, number, createdAt, expires }) => ({ id, name, kind, number, createdAt, expires })); }
+  list() { return this.waiting().map(({ id, name, kind, wants, number, createdAt, expires }) => ({ id, name, kind, wants, number, createdAt, expires })); }
   find(tokenDigest) { this.sweep(); return [...this.requests.values()].find(request => request.tokenDigest === tokenDigest) ?? null; }
 
   take(id) {

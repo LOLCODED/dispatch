@@ -70,6 +70,7 @@ import { parseSubject } from './conventional-commit.mjs';
 import { completeSetup, setupNeeded } from './onboarding.mjs';
 import { Handoffs } from './handoffs.mjs';
 import { ChatReader } from './chat-reader.mjs';
+import { DeviceTool } from './devices/device-tool.mjs';
 import { Updates } from './updates.mjs';
 import { DeviceUpdates } from './updates/device-updates.mjs';
 import { UpdatesEverywhere } from './updates/everywhere.mjs';
@@ -211,6 +212,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const sync = desktop && new SyncService({ engine, live, thisDevice, summaries: () => engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)), ...desktop.sync });
   const devices = desktop && connectDevices({ engine, live, sync, thisDevice, terminals, headless, resources: desktop.resources, options: { ...desktop.sync, updates: desktop.updates, quit: () => desktop.quit?.() } });
   if (desktop) live.chatReader = new ChatReader({ live, terminals, sync, servers: devices.servers, device: thisDevice });
+  if (desktop) live.deviceTool = new DeviceTool({ live, devices });
   if (desktop) live.handoffs = new Handoffs({ live, terminals, sync, servers: devices.servers, device: thisDevice });
   const door = devices?.door;
   if (desktop) { live.ownerCommands.connect(terminals); live.parked.ready = true; live.jobs.connect(); }
@@ -368,8 +370,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (path === '/api/terminals/profiles' && req.method === 'GET') return json(res, 200, await terminals.profiles.list());
         if (path === '/api/terminals/profiles' && req.method === 'POST') return json(res, 200, await terminals.profiles.list(await jsonBody(req)));
         if (req.method === 'GET' && path === '/api/cli-sessions') return json(res, 200, await terminals.earlier.list());
-        const conversation = desktop && req.method === 'GET' && path.match(/^\/api\/conversations(?:\/([\w-]+))?$/);
-        if (conversation) return json(res, 200, conversation[1] ? live.chatReader.told(conversation[1]) : live.chatReader.outline((url.searchParams.get('query') ?? '').slice(0, 200)));
+        const conversation = desktop && req.method === 'GET' && path.match(/^\/api\/conversations(?:\/(cli\/)?([\w-]+))?$/);
+        if (conversation) return json(res, 200, conversation[2] ? await live.chatReader.told(conversation[1] ? 'cli' : 'chat', conversation[2]) : await live.chatReader.outline((url.searchParams.get('query') ?? '').slice(0, 200)));
         const earlier = path.match(/^\/api\/cli-sessions\/([a-f0-9-]{36})$/);
         if (earlier && req.method === 'GET') return json(res, 200, await terminals.earlier.read(earlier[1]));
         if (earlier && req.method === 'POST') return json(res, 201, await terminals.resume(earlier[1], (await jsonBody(req, 1024)).workspaceId));
@@ -661,7 +663,7 @@ function connectDevices({ engine, live, sync, thisDevice, terminals, headless, r
   const door = thisDevice.root === engine.dataDir ? new Door({ device: thisDevice, profiles, keeper, send, headless, updates }) : null;
   const copies = new LocalCopies({ live, sync, clone: options.clone }), library = new Library({ live, sync, copies, servers });
   Object.assign(sync, { servers, keeper, library });
-  return { engine, live, sync, copies, library, device: thisDevice, profiles, terminals, servers, joining, keeper, door, headless, send, updates, everywhere: new UpdatesEverywhere({ updates, servers }), network: { nearby: [], suggested: null }, link: new DoorLink({ device: thisDevice, profiles, door }) };
+  return { engine, live, sync, copies, library, device: thisDevice, profiles, terminals, servers, joining, keeper, door, headless, send, updates, everywhere: new UpdatesEverywhere({ updates, servers }), execute: options.execute, network: { nearby: [], suggested: null }, link: new DoorLink({ device: thisDevice, profiles, door }) };
 }
 
 // A server's profiles all run from the start, so their workflows keep their times. On a computer, the app starts them.

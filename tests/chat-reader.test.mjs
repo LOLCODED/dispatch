@@ -13,8 +13,8 @@ function setup({ online = true, access = ['manage'], old = false } = {}) {
   const runs = [run, { id: 'b', previousRunId: 'a', mode: 'live', input: 'And the music?', summary: 'Also moved.', createdAt: '2026-01-02', execution: { provider: 'codex' } }, { id: 'a', mode: 'live', title: 'Photo storage', input: 'Plan it', summary: 'Planned.', createdAt: '2026-01-01' }];
   const live = { engine: { runs, store: { state: {}, save() {} } }, runAccess: () => 'full' };
   const terminals = { list: () => [{ id: 'tab-1', name: 'Home', profile: 'shell', status: 'running', createdAt: '2026-01-01' }], get: () => ({ frame: JSON.stringify({ tail: 'disk is 80% full' }) }), earlier: { list: async () => [{ id: here, cli: 'claude', name: 'Edit photo app', at: '2026-01-02', where: 'app' }], read: async () => ({ messages: talk }) } };
-  const conversations = { found: [{ ref: `chat:${there}`, title: 'Series to the NAS', at: '2026-01-04', state: 'Implementing', said: 'photo' }] };
-  const remote = { visit: async path => { asked.push(path); return path; }, read: async path => path.startsWith('/api/conversations') ? old ? Promise.reject(Object.assign(new Error('Not found'), { unsupported: true })) : path.includes('?') ? conversations : { title: 'Series to the NAS', cli: 'claude', state: 'Implementing', jobs: copying, messages: talk } : path.endsWith('sessions') ? [{ id: away, cli: 'codex', name: 'Photo backup', at: '2026-01-01', where: 'nas' }] : { messages: talk } };
+  const conversations = { found: [{ ref: `cli:${away}`, kind: 'cli', cli: 'codex', title: 'Photo backup', at: '2026-01-01', where: 'nas' }, { kind: 'chat', ref: `chat:${there}`, title: 'Series to the NAS', at: '2026-01-04', state: 'Implementing', said: 'photo' }] };
+  const remote = { visit: async path => { asked.push(path); return path; }, read: async path => path.startsWith('/api/conversations/cli/') ? { title: 'Photo backup', cli: 'codex', messages: talk } : old ? Promise.reject(Object.assign(new Error('Not found'), { unsupported: true })) : path.includes('?') ? conversations : { title: 'Series to the NAS', cli: 'claude', state: 'Implementing', jobs: copying, messages: talk } };
   const servers = { overview: () => [{ origin: 'https://shed.test', name: 'Shed', online, access }], find: origin => ({ origin }), remote: () => remote };
   const sync = { threads: () => ({ threads: [{ id: there, turnIds: [there], title: 'Photo prints', repositories: ['prints'], latest: { finishedAt: '2026-01-01', deviceName: 'Laptop' } }] }), thread: () => ({ thread: { id: there, title: 'Photo prints', latest: { deviceName: 'Laptop' } }, turns: [{ request: 'Print', answer: 'Printed', provider: 'claude' }] }) };
   return { run, asked, reader: new ChatReader({ live, terminals, sync, servers, device: { name: 'PC' } }) };
@@ -33,7 +33,8 @@ test('a chat on another device is read with its state now and its background job
   await assert.rejects(reader.read(run, { ref: 'chat:shed.test:../../x' }), /ref from find/);
   await assert.rejects(setup({ online: false }).reader.read(run, { ref: `chat:shed.test:${there}` }), /off/); await assert.rejects(setup({ access: ['run'] }).reader.read(run, { ref: `chat:shed.test:${there}` }), /may not look/);
   const old = setup({ old: true }), { found, notLookedAt } = await old.reader.find(old.run, 'photo');
-  assert.ok(found.some(item => item.ref === `cli:shed.test:${away}`)); assert.match(notLookedAt[0], /updated there/);
+  assert.ok(!found.some(item => item.device === 'Shed')); assert.match(notLookedAt[0], /updated there/);
+  assert.equal((await setup({ access: ['read'] }).reader.read(run, { ref: `chat:shed.test:${there}` })).title, 'Series to the NAS');
 });
 
 test('a device that is off or closed is named instead of left out in silence', async () => {

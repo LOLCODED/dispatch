@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.mjs';
-import { asking, joiningDone, onPc, openConnect, pcOn, phoneAsking, server, shedSelf } from './connect-state.mjs';
+import { asking, joiningDone, joiningWait, onPc, openConnect, pcOn, phoneAsking, server, shedSelf } from './connect-state.mjs';
 import { changedTurn, clientDevices, ids, needsClone, offlineShed, openDevices, running, sharedProfile, shed, shedOrigin, visit, waiting } from './devices-state.mjs';
 
 const composer = page => page.locator('.desk-compose');
@@ -86,6 +86,34 @@ test('One approval covers profiles and running chats, and a browser says it gets
   await page.getByRole('button', { name: 'Review' }).click();
   await expect(page.getByRole('dialog')).toContainText('A browser gets full access');
   expect(calls).toEqual([]);
+});
+
+for (const [size, viewport] of [['wide', { width: 1280, height: 860 }], ['phone', { width: 390, height: 820 }]]) test(`A connection asked for in a chat shows its own number, and is approved with reading only (${size})`, { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await page.setViewportSize(viewport);
+  const { state: shown, calls } = await openConnect(page, request, { joining: { ...joiningWait, wants: ['read'] } });
+  await visit(page, '/');
+  await expect(page.locator('.join-requests')).toContainText('Approve this on Shed.'); await expect(page.locator('.join-requests')).toContainText('835');
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`asking-${size}.png`) });
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect.poll(() => calls.at(-1)).toEqual(['/api/devices/joining', { action: 'cancel' }]);
+  shown.devices.joining = null; shown.devices.asks = [{ ...asking, wants: ['read'] }];
+  await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
+  await expect(page.locator('.join-requests')).toContainText('Home PC asks to read the chats on Home PC.');
+  await page.getByRole('button', { name: 'Review' }).click();
+  const modal = page.getByRole('dialog', { name: 'Approve Home PC?' }), sent = page.waitForRequest('**/api/devices/manage');
+  await expect(modal.getByRole('switch', { checked: true })).toHaveCount(1); await expect(modal.getByRole('switch', { name: 'Read chats' })).toBeChecked();
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`approve-${size}.png`) });
+  await modal.getByRole('button', { name: 'Approve' }).click();
+  expect((await sent).postDataJSON()).toEqual({ action: 'approve', id: 'ask-pc', access: ['read'] });
+});
+
+test('Connecting can be set up in a chat, and nothing is sent before the owner sends it', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const { calls } = await openConnect(page, request);
+  await visit(page, '/setup/devices');
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('devices-page.png') });
+  await page.getByRole('button', { name: 'Connect in a chat' }).click();
+  await expect(page.getByText('Connect this computer to my other device, so I can ask here how its chats are going.')).toBeVisible();
+  expect(calls.filter(([path]) => path.includes('messages'))).toEqual([]);
 });
 
 test('An answered request leaves at once', { tag: '@ui' }, async ({ page, request }) => {

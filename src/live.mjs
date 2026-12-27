@@ -55,6 +55,7 @@ import { Interactions } from './interactions.mjs';
 import { commandBrief, OwnerCommands } from './owner-commands.mjs';
 import { laterBrief, ParkedChats } from './parked.mjs';
 import { workflowKey } from './workflow-definition.mjs';
+import { deviceBrief } from './devices/device-tool.mjs';
 import { WorkflowTool, workflowBrief, workflowOffer, workflowTurnBrief } from './workflow-tool.mjs';
 import { activeTiers, isHiddenModel, modelChoice, modelLabel, modelPreferenceKey, modelValue, nextTier, parseModelValue, sameModel, selectExecution, tierList, toggleHiddenModel } from './execution.mjs';
 import { agentPrimary, resolveRepository } from './repository.mjs';
@@ -1148,6 +1149,7 @@ export class LiveService {
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'job') ? jobBrief : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'chats') ? chatsBrief : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'handoff') ? handoffBrief : '') +
+        (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'devices') ? deviceBrief : '') +
         (canRequest ? ' If the objective requires editing code, call dispatch_worktrees with only the necessary saved Git paths, then end this turn.' : '') +
         (widgetRequest(run.input) ? widgetBrief : '') +
         (readOnly ? '' : this.delegation(run)) +

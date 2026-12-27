@@ -25,11 +25,16 @@ On the device you are using, choose **Settings → Devices → Connect a device*
 
 Both devices then show the same number. Approve it on the other one, or decline if the numbers differ. If nobody is at the other device, use a one-time code from it instead: enter the code while you wait, or paste its whole link as the address. A server nothing is connected to yet asks for the code right away. Requests expire after a few minutes, work once and are limited in number. Until you approve, a device learns only the other one's name and whether it stays on.
 
+**Or ask in a chat.** Say “connect my MacBook”, or just ask about a chat on it, or press **Connect in a chat** under **Settings → Devices**. The agent looks for your devices on your Tailscale network, asks you once here, and sends the request. dispatch itself shows the number, never the agent, and you approve on the other device as always. If that device is not open yet, type “let my other devices reach this one” in dispatch there: the agent asks you once and hands you the Tailscale command.
+
+What the agent cannot do with this: approve a request, use an address someone typed or a page mentioned, ask to manage a device, or open an address that Tailscale Funnel has made public. Two devices of the same name are left to you. It is not offered in unattended turns or in chats sent from another device. An agent with full access to a computer can still do there what you can, dispatch’s own files included, so give full access only where you accept that.
+
 When you approve a computer, you choose what it gets:
 
 | Permission | Allows |
 |---|---|
 | Open a profile | Reading and adding to that profile. Each profile kept on the device has its own switch |
+| Read chats | Looking up what was said in chats and CLI sessions here and how background jobs are going. No files, settings or terminals, and secrets it recognises are removed before anything is sent |
 | Run chats here | Using this device's agent sign-ins, within its own limit |
 | Manage this device | Approving, changing and removing devices, moving profiles there and opening its screen. Treat it like full access |
 
@@ -86,7 +91,7 @@ Choose the device beside the message box. The choice shows whose accounts it use
 - A connector you add from a folder belongs to a device too, and every profile on that device has it. You can switch it on or off from another device that may manage this one, but its folder is added only on the device itself, because its code runs there.
 - Repositories match by their `origin` address. If the device lacks one, it offers to clone it with its own Git sign-in. Changes stay there until they are pushed.
 - Something new that a connector on the device can start, such as **New sketch on Shed**, is made from this computer when it may manage that device. The chat about it waits in the message box here and runs there, also when the repository has no Git address and so exists only on that device. If the device does not run chats for this computer, dispatch says so and offers to open its own screen instead.
-- Ask about a chat on another device in your own words: “how is the copy on my MacBook going?” The agent finds it there and reads what was said, its state now and its background jobs with their progress. The device must be on, let this one manage it and run a dispatch that can answer. This goes one way: to ask here about the MacBook, the MacBook must be open to this computer. Only the first profile kept there is looked at. Tested between two services on one computer, not yet between two physical ones.
+- Ask about a chat on another device in your own words: “how is the copy on my MacBook going?” The agent finds it there and reads what was said, its state now and its background jobs with their progress. The device must be on, let this one read its chats or manage it, and run a dispatch that can answer. This goes one way: to ask here about the MacBook, the MacBook must be open to this computer. Only the first profile kept there is looked at. Live-verified with Claude Code between two copies on one computer, not yet between two physical ones or with a Mac.
 - A chat that ran on another device has a **Diff**. It is read from that device each time and never saved here, so the device must be on and must let this one run chats.
 - If this computer lacks a repository of the chat, **Clone it here** clones it with this computer’s own Git sign-in into `~/dispatch-repositories` and adds it. **I already have it** picks a folder instead, and only accepts one with the same `origin`. It is added without checks or setup commands, so nothing in it runs until you choose them.
 - Terminals stay on the device they run on. If you may manage a device, its menu opens its own screen, and **Open on** in a chat goes straight to that chat there. That screen is also what a phone sees.

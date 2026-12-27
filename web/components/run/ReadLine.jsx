@@ -5,7 +5,7 @@ import { providerIcon } from '@/components/ProviderIcon';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { Fold } from '@/components/run/WorkLog';
-import { openScreen, useDevices } from '@/lib/devices';
+import { manages, openScreen, useDevices } from '@/lib/devices';
 import { relativeTime } from '@/lib/status.mjs';
 import { useAction } from '@/lib/use-action';
 import { api, navigate } from '@/lib/workspace';
@@ -28,7 +28,7 @@ function useOpen({ kind, ref, href, origin }) {
     const tab = await api(`${server ? `/there/${new URL(origin).host}` : ''}/api/cli-sessions/${id}`, {});
     return server ? openScreen(server, 'cli') : navigate(`/sessions?open=${tab.id}`);
   };
-  return { busy, error, open: () => perform(open), off: origin && !server?.online, away: server?.name };
+  return { busy, error, open: () => perform(open), off: origin && !server?.online ? 'That device is off' : server && !manages(server) ? `This computer may only read the chats of ${server.name}` : null, away: server?.name };
 }
 
 export function ReadLine({ item }) {
@@ -36,6 +36,6 @@ export function ReadLine({ item }) {
   return <section className="work-log read-line" aria-label={`Read ${item.title}`}>
     <Button variant="ghost" className="work-line" aria-expanded={shown} title={shown ? 'Hide what was read' : 'Show what was read'} onClick={() => show(!shown)}><Icon aria-hidden="true"/><span>Read {kinds[item.kind]} “{item.title}”</span><small>{item.device}</small><ChevronRight aria-hidden="true"/></Button>
     <Fold open={shown}><div className="read-parts"><Talk parts={item.parts}/>
-      <footer><small>{item.parts.length < item.total ? `${item.parts.length} of ${messagesText(item.total)}` : messagesText(item.total)}</small><Button type="button" variant="outline" size="sm" disabled={busy || Boolean(off)} title={off ? 'That device is off' : undefined} onClick={open}><ExternalLink aria-hidden="true"/>{away ? `Open on ${away}` : `Open the ${noun}`}</Button></footer><Problem>{error}</Problem></div></Fold>
+      <footer><small>{item.parts.length < item.total ? `${item.parts.length} of ${messagesText(item.total)}` : messagesText(item.total)}</small><Button type="button" variant="outline" size="sm" disabled={busy || Boolean(off)} title={off ?? undefined} onClick={open}><ExternalLink aria-hidden="true"/>{away ? `Open on ${away}` : `Open the ${noun}`}</Button></footer><Problem>{error}</Problem></div></Fold>
   </section>;
 }

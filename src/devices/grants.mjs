@@ -1,9 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { InputError } from '../engine.mjs';
 
-// What a connected device may do on this one: run chats here, manage it, and open each profile listed by its id.
+// What a connected device may do on this one: read its chats, run chats here, manage it, and open each profile listed by its id.
 // Each is given on its own.
-export const permissions = ['run', 'manage'];
+export const permissions = ['read', 'run', 'manage'];
+// What a device may ask for beforehand. Managing is never suggested to whoever approves.
+export const wishedFor = value => Array.isArray(value) ? ['read', 'run'].filter(item => value.includes(item)) : [];
 const profileShape = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const known = item => permissions.includes(item) || profileShape.test(item);
 export const digest = value => createHash('sha256').update(value).digest('hex');

@@ -1,7 +1,7 @@
 import { InputError } from '../engine.mjs';
 import { appProfiles, contentsText, switcherProfiles } from './app-profiles.mjs';
 import { doorPort } from './this-device.mjs';
-import { freePort, nearbyDevices, ownAddress, tailscaleStatus } from './network.mjs';
+import { freePort, nearbyDevices, onPublicInternet, ownAddress, serveCommand, silentComputers, tailscaleStatus } from './network.mjs';
 import { nameProfile, openProfile } from './opening.mjs';
 import { connectionSwitches } from '../connectors/setup.mjs';
 import { contentsOf, removalReport } from './removal.mjs';
@@ -54,12 +54,20 @@ async function chatAction(devices, id, { action, origin, ...input }) {
 }
 
 // Looked up only while someone sets up or connects a device, never in the background.
-async function lookAround(devices) {
-  const { device, network, send } = devices, status = await tailscaleStatus();
+export async function lookAround(devices) {
+  const { device, network, send } = devices, status = await tailscaleStatus(devices.execute);
   if (!device.reachable) { const port = await freePort(doorPort); if (port !== device.port) device.update({ port }); }
+  const answering = await nearbyDevices(status, { send });
   network.suggested = ownAddress(status);
-  network.nearby = (await nearbyDevices(status, { send })).filter(found => found.id !== device.id);
+  network.command = serveCommand(device.port);
+  network.nearby = answering.filter(found => found.id !== device.id);
+  network.others = silentComputers(status, answering);
   return network;
+}
+
+export async function share({ link, execute }, { on, address }) {
+  if (on === true && await onPublicInternet(String(address ?? ''), execute).catch(() => false)) throw new InputError('This address is open to the public internet through Tailscale Funnel. Turn Funnel off for it first.');
+  return link.call('share', { on: on === true, address });
 }
 
 async function keepOn({ sync, servers }, { keepOn: origin }) {
@@ -79,7 +87,7 @@ function update({ updates, everywhere }, { action, origins, origin, self, now })
 
 const actions = {
   update,
-  manage, diff: ({ servers }, input) => servers.diff(input), repository: ({ copies }, input) => copies.add(input), connection: setConnection, share: ({ link }, input) => link.call('share', { on: input.on === true, address: input.address }), nearby: lookAround, profile: keepOn, open: openProfile, name: nameProfile, made: ({ servers }, input) => servers.made.act(input),
+  manage, diff: ({ servers }, input) => servers.diff(input), repository: ({ copies }, input) => copies.add(input), connection: setConnection, share, nearby: lookAround, profile: keepOn, open: openProfile, name: nameProfile, made: ({ servers }, input) => servers.made.act(input),
   join: ({ joining }, input) => joining.join(input), joining: ({ joining }) => joining.cancel(), forget: ({ servers }, { origin }) => servers.forget(origin), screen: screenAddress,
 };
 
@@ -98,7 +106,7 @@ export async function devicesRoute(devices, req, path, readBody, limit) {
 }
 
 function selfView({ device, network, live, updates }, kept, problem, repositories) {
-  const command = network.suggested && `tailscale serve --bg http://127.0.0.1:${device.port}`;
+  const command = network.suggested && serveCommand(device.port);
   return { name: device.name, update: updates.status(), account: device.account, staysOn: device.staysOn, runs: device.runs, repositories, connections: connectionSwitches(live.connectors), reach: device.reachable ? 'on' : command ? 'ready' : 'off', address: device.address, suggested: network.suggested ?? null, command: command ?? null, problem, profiles: kept.map(({ id, name, detail }) => ({ id, name, detail })) };
 }
 

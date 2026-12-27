@@ -14,6 +14,7 @@ import { whoami } from './network.mjs';
 const onlineMs = 30_000, checkMs = 20_000, chosenCookie = '__Host-dispatch-profile';
 const forProfile = new Set(['push', 'changes', 'erase', 'slot']), forRuns = new Set(['run', 'runs', 'command', 'diff', 'file']);
 export const visits = '/api/sync/there/';
+const readable = /^\/api\/conversations(?:\/(?:cli\/)?[\w-]+)?$/;
 const closed = /^\/api\/(?:sync|host|keeper|door|devices|desktop)(?:\/|$)/;
 const bearer = req => /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
 const refused = 'This device has not been allowed to do that.';
@@ -79,8 +80,8 @@ export class Door {
   }
   // A server nobody is connected to yet: no one could approve a request, so only a code from its terminal helps.
   get unattended() { return this.headless && !this.access.attended && !this.grants.list().some(device => device.access.includes('manage')); }
-  ask({ name, tokenDigest }) {
-    const { number, expires } = this.access.requests.ask({ name, tokenDigest, kind: 'computer' });
+  ask({ name, tokenDigest, wants }) {
+    const { number, expires } = this.access.requests.ask({ name, tokenDigest, wants, kind: 'computer' });
     return { number, expires, device: this.device.name, unattended: this.unattended };
   }
   admit({ name, tokenDigest }, access) { return this.grants.add({ name, tokenDigest, access }); }
@@ -195,12 +196,13 @@ export class Door {
     return actions[action]();
   }
 
-  // A device that may manage this one opens a chat's own page here. It gets what its screen here would show, and nothing about devices.
+  // A device that may manage this one opens a chat's own page here. It gets what its screen here would show, and nothing
+  // about devices. One that may only read gets the words of the chats, already without secrets, and nothing else.
   visit(req, res, url) {
     if (req.headers.origin !== undefined) throw new InputError('Untrusted host or origin.', 403);
     const device = this.grants.find(bearer(req)), path = url.pathname.slice(visits.length - 1);
     if (!device) throw new InputError('This device is no longer connected. Connect it again.', 401);
-    this.need(device, 'manage');
+    if (!(req.method === 'GET' && readable.test(path) && device.access.includes('read'))) this.need(device, 'manage');
     if (!['GET', 'POST'].includes(req.method) || !path.startsWith('/api/') || closed.test(path)) throw new InputError('Not found', 404);
     this.access.streams.set(res, device.id);
     res.once('close', () => this.access?.streams.delete(res));

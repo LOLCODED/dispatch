@@ -1,6 +1,6 @@
 import { AccountText } from '@/components/devices/AccountText';
 import { useState } from 'react';
-import { Ellipsis, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Ellipsis, ExternalLink, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AgentSetup, ConnectionSetup } from '@/components/devices/AgentSetup';
 import { ConnectDevice } from '@/components/devices/ConnectDevice';
 import { DeviceIcon } from '@/components/devices/DeviceIcon';
@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Notice, Problem } from '@/components/ui/notice';
 import { connectionText, deviceMeaning, hostOf, lastSeen, openScreen, refresh, useDevices } from '@/lib/devices';
+import { draftChat } from '@/lib/starters';
 import { forgetDevice } from '@/lib/shell.mjs';
 import { useAction } from '@/lib/use-action';
 import { api } from '@/lib/workspace';
@@ -29,6 +30,7 @@ function RemoveDevice({ device, onClose }) {
   </Modal>;
 }
 
+const askToConnect = 'Connect this computer to my other device, so I can ask here how its chats are going.';
 const status = device => device.revoked ? ['problem', 'It removed this computer. Disconnect it, then connect again.'] : device.behind ? ['problem', device.problem] : device.online ? ['online', 'Online'] : ['offline', lastSeen(device.seen)];
 const runsText = device => !device.access.includes('run') || device.runs === 'off' ? 'No' : `Yes, ${{ worktrees: 'in separate worktrees', home: 'in its home folder', full: 'with full access' }[device.runs]}`;
 
@@ -68,7 +70,7 @@ function ThisDevice({ self, away }) {
 
 export function Devices() {
   const { self, servers, server } = useDevices(), [connecting, connect] = useState(false);
-  return <SettingsLayout title="Devices" description={deviceMeaning} actions={!server && <Button size="sm" onClick={() => connect(true)}><Plus aria-hidden="true"/>Connect a device</Button>}>
+  return <SettingsLayout title="Devices" description={deviceMeaning} actions={!server && <><Button variant="outline" size="sm" onClick={() => draftChat({ prompt: askToConnect })}><MessageSquare aria-hidden="true"/>Connect in a chat</Button><Button size="sm" onClick={() => connect(true)}><Plus aria-hidden="true"/>Connect a device</Button></>}>
     {server && <Notice kind="note" title={`You are on ${self.name}’s own screen.`}>Everything here belongs to {self.name}, not to the computer in front of you.</Notice>}
     <UpdateBanner/>
     <ThisDevice self={self} away={Boolean(server)}/>

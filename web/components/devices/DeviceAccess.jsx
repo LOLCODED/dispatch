@@ -15,7 +15,7 @@ import { api } from '@/lib/workspace';
 
 const sorts = [{ value: 'seen', label: 'Last seen', compare: descending(device => device.seen ?? 0) }, { value: 'name', label: 'Name', compare: byText(device => device.name) }];
 const list = names => new Intl.ListFormat('en').format(names);
-const accessText = ({ access, profiles = [] }) => access === 'full' ? 'Full access in a browser' : [profiles.length && `Opens ${list(profiles)}`, access.includes('run') && 'Runs chats here', access.includes('manage') && 'Manages this device'].filter(Boolean).join(' · ');
+const accessText = ({ access, profiles = [] }) => access === 'full' ? 'Full access in a browser' : [profiles.length && `Opens ${list(profiles)}`, access.includes('read') && 'Reads chats', access.includes('run') && 'Runs chats here', access.includes('manage') && 'Manages this device'].filter(Boolean).join(' · ');
 
 // One list of switches wherever a device is allowed something: each shared profile, running chats, managing.
 export function PermissionSwitches({ profiles, chosen, setChosen, disabled }) {

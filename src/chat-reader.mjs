@@ -44,6 +44,7 @@ export function pickMessages(messages, { search, before } = {}) {
 }
 
 const lastSaid = run => run.summary || run.question || run.events?.findLast(event => event.kind === 'message')?.message || '';
+const mayRead = access => access.some(item => ['read', 'manage'].includes(item));
 const stateOf = run => labels[run.status] ?? run.status;
 const spoken = turns => turns.flatMap(({ request, answer }) => [{ you: true, text: request ?? '' }, { you: false, text: answer ?? '' }]).filter(message => message.text.trim());
 
@@ -86,26 +87,19 @@ export class ChatReader {
   async #away({ origin, name, online, access }, query) {
     const nothing = problem => ({ name, problem, sessions: [] });
     if (!online) return nothing('it is off or cannot be reached');
-    if (!access.includes('manage')) return nothing('this device may not look there');
+    if (!mayRead(access)) return nothing('this device may not look there');
     try {
-      const { host } = new URL(origin), [list, chats] = await Promise.all([this.#visit(origin, '/api/cli-sessions'), this.#awayChats(origin, query)]);
-      const sessions = list.map(({ id, cli, name: title, at, where }) => ({ ref: `cli:${host}:${id}`, kind: 'cli', cli, title, where, at, device: name }));
-      return { name, sessions: [...sessions, ...chats.found.map(chat => ({ ...chat, ref: `chat:${host}:${chat.ref.split(':').pop()}`, kind: 'chat', device: name }))], ...(chats.problem && { problem: chats.problem }) };
-    } catch (error) { return nothing(error.message); }
+      const { host } = new URL(origin), { found } = await this.#visit(origin, `/api/conversations?query=${encodeURIComponent(query ?? '')}`);
+      return { name, sessions: found.filter(({ kind }) => ['cli', 'chat'].includes(kind)).map(item => ({ ...item, ref: `${item.kind}:${host}:${item.ref.split(':').pop()}`, device: name })) };
+    } catch (error) { return nothing(error.unsupported ? 'dispatch has to be updated there first' : error.message); }
   }
-  async #awayChats(origin, query) {
-    try { return await this.#visit(origin, `/api/conversations?query=${encodeURIComponent(query ?? '')}`); } catch (error) {
-      if (!error.unsupported) throw error;
-      return { found: [], problem: 'its dispatch chats cannot be read until dispatch is updated there' };
-    }
-  }
-  // What another device that may manage this one gets: the chats that fit, with only the words that made them fit.
-  outline(query) {
+  // What another device that may read here gets: the conversations that fit, with only the words that made them fit.
+  async outline(query) {
     const words = new Set(wordsIn(query));
-    return { found: ranked(this.#chats(), query).slice(0, limits.offered).map(({ said, ...chat }) => ({ ...chat, title: redact(chat.title), said: [...new Set(wordsIn(said))].filter(word => words.has(word)).join(' ') })) };
+    return { found: ranked([...this.#chats(), ...await this.#sessions()], query).slice(0, limits.offered).map(({ said, ...chat }) => ({ ...chat, title: redact(chat.title), said: [...new Set(wordsIn(said))].filter(word => words.has(word)).join(' ') })) };
   }
-  told(id) {
-    const { href, device, messages, ...chat } = this.#chat(id, `chat:${id}`);
+  async told(kind, id) {
+    const { href, device, messages, ...chat } = await this.open(`${kind}:${id}`);
     return { ...chat, title: redact(chat.title), messages: messages.map(message => ({ ...message, text: redact(message.text) })) };
   }
   async #visit(origin, path) {
@@ -116,8 +110,9 @@ export class ChatReader {
   // Where a reference leads: what it is called, and everything said in it.
   async open(ref) {
     const [kind, ...rest] = String(ref ?? '').split(':'), id = rest.pop(), host = rest.join(':');
-    if (kind === 'cli') return host ? this.#awaySession(host, id, ref) : this.#session(id, ref);
-    if (kind === 'chat') return host ? this.#awayChat(host, id, ref) : this.#chat(id, ref);
+    if (host && ['cli', 'chat'].includes(kind)) return this.#awayTalk(host, kind, id, ref);
+    if (kind === 'cli') return this.#session(id, ref);
+    if (kind === 'chat') return this.#chat(id, ref);
     if (kind === 'tab' && !host) return this.#tab(id, ref);
     throw new InputError('Use a ref from find.');
   }
@@ -126,22 +121,17 @@ export class ChatReader {
     if (!item) throw new InputError('This session is no longer on this device.', 404);
     return { ...item, messages: (await this.terminals.earlier.read(id)).messages };
   }
-  async #awaySession(host, id, ref) {
-    const server = this.#deviceAt(host), { sessions, problem } = await this.#away(server), item = sessions.find(session => session.ref === ref);
-    if (!item) throw new InputError(problem ? `${server.name}: ${problem}.` : `This session is no longer on ${server.name}.`, problem ? 409 : 404);
-    return { ...item, origin: server.origin, messages: (await this.#visit(server.origin, `/api/cli-sessions/${id}`)).messages };
-  }
   #deviceAt(host) {
     const server = this.servers.overview().find(({ origin }) => new URL(origin).host === host);
     if (!server) throw new InputError('That device is no longer connected.', 404);
     return server;
   }
-  async #awayChat(host, id, ref) {
+  async #awayTalk(host, kind, id, ref) {
     const { origin, name, online, access } = this.#deviceAt(host);
     if (!online) throw new InputError(`${name} is off or cannot be reached.`, 409);
-    if (!access.includes('manage')) throw new InputError(`This device may not look at the chats of ${name}.`, 403);
+    if (!mayRead(access)) throw new InputError(`This device may not look at the chats of ${name}.`, 403);
     if (!/^[\w-]+$/.test(id)) throw new InputError('Use a ref from find.');
-    return { ...await this.#visit(origin, `/api/conversations/${id}`), ref, kind: 'chat', device: name, origin };
+    return { ...await this.#visit(origin, `/api/conversations/${kind === 'cli' ? 'cli/' : ''}${id}`), ref, kind, device: name, origin };
   }
   #chat(id, ref) {
     const [key, chain] = [...this.#chains()].find(([, runs]) => runs.some(run => run.id === id)) ?? [];

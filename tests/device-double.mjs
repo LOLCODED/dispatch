@@ -78,10 +78,10 @@ export async function serverProcess(t, { repository = true, runs = 'home' } = {}
   return state;
 }
 
-export async function computer(t, server, name) {
+export async function computer(t, server, name, options = {}) {
   const network = {}, setup = await liveFixture(t, { desktop: true, services: { connectors: [codeHost] }, project: { name: 'player' }, behavior: async ({ prompt, signal }) => { while (/\bhold and think\b/.test(prompt) && !network.release && !signal.aborted) await sleep(20); return { sessionId: `${name}-session`, outcome: 'completed', summary: `${name} answered` }; } });
   await git(setup.project.repositoryPath, ['remote', 'add', 'origin', remote]);
-  const { server: http, port, close } = await listen(setup.engine, { sync: { send: sendTo(server, network), everyMs: 40 } });
+  const { server: http, port, close } = await listen(setup.engine, { sync: { send: sendTo(server, network), everyMs: 40, ...options } });
   t.after(close);
   const call = caller(() => port, desktop), devices = async () => (await call('/api/workspace')).body.devices, shared = async () => (await call('/api/workspace')).body.shared;
   const until = async (check, what) => { for (let i = 0; i < 750; i++) { const value = await check(); if (value) return value; await sleep(40); } assert.fail(`${name}: ${what}\n${JSON.stringify({ devices: await devices(), shared: await shared() }, null, 1).slice(0, 4000)}`); };
