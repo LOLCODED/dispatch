@@ -368,6 +368,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (path === '/api/terminals/profiles' && req.method === 'GET') return json(res, 200, await terminals.profiles.list());
         if (path === '/api/terminals/profiles' && req.method === 'POST') return json(res, 200, await terminals.profiles.list(await jsonBody(req)));
         if (req.method === 'GET' && path === '/api/cli-sessions') return json(res, 200, await terminals.earlier.list());
+        const conversation = desktop && req.method === 'GET' && path.match(/^\/api\/conversations(?:\/([\w-]+))?$/);
+        if (conversation) return json(res, 200, conversation[1] ? live.chatReader.told(conversation[1]) : live.chatReader.outline((url.searchParams.get('query') ?? '').slice(0, 200)));
         const earlier = path.match(/^\/api\/cli-sessions\/([a-f0-9-]{36})$/);
         if (earlier && req.method === 'GET') return json(res, 200, await terminals.earlier.read(earlier[1]));
         if (earlier && req.method === 'POST') return json(res, 201, await terminals.resume(earlier[1], (await jsonBody(req, 1024)).workspaceId));

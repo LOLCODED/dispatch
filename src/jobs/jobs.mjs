@@ -124,6 +124,11 @@ export class Jobs {
   detail(id) { const job = this.#find(id); return { ...this.#view(job), command: redact(job.command), cwd: job.cwd, log: this.log(id) }; }
   // Without the command or the log, which only someone who opens a job needs.
   list() { return this.items.map(job => this.#view(job)); }
+  // For someone who asks how a chat is going: its open jobs and the newest that ended.
+  of(chat) {
+    const all = this.items.filter(job => job.chat === chat), told = [...all.filter(job => isOpen(job)), ...all.filter(job => !isOpen(job)).slice(-5)].slice(0, 30);
+    return told.map(job => ({ ...this.#told(job), ...(job.state === 'running' && { lastLines: this.log(job.id, 400) }) }));
+  }
   // For the screens of other devices, which cannot look a chat up here.
   recent(now = Date.now()) {
     const runs = new Map(this.live.engine.runs.map(run => [run.id, run]));

@@ -24,6 +24,7 @@ function useOpen({ kind, ref, href, origin }) {
   const open = async () => {
     if (href) return navigate(href);
     if (kind === 'tab') return navigate(`/sessions?open=${id}`);
+    if (kind === 'chat') return openScreen(server, `chat-${id}`);
     const tab = await api(`${server ? `/there/${new URL(origin).host}` : ''}/api/cli-sessions/${id}`, {});
     return server ? openScreen(server, 'cli') : navigate(`/sessions?open=${tab.id}`);
   };

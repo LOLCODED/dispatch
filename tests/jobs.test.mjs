@@ -31,6 +31,7 @@ test('a job says how far it is, ends by itself, and keeps its log', async t => {
   assert.deepEqual([job.exitCode, job.progress], [0, { done: 2, total: 4, text: 'photos' }]);
   assert.equal(jobs.log(id), 'one\ntwo');
   assert.match((await jobs.call(run, { action: 'read', id })).log, /two/);
+  assert.ok(jobs.of(run.id).some(job => job.name && job.state)); assert.deepEqual(jobs.of('another-chat'), []);
   assert.equal(jobs.list()[0].command, undefined); assert.match(jobs.detail(id).command, /photos/);
 });
 

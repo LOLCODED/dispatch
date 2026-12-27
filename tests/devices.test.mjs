@@ -176,6 +176,16 @@ test('the page of a chat on a server is passed on only to a device that may mana
   assert.equal((await fetch(`http://127.0.0.1:${laptop.http.address().port}/there/${host}/api/workspace`)).status, 401);
 });
 
+test('an agent here finds and reads a chat that is working on another device', slow, async t => {
+  const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), guest = await computer(t, server, 'Guest');
+  await laptop.join([home, 'run', 'manage']); await guest.join([home, 'run']);
+  const { id } = await server.tell({ ask: 'hold on while the series is copied', project: true }), asking = { id: 'asking' };
+  const found = await laptop.until(async () => (await laptop.live.chatReader.find(asking, 'series copied')).found.find(item => item.ref.endsWith(id)), 'the chat is found there');
+  assert.match(found.ref, /^chat:server\.example\.test:/); assert.ok(found.state);
+  const read = await laptop.live.chatReader.read(asking, { ref: found.ref }); assert.match(read.messages[0].text, /series is copied/); assert.equal(asking.reads[0].origin, origin);
+  assert.match((await guest.live.chatReader.find({ id: 'guest' }, 'series copied')).notLookedAt[0], /may not look/);
+});
+
 test('a chat working on a computer is seen on the server that keeps the profile, and only steered where it runs', slow, async t => {
   const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), tablet = await computer(t, server, 'Tablet');
   for (const device of [laptop, tablet]) { await device.join([home, 'run']); await device.keep(); await device.until(async () => (await device.shared()).synced, 'level'); }
