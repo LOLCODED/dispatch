@@ -76,8 +76,16 @@ function useSeen(jobs) {
   }, [ids]);
 }
 
+const useStripJobs = runIds => (useWorkspace().state.jobs ?? []).filter(job => runIds.includes(job.runId) && inStrip(job));
+
+// What a parked chat waits for goes into the bar that says so. Trouble keeps a line of its own.
+export function useParkedJobs(plan, runIds) {
+  const jobs = useStripJobs(runIds);
+  return plan?.state === 'waiting' && plan.after && !jobs.some(needsOwner) ? jobs : [];
+}
+
 export function JobStrip({ runIds }) {
-  const { state } = useWorkspace(), [open, setOpen] = useState(false), jobs = (state.jobs ?? []).filter(job => runIds.includes(job.runId) && inStrip(job)), idle = !jobs.some(isGoing);
+  const [open, setOpen] = useState(false), jobs = useStripJobs(runIds), idle = !jobs.some(isGoing);
   useSeen(idle && !open ? jobs : []);
   if (!jobs.length) return null;
   const { tone, title, detail } = stripLine(jobs), Icon = tone === 'bad' ? X : Check;

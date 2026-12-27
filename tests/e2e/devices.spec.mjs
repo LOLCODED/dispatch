@@ -563,7 +563,7 @@ for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone'
     await page.goto('/');
     if (size === 'phone') await page.getByRole('link', { name: 'Chats', exact: true }).click();
     const section = page.locator('.chat-list').getByRole('region', { name: 'player' }).filter({ visible: true });
-    await section.getByRole('button', { name: 'player', exact: true }).hover();
+    await section.getByRole('button', { name: /^player/ }).hover();
     await section.getByRole('button', { name: 'New chat in player' }).click();
     await expect(composer(page).locator('.choice-note')).toHaveText('player');
     await expect(composer(page).getByRole('button', { name: /^Runs on Shed/ })).toBeVisible();

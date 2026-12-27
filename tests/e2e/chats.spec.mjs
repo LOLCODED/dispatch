@@ -389,6 +389,9 @@ test('A chat parked on background work says what it waits for', { tag: '@ui' }, 
   await expect(page.getByRole('status').filter({ hasText: 'Parked until “Copy the drive” is done' })).toContainText('About 27 min left. I will do 2 steps then.');
   await expect(list(page).getByRole('img', { name: 'Parked until its background work is done' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('bar.png'), animations: 'disabled' });
+  const bar = page.locator('.parked-work'); await expect(page.getByRole('region', { name: 'Background jobs', exact: true })).toHaveCount(0);
+  await bar.getByRole('button', { name: 'Show the background jobs' }).click(); await expect(bar.getByRole('listitem')).toHaveText([/Copy the drive/, /Set up the mirror/, /Copy everything over/]);
+  await page.screenshot({ path: testInfo.outputPath('bar-open.png'), animations: 'disabled' });
   await page.getByRole('link', { name: 'Workflows', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Now', exact: true })).toContainText('does this in the chat when “Copy the drive” is done');
 });

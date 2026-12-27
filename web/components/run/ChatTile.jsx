@@ -26,7 +26,7 @@ import { ApprovalCard } from '@/components/run/ApprovalCard';
 import { CommandCard } from '@/components/run/CommandCard';
 import { ParkCard, ParkedBar } from '@/components/run/ParkCard';
 import { HandoffCard } from '@/components/run/HandoffCard';
-import { JobStrip } from '@/components/run/Jobs';
+import { JobStrip, useParkedJobs } from '@/components/run/Jobs';
 import { usePlanFor } from '@/lib/parked';
 import { prefersReducedMotion } from '@/lib/motion';
 import { agentName } from '@/lib/providers.mjs';
@@ -123,7 +123,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const { state } = useWorkspace(), entry = useTaskEntry(run.id), landing = entry?.landing;
   const pausedHere = pausedByOwner(run, entry), paused = pausedHere || Boolean(state.desktop) && pausedByRestart(run);
   const handoffs = (state.handoffs ?? []).filter(item => item.runId === run.id), offer = done && handoffs.find(item => item.state === 'offered');
-  const plan = usePlanFor(run.id), parked = done && plan?.state === 'waiting';
+  const plan = usePlanFor(run.id), parked = done && plan?.state === 'waiting', chatRuns = [run.id, ...history.map(item => item.id)], waitsFor = useParkedJobs(parked ? plan : null, chatRuns);
   const summary = Boolean(state.desktop && !plan && !handoffs.length && !paused && !decisionElsewhere && entry?.latest.id === run.id &&
     (request && !request.command && !request.approval || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
@@ -151,9 +151,9 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
     </div>
     {(run.supersededBy || showComposer) && <div className="run-dock" inert={Boolean(opened)}>
       {run.supersededBy && <Button variant="outline" asChild><Link href={`/runs/${run.supersededBy}`}>Back to the chat<ArrowUpRight aria-hidden="true"/></Link></Button>}
-      {parked && <ParkedBar key={plan.id} plan={plan}/>}
+      {parked && <ParkedBar key={plan.id} plan={plan} work={waitsFor}/>}
       {paused && <PausedBar run={run} itemKey={pausedHere ? entry.key : undefined}/>}
-      <JobStrip runIds={[run.id, ...history.map(item => item.id)]}/>
+      {!waitsFor.length && <JobStrip runIds={chatRuns}/>}
       {showComposer && <RunComposer paused={paused} onContinue={onContinue} key={run.id} run={run} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} onUpdate={onUpdate}/>}
     </div>}
   </div></OpenFileContext>;

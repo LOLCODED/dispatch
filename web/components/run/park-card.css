@@ -20,3 +20,7 @@
 .when-picker>button { width:100%; }
 .parked-bar>span { flex:1; min-width:0; } .parked-bar small { display:block; color:var(--muted-foreground); font-size:var(--text-small); } .parked-bar>button { margin-left:0; }
 .parked-bar>svg { color:var(--success); }
+.parked-work:has(.parked-jobs) { margin-bottom:10px; border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--card); } .parked-work:has(.parked-jobs)>.paused-bar { margin:0; border:0; background:transparent; }
+.parked-bar>button>svg { transition:rotate .3s cubic-bezier(.22,1,.36,1); } .parked-bar>button[aria-expanded=true]>svg { rotate:180deg; }
+.parked-jobs { max-height:min(380px,40vh); padding:4px 16px 12px; overflow:auto; border-top:1px solid var(--border); } .parked-steps { display:grid; margin:0; padding:0; list-style:none; font-size:var(--text-body); } .parked-steps>li { display:flex; align-items:center; gap:10px; min-height:44px; }
+.parked-steps svg { flex:none; width:16px; height:16px; color:var(--muted-foreground); } .parked-steps span { min-width:0; font-weight:600; overflow-wrap:anywhere; } .parked-steps small { display:block; color:var(--muted-foreground); font-size:var(--text-small); font-weight:400; }

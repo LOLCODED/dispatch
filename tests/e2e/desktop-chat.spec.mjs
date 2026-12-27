@@ -808,7 +808,7 @@ test('Home adapts to current evidence and search exposes quiet work', { tag: '@u
   await expect(page.getByText('Two items need you.')).toBeVisible();
   await expect(page.getByText(/1 incomplete · 9 reported no findings/)).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Work', exact: true }).getByRole('link', { name: '2 Needs you' })).toBeVisible();
-  await expect(page.getByText('Review PR 11')).toHaveCount(0);
+  await expect(page.getByRole('main').getByText('Review PR 11')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('home.png') });
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
   await page.keyboard.press('Meta+k');

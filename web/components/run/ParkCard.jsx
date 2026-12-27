@@ -5,6 +5,7 @@ import { Calendar, TimeField } from '@/components/ui/date-time';
 import { Checkbox } from '@/components/Checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Problem } from '@/components/ui/notice';
+import { JobRows } from '@/components/run/Jobs';
 import { usePlan } from '@/lib/parked';
 import { jobsToWaitFor, stillWaits, waitLeft, waitText } from '@/lib/parked-wait.mjs';
 import { useWorkspace } from '@/lib/workspace';
@@ -84,9 +85,11 @@ export function ParkCard({ plan, onDone }) {
 
 const promise = plan => plan.mode === 'remind' ? 'I will bring it back then.' : `I will do ${plural(plan.steps.filter(step => step.on).length)} then. ${plan.place?.staysOn ? '' : 'Keep this computer on.'}`;
 
-export function ParkedBar({ plan }) {
-  const { state: { jobs = [] } } = useWorkspace(), { busy, error, act } = usePlan(plan), left = plan.after && waitLeft(plan.after, jobs), [changing, change] = useState(false);
+export function ParkedBar({ plan, work = [] }) {
+  const { state: { jobs = [] } } = useWorkspace(), { busy, error, act } = usePlan(plan), left = plan.after && waitLeft(plan.after, jobs), [changing, change] = useState(false), [open, setOpen] = useState(false);
   if (changing) return <ParkCard key={plan.at ?? 'work'} plan={plan} onDone={() => change(false)}/>;
-  return <><div className="paused-bar parked-bar" role="status"><Clock3 size={18} aria-hidden="true"/><span><strong>Parked until {momentOf(plan, jobs)}</strong><small>{left && `${capital(left)}. `}{promise(plan)}</small></span>
-    <Button variant="ghost" size="sm" disabled={busy} onClick={() => change(true)}>Change</Button><Button variant="ghost" size="sm" disabled={busy} onClick={() => act('start')}>Start now</Button></div><Problem>{error}</Problem></>;
+  return <><div className="parked-work" data-open={open && work.length > 0 || undefined}><div className="paused-bar parked-bar" role="status"><Clock3 size={18} aria-hidden="true"/><span><strong>Parked until {momentOf(plan, jobs)}</strong><small>{left && `${capital(left)}. `}{promise(plan)}</small></span>
+    <Button variant="ghost" size="sm" disabled={busy} onClick={() => change(true)}>Change</Button><Button variant="ghost" size="sm" disabled={busy} onClick={() => act('start')}>Start now</Button>
+    {work.length > 0 && <Button variant="ghost" size="icon-sm" aria-expanded={open} aria-label={open ? 'Hide the background jobs' : 'Show the background jobs'} title={open ? 'Hide the background jobs' : 'Show the background jobs'} onClick={() => setOpen(!open)}><ChevronDown aria-hidden="true"/></Button>}</div>
+    {open && work.length > 0 && <div className="parked-jobs"><JobRows jobs={work}/><ul className="parked-steps">{plan.steps.filter(step => step.on).map(step => <li key={step.name}><Clock3 aria-hidden="true"/><span>{step.name}<small>Then, in this chat</small></span></li>)}</ul></div>}</div><Problem>{error}</Problem></>;
 }
