@@ -38,6 +38,7 @@ export const workflowTool = {
 };
 
 export const workflowBrief = ' Work the operator wants again and again, or until something is true, goes in dispatch_workflow. Never set up cron, a timer, a loop that sleeps or a schedule of your own for it: those end with this chat or go unseen.';
+export const workflowOffer = ' When they did not ask for a workflow but what they say shows this comes back or was noticed too late, do what they asked, then end with one plain sentence that offers it: what, how often, and when they would hear from you. Never name the tool. Offer once in a chat, not for a one-off question and not after a no. When they say yes, create it.';
 export const workflowTurnBrief = policy => ` A workflow started this turn and the operator may not be here. End by calling dispatch_workflow with action result: news says whether they should be told, going by the success criteria, and line says what you found. ${policy?.ends ? 'Set finished once what it waits for has happened.' : 'It runs again at its next time.'} Never create another workflow.`;
 
 // "Every other Friday" counts from the first Friday to come.

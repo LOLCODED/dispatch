@@ -216,6 +216,16 @@ test('a chosen model that is gone is replaced, and the result says so', async t 
   assert.equal(rows()[0].message, 'All fine. · no-such-model is not available, another model did this');
 });
 
+test('a chat may offer a workflow, a read-only chat and a workflow’s own turn may not', async t => {
+  const { live, use, director, engine } = await setup(t), offer = /ends? with one plain sentence that offers it/;
+  use([{ ...base, mode: 'active' }], at(1, 4)); await director.tick(at(1, 4, 9));
+  const [own] = engine.runs, chat = { ...own, workflowKey: undefined, readOnly: false, ownerAccess: true };
+  live.toolCalls.tools = () => [{ kind: 'workflow' }];
+  live.readOnlyTurn = () => false; assert.match(live.answerPrompt(chat), offer); assert.doesNotMatch(live.answerPrompt(own), offer);
+  live.readOnlyTurn = () => true; assert.doesNotMatch(live.answerPrompt(chat), offer); assert.match(live.answerPrompt(chat), /Never set up cron/);
+  await settle(engine, own);
+});
+
 test('an agent sets one up with a single yes, and can list, change, pause and remove it', async t => {
   const { live, engine, state, project } = await setup(t), run = await settle(engine, await live.create({ projectId: project.id, input: 'every monday at 9 check the list', kind: 'answer' })), asked = [];
   let reply = 'Start it';

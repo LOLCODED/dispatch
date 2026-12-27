@@ -55,7 +55,7 @@ import { Interactions } from './interactions.mjs';
 import { commandBrief, OwnerCommands } from './owner-commands.mjs';
 import { laterBrief, ParkedChats } from './parked.mjs';
 import { workflowKey } from './workflow-definition.mjs';
-import { WorkflowTool, workflowBrief, workflowTurnBrief } from './workflow-tool.mjs';
+import { WorkflowTool, workflowBrief, workflowOffer, workflowTurnBrief } from './workflow-tool.mjs';
 import { activeTiers, isHiddenModel, modelChoice, modelLabel, modelPreferenceKey, modelValue, nextTier, parseModelValue, sameModel, selectExecution, tierList, toggleHiddenModel } from './execution.mjs';
 import { agentPrimary, resolveRepository } from './repository.mjs';
 import { agentMembers, taskRepositories } from './repository-selection.mjs';
@@ -1144,7 +1144,7 @@ export class LiveService {
       return role + (this.isAway(run) ? afkBrief : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'command') ? commandBrief : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'later') ? laterBrief(this.parked.planFor(run)) : '') +
-        (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'workflow') ? run.workflowKey ? workflowTurnBrief(this.engine.store.state.workflows?.find(policy => workflowKey(policy) === run.workflowKey)) : workflowBrief : '') +
+        (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'workflow') ? run.workflowKey ? workflowTurnBrief(this.engine.store.state.workflows?.find(policy => workflowKey(policy) === run.workflowKey)) : workflowBrief + (readOnly ? '' : workflowOffer) : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'job') ? jobBrief : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'chats') ? chatsBrief : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'handoff') ? handoffBrief : '') +
