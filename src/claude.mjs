@@ -22,7 +22,9 @@ const artifactTools = { CLAUDE_CODE_ARTIFACT: '1' };
 const mutating = ['Bash', 'Edit', 'Write', 'NotebookEdit'];
 // Plan mode waits for an approval nobody gives in a dispatch turn, and session messaging reaches agents outside the ticket's one owner.
 const subagentTools = ['Agent', 'Task', 'ListAgents', 'SendMessage', 'Workflow'];
-const excluded = ['AskUserQuestion', 'WebFetch', 'WebSearch', 'EnterPlanMode', 'ExitPlanMode'];
+// Claude Code's own timers live in its process, which ends with the turn: what they promise would never run.
+const ownTimers = ['CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup'];
+const excluded = [...ownTimers, 'AskUserQuestion', 'WebFetch', 'WebSearch', 'EnterPlanMode', 'ExitPlanMode'];
 const sandboxNetwork = network => network?.hosts?.length || network?.localPorts ? { network: { ...(network.hosts?.length ? { allowedDomains: network.hosts } : {}), ...(network.localPorts ? { allowLocalBinding: true } : {}) } } : {};
 const filesystem = (writableRoots, reads, protectedRoots) => writableRoots.length || reads || protectedRoots.length ? { filesystem: { ...(writableRoots.length ? { allowWrite: writableRoots } : {}), ...(protectedRoots.length ? { denyWrite: protectedRoots } : {}), ...(reads ?? {}) } } : {};
 const protectedEdits = roots => roots.length ? { permissions: { deny: roots.map(root => `Edit(/${root}/**)`) } } : {};

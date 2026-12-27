@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { policies } from '../director.mjs';
+import { noteStarts, policies } from '../workflow-policy.mjs';
 import { InputError } from '../engine.mjs';
 import { validHome } from '../widget-layout.mjs';
 import { workflowKey } from '../workflow-definition.mjs';
@@ -125,7 +125,9 @@ export class ProfileRecords {
     const { policy, problem } = mine ? await this.localPolicy(record, earlier) : {};
     if (problem) this.problems.set(id, problem); else this.problems.delete(id);
     if (policy || earlier) {
-      this.state.workflows = [...(this.state.workflows ?? []).filter(item => workflowKey(item) !== earlier), ...(policy ? [policy] : [])];
+      const previous = this.state.workflows ?? [];
+      this.state.workflows = [...previous.filter(item => workflowKey(item) !== earlier), ...(policy ? [policy] : [])];
+      noteStarts(this.state, previous);
       this.live.engine.store.save();
     }
     this.agree('workflow', id, body, policy ? { local: workflowKey(policy), mark: JSON.stringify(policy) } : {});

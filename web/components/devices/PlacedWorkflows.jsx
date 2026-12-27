@@ -9,10 +9,10 @@ import { refresh, useDevices } from '@/lib/devices';
 import { byText, filterSort, textMatches } from '@/lib/list-view.mjs';
 import { useAction } from '@/lib/use-action';
 import { api } from '@/lib/workspace';
-import { timing, workflowAction, workflowSources } from '../../../src/workflow-definition.mjs';
+import { timing, workflowAction, workflowTitle } from '../../../src/workflow-definition.mjs';
 import './devices.css';
 
-const onServer = 'server', titleOf = ({ policy }) => policy.prompt || workflowSources[policy.source].label;
+const onServer = 'server', titleOf = ({ policy }) => workflowTitle(policy);
 const sorts = [{ value: 'default', label: 'Saved order' }, { value: 'name', label: 'Name', compare: byText(titleOf) }];
 
 // Where each workflow of a stored profile runs. It is always exactly one place.

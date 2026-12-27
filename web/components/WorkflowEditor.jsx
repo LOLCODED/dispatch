@@ -4,6 +4,8 @@ import { Bell, CalendarClock, Eye, Laptop, Layers, Server, Shield, Workflow, X }
 import { Select } from './Select';
 import { api, Link, useWorkspace } from '@/lib/workspace';
 import { useWorkflowPlaces } from '@/components/devices/PlacedWorkflows';
+import { ScheduleFields } from '@/components/workflows/ScheduleFields';
+import { changeKind, scheduleOf } from '@/lib/schedule-form.mjs';
 import { suggestWorkflow, timing, weekdayTimes, workflowAction, workflowKey, workflowSources } from '../../src/workflow-definition.mjs';
 
 export function connections(state, source, scope) {
@@ -31,7 +33,7 @@ export function WorkflowEditor({ workspace, initial, close, saved }) {
   const [original] = useState(state.workflows ?? []);
   const [id] = useState(() => previous?.id ?? crypto.randomUUID());
   const [draft, setDraft] = useState(() => ({
-    workspaceId: scope?.id ?? 'all', mode: 'observe', trigger: 'manual', notify: 'attention',
+    workspaceId: scope?.id ?? 'all', mode: ['check', undefined].includes(initial.source) ? 'active' : 'observe', trigger: 'manual', notify: 'attention',
     success: 'Report verified findings, supporting evidence and anything that could not be checked.',
     prompt: initial.text ?? '', ...(initial.text ? suggestWorkflow(initial.text) : { source: initial.source ?? 'check' }),
     ...previous, ...(previous && { trigger: previous.trigger ?? 'schedule' }),
@@ -50,15 +52,15 @@ export function WorkflowEditor({ workspace, initial, close, saved }) {
   const catchup = draft.catchup ?? state.staged?.catchup;
   const policy = {
     source, workspaceId, mode, trigger, notify, paused: true,
-    ...(source === 'check' && { id, prompt: draft.prompt.trim(), success: draft.success.trim() }),
+    ...(source === 'check' && { id, prompt: draft.prompt.trim(), success: draft.success.trim(), ...(draft.title && { title: draft.title }), ...(draft.acts && { acts: true, ...(draft.command?.trim() && { command: draft.command.trim() }) }), ...(draft.onTime && { onTime: true }), ...(draft.remind && { remind: true }), ...(draft.ends && !draft.remind && { ends: true }), ...(draft.execution && !draft.remind && { execution: draft.execution }) }),
     ...(connection && { connector: connection.connector, connectionId: connection.connectionId }),
-    ...(scheduled && source !== 'reviews' && { times, ...(draft.daily && { daily: true }) }),
+    ...(scheduled && source !== 'reviews' && { ...(!draft.every && { times }), ...scheduleOf(draft) }),
     ...(source === 'reviews' && scheduled && catchup && { catchup }),
   };
   const others = original.filter(w => !previous || workflowKey(w) !== workflowKey(previous));
   const remote = choosesPlace && runsOn === places.server.id;
   const duplicate = !remote && others.some(w => workflowKey(w) === workflowKey(policy));
-  const issue = source === 'check' && draft.prompt.length > 2000 ? 'Shorten the investigation to 2,000 characters.'
+  const issue = source === 'check' && draft.prompt.length > 4000 ? 'Shorten this to 4,000 characters.'
     : duplicate ? 'This workspace already has that workflow. Edit it from the list.'
     : workspaceId !== 'all' && !selected ? 'Choose an available workspace.'
     : needsConnection && !connection ? 'Choose an enabled read connection.'
@@ -66,7 +68,7 @@ export function WorkflowEditor({ workspace, initial, close, saved }) {
     : source === 'reviews' && !state.projects.some(p => p.id !== state.homeProjectId && (!selected || selected.projectIds.includes(p.id))) ? 'Connect a repository to monitor tracked pull requests.'
     : ['hybrid','webhook'].includes(trigger) && !state.webhooks?.[source] ? 'Configure the signed receiver first.'
     : source === 'check' && (!policy.prompt || !policy.success) ? 'Describe the investigation and its success criteria.'
-    : policy.times && (times.length > 12 || times.some(t => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t))) ? 'Use up to 12 times in 24-hour format.'
+    : policy.times && (times.length > 24 || times.some(t => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t))) ? 'Use up to 24 times in 24-hour format.'
     : '';
   function change(patch) {
     setDraft({ ...draft, ...patch });
@@ -96,11 +98,11 @@ export function WorkflowEditor({ workspace, initial, close, saved }) {
         <Dialog.Description>Save paused. You decide when it starts.</Dialog.Description>
         {initial.text && source !== 'check' && <blockquote>{initial.text}</blockquote>}
         <Select aria-label="Workflow type" icon={Workflow} value={source} disabled={Boolean(previous)}
-          onChange={e => reset({ source: e.target.value, trigger: 'manual', times: undefined, daily: false })}>
+          onChange={e => reset({ source: e.target.value, mode: e.target.value === 'check' ? 'active' : 'observe', trigger: 'manual', times: undefined, ...changeKind({ source: e.target.value }, 'weekdays') })}>
           {Object.entries(workflowSources).map(([key, spec]) => <option key={key} value={key}>{spec.label}</option>)}
         </Select>
-        {source === 'check' && <textarea autoFocus rows={3} maxLength={2000} aria-label="What should happen"
-          placeholder="What should dispatch investigate?" value={draft.prompt} onChange={e => change({ prompt: e.target.value })}/>}
+        {source === 'check' && <textarea autoFocus rows={3} maxLength={4000} aria-label="What should happen"
+          placeholder="What should dispatch do each time?" value={draft.prompt} onChange={e => change({ prompt: e.target.value })}/>}
         <div className="workflow-fields">
           <label>When<Select aria-label="Trigger" icon={CalendarClock} value={trigger} onChange={e => change({ trigger: e.target.value })}>
             <option value="manual">Manual only</option><option value="schedule">Schedule</option>
@@ -118,31 +120,31 @@ export function WorkflowEditor({ workspace, initial, close, saved }) {
           {record && ![places.here, places.server.id].includes(record.runsOn) && <option value={record.runsOn}>{record.place}</option>}
         </Select></label>}
         {scheduled && (source === 'reviews' ? <p>{timing(policy)}{catchup && ' · Includes scheduled inbox catch-up'}</p> :
-          <div className="workflow-fields">
-            <label>Repeat<Select aria-label="Repeat" value={draft.daily ? 'daily' : 'weekdays'} onChange={e => change({ daily: e.target.value === 'daily' })}>
-              <option value="weekdays">Weekdays</option><option value="daily">Every day</option>
-            </Select></label>
-            <label>Local times<input aria-label="Local times" placeholder="09:00, 16:00" value={times.join(',')}
-              onChange={e => change({ times: e.target.value.split(',').map(t => t.trim()) })}/></label>
-          </div>)}
+          <ScheduleFields draft={draft} times={times} change={change}/>)}
         {needsConnection && (options.length ? <label>Connection<Select aria-label="Read connection" value={connection?.key ?? ''}
           onChange={e => { const c = options.find(o => o.key === e.target.value); reset({ connector: c.connector, connectionId: c.connectionId }); }}>
           {!connection && <option value="">Choose a connection</option>}
           {options.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
         </Select></label> : <Link href="/setup/integrations">Manage connections</Link>)}
         <div className="workflow-fields">
-          {workflowSources[source].active && <label>Permission<Select aria-label="Permission" icon={Shield} value={mode}
-            data-risk={mode === 'active'} onChange={e => change({ mode: e.target.value })}>
+          {workflowSources[source].active && <label>Permission<Select aria-label="Permission" icon={Shield} value={draft.remind ? 'remind' : mode === 'active' && draft.acts ? 'acts' : mode}
+            data-risk={source === 'check' ? Boolean(draft.acts) : mode === 'active'} onChange={e => change({ mode: e.target.value === 'observe' ? 'observe' : 'active', acts: e.target.value === 'acts' || undefined, remind: e.target.value === 'remind' || undefined })}>
             <option value="observe">Observe</option>
-            <option value="active" disabled={source === 'tickets' && !connection?.read}>Active</option>
+            <option value="active" disabled={source === 'tickets' && !connection?.read}>{source === 'check' ? 'Only reads files' : 'Active'}</option>
+            {source === 'check' && <option value="remind">Only reminds you</option>}
+            {source === 'check' && <option value="acts">Runs commands and changes things</option>}
           </Select></label>}
           <label>Notify in dispatch<Select aria-label="Notify in dispatch" icon={Bell} value={notify} onChange={e => change({ notify: e.target.value })}>
-            <option value="attention">Needs attention</option><option value="always">Every check</option><option value="never">History only</option>
+            <option value="attention">News and problems</option><option value="always">Every check</option><option value="never">History only</option>
           </Select></label>
         </div>
         {!preview && <p>{workflowAction(policy)}</p>}
         {source === 'check' && <details><summary>Success criteria</summary>
           <textarea aria-label="Success criteria" rows={2} maxLength={500} value={draft.success} onChange={e => change({ success: e.target.value })}/>
+        </details>}
+        {source === 'check' && draft.acts && <details open={Boolean(draft.command)}><summary>Command that decides first</summary>
+          <textarea aria-label="Command that decides first" rows={2} maxLength={2000} placeholder="curl -sfo /dev/null https://example.com" value={draft.command ?? ''} onChange={e => change({ command: e.target.value })}/>
+          <p>It costs nothing. When it succeeds there is nothing to do; when it fails, the agent starts with its output.</p>
         </details>}
         {preview && <section className="workflow-preview" aria-label="Workflow preview">
           <strong>{timing(policy)} · {selected?.name ?? 'All workspaces'}</strong>

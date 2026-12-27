@@ -453,7 +453,7 @@ test('schedule migration stages paused weekdays, excludes executable inputs and 
       policies({ projects: [{ id: 'p' }], registry: { hook: () => ({ access: 'read' }) } }, [
         { source: 'tickets', projectId: 'p', mode: 'active', times: ['25:30'] },
       ]),
-    /weekday/,
+    /local times/,
   );
 });
 

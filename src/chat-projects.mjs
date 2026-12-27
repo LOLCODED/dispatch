@@ -139,10 +139,17 @@ function sharedSections(rows) {
   return names.map(name => ({ id: `shared:${name}`, name, repositories: [], automatic: true, elsewhere: true }));
 }
 
+// A workflow that runs often would bury the owner's own chats. Its latest news stays listed; the rest is in its history.
+function withoutQuietChecks(entries) {
+  const news = new Map();
+  for (const { latest } of entries) if (latest.workflow?.news && (news.get(latest.workflow.key)?.createdAt ?? '') < latest.createdAt) news.set(latest.workflow.key, latest);
+  return entries.filter(({ chain, latest, item, ...entry }) => !latest.workflow || chain.length > 1 || item.pinned || needsYou(entry) || news.get(latest.workflow.key) === latest);
+}
+
 // The sidebar: pinned chats, projects in the order you put them, then chats that belong to none. A project stays when its
 // last chat is settled, and settled chats wait folded inside it.
 export function chatSections(entries, context) {
-  const rows = withSent(mergeShared(entries.filter(entry => entry.latest && !isLanding(entry)).map(entry => chatRow(entry, context)), context.threads, context), context)
+  const rows = withSent(mergeShared(withoutQuietChecks(entries.filter(entry => entry.latest && !isLanding(entry))).map(entry => chatRow(entry, context)), context.threads, context), context)
     .sort((a, b) => Boolean(b.back) - Boolean(a.back) || activityAt(b.entry) - activityAt(a.entry));
   const listed = rows.filter(row => !row.settled), pinned = listed.filter(row => row.pinned), rest = listed.filter(row => !row.pinned), done = rows.filter(row => row.settled), filed = [...rest, ...done];
   const saved = context.groups.map(group => ({ ...group, repositories: names(group.projectIds, context.projects), automatic: false }));

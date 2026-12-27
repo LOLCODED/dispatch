@@ -26,3 +26,5 @@
   .flow-head { flex-wrap:wrap; column-gap:10px; } .flow-name { flex:1 1 0; } .flow-amount { display:flex; order:1; align-items:center; gap:12px; width:100%; padding-left:26px; text-align:left; } .flow-amount>small { flex:none; } .flow-amount>.job-bar { flex:1; margin:0; }
   .flow-steps { margin-left:12px; } .flow-filters>.list-search { order:-1; flex-basis:100%; max-width:none; margin-left:0; } .flow-section>header { flex-wrap:wrap; } .flow-plan>.flow-when { max-width:40%; }
 }
+.schedule-days { display:flex; flex-wrap:wrap; gap:6px; } .workflow-editor .schedule-days button { min-width:42px; } .desk.workflow-editor .schedule-days button[aria-pressed=true] { background:var(--secondary); color:var(--foreground); }
+.workflow-detail>pre { overflow-x:auto; margin:6px 0; padding:8px 10px; border-radius:var(--radius-md); background:var(--secondary); font-size:var(--text-small); white-space:pre-wrap; }

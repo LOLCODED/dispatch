@@ -6,6 +6,7 @@ import { ciTool } from './ci-tool.mjs';
 import { databaseTool } from './task-databases.mjs';
 import { directorTool } from './director-control.mjs';
 import { settingsTool } from './settings-tool.mjs';
+import { workflowTool } from './workflow-tool.mjs';
 import { widgetsTool } from './widgets.mjs';
 import { showItemSchema, showTool } from './shown.mjs';
 import { guideTool } from './guides.mjs';
@@ -88,11 +89,11 @@ export const browserReviewTool = {
   }, required: ['assessment', 'steps', 'screenshots'], additionalProperties: false },
 };
 
-export const dispatchTools = Object.fromEntries([questionTool, memoryTool, riskTool, worktreeTool, repositoryTool, permissionTool, browserReviewTool, ...browserTools, httpTool, sqlTool, serviceTool, ciTool, databaseTool, settingsTool, directorTool, widgetsTool, showTool, guideTool, agentTool, commandTool, laterTool, jobTool, chatsTool, handoffTool].map(tool => [tool.name, tool]));
+export const dispatchTools = Object.fromEntries([questionTool, memoryTool, riskTool, worktreeTool, repositoryTool, permissionTool, browserReviewTool, ...browserTools, httpTool, sqlTool, serviceTool, ciTool, databaseTool, settingsTool, directorTool, widgetsTool, showTool, guideTool, agentTool, commandTool, laterTool, workflowTool, jobTool, chatsTool, handoffTool].map(tool => [tool.name, tool]));
 export const bridgeTools = [questionTool, memoryTool];
 
-export function toolSet({ question = false, memory = false, browser = false, review = false, risk = false, repository = false, discovery = false, permission = false, http = false, sql = false, service = false, ci = false, database = false, settings = false, show = false, agents = false, command = false, later = false, job = false, chats = false, handoff = false } = {}) {
-  return [...(question ? [questionTool] : []), ...(command ? [commandTool] : []), ...(later ? [laterTool] : []), ...(job ? [jobTool] : []), ...(chats ? [chatsTool] : []), ...(handoff ? [handoffTool] : []), ...(agents ? [agentTool] : []), ...(show ? [showTool, guideTool] : []), ...(memory ? [memoryTool] : []), ...(browser ? browserTools : []), ...(browser && review ? [browserReviewTool] : []), ...(http ? [httpTool] : []), ...(sql ? [sqlTool] : []), ...(service ? [serviceTool] : []), ...(ci ? [ciTool] : []), ...(database ? [databaseTool] : []), ...(settings ? [settingsTool] : []), ...(risk ? [riskTool] : []), ...(discovery ? [worktreeTool] : []), ...(repository ? [repositoryTool] : []), ...(permission ? [permissionTool] : [])];
+export function toolSet({ question = false, memory = false, browser = false, review = false, risk = false, repository = false, discovery = false, permission = false, http = false, sql = false, service = false, ci = false, database = false, settings = false, show = false, agents = false, command = false, later = false, workflow = false, job = false, chats = false, handoff = false } = {}) {
+  return [...(question ? [questionTool] : []), ...(command ? [commandTool] : []), ...(later ? [laterTool] : []), ...(workflow ? [workflowTool] : []), ...(job ? [jobTool] : []), ...(chats ? [chatsTool] : []), ...(handoff ? [handoffTool] : []), ...(agents ? [agentTool] : []), ...(show ? [showTool, guideTool] : []), ...(memory ? [memoryTool] : []), ...(browser ? browserTools : []), ...(browser && review ? [browserReviewTool] : []), ...(http ? [httpTool] : []), ...(sql ? [sqlTool] : []), ...(service ? [serviceTool] : []), ...(ci ? [ciTool] : []), ...(database ? [databaseTool] : []), ...(settings ? [settingsTool] : []), ...(risk ? [riskTool] : []), ...(discovery ? [worktreeTool] : []), ...(repository ? [repositoryTool] : []), ...(permission ? [permissionTool] : [])];
 }
 export const toolNames = tools => tools.map(tool => tool.name);
 export const toolSchemaCharacters = tools => JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length;

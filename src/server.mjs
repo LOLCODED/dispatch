@@ -124,7 +124,7 @@ function handoffView(run, live) {
 function runSummary(run, live) {
   return {
     ...(live.engine.desktop && { director: run.director === true, readOnly: run.readOnly, sharedFrom: run.shared?.previous, workspaceId: run.scope?.id, ...ticketOf(live, run), preview: Boolean(run.stepSummary?.browser), hasChecks: Boolean(run.checks?.length || run.artifacts?.length || run.reviews?.length || run.delivery?.pr), worktree: Boolean(run.baseSha && !run.shadow && run.kind !== 'answer'), provider: run.provider, execution: run.execution, nextExecution: run.nextExecution, excerpt: reviewExcerpt(run), reviewOutcome: reviewOutcome(run), linkedBlockers: linkedBlockers(run) }),
-    id: run.id, parked: live.parked.markFor(run), mode: run.mode, kind: run.kind ?? 'change', title: run.title, summary: workerSummary(run), request: cap(run.input, requestLength), status: run.status, projectId: run.projectId, project: { name: run.project?.name },
+    id: run.id, ...(run.workflowKey && { workflow: { key: run.workflowKey, news: run.workflowResult?.news ?? null } }), parked: live.parked.markFor(run), mode: run.mode, kind: run.kind ?? 'change', title: run.title, summary: workerSummary(run), request: cap(run.input, requestLength), status: run.status, projectId: run.projectId, project: { name: run.project?.name },
     ticketId: run.ticketId, taskId: run.taskId, createdAt: run.createdAt, startedAt: run.startedAt, finishedAt: run.finishedAt, previousRunId: run.previousRunId, supersededBy: run.supersededBy,
     resumable: Boolean(run.sessionId), question: cap(run.question && plainMessage(run.question), 2000), plan: run.plan === true, remaining: run.remaining && { items: run.remaining.items.slice(0, 12), resolution: run.remaining.resolution ?? null, asks: closingQuestion(run.summary) }, networkAsk: run.networkAsk ?? null, pendingRequest: pendingRequest(run),
     reason: cap(plainMessage(run.events?.findLast(event => event.kind === run.status)?.message), 240) || undefined, insights: runInsights(run), ...handoffView(run, live), worktreeRemovedAt: run.worktreeRemovedAt, delivery: deliveryView(run.delivery),
@@ -228,6 +228,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
     wakeTimer.unref();
   }
   const tasks = new Tasks(live), board = new Board(live), storage = new Storage(live), keptByConnectors = new ConnectorStorage(live), appAssets = snapshotAppAssets(assetRoot), traceViewer = snapshotTraceViewer();
+  if (desktop) director.checks.forget = id => storage.deleteTask(id);
   const viewRun = run => ({ ...run, ...(run.mode === 'live' ? { insights: runInsights(run), ...handoffView(run, live), repositories: repositoriesView(run), linkOffer: live.router.offerFor(run), walkthroughAvailable: walkthroughAvailable(run), ...(run.usageLimit && { usageRecoveryProviders: live.usageRecoveryProviders(run) }) } : {}) });
   const answer = async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');

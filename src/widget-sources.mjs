@@ -5,7 +5,7 @@ import { InputError } from './engine.mjs';
 import { git } from './local-tools.mjs';
 import { parseNotes } from './memory.mjs';
 import { providerName } from './providers.mjs';
-import { timing, workflowKey, workflowSources } from './workflow-definition.mjs';
+import { timing, workflowKey, workflowTitle } from './workflow-definition.mjs';
 
 const limits = { rows: 40, runs: 100, excerpt: 300, repositories: 40, atOnce: 8 };
 const agentOf = run => run.execution?.provider ?? run.provider ?? 'codex';
@@ -100,7 +100,7 @@ function readWorkflows({ live, parts }) {
   const checks = parts.checks?.() ?? {};
   return (live.engine.store.state.workflows ?? []).map(workflow => {
     const last = checks[workflowKey(workflow)];
-    return { name: workflow.prompt || workflowSources[workflow.source].label, kind: workflow.source, when: timing(workflow), paused: Boolean(workflow.paused), last: last ? { at: new Date(last.at).toISOString(), message: last.message, needsAttention: Boolean(last.attention), chatId: last.run ?? null } : null };
+    return { name: workflowTitle(workflow), kind: workflow.source, when: timing(workflow), paused: Boolean(workflow.paused), last: last ? { at: new Date(last.at).toISOString(), message: last.message, needsAttention: last.attention === 1, news: last.attention === 2, chatId: last.run ?? null } : null };
   });
 }
 

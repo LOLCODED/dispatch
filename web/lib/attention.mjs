@@ -1,5 +1,6 @@
 import { sentWork } from '../../src/chat-projects.mjs';
 import { desktopBrief } from '../../src/briefing.mjs';
+import { workflowKey } from '../../src/workflow-definition.mjs';
 import { boardView } from './board.mjs';
 
 export const defaultVolume = 60;
@@ -18,12 +19,21 @@ const chatName = entry => entry.item?.title ?? entry.title ?? entry.latest.title
 
 const waitingOf = asks => ({ titles: new Map(asks.map(({ key, title }) => [key, title])), links: new Map(asks.map(({ key, href }) => [key, href])) });
 
-export function attentionOf({ runs = [], board = {}, desktop, devices }) {
+// News from a workflow is announced once. It does not wait for an answer, so it is not counted.
+function workflowNews({ workflows = [], workflowChecks = {} }) {
+  return workflows.flatMap(w => {
+    const check = workflowChecks[workflowKey(w)], tells = check?.told && (w.notify === 'always' || w.notify !== 'never' && check.attention === 2);
+    return tells ? [{ key: `decision:workflow-${check.id}`, title: check.message, href: check.run ? `/chat/${check.run}` : '/workflows' }] : [];
+  });
+}
+
+export function attentionOf({ runs = [], board = {}, desktop, devices, ...rest }) {
   if (desktop) {
     const { decisions } = desktopBrief(boardView({ runs, board }));
     const waiting = [...decisions.map(entry => ({ key: askKey(entry), title: chatName(entry), href: `/chat/${entry.latest.id}` })),
       ...sentWork(devices?.chats).asking.map(chat => ({ key: sentKey(chat), title: chat.title, href: `/shared/${chat.chat ?? chat.id}` }))];
-    return { count: waiting.length, decisions: waiting.length, asks: new Set(waiting.map(({ key }) => key)), ...waitingOf(waiting) };
+    const announced = [...waiting, ...workflowNews(rest)];
+    return { count: waiting.length, decisions: waiting.length, asks: new Set(announced.map(({ key }) => key)), ...waitingOf(announced) };
   }
   const { decision, review } = boardView({ runs, board });
   const waiting = decision.filter(entry => entry.state === 'decision').map(entry => ({ key: runKey(entry), title: chatName(entry), href: `/runs/${entry.latest.id}` }));

@@ -5,7 +5,7 @@ import { NoticeAction, Notice, Problem } from '@/components/ui/notice';
 import { Screen } from '@/components/TerminalScreen';
 import { allowWidget, compose } from '@/lib/widgets';
 import { Link } from '@/lib/workspace';
-import { timing, workflowSources } from '../../../src/workflow-definition.mjs';
+import { timing, workflowTitle } from '../../../src/workflow-definition.mjs';
 import { WidgetFrame } from './WidgetFrame';
 
 const maxRows = 20;
@@ -17,7 +17,7 @@ function Rows({ rows, empty }) {
   </li>)}</ul>;
 }
 
-const workflowRow = workflow => ({ key: workflow.id ?? workflow.source, href: '/workflows', title: workflow.prompt || workflowSources[workflow.source].label, note: workflow.paused ? 'Paused' : timing(workflow), tone: workflow.paused ? undefined : 'success' });
+const workflowRow = workflow => ({ key: workflow.id ?? workflow.source, href: '/workflows', title: workflowTitle(workflow), note: workflow.paused ? 'Paused' : timing(workflow), tone: workflow.paused ? undefined : 'success' });
 
 function Terminal({ session }) {
   if (session) return <div className="widget-terminal"><Screen key={session.id} session={session}/></div>;

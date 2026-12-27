@@ -1,5 +1,5 @@
 import { queueSetting, ticketSources } from './ticket-sources.mjs';
-import { savedPolicies } from './director.mjs';
+import { noteAllStarts, noteStarts, savedPolicies } from './workflow-policy.mjs';
 import { InputError } from './engine.mjs';
 import { channelOf } from './updates/device-updates.mjs';
 import { channels } from './updates/releases.mjs';
@@ -56,11 +56,13 @@ export class SettingsRegistry {
       { key: 'branches.naming', ...enumOf(branchModes), description: 'Name task branches automatically, or ask at dispatch.', get: () => live.branchNaming, set: mode => live.setBranchNaming({ mode }), stateKey: 'branchNaming' },
       ...(engine.desktop ? [
         ...ticketSources(live).flatMap(({ connector }) => queueSetting(live, connector)),
-        {key:'director.paused', ...boolean, stateKey:'directorPaused', description:'Suspend automatic pickup without forgetting workflows.', get:()=>Boolean(this.state.directorPaused), set: paused=>{ this.state.directorPaused=paused; engine.store.save(); }},
+        {key:'director.paused', ...boolean, stateKey:'directorPaused', description:'Suspend automatic pickup without forgetting workflows.', get:()=>Boolean(this.state.directorPaused), set: paused=>{ if (this.state.directorPaused && !paused) noteAllStarts(this.state); this.state.directorPaused=paused; engine.store.save(); }},
         {key:'director.workflows', ...json, stateKey:'workflows', description:'New and edited workflows save paused. Set paused to false separately to resume an unchanged definition.',
           get: () => this.state.workflows ?? [],
           set: values => {
-            this.state.workflows = savedPolicies(live, values, this.state.workflows ?? []);
+            const previous = this.state.workflows ?? [];
+            this.state.workflows = savedPolicies(live, values, previous);
+            noteStarts(this.state, previous);
             engine.store.save();
           }}] : []),
       ...(engine.desktop ? this.deviceEntries() : []),

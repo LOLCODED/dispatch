@@ -532,7 +532,8 @@ test('creating a workflow from Home only infers an editable definition for expli
   assert.equal(workflowRequest('Pause all workflows'), null);
   const prompt = workflowRequest('Create a workflow to prepare a briefing on weekdays at 8:15 am');
   assert.deepEqual(suggestWorkflow(prompt), { source: 'briefing', trigger: 'schedule', mode: 'observe', times: ['08:15'] });
-  assert.equal(suggestWorkflow(workflowRequest('Review incoming pull requests')).source, 'check');
+  for (const text of ['Review incoming pull requests', 'Every morning tell me what is open', 'Watch the build']) assert.equal(workflowRequest(text), null, 'the agent sets this up, with one confirmation');
+  assert.deepEqual(suggestWorkflow('Review incoming pull requests'), { source: 'check', trigger: 'manual', mode: 'active' });
   assert.equal(suggestWorkflow('Monitor assigned tickets').source, 'tickets');
   const daily = suggestWorkflow('Every day at 1 PM check the build');
   assert.deepEqual(daily.times, ['13:00']);

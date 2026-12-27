@@ -357,7 +357,7 @@
 .workflows .workflow-row .desk-tools { gap:2px; justify-content:flex-end; }
 .workflow-state { font-size:13px; }
 .workflow-state span::before { content:""; display:inline-block; margin-right:8px; width:7px; height:7px; border-radius:50%; background:var(--success); vertical-align:1px; }
-.workflow-state span[data-status=Paused]::before { background:var(--muted-foreground); }
+.workflow-state span:is([data-status=Paused],[data-status=Finished],[data-status=Ended])::before { background:var(--muted-foreground); }
 .workflow-state span[data-status=Observing]::before { background:var(--active); }
 .workflows .workflow-result,.workflow-detail { font-size:13px; margin:-5px 0 15px 33px; overflow-wrap:anywhere; }
 .workflows .workflow-result[data-attention=true] { color:var(--attention); }

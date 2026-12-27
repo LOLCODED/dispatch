@@ -4,20 +4,24 @@ import { IconButton } from '@/components/IconButton';
 import { connections, saveWorkflows } from '@/components/WorkflowEditor';
 import { HistoryList, checkDate } from '@/components/workflows/Checks';
 import { useWorkflowPlaces } from '@/components/devices/PlacedWorkflows';
+import { ProviderText } from '@/components/ProviderIcon';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Modal } from '@/components/ui/modal';
 import { textMatches } from '@/lib/list-view.mjs';
 import { useAction } from '@/lib/use-action';
 import { api, Link, useWorkspace } from '@/lib/workspace';
-import { needsAttention, timing, workflowAction, workflowKey, workflowSources } from '../../../src/workflow-definition.mjs';
+import { modelLabel } from '../../../src/execution.mjs';
+import { needsAttention, nextRun, timing, workflowAction, workflowKey, workflowSources, workflowState, workflowTitle } from '../../../src/workflow-definition.mjs';
 
+const newsFound = 2;
 const icons = { tickets: Inbox, reviews: GitPullRequest, alerts: Bell, briefing: Newspaper, check: Search };
-export const repeatTitle = w => w.prompt || workflowSources[w.source].label;
+export const repeatTitle = workflowTitle;
+const nextText = next => new Date(next.replace(' ', 'T')).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 function checkOf(w, state) {
   const result = state.workflowChecks?.[workflowKey(w)], task = result?.run && state.runs.find(run => run.id === result.run);
-  return { result, task, attention: Boolean(result?.attention || needsAttention(task)) };
+  return { result, task, news: result?.attention === newsFound, attention: result?.attention === 1 || needsAttention(task) };
 }
 export const repeatAsks = (w, state) => !w.paused && !state.paused && checkOf(w, state).attention;
 const scopeName = (w, state, groups) => w.workspaceId === 'all' ? 'Global' : groups.find(group => group.id === w.workspaceId)?.name ?? state.projects.find(project => project.id === w.projectId)?.name ?? 'Unavailable workspace';
@@ -55,18 +59,18 @@ function RepeatTools({ w, paused, repeats: { busy, ask, scan, change }, onEdit, 
 }
 
 export function RepeatRow({ w, groups, repeats, onEdit }) {
-  const { state } = useWorkspace(), places = useWorkflowPlaces(), [open, setOpen] = useState(false), Icon = icons[w.source] ?? Workflow;
-  const { result, task, attention } = checkOf(w, state), paused = w.paused || state.paused, status = paused ? 'Paused' : w.mode === 'active' ? 'Active' : 'Observing';
+  const { state } = useWorkspace(), places = useWorkflowPlaces(), [open, setOpen] = useState(false), Icon = w.remind ? Bell : icons[w.source] ?? Workflow;
+  const { result, task, news, attention } = checkOf(w, state), paused = w.paused || state.paused, status = workflowState({ ...w, paused }), next = paused ? null : nextRun(w);
   const connection = connections(state, w.source, groups.find(group => group.id === w.workspaceId)).find(c => c.connector === w.connector && (c.connectionId === w.connectionId || c.projects?.includes(w.connectionId)));
   return <li className="workflow-entry">
     <div className="workflow-row"><Icon size={19}/>
       <Button type="button" variant="ghost" className="workflow-description" aria-expanded={open} onClick={() => setOpen(!open)}><strong>{repeatTitle(w)}</strong>
-        <small>{scopeName(w, state, groups)} · {timing(w)}{connection && ` · ${connection.label}`}{places.server && ' · Runs on this computer'}</small></Button>
-      <div className="workflow-state"><span data-status={status}>{status}{paused && w.mode === 'active' && ' · Active mode'}</span><small>{result ? `Last check ${checkDate(result.at)}` : 'No recorded checks'}</small></div>
+        <small>{scopeName(w, state, groups)} · {timing(w)}{w.execution && <> · <ProviderText provider={w.execution.provider} name={modelLabel(w.execution)}/></>}{connection && ` · ${connection.label}`}{places.server && ' · Runs on this computer'}</small></Button>
+      <div className="workflow-state"><span data-status={status}>{status}{status === 'Paused' && w.mode === 'active' && ' · Active mode'}</span><small>{next ? `Next ${nextText(next)}` : result ? `Last check ${checkDate(result.at)}` : 'No recorded checks'}</small></div>
       <RepeatTools w={w} paused={paused} repeats={repeats} onEdit={onEdit} onHistory={() => setOpen(!open)}/>
     </div>
-    {result && <p className="workflow-result" data-attention={attention}>{attention ? 'Needs attention · ' : ''}{task ? <Link href={`/runs/${task.id}`}>{result.message} · {state.labels[task.status] ?? task.status}</Link> : result.message}</p>}
-    {open && <div className="workflow-detail"><p>{workflowAction(w)} {w.success}</p><HistoryList owner={workflowKey(w)} last={result?.id}/></div>}
+    {result && <p className="workflow-result" data-attention={attention} data-news={news || undefined}>{attention && !/^Needs attention/.test(result.message) ? 'Needs attention · ' : ''}{task ? <Link href={`/chat/${task.id}`}>{result.message}{!result.told && ` · ${state.labels[task.status] ?? task.status}`}</Link> : result.message}{next && ` · ${checkDate(result.at)}`}</p>}
+    {open && <div className="workflow-detail"><p>{workflowAction(w)} {w.title && w.prompt} {w.success}</p>{w.command && <pre>{w.command}</pre>}<HistoryList owner={workflowKey(w)} last={result?.id}/></div>}
   </li>;
 }
 

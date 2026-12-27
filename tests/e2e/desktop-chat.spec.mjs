@@ -1005,10 +1005,10 @@ test('Home and New workflow share a paused editor, preview, history and explicit
   await button('New workflow').click();
   await page.getByLabel('What should happen').fill('Investigate failed builds');
   await page.getByRole('combobox', { name: 'Permission' }).click();
-  await page.getByRole('option', { name: 'Active' }).click();
+  await page.getByRole('option', { name: 'Runs commands and changes things' }).click();
   await page.setViewportSize({ width: 390, height: 750 });
   await page.emulateMedia({ colorScheme: 'light' });
-  await expect(page.getByRole('option', { name: 'Active' })).toHaveCount(0);
+  await expect(page.getByRole('option', { name: 'Runs commands and changes things' })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('workflow-mobile.png') });
   await button('Save paused').click();
   const resume = button('Resume Investigate failed builds');
@@ -1039,6 +1039,28 @@ test('Home and New workflow share a paused editor, preview, history and explicit
   await expect(button('Resume Check build failures')).toHaveCount(0);
   expect(calls.at(-1)).toEqual(calls[0]);
   expect(calls.flat().every(w => typeof w === 'object')).toBe(true);
+});
+
+test('the workflow editor holds every kind of schedule', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const state = await desktop(page, request), saved = [];
+  Object.assign(state, { workflows: [], workflowChecks: {} });
+  await page.route('/api/settings', route => { saved.push(route.request().postDataJSON().value); state.workflows = saved.at(-1); return route.fulfill({ json: {} }); });
+  await page.goto('/'); await page.getByRole('link', { name: 'Workflows', exact: true }).first().click();
+  const pick = async (label, option) => { await page.getByRole('combobox', { name: label, exact: true }).click(); await page.getByRole('option', { name: option, exact: true }).click(); };
+  await page.getByRole('button', { name: 'New workflow' }).click();
+  await page.getByLabel('What should happen').fill('Check the backup folder');
+  await pick('Trigger', 'Schedule'); await pick('Repeat', 'Every month');
+  await page.getByLabel('Days of the month').fill('1, last');
+  await pick('Repeat', 'Every few minutes or hours'); await pick('Every', '2 hours');
+  await page.getByLabel('Not before').fill('09:00'); await page.getByLabel('Not after').fill('17:00');
+  await pick('Permission', 'Runs commands and changes things');
+  await page.getByText('Command that decides first').click();
+  await page.getByRole('textbox', { name: 'Command that decides first' }).fill('test -d /backup');
+  await page.screenshot({ path: testInfo.outputPath('workflow-schedule.png') });
+  await page.getByRole('button', { name: 'Save paused' }).click();
+  await expect(page.getByText('Every 2 hours, 09:00–17:00')).toBeVisible();
+  expect(saved[0][0]).toMatchObject({ every: 120, between: ['09:00', '17:00'], acts: true, command: 'test -d /backup', paused: true });
+  for (const left of ['times', 'monthDays', 'daily']) expect(saved[0][0]).not.toHaveProperty(left);
 });
 
 test('Composer discloses choices on demand and keeps elevated access visible', { tag: '@ui' }, async ({ page, request }) => {
