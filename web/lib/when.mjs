@@ -20,6 +20,13 @@ export function dayText(date, now = new Date()) {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(date.getFullYear() !== now.getFullYear() && Math.abs(days) > 180 && { year: 'numeric' }) });
 }
 
+const spans = [['y', 525_600], ['mo', 43_200], ['w', 10_080], ['d', 1440], ['h', 60], ['m', 1]];
+// "5m", "3d" or "2y": how long ago, where there is no room for more.
+export function ageText(at, now = Date.now()) {
+  const minutes = Math.floor((now - at) / 60_000), [unit, length] = spans.find(([, span]) => minutes >= span) ?? [];
+  return unit ? `${Math.floor(minutes / length)}${unit}` : 'now';
+}
+
 export const whenText = (date, now) => `${dayText(date, now)}, ${clockText(minutesOf(date))}`;
 
 export function monthDays(view) {

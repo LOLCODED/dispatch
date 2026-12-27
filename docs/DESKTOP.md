@@ -105,7 +105,7 @@ The sidebar lists every chat under a **project**: a name plus any number of repo
 - **New project** makes one by hand. A name with a ticket reference, such as `AB#1234`, files chats that mention it.
 - A chat is filed under the project you moved it to, else its ticket's project, else the project it was started in, else the only project holding every repository it changed. Anything else stays under **Chats**. A manual move is final.
 - **+** next to a project starts a chat in it. If only another device has the repository, the chat runs there.
-- **Settle** puts a finished chat away without deleting it, with **Undo**. It waits under **settled** in its project, and the project stays even when all its chats are settled. A new message brings it back, and a merged pull request settles it. A push to the base branch does not, so you can go on. Search still finds settled chats.
+- **Archive**, in a chat's menu, puts a finished chat away without deleting it, with **Undo**. It waits under **archived** in its project, and the project stays even when all its chats are archived. A new message brings it back, and a merged pull request archives it. A push to the base branch does not, so you can go on. Search still finds archived chats. The time at the end of a row is how long ago something last happened there.
 - **Needs you** filters the list in place. Drag a project heading, or use **Move up** and **Move down**, to reorder.
 - Search (Ctrl or Command+K) also looks inside requests and agent messages and shows the matching words.
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Check, Ellipsis, FolderPlus, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Archive, Ellipsis, FolderPlus, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
 import { ChatRow, NameField } from './ChatRow';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -34,11 +34,11 @@ function useCollapsed(id) {
 
 const summary = (section, closed) => section.title ?? (section.repositories?.length > 1 ? section.repositories.join('  ') : closed && section.chats.length ? String(section.chats.length) : '');
 
-function SettledChats({ chats, ...row }) {
+function ArchivedChats({ chats, ...row }) {
   const [open, setOpen] = useState(false), [limit, setLimit] = useState(moreRows), shown = open || chats.some(chat => chat.key === row.currentKey), hidden = chats.length - limit;
   return <>
-    <Button variant="ghost" className="chat-more" aria-expanded={shown} title={shown ? 'Hide settled chats' : 'Show settled chats'} onClick={() => setOpen(!shown)}><Check aria-hidden="true"/>{chats.length} settled</Button>
-    {shown && <ul className="chat-settled">{chats.slice(0, limit).map(chat => <ChatRow key={chat.key} chat={chat} projects={row.projects} current={chat.key === row.currentKey} chips={row.chips} update={row.update}/>)}</ul>}
+    <Button variant="ghost" className="chat-more" aria-expanded={shown} title={shown ? 'Hide archived chats' : 'Show archived chats'} onClick={() => setOpen(!shown)}><Archive aria-hidden="true"/>{chats.length} archived</Button>
+    {shown && <ul className="chat-archived">{chats.slice(0, limit).map(chat => <ChatRow key={chat.key} chat={chat} projects={row.projects} current={chat.key === row.currentKey} chips={row.chips} update={row.update}/>)}</ul>}
     {shown && hidden > 0 && <Button variant="ghost" className="chat-more" onClick={() => setLimit(limit + moreRows)}>Show {Math.min(hidden, moreRows)} more</Button>}
   </>;
 }
@@ -63,6 +63,6 @@ export function ChatSection({ section, projects, currentKey, filtering, update }
     {!closed && <ul>{kept.map(chat => <ChatRow key={chat.key} chat={chat} projects={projects} current={chat.key === currentKey} chips={chips} update={update}/>)}</ul>}
     {!closed && hidden > 0 && <button type="button" className="chat-more" onClick={() => setLimit(limit + moreRows)}>Show {Math.min(hidden, moreRows)} more</button>}
     {!closed && !hidden && !filtering && limit > firstRows && section.chats.length > firstRows && <button type="button" className="chat-more" onClick={() => setLimit(firstRows)}>Show less</button>}
-    {!closed && section.done?.length > 0 && <SettledChats chats={section.done} projects={projects} currentKey={currentKey} chips={chips} update={update}/>}
+    {!closed && section.done?.length > 0 && <ArchivedChats chats={section.done} projects={projects} currentKey={currentKey} chips={chips} update={update}/>}
   </section>;
 }

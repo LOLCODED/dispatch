@@ -12,7 +12,6 @@
     "web/components/SessionLayout.jsx": 5,
     "web/components/WorkflowEditor.jsx": 2,
     "web/components/chats/ChatList.jsx": 3,
-    "web/components/chats/ChatRow.jsx": 1,
     "web/components/chats/ChatSection.jsx": 4,
     "web/components/repository/ShortcutsTab.jsx": 1,
     "web/components/run/Artifacts.jsx": 3,

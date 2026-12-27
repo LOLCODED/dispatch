@@ -65,7 +65,7 @@ test('200 chats stay grouped, bounded and scroll inside the sidebar', { tag: '@u
   await expect(section(page, 'Music').getByRole('listitem')).toHaveCount(0);
 });
 
-test('Chats needing you filter in place, and settling can be undone', { tag: '@ui' }, async ({ page, request }) => {
+test('Chats needing you filter in place, and archiving can be undone', { tag: '@ui' }, async ({ page, request }) => {
   await seeded(page, request, everyday(), { 'desktop.workspaces': [music] });
   await page.goto('/');
   const needs = list(page).getByRole('button', { name: /1 needs you/ });
@@ -74,13 +74,16 @@ test('Chats needing you filter in place, and settling can be undone', { tag: '@u
   await needs.click();
   const row = section(page, 'Chats').getByRole('listitem').filter({ hasText: 'Compare two routers' });
   await row.hover();
-  await row.getByRole('button', { name: 'Settle Compare two routers' }).click();
+  await expect(row.locator('time')).toHaveText(/^(now|\d+(m|h|d|w|mo|y))$/);
+  await expect(row.getByRole('button')).toHaveCount(1);
+  await row.getByRole('button', { name: 'More for Compare two routers' }).click();
+  await page.getByRole('menuitem', { name: 'Archive' }).click();
   await expect(row).toHaveCount(0);
   await list(page).getByRole('button', { name: 'Undo' }).click();
   await expect(row).toHaveCount(1);
 });
 
-test('A project stays when its last chat is settled, and keeps the chat within reach', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+test('A project stays when its last chat is archived, and keeps the chat within reach', { tag: '@ui' }, async ({ page, request }, testInfo) => {
   await seeded(page, request, everyday(), { 'desktop.workspaces': [music] });
   await page.goto('/');
   const music1 = section(page, 'Music'), chats = music1.getByRole('listitem');
@@ -88,17 +91,17 @@ test('A project stays when its last chat is settled, and keeps the chat within r
   let before = 0;
   for (; await chats.count(); before++) {
     await chats.first().hover();
-    await chats.first().getByRole('button', { name: /^Settle / }).click();
-    await expect(music1.getByRole('button', { name: `${before + 1} settled` })).toBeVisible();
+    await chats.first().getByRole('button', { name: /^More for / }).click(); await page.getByRole('menuitem', { name: 'Archive' }).click();
+    await expect(music1.getByRole('button', { name: `${before + 1} archived` })).toBeVisible();
   }
   await expect(music1).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('settled-closed.png') });
-  await music1.getByRole('button', { name: `${before} settled` }).click();
+  await page.screenshot({ path: testInfo.outputPath('archived-closed.png') });
+  await music1.getByRole('button', { name: `${before} archived` }).click();
   await expect(chats).toHaveCount(before);
-  await page.screenshot({ path: testInfo.outputPath('settled-open.png') });
+  await page.screenshot({ path: testInfo.outputPath('archived-open.png') });
   await chats.first().hover();
-  await chats.first().getByRole('button', { name: /^Bring back / }).click();
-  await expect(music1.getByRole('button', { name: /settled$/ })).toHaveCount(before > 1 ? 1 : 0);
+  await chats.first().getByRole('button', { name: /^More for / }).click(); await page.getByRole('menuitem', { name: 'Bring back' }).click();
+  await expect(music1.getByRole('button', { name: /archived$/ })).toHaveCount(before > 1 ? 1 : 0);
 });
 
 test('A chat can be pinned, renamed and moved, and projects reorder by drag', { tag: '@ui' }, async ({ page, request }) => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { atMinutes, clockText, dayText, monthDays, timesFor, whenText } from '../web/lib/when.mjs';
+import { ageText, atMinutes, clockText, dayText, monthDays, timesFor, whenText } from '../web/lib/when.mjs';
 
 test('any typed time is understood, down to the minute', () => {
   const read = typed => timesFor(typed, 600).map(clockText).join('|');
@@ -13,4 +13,10 @@ test('days read as people say them', () => {
   assert.deepEqual([text(11, 25), text(11, 26), text(11, 27), text(11, 24), text(0, 1, 2027), text(0, 4, 2027), text(11, 4, 2027)], ['Today', 'Tomorrow', 'Sunday', 'Yesterday', 'Jan 1', 'Jan 4', 'Dec 4, 2027']);
   assert.equal(whenText(atMinutes(new Date(2026, 11, 27), 610), now), 'Sunday, 10:10 AM');
   assert.equal(monthDays(new Date(2028, 1, 1)).length, 29);
+});
+
+test('an age is as short as it can be', () => {
+  const now = Date.parse('2027-01-04T12:00:00Z'), ago = hours => ageText(now - hours * 3_600_000, now);
+  assert.deepEqual([0, 0.5, 5, 30, 24 * 9, 24 * 40, 24 * 800].map(ago), ['now', '30m', '5h', '1d', '1w', '1mo', '2y']);
+  assert.equal(ageText(now + 5000, now), 'now');
 });

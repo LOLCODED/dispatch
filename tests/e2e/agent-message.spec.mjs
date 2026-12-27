@@ -44,7 +44,7 @@ test('A finished task with things left says its result once, then asks one quest
   expect(text).not.toMatch(/DISPATCH_|scenario|isn’t built/);
   await expect(summaryCard.locator('.summary-actions').getByRole('button')).toHaveText(['Do them now', 'Save for later', 'Skip them']);
   await expect(summaryCard.locator('h2')).toHaveCount(0);
-  await expect(page.locator('.chat-list').getByRole('button', { name: /^Settle / })).toHaveCount(1);
+  await expect(page.locator('.chat-list').getByRole('button', { name: /^More for / })).toHaveCount(1);
   const review = page.getByRole('region', { name: 'Review result' }), left = locator => locator.evaluate(node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect().left; });
   expect(Math.abs(await left(review.getByRole('button', { name: 'Ask for changes' })) - await left(review.getByRole('heading')))).toBeLessThan(2);
   const settled = []; await page.route('/api/runs/*/remaining', route => { settled.push(route.request().postDataJSON()); return route.fulfill({ json: {} }); });

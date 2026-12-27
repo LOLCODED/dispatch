@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Check, Clock3, Ellipsis, FolderInput, FolderPlus, Laptop, MonitorSmartphone, Pencil, Pin, PinOff, Undo2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, Clock3, Ellipsis, FolderInput, FolderPlus, Laptop, MonitorSmartphone, Pencil, Pin, PinOff } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { openProject } from '@/lib/chat-list';
 import { Link, navigate } from '@/lib/workspace';
-import { dayText, whenText } from '@/lib/when.mjs';
+import { ageText, dayText, whenText } from '@/lib/when.mjs';
+import { activityAt } from '../../../src/board-state.mjs';
 import { looseId } from '../../../src/chat-projects.mjs';
 
 const markers = { needs: 'Needs you', working: 'Working', fresh: 'New reply' };
@@ -39,10 +40,8 @@ function MoveMenu({ chat, projects, update }) {
 }
 
 function ChatActions({ chat, projects, update, onRename }) {
-  const settle = () => update(chat, { settled: !chat.settled });
-  const SettleIcon = chat.settled ? Undo2 : Check, label = chat.settled ? 'Bring back' : 'Settle';
+  const ArchiveIcon = chat.settled ? ArchiveRestore : Archive;
   return <span className="chat-actions">
-    {!chat.working && <button type="button" aria-label={`${label} ${chat.title}`} title={label} onClick={settle}><SettleIcon aria-hidden="true"/></button>}
     <DropdownMenu>
       <DropdownMenuTrigger aria-label={`More for ${chat.title}`} title="More"><Ellipsis aria-hidden="true"/></DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="chat-menu" onCloseAutoFocus={event => { if (document.querySelector('.chat-name')) event.preventDefault(); }}>
@@ -50,10 +49,16 @@ function ChatActions({ chat, projects, update, onRename }) {
         <DropdownMenuItem onSelect={onRename}><Pencil aria-hidden="true"/>Rename</DropdownMenuItem>
         {chat.shared && !chat.working && <DropdownMenuItem onSelect={() => navigate(`/shared/${chat.shared}?reply=here`)}><Laptop aria-hidden="true"/>Continue on this computer</DropdownMenuItem>}
         <MoveMenu chat={chat} projects={projects} update={update}/>
-        {!chat.working && <DropdownMenuItem onSelect={settle}><SettleIcon aria-hidden="true"/>{label}</DropdownMenuItem>}
+        {!chat.working && <DropdownMenuItem onSelect={() => update(chat, { settled: !chat.settled })}><ArchiveIcon aria-hidden="true"/>{chat.settled ? 'Bring back' : 'Archive'}</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
   </span>;
+}
+
+function ChatTime({ chat }) {
+  const at = activityAt(chat.entry), parked = chat.parkedUntil && chat.parkedUntil !== 'work';
+  if (parked) return <small>{dayText(new Date(chat.parkedUntil))}</small>;
+  return at && !chat.working ? <time className="chat-time" dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>{ageText(at)}</time> : null;
 }
 
 export function ChatRow({ chat, projects, current, chips, update }) {
@@ -61,9 +66,10 @@ export function ChatRow({ chat, projects, current, chips, update }) {
   if (renaming) return <li className="chat-row"><NameField initial={chat.title} label="Chat name" onSave={title => update(chat, { title })} onClose={() => rename(false)}/></li>;
   return <li className="chat-row">
     <Link href={chat.href} aria-current={current ? 'page' : undefined} title={chat.device && !chat.atHome ? `${chat.title} · ${chat.working ? 'running on' : 'last on'} ${chat.device}` : chat.title}>
-      <ChatMarker chat={chat}/><span className="chat-title">{chat.title}</span>{chat.parkedUntil && chat.parkedUntil !== 'work' && <small>{dayText(new Date(chat.parkedUntil))}</small>}
+      <ChatMarker chat={chat}/><span className="chat-title">{chat.title}</span>
       {chat.device && !chat.atHome && <MonitorSmartphone className="chat-device" role="img" aria-label={`Last on ${chat.device}`}/>}
       {chips && chat.repositories.length > 0 && <small>{chat.repositories.slice(0, 3).join('  ')}{chat.repositories.length > 3 ? ` +${chat.repositories.length - 3}` : ''}</small>}
+      <ChatTime chat={chat}/>
     </Link>
     {!chat.sent && <ChatActions chat={chat} projects={projects} update={update} onRename={() => rename(true)}/>}
   </li>;

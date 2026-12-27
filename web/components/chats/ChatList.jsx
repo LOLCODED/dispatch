@@ -17,23 +17,23 @@ export function useCurrentChat(rows, path, send) {
   return current?.key ?? null;
 }
 
-function useSettleUndo() {
-  const [settled, set] = useState(null);
+function useArchiveUndo() {
+  const [archived, set] = useState(null);
   useEffect(() => {
-    if (!settled) return;
+    if (!archived) return;
     const timer = setTimeout(() => set(null), undoMs);
     return () => clearTimeout(timer);
-  }, [settled]);
-  return [settled, set];
+  }, [archived]);
+  return [archived, set];
 }
 
 export function ChatList({ path, roomy = false }) {
   const { rows, pinned, needs, projects, loose, looseDone } = useChats(), { error, setError, send } = useBoardAction();
-  const [filter, setFilter] = useState(false), [settled, setSettled] = useSettleUndo(), currentKey = useCurrentChat(rows, path, send);
+  const [filter, setFilter] = useState(false), [archived, setArchived] = useArchiveUndo(), currentKey = useCurrentChat(rows, path, send);
   const filtering = filter && needs > 0;
   const update = async (chat, change) => {
     const result = await (chat.shared ? send(`/api/shared/chats/${chat.shared}`, sharedChange(change)) : send(`/api/board/items/${chat.key}`, change));
-    if (result && change.settled !== undefined) setSettled(change.settled ? chat : null);
+    if (result && change.settled !== undefined) setArchived(change.settled ? chat : null);
     return result;
   };
   const sections = [{ id: 'pinned', name: 'Pinned', chats: pinned }, ...projects, { id: 'chats', name: 'Chats', chats: loose, done: looseDone }]
@@ -49,6 +49,6 @@ export function ChatList({ path, roomy = false }) {
       {!filtering && <StarterEntries/>}
     </div>
     <Problem onDismiss={() => setError('')}>{error}</Problem>
-    {settled && <div className="chat-undo" role="status"><span>Settled “{settled.title}”</span><button type="button" onClick={() => update(settled, { settled: false })}>Undo</button></div>}
+    {archived && <div className="chat-undo" role="status"><span>Archived “{archived.title}”</span><button type="button" onClick={() => update(archived, { settled: false })}>Undo</button></div>}
   </div>;
 }

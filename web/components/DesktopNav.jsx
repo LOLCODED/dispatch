@@ -41,7 +41,7 @@ function messageRows(matches, rows, listed) {
     const row = rows.find(item => item.entry.chain.some(run => run.id === match.id));
     return row && !listed.has(row.href) ? [[row.key, { row, match }]] : [];
   }).reverse());
-  return [...chats.values()].reverse().map(({ row, match }) => ({ href: row.href, label: row.title, kind: row.settled ? 'Settled' : row.repositories.join('  '), excerpt: match.excerpt }));
+  return [...chats.values()].reverse().map(({ row, match }) => ({ href: row.href, label: row.title, kind: row.settled ? 'Archived' : row.repositories.join('  '), excerpt: match.excerpt }));
 }
 const sorts = [{ value: 'default', label: 'Suggested' }, { value: 'name', label: 'Name', compare: byText(row => row.label) }];
 
