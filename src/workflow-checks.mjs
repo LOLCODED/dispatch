@@ -38,7 +38,7 @@ export class WorkflowChecks {
 
   report(run, { news, line }) {
     run.workflowResult = { news, line };
-    this.db.prepare('UPDATE workflow_checks SET message=?, attention=?, told=1 WHERE run=?').run(line, news ? found.news : found.nothing, run.id);
+    this.db.prepare('UPDATE workflow_checks SET message=?, attention=?, told=1 WHERE run=?').run([line, run.workflowNote].filter(Boolean).join(' · '), news ? found.news : found.nothing, run.id);
   }
   // An agent that ended without saying whether it matters is shown to the owner: silence would hide the answer.
   settle() {

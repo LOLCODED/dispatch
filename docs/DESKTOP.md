@@ -195,7 +195,7 @@ Say what you want in a chat: “every Monday at 9 tell me what is open”, “ev
 - **A command that decides first** costs nothing. When it succeeds, nothing happens; when it fails, an agent starts with its output. For one that runs every few minutes or hours, the same output again, numbers aside, starts no second agent for a day. It may take up to a minute.
 - **What you hear.** The agent says whether a result is news. News is announced once and its chat is listed in the sidebar, the newest of each workflow only. Everything else is in the row’s history. A check that says nothing about it counts as news.
 - **Until something is true.** A workflow set up to wait for something stops for good once that has happened.
-- **When dispatch was closed** at a set time, it runs once when it is back, up to 12 hours late. One marked to run only on time is reported as missed. A workflow you start, move or resume waits for its next time. A start that fails is tried again after 2 and 10 minutes.
+- **When dispatch was closed** at a set time, it runs once when it is back, up to 12 hours late. One marked to run only on time is reported as missed. A workflow you start, move or resume waits for its next time. A start that fails is tried again after 2 and 10 minutes. If the model you chose is no longer available, another one does it and the row says so.
 - **Kept:** the last 200 results of each workflow, and its newest 50 chats plus those you replied to, pinned or still have to answer.
 
 Creating workflows from a chat, the free command, reminders, news and restarts are live-verified with Claude Code; with other agents they are tested with doubles. Claude Code’s own timers are turned off in dispatch, because they end with the turn.

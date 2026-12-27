@@ -209,6 +209,13 @@ test('a check that did not finish says why, and old check chats go while the own
   engine.runs.splice(1);
 });
 
+test('a chosen model that is gone is replaced, and the result says so', async t => {
+  const { use, director, engine, rows } = await setup(t);
+  use([{ ...base, mode: 'active', execution: { provider: 'claude', model: 'no-such-model' } }], at(1, 4));
+  await director.tick(at(1, 4, 9)); await settle(engine, engine.runs[0]); await director.tick(at(1, 4, 9, 1));
+  assert.equal(rows()[0].message, 'All fine. · no-such-model is not available, another model did this');
+});
+
 test('an agent sets one up with a single yes, and can list, change, pause and remove it', async t => {
   const { live, engine, state, project } = await setup(t), run = await settle(engine, await live.create({ projectId: project.id, input: 'every monday at 9 check the list', kind: 'answer' })), asked = [];
   let reply = 'Start it';
