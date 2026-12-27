@@ -24,6 +24,7 @@ import { endChaser } from '@/lib/end-chaser';
 import { ApprovalCard } from '@/components/run/ApprovalCard';
 import { CommandCard } from '@/components/run/CommandCard';
 import { ParkCard, ParkedBar } from '@/components/run/ParkCard';
+import { JobStrip } from '@/components/run/Jobs';
 import { usePlanFor } from '@/lib/parked';
 import { prefersReducedMotion } from '@/lib/motion';
 import { agentName } from '@/lib/providers.mjs';
@@ -48,6 +49,8 @@ function useFollowScroll(summary, turn, writing) {
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
+    // The summary and the whole conversation are different texts, so a place in one means nothing in the other.
+    pinned.current = true; setFollowing(true);
     const chase = chaser.current = endChaser(element);
     const follow = () => { if (pinned.current && !gliding.current) { chase.stop(); element.scrollTop = element.scrollHeight; } };
     const followWriting = () => {
@@ -144,6 +147,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
       {run.supersededBy && <Button variant="outline" asChild><Link href={`/runs/${run.supersededBy}`}>Back to the chat<ArrowUpRight aria-hidden="true"/></Link></Button>}
       {parked && <ParkedBar key={plan.id} plan={plan}/>}
       {paused && <PausedBar run={run} itemKey={pausedHere ? entry.key : undefined}/>}
+      <JobStrip runIds={[run.id, ...history.map(item => item.id)]}/>
       {showComposer && <RunComposer paused={paused} onContinue={onContinue} key={run.id} run={run} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} onUpdate={onUpdate}/>}
     </div>}
   </div></OpenFileContext>;

@@ -561,7 +561,7 @@ a.board-title:hover { text-decoration:underline; text-underline-offset:4px; text
 .latest-button { position:absolute; left:50%; bottom:12px; translate:-50%; }
 @container (height < 96px) { .latest-button { top:100%; bottom:auto; } }
 .latest-button button { pointer-events:auto; box-shadow:var(--shadow); border-radius:4px; }
-.run-dock { flex:none; padding:8px 18px 14px; display:grid; gap:8px; }
+.run-dock { flex:none; padding:8px 18px 14px; display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
 .conversation>*, .run-dock>* { width:100%; max-width:880px; margin-inline:auto; }
 .run-composer { margin-top:0; padding:12px 12px 10px; }
 .run-composer textarea { min-height:56px; max-height:30vh; font-size:14px; }

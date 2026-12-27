@@ -203,3 +203,15 @@ test('A step that changes a file fits a phone, with its wider choice', { tag: '@
   await expect(page.locator('.reveal')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('approval-phone.png'), animations: 'disabled' });
 });
+
+test('Answering a question keeps the chat at its end', { tag: '@ui' }, async ({ page, request }) => {
+  const lines = Array.from({ length: 90 }, (_, line) => `Finding ${line} about the form.`).join('\n\n'), question = { id: 'q1', status: 'pending', kind: 'question', createdAt: at(2), questions: [{ id: 'form', header: 'Form', question: 'Which form do you want?', options: [{ label: 'The short one', description: 'Fewer fields.' }, { label: 'The long one', description: 'All fields.' }] }] };
+  const item = run({ kind: 'change', status: 'implementing', summary: '', events: [{ id: 'm', at: at(1), kind: 'message', message: lines }], interactions: [question], baseSha: 'a', headSha: 'b', workspace: '/work', branch: 'form', attempt: 1 });
+  await page.route(`/api/runs/${id}/respond`, route => { Object.assign(question, { status: 'answered', answeredAt: at(3) }); return route.fulfill({ json: item }); });
+  await opened(page, request, item);
+  await expect(page.locator('.decision-summary')).toBeVisible();
+  await page.getByText('The short one').click();
+  await page.getByRole('button', { name: 'Send answer' }).click();
+  await expect(page.locator('.decision-summary')).toHaveCount(0);
+  await expect(page.getByText('Finding 89 about the form.')).toBeInViewport();
+});

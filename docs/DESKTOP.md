@@ -8,7 +8,7 @@ With dependencies installed and Swift and Cargo available, run `npm run desktop:
 
 **Command-W** closes one window. Terminals, tasks and workflows continue in the background, even after the last window closes.
 
-**Command-Q** quits dispatch and stops the local services of all profiles, including those with closed windows. Other devices keep running, but can no longer reach this one. If a terminal is live or work is in progress, dispatch asks before quitting. Escape keeps everything running. Confirming ends live terminals and interrupts active tasks. Saved panels return disconnected on the next launch. Workflow schedules can run again when the service starts, subject to their saved pause settings.
+**Command-Q** quits dispatch and stops the local services of all profiles, including those with closed windows. Other devices keep running, but can no longer reach this one. If a terminal is live or work is in progress, dispatch asks before quitting. Escape keeps everything running. Confirming ends live terminals and interrupts active tasks. Saved panels return disconnected on the next launch. Workflow schedules can run again when the service starts, subject to their saved pause settings. Background jobs an agent started keep running after you quit. When dispatch asks before closing, it names them.
 
 The service keeps the interface it loaded at startup. After rebuilding, quit with Command-Q and reopen dispatch to load the new build. If dispatch cannot verify shutdown, **Quit App Only** may leave the previous service running.
 

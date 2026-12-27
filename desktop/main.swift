@@ -135,6 +135,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
     struct Activity: Decodable {
         let running: Int
         let working: Bool
+        var jobs: [String]? = nil
     }
     func confirmQuit(_ activity: Activity) -> Bool {
         let alert = NSAlert()
@@ -145,6 +146,9 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         }
         if activity.working { effects.append("interrupt work in progress") }
         alert.informativeText = "Quitting will " + effects.joined(separator: " and ") + ". Unsaved work may be lost. Use ⌘W to close a window and keep work running."
+        if let jobs = activity.jobs, !jobs.isEmpty {
+            alert.informativeText += " This keeps going in the background: " + jobs.prefix(3).joined(separator: ", ") + (jobs.count > 3 ? " and \(jobs.count - 3) more." : ".")
+        }
         alert.addButton(withTitle: "Keep Running").keyEquivalent = "\u{1b}"
         alert.addButton(withTitle: "Quit Dispatch").hasDestructiveAction = true
         return alert.runModal() == .alertSecondButtonReturn
@@ -153,7 +157,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         // Check every local profile before stopping any. Other devices own their lifecycle.
         let known = Set(endpoints.values.map(\.pid))
         var services = catalog.profiles.filter { $0.origin == nil }.compactMap(runningService)
-        var count = 0, working = false
+        var count = 0, working = false, jobs = [String]()
         do {
             for service in services {
                 let state: Activity
@@ -164,9 +168,10 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
                 }
                 count += state.running
                 working = working || state.working
+                jobs += state.jobs ?? []
             }
             let busy = count > 0 || working
-            if busy && !confirmQuit(Activity(running: count, working: working)) { return false }
+            if busy && !confirmQuit(Activity(running: count, working: working, jobs: jobs)) { return false }
             for service in services {
                 _ = try await requestQuit(service, check: false, confirmed: busy)
             }

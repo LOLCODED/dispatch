@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { Activity, FileCode2, FlaskConical, Image, Terminal, Wrench } from 'lucide-react';
-import { Link } from '@/lib/workspace';
+import { Link, useWorkspace } from '@/lib/workspace';
 import { EvidenceGroup } from '@/components/run/Artifacts';
 import { evidenceLabel, groupEvidence } from '@/lib/evidence.mjs';
 import { agentName } from '@/lib/providers.mjs';
@@ -17,6 +17,8 @@ import { isShown, waitingIds } from '@/lib/shown.mjs';
 import { AuthorLogo } from '@/components/ProviderIcon';
 import { CommandRecord } from '@/components/run/CommandCard';
 import { finishedCommands } from '@/lib/command-outcome.mjs';
+import { JobCard } from '@/components/run/Jobs';
+import { jobCards, jobPlaces, turnTasks } from '@/lib/jobs.mjs';
 import { SubChatSummary } from '@/components/run/SubChats';
 import { Speaker } from '@/components/chats/ElsewhereTurns';
 
@@ -100,13 +102,15 @@ function Bundle({ bundle, cycle, current, agent, provider, saved, onOpenArtifact
 
 // What the agent said, showed and did, in the order it happened.
 function Timeline({ cycle, current, activity, direct, worklog, onSubChat, onOpenArtifact, ...speaker }) {
-  const live = activeStatuses.has(cycle.status), work = useTurnWork(cycle, { live, current, wanted: worklog });
+  const { state } = useWorkspace(), live = activeStatuses.has(cycle.status), work = useTurnWork(cycle, { live, current, wanted: worklog });
   const shown = bundles(cycle).filter(bundle => (activity && !direct || bundle.type !== 'activity') && showsSomething(bundle));
   const agents = onSubChat ? cycle.subagents ?? [] : [], places = placeWork(shown, work.items), helpers = placeWork(shown, agents);
+  const jobs = placeWork(shown, jobPlaces([...(state.jobs ?? []).filter(job => job.runId === cycle.id), ...turnTasks(cycle)]));
   return <div className="timeline">{places.map(({ key, bundle, items }, index) => <Fragment key={key}>
     {bundle && <Bundle bundle={bundle} cycle={cycle} current={current} onOpenArtifact={onOpenArtifact} {...speaker}/>}
     <WorkLog run={cycle} work={work} items={items} live={live && (index === places.length - 1 || items.some(row => row.running))} onOpenArtifact={onOpenArtifact}/>
     {helpers[index].items.length > 0 && <SubChatSummary run={cycle} agents={helpers[index].items} onOpen={onSubChat}/>}
+    {jobCards(jobs[index].items).map(card => <JobCard key={card.id} card={card}/>)}
   </Fragment>)}</div>;
 }
 

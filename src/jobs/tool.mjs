@@ -1,0 +1,16 @@
+export const limits = { name: 100, command: 8000, group: 100, open: 50, kept: 200, log: 12_000, shownLog: 60_000 };
+
+export const jobTool = {
+  name: 'dispatch_job', kind: 'job', description: 'Run a long command in the background so it goes on after this turn and after dispatch closes: a big copy, a backup, a long build. The operator sees it live, with its log and a Stop button, so never start one with nohup, & or a service instead. start gives back its id; wait for another job with after; jobs started for one purpose share a group. Print "@progress 21/24" from the command whenever a count is known. read: how one is doing and the end of its log. list: every job. stop: end one. Short commands you wait for do not belong here. A job does not survive a restart of this computer.',
+  inputSchema: { type: 'object', properties: {
+    action: { type: 'string', enum: ['start', 'list', 'read', 'stop'] },
+    name: { type: 'string', maxLength: limits.name, description: 'What it does, in a few plain words.' },
+    command: { type: 'string', maxLength: limits.command, description: 'Runs with /bin/sh in the working directory, with no input and never with a secret in it. Ends with a non-zero code when it fails.' },
+    cwd: { type: 'string', maxLength: 1000 },
+    after: { type: 'string', maxLength: 36, description: 'Id of the job it waits for. It starts only if that one worked.' },
+    group: { type: 'string', maxLength: limits.group, description: 'Same words for jobs that belong together, e.g. Run the tests in 6 repositories.' },
+    id: { type: 'string', maxLength: 36 },
+  }, required: ['action'], additionalProperties: false },
+};
+
+export const jobBrief = ' Work that takes longer than this turn, or must go on when dispatch is closed, goes in dispatch_job. A command you put in the background yourself ends with this turn.';

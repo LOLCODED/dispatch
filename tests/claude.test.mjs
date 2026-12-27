@@ -71,8 +71,8 @@ test('A background subagent works until its task ends, and other background comm
     task('task_notification', { task_id: 'b1', tool_use_id: 'c1', status: 'completed' }),
     task('task_progress', { tool_use_id: 'a1' }),
     task('task_updated', { patch: { status: 'killed' } }),
-    done()])).run({ workspace: '/tmp', prompt: 'go', onTool: event => seen.push([event.phase, event.id, event.agentStatus]) });
-  assert.deepEqual(seen, [['started', 'a1', undefined], ['status', 'a1', 'running'], ['completed', 'a1', undefined], ['status', 'a1', 'stopped']]);
+    done()])).run({ workspace: '/tmp', prompt: 'go', onTool: event => seen.push([event.phase, event.id, event.agentStatus ?? event.status]) });
+  assert.deepEqual(seen, [['started', 'a1', undefined], ['status', 'a1', 'running'], ['completed', 'a1', undefined], ['background', 'c1', 'running'], ['background', 'c1', 'completed'], ['status', 'a1', 'stopped']]);
 });
 
 test('Claude stream reports session, progress, tools, browser images and provider usage', async () => {

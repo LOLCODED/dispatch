@@ -75,20 +75,23 @@ export const subagentMark = '↳ ';
 const taskStates = { running: 'running', completed: 'completed', failed: 'failed', stopped: 'stopped', killed: 'stopped' };
 
 // A background subagent's tool call returns as soon as it starts; only these task events tell when it really ends.
-function taskReporter(onTool) {
-  const agents = new Map();
-  return ({ subtype, task_id: task, task_type: type, tool_use_id: call, is_backgrounded: background, status, patch = {} }) => {
+function taskReporter(onTool, commands) {
+  const agents = new Map(), shells = new Map();
+  return ({ subtype, task_id: task, task_type: type, tool_use_id: call, is_backgrounded: background, status, description, patch = {} }) => {
     const started = subtype === 'task_started';
     if (started && type === 'local_agent' && call && !agents.has(task)) agents.set(task, call);
     const agentStatus = background || patch.is_backgrounded ? 'running' : started ? null : taskStates[status ?? patch.status];
     if (agents.has(task) && agentStatus) onTool?.({ phase: 'status', id: agents.get(task), name: 'Agent', agentStatus });
+    if (started && type === 'local_bash') shells.set(task, call ?? task);
+    if (shells.has(task) && agentStatus) onTool?.({ phase: 'background', id: shells.get(task), title: commands.get(call) ?? description, status: agentStatus });
   };
 }
 
 export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrowser, onLimits, onTool, onEnvironment }) {
-  const state = { session: null, result: null, mismatch: false, summary: '', progress: '', tools: new Map(), models: new Map(), progressAt: 0 };
+  const state = { session: null, result: null, mismatch: false, summary: '', progress: '', tools: new Map(), commands: new Map(), models: new Map(), progressAt: 0 };
   const toolUse = (block, parentId) => {
     state.tools.set(block.id, block.name);
+    if (block.name === 'Bash') state.commands.set(block.id, block.input?.description || block.input?.command);
     if (browserTool(block.name)) onBrowser?.({ phase: 'started', label: block.name, pointer: browserPointer(block.name, block.input) });
     onTool?.({ id: block.id, name: block.name, phase: 'started', input: block.input ?? {}, ...(parentId && { parentId }) });
     onEvent?.('tool', `${parentId ? subagentMark : ''}${block.name} ${JSON.stringify(block.input ?? {}).slice(0, 1000)}`);
@@ -99,7 +102,7 @@ export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrow
     onTool?.({ id: block.tool_use_id, name, phase: 'completed', output: text(block.content), isError: block.is_error === true, images: browser ? [] : images, ...(parentId && { parentId }) });
     onEvent?.('tool', `${parentId ? subagentMark : ''}${name} · ${block.is_error ? 'failed' : 'completed'}\n${text(block.content).slice(-4000)}`);
   };
-  const reportTask = taskReporter(onTool);
+  const reportTask = taskReporter(onTool, state.commands);
   const consume = event => {
     onEvent?.('raw', JSON.stringify(event));
     if (event.type === 'system' && event.task_id) reportTask(event);

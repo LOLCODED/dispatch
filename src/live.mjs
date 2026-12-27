@@ -1,5 +1,8 @@
 import { redact } from './redact.mjs';
 import { AgentHelpers } from './agent-helpers.mjs';
+import { Jobs } from './jobs/jobs.mjs';
+import { jobBrief } from './jobs/tool.mjs';
+import { finishBackground, observeBackground } from './jobs/turn-tasks.mjs';
 import { delegationBrief, finishSubagents, observeSubagent } from './subagents.mjs';
 import { reviewRequest } from './briefing.mjs';
 import { requestedProjects, namedRoute, workspaceBrief, workspaceMembers, workspaceOf, workspaceProjects, workspaceRoute } from './workspaces.mjs';
@@ -220,12 +223,12 @@ export class LiveService {
     this.migrateConnectors();
     this.steps = new StepLog(engine.dataDir, { store: engine.store }); this.toolCalls = new DispatchToolCalls(this); this.helpers = new AgentHelpers(this); this.widgets = new Widgets(this);
     this.shown = new Shown(this); this.guides = new Guides(this); this.browserLive = new BrowserLive(this); this.browsers = new Map(); this.devServers = new Map(); this.browserSession = browserSession; this.profileRoot = join(resolve(engine.dataDir), 'browser-profiles');
-    engine.onTransition = (run, status, message) => { if (run.mode !== 'live') return; if (terminal.has(status)) finishSubagents(run); this.steps.append(run, { kind: 'status', status, message }); if (status !== 'ready' || run.kind === 'answer') this.emit(`run.${status}`, run, message); };
+    engine.onTransition = (run, status, message) => { if (run.mode !== 'live') return; if (terminal.has(status)) { finishSubagents(run); finishBackground(run); } this.steps.append(run, { kind: 'status', status, message }); if (status !== 'ready' || run.kind === 'answer') this.emit(`run.${status}`, run, message); };
     this.steps.recover(engine.runs);
     for (const run of engine.runs) if (run.status === 'interrupted') finishSubagents(run);
     for (const run of engine.runs) if (run.mode === 'live' && run.project?.repositoryPath === this.homePath) run.scratch = true;
     this.pending = new Set(); this.clients = new Set();
-    this.interactions = new Interactions(this); this.ownerCommands = new OwnerCommands(this); this.parked = new ParkedChats(this); this.recipeQueue = []; this.recipeActive = false;
+    this.interactions = new Interactions(this); this.ownerCommands = new OwnerCommands(this); this.parked = new ParkedChats(this); this.jobs = new Jobs(this); this.recipeQueue = []; this.recipeActive = false;
     this.workspaceRoot = join(resolve(engine.dataDir), 'live-workspaces'); this.shadowRoot = join(resolve(engine.dataDir), 'shadow');
     this.logRoot = join(resolve(engine.dataDir), 'live-logs');
     mkdirSync(this.workspaceRoot, { recursive: true }); mkdirSync(this.logRoot, { recursive: true });
@@ -972,6 +975,7 @@ export class LiveService {
   recordTool(run, event) {
     if (!event || event.server === 'dispatch' || /^mcp__dispatch__/.test(event.name ?? '')) return;
     if (event.phase === 'said') { this.steps.append(run, { kind: 'agent.message', parentId: String(event.parentId).slice(0, 256), text: event.text }); return; }
+    if (event.phase === 'background') { observeBackground(run, event, redact); this.engine.store.saveSoon(); return; }
     observeSubagent(run, event, redact);
     if (event.phase === 'status') { this.engine.store.saveSoon(); return; }
     if (event.phase === 'started') this.steps.append(run, { kind: 'tool.call', callId: String(event.id ?? ''), name: String(event.name ?? 'tool'), server: event.server ?? null, input: event.input ?? {}, ...(event.parentId && { parentId: String(event.parentId) }) });
@@ -1135,6 +1139,7 @@ export class LiveService {
       return role + (this.isAway(run) ? afkBrief : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'command') ? commandBrief : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'later') ? laterBrief(this.parked.planFor(run)) : '') +
+        (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'job') ? jobBrief : '') +
         (canRequest ? ' If the objective requires editing code, call dispatch_worktrees with only the necessary saved Git paths, then end this turn.' : '') +
         (widgetRequest(run.input) ? widgetBrief : '') +
         (readOnly ? '' : this.delegation(run)) +
@@ -1451,7 +1456,7 @@ export class LiveService {
       },
       onMemory: args => { const result = this.memoryTool(run, args); e.store.saveSoon(); return result; },
       onSpawn: pid => { run.workerPid = pid; e.store.save(); }, onSession: id => { run.sessionId = id; e.store.save(); }, onEvent: (kind, message) => this.log(run, kind, message) }).finally(() => { this.browserEvidence.forget(run); return this.helpers.stop(run); });
-    finishSubagents(run);
+    finishSubagents(run); finishBackground(run);
     await this.removePlaceholders(run, signal);
     const usage = this.turnUsage(run, result, resumedFrom);
     Object.assign(turn, { finishedAt: new Date().toISOString(), durationMs: Math.max(0, Date.now() - Date.parse(turn.startedAt)), status: result.outcome, usage });

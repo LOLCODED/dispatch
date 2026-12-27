@@ -41,6 +41,8 @@ dispatch offers to park a chat with `ParkCard`; there is no Park button. A parke
 
 A command someone can run or read back uses `CommandShell` from `components/ui/command-shell`. A step that waits for a yes uses `ApprovalShell` from the same file: `ApprovalCard` fills it. Everything in a turn sits where it happened: `placeWork` puts steps, sub-chats and jobs between the messages by their time, and `work-marks.mjs` keeps those places for turns whose steps are not loaded. The agent's steps use `WorkLog`: plain words while it works, one line once it is done, the full shell when opened. Sub-chats (`SubChatSummary`) and commands the owner ran (`CommandRecord`) fold the same way. A failure is red only while nothing worked after it. New text, tables and commands arrive with a short motion; with reduced motion they are simply there (`useTyped`, `prefersReducedMotion`). It plays once, when the thing has just happened: `useFirstSight` keeps it from playing again on coming back.
 
+Background jobs (`components/run/Jobs.jsx`) show in three places from one list, `web/lib/jobs.mjs`: `JobStrip` is one line on the message box however many there are, `JobCard` stays where the jobs began, and the Running page has every device. Trouble comes first, then what ends next. A list shows four rows and then "Show N more". A finished job leaves the strip once it was on screen; a failure stays until someone deals with it.
+
 ## Motion (hard rule)
 
 - An animation that never ends moves 60 times a second: `steps(n)` with 60 steps for each second between two keyframes, such as `spin 1.1s steps(66) infinite`. Fewer looks jerky. No steps at all redraws a fast screen up to 360 times a second.

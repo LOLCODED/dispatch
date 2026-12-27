@@ -64,14 +64,14 @@ async function stopped(endpoints) {
 // What would be interrupted if these services stopped now.
 export async function activityOf(endpoints) {
   const activity = await Promise.all(endpoints.map(endpoint => quitRequest(endpoint, { check: true }))), sum = key => activity.reduce((total, item) => total + (item[key] ?? 0), 0);
-  return { running: sum('running'), chats: sum('chats'), working: activity.some(item => item.working) };
+  return { running: sum('running'), chats: sum('chats'), working: activity.some(item => item.working), jobs: activity.flatMap(item => item.jobs ?? []) };
 }
 
 // Every profile is asked before any is stopped, so "Keep running" never leaves half of them down.
 export async function quitServices(endpoints, confirm) {
   const live = endpoints.filter(({ pid }) => processAlive(pid));
-  const { running, working } = await activityOf(live), busy = running > 0 || working;
-  if (busy && !await confirm({ running, working })) return 'kept';
+  const { running, working, jobs } = await activityOf(live), busy = running > 0 || working;
+  if (busy && !await confirm({ running, working, jobs })) return 'kept';
   await Promise.all(live.map(endpoint => quitRequest(endpoint, { confirmed: busy })));
   return await stopped(live) ? 'stopped' : 'unconfirmed';
 }

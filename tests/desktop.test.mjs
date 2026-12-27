@@ -57,7 +57,7 @@ test('quitting asks about active work and ignores parked tasks and completed ter
   });
   engine.runs.push({ status: 'blocked' });
   engine.active.set('a', { controller: new AbortController(), promise: Promise.resolve() });
-  assert.deepEqual(await request(), { status: 409, body: { running: 0, working: true } });
+  assert.deepEqual(await request(), { status: 409, body: { running: 0, working: true, jobs: [] } });
   assert.equal(quit.mock.callCount(), 0);
   engine.active.clear();
   assert.equal((await request()).status, 200);

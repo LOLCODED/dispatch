@@ -42,12 +42,12 @@ test('native quit stops the service, releases the store and requires confirmatio
       assert.equal(start.status, 201);
       const warning = await quit(false);
       assert.equal(warning.status, 409);
-      assert.deepEqual(await warning.json(), { running: 1, working: false });
+      assert.deepEqual(await warning.json(), { running: 1, working: false, jobs: [] });
       assert.equal((await quit(false)).status, 409);
     }
     const check = await post('/api/desktop/quit', { check: true });
     assert.equal(check.status, 200);
-    assert.deepEqual(await check.json(), { running: withTerminal ? 1 : 0, working: false, chats: 0 });
+    assert.deepEqual(await check.json(), { running: withTerminal ? 1 : 0, working: false, chats: 0, jobs: [] });
     // A viewer can have an unfinished request while waiting for quit to return.
     const viewer = connect(port, '127.0.0.1');
     await once(viewer, 'connect');

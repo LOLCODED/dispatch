@@ -159,7 +159,7 @@ test('the app starts one service, asks before ending work and then stops it', { 
 test('keeping work running leaves every service up', async t => {
   const asked = [], bodies = [], service = createServer(async (request, response) => {
     bodies.push(JSON.parse(await new Response(request).text()));
-    response.end(JSON.stringify({ running: 2, working: true }));
+    response.end(JSON.stringify({ running: 2, working: true, jobs: ['Copy A', 'Copy B', 'Copy C', 'Copy D'] }));
   }).listen(0, '127.0.0.1');
   await once(service, 'listening');
   const stand = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
@@ -168,6 +168,7 @@ test('keeping work running leaves every service up', async t => {
   assert.equal(await quitServices([endpoint], activity => { asked.push(quitWarning(activity)); return false; }), 'kept');
   assert.deepEqual(bodies, [{ check: true }]);
   assert.match(asked[0], /end 2 live terminals and interrupt work in progress/);
+  assert.match(asked[0], /keeps going in the background: Copy A, Copy B, Copy C and 1 more\.$/);
 });
 
 test('icons are valid PNG files', () => {

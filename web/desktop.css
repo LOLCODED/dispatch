@@ -76,6 +76,7 @@
 .rail nav span,.jump a>* { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .rail small,.rail kbd { margin-left:auto; font-size:11px; }
 .rail small::before { content:""; display:inline-block; width:6px; height:6px; background:var(--success); border-radius:50%; margin-right:7px; vertical-align:2px; }
+.rail small[data-bad]::before { background:var(--danger); }
 .rail-space,.compose-space { flex:1; }
 .rail .profile-switch svg { flex-shrink:0; }
 .rail .profile-switch svg:last-child { margin-left:auto; }

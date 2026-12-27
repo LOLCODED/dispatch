@@ -12,6 +12,7 @@ export class DeviceDetails {
   connectionsCheckedAt = 0;
   checkedAt = 0;
   constructor(live, remotes) { this.live = live; this.remotes = remotes; }
+  jobs() { return this.live.jobs.recent(); }
 
   async refreshProviders() {
     const enabled = this.live.providers.enabledIds(), key = enabled.join();

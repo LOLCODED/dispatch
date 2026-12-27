@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { processAlive } from '../src/process-identity.mjs';
+import { Jobs } from '../src/jobs/jobs.mjs';
+import { lastLine, minutesLeft, progressIn, readable } from '../src/jobs/progress.mjs';
+import { JobRunner } from '../src/jobs/runner.mjs';
+import { jobTool } from '../src/jobs/tool.mjs';
+import { finishBackground, observeBackground } from '../src/jobs/turn-tasks.mjs';
+import { toolSet } from '../src/dispatch-tools.mjs';
+import { liveFixture, settle } from './live-double.mjs';
+
+async function setup(t, { access = 'full', allow = true } = {}) {
+  const fixture = await liveFixture(t), { live, engine, project } = fixture, asked = [];
+  live.jobs = new Jobs(live, { runner: new JobRunner(join(engine.dataDir, 'jobs'), { units: false }) });
+  live.runAccess = () => access;
+  live.sensitiveWrites.call = async (_, args) => { asked.push(args.input.command); return allow ? { behavior: 'allow' } : { behavior: 'deny', message: 'The operator said no.' }; };
+  live.jobs.connect();
+  t.after(async () => { for (const job of live.jobs.running) await live.jobs.act(job.id, 'stop').catch(() => {}); live.jobs.close(); });
+  const run = await settle(engine, await live.create({ projectId: project.id, input: 'Copy the drive', kind: 'change' }));
+  const start = (name, command, more = {}) => live.jobs.call(run, { action: 'start', name, command, cwd: engine.dataDir, ...more });
+  const until = async (id, ...states) => { for (let tries = 0; tries < 100; tries++) { await live.jobs.tick(); const job = live.jobs.items.find(item => item.id === id); if (states.includes(job.state)) return job; await delay(30); } assert.fail(`Never ${states}: ${JSON.stringify(live.jobs.list())}`); };
+  return { ...fixture, run, jobs: live.jobs, start, until, asked };
+}
+
+test('a job says how far it is, ends by itself, and keeps its log', async t => {
+  const { run, jobs, start, until } = await setup(t), { id } = await start('Copy everything', 'echo one; echo "@progress 2/4 photos"; echo two');
+  const job = await until(id, 'done');
+  assert.deepEqual([job.exitCode, job.progress], [0, { done: 2, total: 4, text: 'photos' }]);
+  assert.equal(jobs.log(id), 'one\ntwo');
+  assert.match((await jobs.call(run, { action: 'read', id })).log, /two/);
+  assert.equal(jobs.list()[0].command, undefined); assert.match(jobs.detail(id).command, /photos/);
+});
+
+test('a job that waits starts only when the first one worked, and trying again wakes what waited', async t => {
+  const { engine, jobs, start, until } = await setup(t), flag = join(engine.dataDir, 'ready');
+  const first = await start('Copy', `test -e "${flag}" || { echo "No space left"; exit 3; }`), second = await start('Check', 'echo fine', { after: first.id });
+  assert.equal((await until(first.id, 'failed')).problem, 'No space left');
+  assert.match((await until(second.id, 'skipped')).problem, /“Copy” did not finish/);
+  await start('Make room', `touch "${flag}"`).then(({ id }) => until(id, 'done'));
+  await jobs.act(first.id, 'retry');
+  await until(first.id, 'done'); await until(second.id, 'done');
+});
+
+test('stopping a job ends everything it started', async t => {
+  const { jobs, start, until } = await setup(t), { id } = await start('Wait', 'sleep 60 & echo $!; wait');
+  let child = 0; while (!child) { await delay(20); child = Number(jobs.log(id)); }
+  await jobs.act(id, 'stop');
+  assert.equal((await until(id, 'stopped')).state, 'stopped');
+  for (let tries = 0; processAlive(child) && tries < 100; tries++) await delay(20);
+  assert.equal(processAlive(child), false);
+  await assert.rejects(jobs.act(id, 'stop'), /already over/);
+});
+
+test('a job goes on without dispatch and is found again, and one that vanished is not called done', async t => {
+  const { live, engine, jobs, start } = await setup(t), { id } = await start('Long', 'sleep 0.4; echo end');
+  jobs.close();
+  await delay(700);
+  const again = new Jobs(live, { runner: new JobRunner(join(engine.dataDir, 'jobs'), { units: false }) });
+  await again.tick(); assert.equal(again.items.find(job => job.id === id).state, 'done');
+  engine.store.state.jobs.push({ id: 'gone', chat: 'x', name: 'Gone', state: 'running', startedAt: new Date(0).toISOString(), pid: 2 ** 22 + 5, pidStarted: '1' });
+  await again.tick(); assert.equal(again.items.at(-1).state, 'lost');
+});
+
+test('without full access the owner is asked, and a no starts nothing', async t => {
+  const yes = await setup(t, { access: 'ask' }); await yes.start('Say hello', 'echo hello'); assert.deepEqual(yes.asked, ['echo hello']);
+  const no = await setup(t, { access: 'auto', allow: false });
+  await assert.rejects(no.start('Say hello', 'echo hello'), /said no/); assert.equal(no.jobs.items.length, 0);
+});
+
+test('old jobs go with their logs, but never one that something waits for', async t => {
+  const { jobs, engine, start, until } = await setup(t), { id } = await start('First', 'true'); await until(id, 'done');
+  engine.store.state.jobs.push(...Array.from({ length: 200 }, (_, index) => ({ id: `old-${index}`, chat: 'x', name: 'Old', state: 'done' })));
+  await start('Next', 'true');
+  assert.equal(jobs.items.length, 200); assert.equal(existsSync(join(engine.dataDir, 'jobs', id)), false);
+});
+
+test('progress is read from what a command prints', () => {
+  assert.deepEqual(progressIn('a\n@progress 21/24\nb'), { done: 21, total: 24 });
+  assert.deepEqual(progressIn('x\r 10%\r 62% 4MB/s'), { done: 62, total: 100, percent: true });
+  assert.equal(progressIn('@progress 5/4'), null); assert.equal(progressIn('no idea'), null);
+  assert.deepEqual([lastLine('one\n@progress 1/2\n'), readable('a\n@progress 1/2\nb\n')], ['one', 'a\nb']);
+  assert.equal(minutesLeft({ progress: { done: 3, total: 4 }, startedAt: new Date(0).toISOString() }, 180_000), 1);
+});
+
+test('an agent’s own background command is seen and ends with its turn', () => {
+  const run = {}, see = (id, status) => observeBackground(run, { id, title: `Task ${id}`, status }, String);
+  see('a', 'running'); see('a', 'completed'); see('b', 'running'); see('c', 'failed'); finishBackground(run);
+  assert.deepEqual(run.background.map(task => [task.name, task.state]), [['Task a', 'completed'], ['Task b', 'stopped']]);
+});
+
+test('the job tool is offered only where it can be used', () => { assert.ok(toolSet({ job: true }).includes(jobTool)); assert.ok(!toolSet({}).includes(jobTool)); });
