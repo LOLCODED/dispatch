@@ -1,0 +1,12 @@
+.work-log.read-line .work-line>svg:first-child { color:inherit; }
+.read-line .work-line { font-weight:400; }
+.talk { display:flex; flex-direction:column; gap:14px; max-height:min(420px,50vh); overflow:auto; padding:14px 16px; font-size:var(--text-body); line-height:1.6; }
+.talk>* { flex:none; } .talk-answer { min-width:0; max-width:100%; }
+.talk-you { align-self:flex-end; max-width:82%; margin:0; padding:8px 12px; border-radius:var(--radius-box); background:var(--secondary); white-space:pre-wrap; overflow-wrap:anywhere; }
+.read-parts { margin:4px 0 8px; border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--card); }
+.read-parts>footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 16px; border-top:1px solid var(--border); } .read-parts>footer>small { color:var(--muted-foreground); }
+.answer-talk { border-bottom:1px solid var(--border); }
+.answer-talk>.answer-option { display:grid; grid-template-columns:auto minmax(0,1fr) auto; justify-content:stretch; height:auto; padding:11px 10px; border:0; border-radius:0; font-size:var(--text-body); font-weight:400; white-space:normal; } .answer-talk>.answer-option>svg { align-self:center; color:var(--muted-foreground); transition:rotate .3s cubic-bezier(.22,1,.36,1); }
+.answer-talk[data-open]>.answer-option>svg { rotate:90deg; } .answer-talk .provider-logo { flex:none; }
+.answer-talk[data-open] { background:color-mix(in srgb,var(--secondary) 45%,transparent); }
+.answer-talk footer { display:flex; justify-content:flex-end; padding:4px 12px 12px; } .answer-talk footer button { font-size:var(--text-body); }

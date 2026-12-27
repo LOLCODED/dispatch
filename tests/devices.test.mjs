@@ -448,3 +448,23 @@ test('only a device that manages the server makes something there or hears about
   const [player] = (await server.tell({ starter: {} })).projects; laptop.engine.store.state.madeThere = [{ id: player.id, origin, name: 'Guess', remote: null, problem: null }];
   await new Promise(resolve => setTimeout(resolve, 200)); assert.equal((await made())[0].name, 'Guess');
 });
+
+test('an agent hands work to the other device, and its answer comes back to the chat', slow, async t => {
+  const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop');
+  await laptop.join(['run']);
+  await laptop.until(async () => (await laptop.devices()).servers[0]?.online && (await laptop.devices()).servers[0].access.includes('run'), 'online');
+  const run = await laptop.live.create({ projectId: laptop.project.id, input: 'Build it on the Shed', kind: 'answer' }, { director: true });
+  await laptop.until(() => run.status === 'ready', 'the chat answered');
+  const { devices: [there] } = await laptop.live.handoffs.call(run, { action: 'places' });
+  assert.deepEqual([there.name, there.on, there.mayRunChats, there.system], ['Shed', true, true, process.platform]);
+  assert.ok(Array.isArray(there.tools));
+  await laptop.live.handoffs.call(run, { action: 'offer', title: 'Build it', prompt: 'Why is the player late?', where: 'device', device: 'Shed', reason: 'It has the tools.' });
+  const shown = async () => (await laptop.call('/api/workspace')).body.handoffs[0], { id } = await shown();
+  assert.equal((await server.runs()).length, 0);
+  assert.equal((await laptop.call(`/api/handoffs/${id}`, { action: 'send', where: 'device', origin, prompt: 'Why is the player late?' })).status, 200);
+  await laptop.until(async () => (await shown()).progress.status === 'done', 'the answer is back');
+  assert.equal((await shown()).progress.answer, 'server answered');
+  assert.deepEqual((await server.runs()).map(item => [item.id, item.input]), [[id, 'Why is the player late?']]);
+  const { body: { runId } } = await laptop.call(`/api/handoffs/${id}`, { action: 'return' });
+  await laptop.until(() => laptop.engine.runs.find(item => item.id === runId)?.status === 'ready', 'the chat carried on');
+});

@@ -12,10 +12,12 @@ import { guideTool } from './guides.mjs';
 import { agentTool } from './agent-helpers.mjs';
 import { commandTool } from './owner-commands.mjs';
 import { laterTool } from './parked.mjs';
+import { handoffTool } from './handoffs.mjs';
+import { chatsTool } from './chat-reader.mjs';
 import { jobTool } from './jobs/tool.mjs';
 export const questionTool = {
-  name: 'dispatch_question', kind: 'question', description: 'Ask the operator 1–3 questions when a requirement is unclear or the choice is theirs (a look, a go-ahead): never list that as work left. Offer 2–3 options with brief descriptions; dispatch adds Other. If it is visual, show it: files on the question or one picture per option. Waits for the answer.',
-  inputSchema: { type: 'object', properties: { questions: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'object', properties: { id: { type: 'string' }, header: { type: 'string' }, question: { type: 'string' }, show: { type: 'array', maxItems: 6, items: showItemSchema }, options: { type: 'array', maxItems: 4, items: { type: 'object', properties: { label: { type: 'string' }, description: { type: 'string' }, show: { type: 'string', description: 'Path of its picture or video.' } }, required: ['label'], additionalProperties: false } } }, required: ['question'], additionalProperties: false } } }, required: ['questions'], additionalProperties: false },
+  name: 'dispatch_question', kind: 'question', description: 'Ask the operator 1–3 questions when a requirement is unclear or the choice is theirs (a look, a go-ahead): never list that as work left. Offer 2–3 options; dispatch adds Other. If it is visual, show it: files on the question or one picture per option. Waits for the answer.',
+  inputSchema: { type: 'object', properties: { questions: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'object', properties: { id: { type: 'string' }, header: { type: 'string' }, question: { type: 'string' }, show: { type: 'array', maxItems: 6, items: showItemSchema }, options: { type: 'array', maxItems: 4, items: { type: 'object', properties: { label: { type: 'string' }, description: { type: 'string' }, show: { type: 'string', description: 'Path of its picture or video.' }, ref: { type: 'string' } }, required: ['label'], additionalProperties: false } } }, required: ['question'], additionalProperties: false } } }, required: ['questions'], additionalProperties: false },
 };
 
 export const memoryTool = {
@@ -86,11 +88,11 @@ export const browserReviewTool = {
   }, required: ['assessment', 'steps', 'screenshots'], additionalProperties: false },
 };
 
-export const dispatchTools = Object.fromEntries([questionTool, memoryTool, riskTool, worktreeTool, repositoryTool, permissionTool, browserReviewTool, ...browserTools, httpTool, sqlTool, serviceTool, ciTool, databaseTool, settingsTool, directorTool, widgetsTool, showTool, guideTool, agentTool, commandTool, laterTool, jobTool].map(tool => [tool.name, tool]));
+export const dispatchTools = Object.fromEntries([questionTool, memoryTool, riskTool, worktreeTool, repositoryTool, permissionTool, browserReviewTool, ...browserTools, httpTool, sqlTool, serviceTool, ciTool, databaseTool, settingsTool, directorTool, widgetsTool, showTool, guideTool, agentTool, commandTool, laterTool, jobTool, chatsTool, handoffTool].map(tool => [tool.name, tool]));
 export const bridgeTools = [questionTool, memoryTool];
 
-export function toolSet({ question = false, memory = false, browser = false, review = false, risk = false, repository = false, discovery = false, permission = false, http = false, sql = false, service = false, ci = false, database = false, settings = false, show = false, agents = false, command = false, later = false, job = false } = {}) {
-  return [...(question ? [questionTool] : []), ...(command ? [commandTool] : []), ...(later ? [laterTool] : []), ...(job ? [jobTool] : []), ...(agents ? [agentTool] : []), ...(show ? [showTool, guideTool] : []), ...(memory ? [memoryTool] : []), ...(browser ? browserTools : []), ...(browser && review ? [browserReviewTool] : []), ...(http ? [httpTool] : []), ...(sql ? [sqlTool] : []), ...(service ? [serviceTool] : []), ...(ci ? [ciTool] : []), ...(database ? [databaseTool] : []), ...(settings ? [settingsTool] : []), ...(risk ? [riskTool] : []), ...(discovery ? [worktreeTool] : []), ...(repository ? [repositoryTool] : []), ...(permission ? [permissionTool] : [])];
+export function toolSet({ question = false, memory = false, browser = false, review = false, risk = false, repository = false, discovery = false, permission = false, http = false, sql = false, service = false, ci = false, database = false, settings = false, show = false, agents = false, command = false, later = false, job = false, chats = false, handoff = false } = {}) {
+  return [...(question ? [questionTool] : []), ...(command ? [commandTool] : []), ...(later ? [laterTool] : []), ...(job ? [jobTool] : []), ...(chats ? [chatsTool] : []), ...(handoff ? [handoffTool] : []), ...(agents ? [agentTool] : []), ...(show ? [showTool, guideTool] : []), ...(memory ? [memoryTool] : []), ...(browser ? browserTools : []), ...(browser && review ? [browserReviewTool] : []), ...(http ? [httpTool] : []), ...(sql ? [sqlTool] : []), ...(service ? [serviceTool] : []), ...(ci ? [ciTool] : []), ...(database ? [databaseTool] : []), ...(settings ? [settingsTool] : []), ...(risk ? [riskTool] : []), ...(discovery ? [worktreeTool] : []), ...(repository ? [repositoryTool] : []), ...(permission ? [permissionTool] : [])];
 }
 export const toolNames = tools => tools.map(tool => tool.name);
 export const toolSchemaCharacters = tools => JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length;
@@ -103,6 +105,6 @@ export function bridgeQuestions(questions) {
     header: typeof question?.header === 'string' ? question.header.slice(0, 120) : undefined,
     question: question?.question,
     ...(Array.isArray(question?.show) && { show: question.show }),
-    options: Array.isArray(question?.options) ? question.options.filter(option => typeof option?.label === 'string').map(option => ({ label: option.label.slice(0, 200), description: typeof option.description === 'string' ? option.description.slice(0, 500) : '', ...(typeof option.show === 'string' && { show: option.show }) })) : [],
+    options: Array.isArray(question?.options) ? question.options.filter(option => typeof option?.label === 'string').map(option => ({ label: option.label.slice(0, 200), description: typeof option.description === 'string' ? option.description.slice(0, 500) : '', ...(typeof option.show === 'string' && { show: option.show }), ...(typeof option.ref === 'string' && { ref: option.ref }) })) : [],
   }));
 }

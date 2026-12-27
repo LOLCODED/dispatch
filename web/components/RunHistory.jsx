@@ -17,6 +17,8 @@ import { isShown, waitingIds } from '@/lib/shown.mjs';
 import { AuthorLogo } from '@/components/ProviderIcon';
 import { CommandRecord } from '@/components/run/CommandCard';
 import { finishedCommands } from '@/lib/command-outcome.mjs';
+import { ReadLine } from '@/components/run/ReadLine';
+import { HandoffLine } from '@/components/run/HandoffCard';
 import { JobCard } from '@/components/run/Jobs';
 import { jobCards, jobPlaces, turnTasks } from '@/lib/jobs.mjs';
 import { SubChatSummary } from '@/components/run/SubChats';
@@ -89,7 +91,7 @@ function AgentMessage({ agent, provider, text, saved, className = 'message assis
   const { prose, proofs, remaining, question } = readMessage(text);
   return <>
     {(prose || proofs.length > 0 || remaining.length > 0) && <article className={className}><span className="message-author"><AuthorLogo provider={provider}/>{agent}</span><AgentText saved={saved}>{text}</AgentText></article>}
-    {question && <article className="agent-question" aria-label="Agent question"><span className="question-eyebrow">{agent} needs your call</span><p>{parseBlockedQuestion(question).question}</p></article>}
+    {question && <article className="agent-question" aria-label="Agent question"><span className="question-eyebrow"><AuthorLogo provider={provider}/>{agent} needs your call</span><p>{parseBlockedQuestion(question).question}</p></article>}
   </>;
 }
 
@@ -105,11 +107,13 @@ function Timeline({ cycle, current, activity, direct, worklog, onSubChat, onOpen
   const { state } = useWorkspace(), live = activeStatuses.has(cycle.status), work = useTurnWork(cycle, { live, current, wanted: worklog });
   const shown = bundles(cycle).filter(bundle => (activity && !direct || bundle.type !== 'activity') && showsSomething(bundle));
   const agents = onSubChat ? cycle.subagents ?? [] : [], places = placeWork(shown, work.items), helpers = placeWork(shown, agents);
-  const jobs = placeWork(shown, jobPlaces([...(state.jobs ?? []).filter(job => job.runId === cycle.id), ...turnTasks(cycle)]));
+  const sent = placeWork(shown, (state.handoffs ?? []).filter(item => item.runId === cycle.id && item.state === 'sent')), reads = placeWork(shown, cycle.reads ?? []), jobs = placeWork(shown, jobPlaces([...(state.jobs ?? []).filter(job => job.runId === cycle.id), ...turnTasks(cycle)]));
   return <div className="timeline">{places.map(({ key, bundle, items }, index) => <Fragment key={key}>
     {bundle && <Bundle bundle={bundle} cycle={cycle} current={current} onOpenArtifact={onOpenArtifact} {...speaker}/>}
     <WorkLog run={cycle} work={work} items={items} live={live && (index === places.length - 1 || items.some(row => row.running))} onOpenArtifact={onOpenArtifact}/>
     {helpers[index].items.length > 0 && <SubChatSummary run={cycle} agents={helpers[index].items} onOpen={onSubChat}/>}
+    {reads[index].items.map(item => <ReadLine key={item.id} item={item}/>)}
+    {sent[index].items.map(item => <HandoffLine key={item.id} item={item} current={current}/>)}
     {jobCards(jobs[index].items).map(card => <JobCard key={card.id} card={card}/>)}
   </Fragment>)}</div>;
 }

@@ -1,7 +1,7 @@
+import { ProviderText } from '@/components/ProviderIcon';
 import { useEffect, useState } from 'react';
 import { Gauge } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { providerName } from '@/lib/providers.mjs';
 import { dismissUntil, nearLimitWindows, usageAlertKey } from '@/lib/usage-alert.mjs';
 import { api, Link, preference, savePreference, useWorkspace } from '@/lib/workspace';
 
@@ -30,7 +30,7 @@ function savedDismissal() {
   try { return JSON.parse(preference(dismissalKey, '{}')); } catch { return {}; }
 }
 
-const windowText = window => `${providerName(window.providerId)} ${window.label.toLowerCase()} limit is ${window.usedPercent}% used`;
+const WindowText = ({ window }) => <><ProviderText provider={window.providerId}/> {window.label.toLowerCase()} limit is {window.usedPercent}% used. </>;
 
 export function UsageAlert() {
   const { state } = useWorkspace();
@@ -46,7 +46,7 @@ export function UsageAlert() {
   const full = windows.some(window => window.usedPercent >= 100);
   return <aside className="home-alert" aria-label="Plan usage alert">
     <Gauge size={18} aria-hidden="true"/>
-    <div><strong>{full ? 'A plan limit is used up' : 'A plan limit is almost used up'}</strong><p>{windows.map(windowText).join('. ')}. New runs on that provider may stop until it resets.</p>
+    <div><strong>{full ? 'A plan limit is used up' : 'A plan limit is almost used up'}</strong><p>{windows.map(window => <WindowText key={window.providerId + window.label} window={window}/>)}New runs on that provider may stop until it resets.</p>
       <div className="home-alert-actions"><Button asChild variant="outline" size="sm"><Link href="/admin">Review usage</Link></Button><Button type="button" variant="ghost" size="sm" onClick={dismiss}>Remind me after reset</Button></div>
     </div>
   </aside>;

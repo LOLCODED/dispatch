@@ -1,3 +1,4 @@
+import { AccountText } from '@/components/devices/AccountText';
 import { useState } from 'react';
 import { Ellipsis, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AgentSetup, ConnectionSetup } from '@/components/devices/AgentSetup';
@@ -13,7 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Notice, Problem } from '@/components/ui/notice';
-import { connectionText, deviceMeaning, hostOf, lastSeen, openScreen, readyProviders, refresh, useDevices } from '@/lib/devices';
+import { connectionText, deviceMeaning, hostOf, lastSeen, openScreen, refresh, useDevices } from '@/lib/devices';
 import { forgetDevice } from '@/lib/shell.mjs';
 import { useAction } from '@/lib/use-action';
 import { api } from '@/lib/workspace';
@@ -40,7 +41,7 @@ function ConnectedDevice({ device }) {
         <DropdownMenuItem onSelect={() => remove(true)}><Trash2 aria-hidden="true"/>Disconnect</DropdownMenuItem></DropdownMenuContent></DropdownMenu></header>
     <dl className="device-facts">
       <dt>Runs your chats</dt><dd>{runsText(device)}</dd>
-      <dt>Signed in</dt><dd>{[readyProviders(device).join(', ') || 'No agent yet', device.account].filter(Boolean).join(' · ')}</dd>
+      <dt>Signed in</dt><dd><AccountText device={device} none="No agent yet"/></dd>
       {device.connections?.some(({ on }) => on) && <><dt>Connections</dt><dd>{device.connections.filter(({ on }) => on).map(connection => connection.state === 'ready' ? connection.name : `${connection.name} (${connectionText(device, connection).toLowerCase()})`).join(', ')}</dd></>}
       <dt>Profiles on it</dt><dd>{device.profiles.map(profile => `${profile.name}${profile.open ? ' (open here)' : ''}`).join(', ') || 'None shared with you'}</dd>
     </dl>

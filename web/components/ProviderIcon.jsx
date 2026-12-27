@@ -23,6 +23,9 @@ export function ProviderMark({ provider, size = 14 }) {
   return <span className="provider-mark" role="img" aria-label={name} title={name}><Icon size={size} aria-hidden="true"/></span>;
 }
 
+// A provider's name in running text, with its icon.
+export const ProviderText = ({ provider, name = providerName(provider) }) => <span className="provider-text"><AuthorLogo provider={provider}/>{name}</span>;
+
 export function AuthorLogo({ provider }) {
   const Icon = marks[provider];
   return Icon ? <Icon size={13} aria-hidden="true"/> : null;

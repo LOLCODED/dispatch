@@ -1,5 +1,6 @@
 import { InputError } from '../engine.mjs';
 import { connectionSwitches, describeConnections } from '../connectors/setup.mjs';
+import { installedTools } from './tools.mjs';
 import { providerCatalog } from '../providers.mjs';
 
 const checkEveryMs = 300_000, settlingMs = 20_000;
@@ -64,7 +65,7 @@ export class DeviceDetails {
     await Promise.all([this.refreshProviders(), this.refreshConnections()]);
     const { modelCatalog, projects } = this.live, remotes = await Promise.all(projects.map(project => this.remotes.of(project.repositoryPath)));
     return {
-      platform: process.platform, providers: this.providers, connections: this.connections,
+      platform: process.platform, tools: installedTools(), providers: this.providers, connections: this.connections,
       models: (modelCatalog?.models ?? []).slice(0, 200).map(modelFields), repositories: [...new Set(remotes.filter(Boolean))].slice(0, 500), deliveries: this.deliveries(remotes),
       defaults: { model: this.live.modelDefault, access: this.live.accessMode, afk: this.live.afk },
     };

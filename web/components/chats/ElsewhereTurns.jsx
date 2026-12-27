@@ -1,3 +1,4 @@
+import { AuthorLogo } from '@/components/ProviderIcon';
 import { SkeletonLines } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { FileDiff, GitBranch, GitPullRequest, TriangleAlert } from 'lucide-react';
@@ -45,7 +46,7 @@ function Turn({ turn, onDiff }) {
     <Speaker device={turn.deviceName} at={turn.createdAt}/>
     <div className="message operator"><p>{turn.request}</p></div>
     <TurnShown turn={turn}/>
-    <article className="message assistant-message"><span className="message-author" title={turn.model}>{turn.provider ? providerName(turn.provider) : 'Agent'}</span>
+    <article className="message assistant-message"><span className="message-author" title={turn.model}><AuthorLogo provider={turn.provider}/>{turn.provider ? providerName(turn.provider) : 'Agent'}</span>
       {turn.answer ? <AgentText>{turn.answer}</AgentText> : <p className="muted">Stopped without an answer.</p>}</article>
     <TurnFacts turn={turn} onDiff={onDiff}/>
   </section>;

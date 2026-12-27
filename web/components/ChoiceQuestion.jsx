@@ -1,4 +1,8 @@
-import { Maximize2 } from 'lucide-react';
+import { useState } from 'react';
+import { Check, ChevronRight, Maximize2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Fold } from '@/components/run/WorkLog';
+import { Talk, talkFacts, talkIcon } from '@/components/run/ReadLine';
 import { IconButton } from '@/components/IconButton';
 import { AgentText } from '@/components/AgentText';
 import { plainMessage } from '../../src/agent-message.mjs';
@@ -18,20 +22,31 @@ function chooseByKey(event, choices, onChange) {
   else onChange(choices[index].label);
 }
 
+// A conversation has to be read before it can be the answer, so the first press opens it and only the button in it chooses.
+function TalkOption({ option, letter, chosen, open, onOpen, onChoose }) {
+  const { preview } = option, Icon = talkIcon(preview);
+  return <div className="answer-talk" data-open={open || undefined}>
+    <Button type="button" variant="ghost" className="answer-option" aria-expanded={open} aria-pressed={chosen} onClick={onOpen}><kbd aria-hidden="true">{chosen ? <Check size={13}/> : letter}</kbd>
+      <span className="answer-text"><span><Icon size={15} aria-hidden="true"/>{option.text}</span><small>{[option.description, talkFacts(preview)].filter(Boolean).join(' · ')}</small></span><ChevronRight size={16} aria-hidden="true"/></Button>
+    <Fold open={open}><Talk parts={preview.parts}/><footer><Button type="button" size="sm" variant={chosen ? 'secondary' : 'default'} onClick={onChoose}>{chosen ? 'Chosen' : 'Choose this one'}</Button></footer></Fold>
+  </div>;
+}
+
 export function ChoiceQuestion({ question, options = [], value, other, onChange, onOtherChange, label = 'Other answer', markdown = false, details, picture = () => null, onEnlarge, children }) {
-  const { keybinds } = usePreferences();
+  const { keybinds } = usePreferences(), [reading, read] = useState(null);
   const choices = answerOptions(options), custom = value === '__other__';
   const send = event => {
     if (event.nativeEvent.isComposing || event.repeat) return;
     const submit = event.currentTarget.form?.querySelector('button[type="submit"]');
     if (submit && !submit.disabled) submitOnShortcut(event, keybinds.send);
   };
-  return <fieldset className="choice-question" onKeyDown={event => chooseByKey(event, choices, onChange)}>
+  return <fieldset className="choice-question" onKeyDown={event => chooseByKey(event, choices, label => choices.find(option => option.label === label)?.preview ? read(label) : onChange(label))}>
     <legend>{markdown ? <AgentText results={false}>{question}</AgentText> : plainMessage(question)}</legend>
     {details && <details className="question-details"><summary>Assessment details</summary><AgentText>{details}</AgentText></details>}
     {children}
     <div className="answer-options" data-pictures={choices.some(picture) || undefined} role="group" aria-label="Answer choices">
       {choices.map((option, index) => {
+        if (option.preview) return <TalkOption key={option.label} option={option} letter={optionKey(index)} chosen={value === option.label} open={reading === option.label} onOpen={() => read(reading === option.label ? null : option.label)} onChoose={() => onChange(option.label)}/>;
         const shown = picture(option);
         const choice = <button key={option.label} type="button" className="answer-option" aria-pressed={value === option.label} onClick={() => onChange(option.label)}>
           {shown}

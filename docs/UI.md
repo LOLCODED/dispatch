@@ -43,6 +43,8 @@ A command someone can run or read back uses `CommandShell` from `components/ui/c
 
 Background jobs (`components/run/Jobs.jsx`) show in three places from one list, `web/lib/jobs.mjs`: `JobStrip` is one line on the message box however many there are, `JobCard` stays where the jobs began, and the Running page has every device. Trouble comes first, then what ends next. A list shows four rows and then "Show N more". A finished job leaves the strip once it was on screen; a failure stays until someone deals with it.
 
+A choice that needs context opens on the first press and is only chosen by the button inside it, as `TalkOption` in `ChoiceQuestion` does for conversations. Wherever a provider or model is named, its icon stands beside it (`providerIcon`, `ProviderMark`).
+
 ## Motion (hard rule)
 
 - An animation that never ends moves 60 times a second: `steps(n)` with 60 steps for each second between two keyframes, such as `spin 1.1s steps(66) infinite`. Fewer looks jerky. No steps at all redraws a fast screen up to 360 times a second.

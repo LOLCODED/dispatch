@@ -1,6 +1,8 @@
 import { redact } from './redact.mjs';
 import { AgentHelpers } from './agent-helpers.mjs';
 import { Jobs } from './jobs/jobs.mjs';
+import { chatsBrief } from './chat-reader.mjs';
+import { handoffBrief } from './handoffs.mjs';
 import { jobBrief } from './jobs/tool.mjs';
 import { finishBackground, observeBackground } from './jobs/turn-tasks.mjs';
 import { delegationBrief, finishSubagents, observeSubagent } from './subagents.mjs';
@@ -1140,6 +1142,8 @@ export class LiveService {
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'command') ? commandBrief : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'later') ? laterBrief(this.parked.planFor(run)) : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'job') ? jobBrief : '') +
+        (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'chats') ? chatsBrief : '') +
+        (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'handoff') ? handoffBrief : '') +
         (canRequest ? ' If the objective requires editing code, call dispatch_worktrees with only the necessary saved Git paths, then end this turn.' : '') +
         (widgetRequest(run.input) ? widgetBrief : '') +
         (readOnly ? '' : this.delegation(run)) +

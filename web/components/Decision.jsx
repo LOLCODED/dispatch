@@ -1,3 +1,4 @@
+import { AuthorLogo } from '@/components/ProviderIcon';
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useImperativeHandle, useState } from 'react';
 import { ChevronLeft, ChevronRight, Gamepad2, Image as ImageIcon, Send } from 'lucide-react';
@@ -27,7 +28,7 @@ function OptionPicture({ runId, artifact }) {
   return <span className="answer-picture">{shownKind(artifact) === 'video' ? <video src={src} autoPlay muted loop playsInline/> : <img src={src} alt=""/>}</span>;
 }
 
-export function Decision({ runId, request, onAnswered, agent, screenshot = null, artifacts = [], appUrl = null, onOpenArtifact, answerRef, heading = true, send = body => api(`/api/runs/${runId}/respond`, body) }) {
+export function Decision({ runId, request, onAnswered, agent, provider, screenshot = null, artifacts = [], appUrl = null, onOpenArtifact, answerRef, heading = true, send = body => api(`/api/runs/${runId}/respond`, body) }) {
   const draftKey = `dispatch-question-${runId}-${request.id}`;
   const [draft] = useState(() => { try { return JSON.parse(preference(draftKey, '{}')); } catch { return {}; } });
   const [answers, setAnswers] = useState(draft.answers ?? {}), [other, setOther] = useState(draft.other ?? {}), [questionIndex, setQuestionIndex] = useState(Math.min(draft.questionIndex ?? 0, (request.questions?.length ?? 1) - 1)), [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -50,7 +51,7 @@ export function Decision({ runId, request, onAnswered, agent, screenshot = null,
   };
   return <section className="decision" aria-label={`Answer ${agent}`}>
     {heading && <div className="decision-head">
-      <p className="question-eyebrow">{agent} needs your call{request.questions.length > 1 && ` · ${questionIndex + 1} of ${request.questions.length}`}</p>
+      <p className="question-eyebrow"><AuthorLogo provider={provider}/>{agent} needs your call{request.questions.length > 1 && ` · ${questionIndex + 1} of ${request.questions.length}`}</p>
     </div>}
     {request.review && <div className="decision-review"><p><strong>Visual review</strong>{request.review.assessment}</p><p><strong>Try this</strong>{request.review.steps}</p></div>}
     {previewUrl && <div className="decision-preview-actions">

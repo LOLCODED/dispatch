@@ -1,3 +1,4 @@
+import { AccountText } from '@/components/devices/AccountText';
 import { Check, ChevronDown, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -39,12 +40,12 @@ export function DevicePicker({ value, onChange, disabled, working = false }) {
   const name = server?.name ?? 'This computer', where = server ? `Runs on ${name} · ${serverDetail(server)}` : 'Runs on this computer';
   return <DropdownMenu>
     <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm" className="device-picker" disabled={disabled || working} data-server={Boolean(server) || undefined} data-offline={server && !server.online || undefined} aria-label={`Runs on ${name}. Change device`} title={working ? `${where}. You can change it once this answer is done.` : where}>
-      <DeviceIcon device={server}/><span>{name}{server && <small>{server.online ? accountText(server) : 'Offline'}</small>}</span><ChevronDown aria-hidden="true"/>
+      <DeviceIcon device={server}/><span>{name}{server && <small>{server.online ? <AccountText device={server}/> : 'Offline'}</small>}</span><ChevronDown aria-hidden="true"/>
     </Button></DropdownMenuTrigger>
     <DropdownMenuContent align="start" className="device-menu">
       <DropdownMenuLabel>Device this chat runs on</DropdownMenuLabel>
       <Option name="This computer" detail="Stops when you turn this computer off" chosen={!server} onChoose={() => onChange('')}/>
-      {usable.map(item => <Option key={item.origin} device={item} name={item.name} detail={serverDetail(item)} chosen={item.origin === value} onChoose={() => onChange(item.origin)}/>)}
+      {usable.map(item => <Option key={item.origin} device={item} name={item.name} detail={item.online ? <AccountText device={item}/> : serverDetail(item)} chosen={item.origin === value} onChoose={() => onChange(item.origin)}/>)}
       <DropdownMenuSeparator/>
       <DropdownMenuItem className="device-option" onSelect={() => navigate('/setup/devices')}><Plus aria-hidden="true"/>Connect a device</DropdownMenuItem>
     </DropdownMenuContent>

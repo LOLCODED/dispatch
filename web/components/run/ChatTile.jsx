@@ -1,3 +1,4 @@
+import { AuthorLogo } from '@/components/ProviderIcon';
 import { DecisionSummary } from './DecisionSummary';
 import { useEffect, useRef, useState } from 'react';
 import { useTurnGlide } from '@/lib/turn-glide';
@@ -24,6 +25,7 @@ import { endChaser } from '@/lib/end-chaser';
 import { ApprovalCard } from '@/components/run/ApprovalCard';
 import { CommandCard } from '@/components/run/CommandCard';
 import { ParkCard, ParkedBar } from '@/components/run/ParkCard';
+import { HandoffCard } from '@/components/run/HandoffCard';
 import { JobStrip } from '@/components/run/Jobs';
 import { usePlanFor } from '@/lib/parked';
 import { prefersReducedMotion } from '@/lib/motion';
@@ -81,9 +83,11 @@ function useFollowScroll(summary, turn, writing) {
   return { ref, following, onScroll, followLatest };
 }
 
-function StreamingMessage({ agent, text }) {
+const providerOf = run => run.execution?.provider ?? run.provider;
+
+function StreamingMessage({ agent, provider, text }) {
   const shown = useSmoothText(text);
-  return <article className="message assistant-message streaming-message"><span className="message-author">{agent} · writing</span><AgentText streaming>{shown}</AgentText></article>;
+  return <article className="message assistant-message streaming-message"><span className="message-author"><AuthorLogo provider={provider}/>{agent} · writing</span><AgentText streaming>{shown}</AgentText></article>;
 }
 
 function questionRequest(run, question) {
@@ -104,7 +108,7 @@ export function PendingDecision({ run, request, question, onContinue, onUpdate, 
   const answered = next => { onUpdate(next); if (next.id !== run.id) onContinue ? onContinue(next.id) : navigate(`/runs/${next.id}`); };
   if (request?.command) return <CommandCard key={request.id} run={run} request={request} agent={agent}/>;
   if (request?.approval) return <ApprovalCard key={request.id} run={run} request={request} onUpdate={onUpdate}/>;
-  if (request) return <Decision key={request.id} runId={run.id} request={request} agent={agent} onAnswered={onUpdate} screenshot={run.artifacts?.find(artifact => artifact.id === request.screenshotId) ?? null} artifacts={run.artifacts ?? []} appUrl={request.source === 'risk' ? null : runningAppUrl(run)} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>;
+  if (request) return <Decision key={request.id} runId={run.id} request={request} agent={agent} provider={providerOf(run)} onAnswered={onUpdate} screenshot={run.artifacts?.find(artifact => artifact.id === request.screenshotId) ?? null} artifacts={run.artifacts ?? []} appUrl={request.source === 'risk' ? null : runningAppUrl(run)} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>;
   if (!asksQuestion(run, request, question)) return null;
   return <>
     {showQuestion && <div className="question-bar-text"><AgentText results={false}>{question.question}</AgentText></div>}
@@ -118,8 +122,9 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const showComposer = !run.supersededBy && !request && !asking && Boolean(!done || run.sessionId || draft.trim());
   const { state } = useWorkspace(), entry = useTaskEntry(run.id), landing = entry?.landing;
   const pausedHere = pausedByOwner(run, entry), paused = pausedHere || Boolean(state.desktop) && pausedByRestart(run);
+  const handoffs = (state.handoffs ?? []).filter(item => item.runId === run.id), offer = done && handoffs.find(item => item.state === 'offered');
   const plan = usePlanFor(run.id), parked = done && plan?.state === 'waiting';
-  const summary = Boolean(state.desktop && !plan && !paused && !decisionElsewhere && entry?.latest.id === run.id &&
+  const summary = Boolean(state.desktop && !plan && !handoffs.length && !paused && !decisionElsewhere && entry?.latest.id === run.id &&
     (request && !request.command && !request.approval || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
   const scroll = useFollowScroll(summary, run.id, Boolean(run.streamingMessage)), [opening, setOpened] = useState(null), opened = currentVersion(opening, [run, ...history], useGuideChanges());
@@ -134,9 +139,10 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
     <div className="conversation-area">
       <section inert={Boolean(opened)} ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
         {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request} onAnswer={answerPage} onOpenArtifact={onOpenArtifact}>{transcript}</DecisionSummary> : transcript}
-        {run.streamingMessage && <StreamingMessage agent={direct ? 'dispatch' : agent} text={run.streamingMessage}/>}
+        {run.streamingMessage && <StreamingMessage agent={direct ? 'dispatch' : agent} provider={direct ? null : providerOf(run)} text={run.streamingMessage}/>}
         {!decisionElsewhere && <PendingDecision onContinue={onContinue} run={run} request={request} question={question} onUpdate={onUpdate} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>}
         {done && plan && !parked && <ParkCard key={plan.id + plan.state} plan={plan}/>}
+        {offer && <HandoffCard key={offer.id} item={offer}/>}
         {done && <HandoffOutcome run={run}/>}
         {landing && <LandingTurn landing={landing}/>}
         <AnimatePresence initial={false}>{working && !request && <motion.div key="pulse" exit={{ opacity: 0, y: 24 }} transition={{ duration: 0.3 }}><AgentPulse agent={agent} activity={activity ? currentActivity(run, labels) : null}/></motion.div>}</AnimatePresence>

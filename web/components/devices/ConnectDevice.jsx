@@ -1,3 +1,4 @@
+import { AccountText } from '@/components/devices/AccountText';
 import { SkeletonRows } from '@/components/ui/skeleton';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, CircleUserRound } from 'lucide-react';
@@ -6,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Notice, Problem } from '@/components/ui/notice';
 import { DeviceIcon } from './DeviceIcon';
-import { accountText, hostOf, openProfile, readAddress, refresh, runLimits, useDevices } from '@/lib/devices';
+import { hostOf, openProfile, readAddress, refresh, runLimits, useDevices } from '@/lib/devices';
 import { useAction } from '@/lib/use-action';
 import { api } from '@/lib/workspace';
 
@@ -51,7 +52,7 @@ function Offer({ device, onOpen }) {
       {device.profiles.length ? <ul className="device-list">{device.profiles.map(profile => <li key={profile.id} className="device-row"><CircleUserRound aria-hidden="true"/><span><strong>{profile.name}</strong><small>{profile.detail}</small></span>
         <Button variant="outline" size="sm" onClick={() => onOpen(profile)}>Open</Button></li>)}</ul> : <p className="muted">It shares no profile with you.</p>}</section>
     <section aria-label="Running chats"><h3 className="device-subtitle">Running chats</h3>
-      <p className="device-inline"><DeviceIcon device={device}/>{device.runs === 'off' ? `${device.name} does not run chats for other devices.` : <span>You can now choose <strong>{device.name}</strong> beside the message box, in any profile. <small className="muted">{accountText(device)} · {runLimits[device.runs].toLowerCase()}</small></span>}</p></section>
+      <p className="device-inline"><DeviceIcon device={device}/>{device.runs === 'off' ? `${device.name} does not run chats for other devices.` : <span>You can now choose <strong>{device.name}</strong> beside the message box, in any profile. <small className="muted"><AccountText device={device}/> · {runLimits[device.runs].toLowerCase()}</small></span>}</p></section>
   </>;
 }
 

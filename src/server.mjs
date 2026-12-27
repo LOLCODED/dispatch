@@ -68,6 +68,8 @@ import { committedMember, deliverable } from './linked-repositories.mjs';
 import { changelog } from './changelog.mjs';
 import { parseSubject } from './conventional-commit.mjs';
 import { completeSetup, setupNeeded } from './onboarding.mjs';
+import { Handoffs } from './handoffs.mjs';
+import { ChatReader } from './chat-reader.mjs';
 import { Updates } from './updates.mjs';
 import { DeviceUpdates } from './updates/device-updates.mjs';
 import { UpdatesEverywhere } from './updates/everywhere.mjs';
@@ -208,6 +210,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const terminals = desktop && new Terminals(engine, desktop.resources);
   const sync = desktop && new SyncService({ engine, live, thisDevice, summaries: () => engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)), ...desktop.sync });
   const devices = desktop && connectDevices({ engine, live, sync, thisDevice, terminals, headless, resources: desktop.resources, options: { ...desktop.sync, updates: desktop.updates, quit: () => desktop.quit?.() } });
+  if (desktop) live.chatReader = new ChatReader({ live, terminals, sync, servers: devices.servers, device: thisDevice });
+  if (desktop) live.handoffs = new Handoffs({ live, terminals, sync, servers: devices.servers, device: thisDevice });
   const door = devices?.door;
   if (desktop) { live.ownerCommands.connect(terminals); live.parked.ready = true; live.jobs.connect(); }
   if (desktop) live.widgets.connect({ activity: () => director.recent(), checks: () => director.latest(), terminals: () => terminals.list(), devices: () => devicesOverview(devices) });
@@ -353,6 +357,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         const job = path.match(/^\/api\/jobs\/([a-f0-9-]{36})$/);
         if (job && req.method === 'GET') return json(res, 200, live.jobs.detail(job[1]));
         if (job && req.method === 'POST') return json(res, 200, await live.jobs.act(job[1], (await jsonBody(req, 1024)).action));
+        const handoff = req.method === 'POST' && path.match(/^\/api\/handoffs\/([a-f0-9-]{36})$/);
+        if (handoff) return json(res, 200, await live.handoffs.act(handoff[1], await jsonBody(req, 65536)));
         const parkedPlan = req.method === 'POST' && path.match(/^\/api\/parked\/([a-f0-9-]+)$/);
         if (parkedPlan) return json(res, 200, await live.parked.act(parkedPlan[1], await jsonBody(req, 4096)));
         const ownerCommand = req.method === 'POST' && path.match(/^\/api\/runs\/([a-f0-9-]+)\/command$/);
@@ -387,7 +393,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.method === 'POST' && path === '/api/queue/hold') return json(res, 200, engine.holdQueue((await jsonBody(req)).seconds));
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
       if (req.method === 'GET' && path === '/api/workspace') { await live.connectorPlugins.loadAll(); live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
-      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, jobs: live.jobs.list(), widgets: live.widgets.catalog(), shared: sync.overview(), devices: await devicesOverview(devices, { away: isAway(req, front) }), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list().filter(item => !item.command), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), parked:live.parked.list(), staged,
+      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, jobs: live.jobs.list(), handoffs: live.handoffs.list(), widgets: live.widgets.catalog(), shared: sync.overview(), devices: await devicesOverview(devices, { away: isAway(req, front) }), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list().filter(item => !item.command), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), parked:live.parked.list(), staged,
         ...(isAway(req, front) && { hosted: true }), ticketSources:ticketCatalog(live), chatActions:hasChatActions(live), modelDefault: live.modelDefault,
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),

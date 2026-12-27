@@ -14,6 +14,7 @@ import { openEventStream } from './event-stream.mjs';
 import { installerFor } from './provider-setup.mjs';
 import { providerName } from './providers.mjs';
 import { promptIn } from './terminal-prompt.mjs';
+import { terminalText } from './terminal-text.mjs';
 
 export { commandFor } from './terminal-profiles.mjs';
 
@@ -29,15 +30,6 @@ export function promptVisible(data) {
   try { return promptIn(JSON.parse(data).spans); } catch { return false; }
 }
 
-function lastText(frame) {
-  try {
-    const { tail, spans } = JSON.parse(frame), rows = [];
-    if (typeof tail === 'string') return tail;
-    for (const [row, , text] of spans) rows[row] = `${rows[row] ?? ''}${text}`;
-    return Array.from(rows, row => row?.trimEnd() ?? '').join('\n').trim();
-  } catch { return ''; }
-}
-
 function rememberSecret({ typed, frame }, input) {
   if (!typed) return;
   let hides = false;
@@ -51,6 +43,13 @@ function rememberSecret({ typed, frame }, input) {
 }
 
 const identifyEvery = 5000;
+
+// Both CLIs take their first message as the last argument.
+function promptArguments({ profile, prompt, model, plain }) {
+  if (!plain || !['claude', 'codex'].includes(profile) || typeof prompt !== 'string' || !prompt.trim() || prompt.length > 12_000) throw new InputError('Only a new session of Claude Code or Codex can start with a message.');
+  if (model !== undefined && !/^[\w.:@/[\]-]{1,200}$/.test(model)) throw new InputError('Unknown model.');
+  return [...(model ? ['--model', model] : []), '--', prompt];
+}
 
 export class Terminals {
   sessions = new Map();
@@ -69,11 +68,12 @@ export class Terminals {
       return { ...item.info, activity: terminalActivity(item) };
     });
   }
-  async start({ projectId, runId, profile, access, history, workspaceId, login = false }) {
+  async start({ projectId, runId, profile, access, history, workspaceId, login = false, prompt, model }) {
     if (login && (login !== true || access !== 'standard' || history || projectId || runId)) throw new InputError('Sign in from home with CLI defaults.');
     const command = await this.profiles.resolve(profile, { login, access, history: history === true });
     const sessionId = profile === 'claude' && !login && !history ? randomUUID() : undefined;
     if (sessionId) command.push('--session-id', sessionId);
+    if (prompt !== undefined) command.push(...promptArguments({ profile, prompt, model, plain: !login && !history }));
     if (this.engine.stopping) throw new InputError('Service is stopping.', 503);
     const scope = workspaceOf(this.engine.live, workspaceId);
     const run = runId && this.engine.get(runId);
@@ -113,7 +113,7 @@ export class Terminals {
     const info = this.#launch(cwd, ['/bin/sh', '-c', command], { ...details, profile: 'shell', access: 'standard', command: true });
     const item = this.get(info.id);
     item.typed = { line: '', lines: [] };
-    return { info, finished: new Promise(resolve => item.child.once('close', code => setImmediate(() => resolve({ code, text: lastText(item.frame), typed: item.typed.lines })))) };
+    return { info, finished: new Promise(resolve => item.child.once('close', code => setImmediate(() => resolve({ code, text: terminalText(item.frame), typed: item.typed.lines })))) };
   }
   interrupt(id, patienceMs) {
     const { child, info } = this.get(id);

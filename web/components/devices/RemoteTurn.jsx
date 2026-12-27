@@ -1,3 +1,4 @@
+import { AuthorLogo } from '@/components/ProviderIcon';
 import { useState } from 'react';
 import { Square } from 'lucide-react';
 import { Lightbox } from '@/components/run/Artifacts';
@@ -41,7 +42,7 @@ function Failed({ chat, run }) {
 function RemoteDecision({ chat, run, agent, onOpen }) {
   const { id, question, shown = [] } = chat.progress.run;
   if (chat.watch) return <Notice kind="decision" title={`${agent} needs your answer on ${chat.device}.`}>{question.questions[0].question}</Notice>;
-  return <Decision key={question.id} runId={id} request={question} artifacts={shown} screenshot={shown.find(item => item.id === question.screenshotId) ?? null} agent={agent} onAnswered={() => {}} onOpenArtifact={onOpen} send={body => run(() => act(chat, 'answer', body))}/>;
+  return <Decision key={question.id} runId={id} request={question} artifacts={shown} screenshot={shown.find(item => item.id === question.screenshotId) ?? null} agent={agent} provider={chat.progress.run.provider} onAnswered={() => {}} onOpenArtifact={onOpen} send={body => run(() => act(chat, 'answer', body))}/>;
 }
 
 function Running({ chat, run }) {
@@ -57,7 +58,7 @@ function Running({ chat, run }) {
 function Working({ chat, run, agent }) {
   const { run: turn } = chat.progress;
   return <>
-    {turn.writing && <article className="message assistant-message streaming-message"><span className="message-author">{agent} · writing</span><AgentText streaming>{turn.writing}</AgentText></article>}
+    {turn.writing && <article className="message assistant-message streaming-message"><span className="message-author"><AuthorLogo provider={turn.provider}/>{agent} · writing</span><AgentText streaming>{turn.writing}</AgentText></article>}
     <div className="remote-running"><AgentPulse agent={agent} activity={plainMessage(turn.activity) || turn.label}/>{!chat.watch && <IconButton label={`Stop on ${chat.device}`} icon={Square} size="icon-sm" onClick={() => run(() => act(chat, 'stop'))}/>}</div>
     {!chat.online && <Notice kind="note" title={`${chat.device} cannot be reached from here.`}>The chat keeps running there. This catches up when the connection is back.</Notice>}
   </>;
