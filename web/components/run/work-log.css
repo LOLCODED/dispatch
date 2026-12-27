@@ -1,13 +1,15 @@
 .work-log { margin:4px 0 16px; font-size:var(--text-body); }
 .work-log .work-line { justify-content:flex-start; gap:12px; width:calc(100% + 20px); min-height:40px; margin-left:-10px; padding:0 10px; font-weight:600; }
 .work-line>svg:first-child { color:var(--success); } .work-line>svg[data-failed] { color:var(--danger); }
+.work-line>svg[data-tone=bad] { color:var(--danger); } .work-line>svg[data-tone=quiet] { color:var(--muted-foreground); }
+.work-line>span:not(.command-spin) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .work-line>small { flex:none; color:var(--muted-foreground); font-weight:400; font-size:var(--text-small); }
 .work-line>svg:last-child { margin-left:auto; color:var(--muted-foreground); transition:transform .3s cubic-bezier(.22,1,.36,1); }
 .work-line[aria-expanded=true]>svg:last-child { transform:rotate(90deg); }
 .work-log time { flex:none; margin-left:auto; color:var(--muted-foreground); font:400 var(--text-small)/1.7 var(--mono); font-variant-numeric:tabular-nums; } .work-line time { margin-left:0; }
 .work-fold { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows .5s cubic-bezier(.22,1,.36,1), opacity .3s; }
 .work-fold[data-open] { grid-template-rows:1fr; opacity:1; }
 .work-fold>div { min-width:0; min-height:0; overflow:hidden; }
-.work-step { display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:0 12px; padding-bottom:12px; animation:work-arrive .5s cubic-bezier(.22,1,.36,1); }
+.work-step { display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:0 12px; padding-bottom:12px; } .work-step[data-new] { animation:work-arrive .5s cubic-bezier(.22,1,.36,1); }
 .work-step>svg { width:16px; height:16px; margin-top:3px; color:var(--success); } .work-step>svg[aria-label^=Not] { color:var(--muted-foreground); } .work-step[data-failed]>svg { color:var(--danger); }
 .work-step strong { display:block; overflow:hidden; text-overflow:ellipsis; font-weight:600; overflow-wrap:anywhere; }
 .work-step small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted-foreground); font-size:var(--text-small); }

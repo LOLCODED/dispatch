@@ -49,13 +49,13 @@ function SubChatRows({ run, agents = run.subagents ?? [], onOpen }) {
 }
 
 // Rows while they work, one line once they are done. One that went wrong stays in sight.
-export function SubChatSummary({ run, onOpen }) {
-  const agents = run.subagents ?? [], { live, text, troubles } = subChatSummary(agents), { folded } = useFolded(live), [open, setOpen] = useState(false), Icon = troubles.length ? X : Check;
-  if (agents.length < 2) return <SubChatRows run={run} onOpen={onOpen}/>;
+export function SubChatSummary({ run, agents, onOpen }) {
+  const { live, text, troubles } = subChatSummary(agents), { folded } = useFolded(live), [open, setOpen] = useState(false), Icon = troubles.length ? X : Check;
+  if (agents.length < 2) return <SubChatRows run={run} agents={agents} onOpen={onOpen}/>;
   return <section className="work-log" aria-label="Sub-chats">
     {folded && <Button variant="ghost" className="work-line" aria-expanded={open} title={open ? 'Hide the sub-chats' : 'Show the sub-chats'} onClick={() => setOpen(!open)}>
       <Icon className="drawn" aria-hidden="true" data-failed={troubles.length > 0 || undefined}/><span>{text}</span><ChevronRight aria-hidden="true"/></Button>}
-    <Fold open={!folded || open}><SubChatRows run={run} onOpen={onOpen}/></Fold>
+    <Fold open={!folded || open}><SubChatRows run={run} agents={agents} onOpen={onOpen}/></Fold>
     {folded && !open && <SubChatRows run={run} agents={troubles} onOpen={onOpen}/>}
   </section>;
 }

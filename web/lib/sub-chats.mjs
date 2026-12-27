@@ -1,5 +1,7 @@
+import { startsSubChat } from '../../src/work-marks.mjs';
+
 const work = new Set(['tool.call', 'browser.step', 'files']);
-export const startsSubChat = step => step.kind === 'tool.call' && ['Agent', 'Task'].includes(step.name);
+export { startsSubChat };
 
 // One helper's side of a run: what it was asked, and what it said and did in order.
 export function subChat(steps, id) {

@@ -7,9 +7,10 @@ import { CommandLine, CommandOutput } from '@/components/ui/command-shell';
 import { Problem } from '@/components/ui/notice';
 import { SkeletonRows } from '@/components/ui/skeleton';
 import { useRunSteps } from '@/lib/steps';
+import { useFirstSight } from '@/lib/first-sight';
 import { useTyped } from '@/lib/use-typed';
 import { browserCaption, ownSteps, stepArtifacts, stepTitle } from '@/lib/timeline.mjs';
-import { duration, openFailures, workSteps, workSummary } from '@/lib/work-steps.mjs';
+import { duration, failures, workSteps, workSummary } from '@/lib/work-steps.mjs';
 import './work-log.css';
 
 const recentRows = 6, historyRows = 40, foldAfterMs = 900;
@@ -42,16 +43,17 @@ function Mark({ row }) {
   return <Icon className="drawn" role="img" aria-label={label}/>;
 }
 
-function Typing({ command }) {
-  const { typed } = useTyped(command);
+function Typing({ command, first }) {
+  const { typed } = useTyped(command, first);
   return <div className="command-well work-command"><CommandLine command={command} typed={typed}/></div>;
 }
 
 const Took = ({ row }) => row.running ? <Clock since={row.at}/> : row.tookMs !== null && <time>{duration(row.tookMs)}</time>;
 
 function PlainStep({ row, kept }) {
-  return <Fold open={kept}><div className="work-step" data-failed={row.failed || undefined}>
-    <Mark row={row}/><div><strong>{row.title}</strong>{row.command && <Fold open={row.running}><Typing command={row.command}/></Fold>}{!row.running && row.command && row.last && <small>{row.last}</small>}</div><Took row={row}/>
+  const first = useFirstSight(row.id, row.at);
+  return <Fold open={kept}><div className="work-step" data-new={first || undefined} data-failed={row.failed || undefined}>
+    <Mark row={row}/><div><strong>{row.title}</strong>{row.command && <Fold open={row.running}><Typing command={row.command} first={first}/></Fold>}{!row.running && row.command && row.last && <small>{row.last}</small>}</div><Took row={row}/>
   </div></Fold>;
 }
 
@@ -73,29 +75,30 @@ export function useFolded(live) {
   return { folded, watched };
 }
 
-function useWork(run, live, wanted) {
-  const { steps, error } = useRunSteps(run.id, wanted ? run.stepCount ?? 0 : 0), own = useMemo(() => ownSteps(steps, run, 0), [steps, run.id]), rows = useMemo(() => workSteps(own, live), [own, live]);
-  return { rows, error, loading: wanted && !steps.length && !error, shot: live && own.findLast(step => step.kind === 'browser.step' && step.screenshotAfter) };
+// Everything the agent did in one turn. Older turns only know where their work was until someone opens it.
+export function useTurnWork(run, { live, current, wanted }) {
+  const [asked, ask] = useState(false), marks = run.stepSummary?.marks ?? [], load = wanted && (live || current || asked);
+  const { steps, error } = useRunSteps(run.id, load ? run.stepCount ?? 0 : 0), own = useMemo(() => ownSteps(steps, run, 0), [steps, run.id]), rows = useMemo(() => workSteps(own, live), [own, live]);
+  const shot = live && own.findLast(step => step.kind === 'browser.step' && step.screenshotAfter), loaded = steps.length > 0;
+  return { items: !wanted ? [] : loaded ? rows : marks, loaded, failures: useMemo(() => failures(rows), [rows]), error, shot, open: () => ask(true) };
 }
 
-function countOf(run) {
-  const { tools = 0, browser = 0 } = run.stepSummary ?? {}, helpers = run.subagents ?? [], offered = (run.interactions ?? []).filter(item => item.command).length;
-  return Math.max(0, tools - offered - helpers.reduce((sum, helper) => sum + 1 + helper.toolCount, 0)) + browser;
-}
+const stepsText = count => `${count} ${count === 1 ? 'step' : 'steps'}`;
 
-// Plain steps while it works, one line once it is done, and the whole shell behind that line. Something that never worked stays in sight.
-export function WorkLog({ run, live, current = false, onOpenArtifact }) {
-  const [open, setOpen] = useState(false), { folded, watched } = useFolded(live), count = countOf(run), { rows, error, loading, shot } = useWork(run, live, count > 0 && (open || live || current));
-  if (!count) return null;
-  const { failed, text } = workSummary(rows), troubles = new Set(openFailures(rows).slice(-3).map(row => row.id)), recent = watched ? rows.slice(-recentRows) : [], steps = rows.filter(row => recent.includes(row) || !live && troubles.has(row.id));
+// One stretch of work, where it happened: plain steps while it goes on, one line once it is done, the whole shell behind that line.
+export function WorkLog({ run, work, items, live = false, onOpenArtifact }) {
+  const [open, setOpen] = useState(false), { folded, watched } = useFolded(live), { loaded, error, shot } = work;
+  if (!items.length) return null;
+  const rows = loaded ? items : [], { failed, text } = workSummary(rows, work.failures), troubles = new Set(rows.filter(row => work.failures.open.has(row.id)).slice(-3).map(row => row.id));
+  const recent = watched ? rows.slice(-recentRows) : [], steps = rows.filter(row => recent.includes(row) || !live && troubles.has(row.id));
   const spentMs = rows.reduce((sum, row) => sum + (row.tookMs ?? 0), 0), Icon = failed ? X : Check;
   return <section className="work-log" aria-label="Work log">
-    <Button variant="ghost" className="work-line" aria-expanded={open} title={open ? 'Hide the commands' : 'Show every command and what it said'} onClick={() => setOpen(!open)}>
+    <Button variant="ghost" className="work-line" aria-expanded={open} title={open ? 'Hide the commands' : 'Show every command and what it said'} onClick={() => { work.open(); setOpen(!open); }}>
       {live ? <span className="command-spin" aria-hidden="true"/> : <Icon className="drawn" aria-hidden="true" data-failed={failed > 0 || undefined}/>}
-      <span>{live ? 'Working' : rows.length ? text : `${count} ${count === 1 ? 'step' : 'steps'}`}</span>{!live && spentMs > 0 && <time>{duration(spentMs)}</time>}<ChevronRight aria-hidden="true"/></Button>
+      <span>{live ? 'Working' : loaded ? text : stepsText(items.reduce((sum, mark) => sum + mark.count, 0))}</span>{!live && spentMs > 0 && <time>{duration(spentMs)}</time>}<ChevronRight aria-hidden="true"/></Button>
     {!open && <div className="work-steps">{steps.map(row => <PlainStep key={row.id} row={row} kept={!folded || troubles.has(row.id)}/>)}</div>}
-    {!open && shot && <Shot run={run} step={shot} onOpenArtifact={onOpenArtifact}/>}
-    {open && (loading ? <SkeletonRows label="Opening the commands" rows={3}/> : <Shell rows={rows} name={run.project?.name}/>)}
-    <Problem>{error}</Problem>
+    {!open && live && shot && <Shot run={run} step={shot} onOpenArtifact={onOpenArtifact}/>}
+    {open && (loaded ? <Shell rows={rows} name={run.project?.name}/> : !error && <SkeletonRows label="Opening the commands" rows={3}/>)}
+    {open && <Problem>{error}</Problem>}
   </section>;
 }

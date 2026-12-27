@@ -21,7 +21,7 @@ test('the conversation projects only provider-reported delegation and brief chil
   observe(start);
   observe({ parentId: 'child', id: 'file', name: 'Read', phase: 'started', input: { path: 'hidden' } });
   observe({ parentId: 'child', id: 'file', name: 'Read', phase: 'completed', output: 'hidden' });
-  assert.deepEqual(run.subagents, [{ id: 'child', title: 'Check layout', status: 'running', tool: 'Read', toolCount: 1 }]);
+  assert.deepEqual(run.subagents, [{ id: 'child', title: 'Check layout', at: run.subagents[0].at, status: 'running', tool: 'Read', toolCount: 1 }]);
   observe({ ...start, phase: 'completed', agentStatus: 'stopped', output: 'hidden' });
   assert.equal(run.subagents[0].status, 'stopped');
   observe({ ...start, agentStatus: 'running' });

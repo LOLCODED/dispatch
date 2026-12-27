@@ -39,7 +39,7 @@ dispatch offers to park a chat with `ParkCard`; there is no Park button. A parke
 
 ## Commands and the agent's work
 
-A command someone can run or read back uses `CommandShell` from `components/ui/command-shell`. A step that waits for a yes uses `ApprovalShell` from the same file: `ApprovalCard` fills it. The agent's steps use `WorkLog`: plain words while it works, one line once it is done, the full shell when opened. Sub-chats fold the same way (`SubChatSummary`). New text, tables and commands arrive with a short motion; with reduced motion they are simply there (`useTyped`, `prefersReducedMotion`).
+A command someone can run or read back uses `CommandShell` from `components/ui/command-shell`. A step that waits for a yes uses `ApprovalShell` from the same file: `ApprovalCard` fills it. Everything in a turn sits where it happened: `placeWork` puts steps, sub-chats and jobs between the messages by their time, and `work-marks.mjs` keeps those places for turns whose steps are not loaded. The agent's steps use `WorkLog`: plain words while it works, one line once it is done, the full shell when opened. Sub-chats (`SubChatSummary`) and commands the owner ran (`CommandRecord`) fold the same way. A failure is red only while nothing worked after it. New text, tables and commands arrive with a short motion; with reduced motion they are simply there (`useTyped`, `prefersReducedMotion`). It plays once, when the thing has just happened: `useFirstSight` keeps it from playing again on coming back.
 
 ## Motion (hard rule)
 

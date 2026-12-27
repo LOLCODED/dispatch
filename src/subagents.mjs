@@ -23,7 +23,7 @@ export function observeSubagent(run, event, redact) {
     if (agent && event.agentStatus === 'running') agent.status = 'running';
     if (agent || agents.length >= 64) return;
     const title = redact(event.input?.description || event.input?.subagent_type || 'Subagent').replace(/\s+/g, ' ').slice(0, 140);
-    agents.push({ id, title, status: 'running', toolCount: 0,
+    agents.push({ id, title, at: new Date().toISOString(), status: 'running', toolCount: 0,
       ...agentModel(run, event.input),
       ...(event.input?.run_in_background === true && { background: true }), ...(parent && { parentId: parent.id }) });
   } else if (agent && event.phase === 'status') {

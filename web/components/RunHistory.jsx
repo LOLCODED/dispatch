@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Activity, FileCode2, FlaskConical, Image, Terminal, Wrench } from 'lucide-react';
 import { Link } from '@/lib/workspace';
 import { EvidenceGroup } from '@/components/run/Artifacts';
@@ -9,7 +10,8 @@ import { heldReplies } from '@/lib/held-reply.mjs';
 import { activeStatuses } from '@/lib/board.mjs';
 import { AgentText } from '@/components/AgentText';
 import { useSavedTask } from '@/components/run/SavedForLater';
-import { WorkLog } from '@/components/run/WorkLog';
+import { WorkLog, useTurnWork } from '@/components/run/WorkLog';
+import { placeWork, showsSomething } from '@/lib/work-places.mjs';
 import { ShownList } from '@/components/run/Shown';
 import { isShown, waitingIds } from '@/lib/shown.mjs';
 import { AuthorLogo } from '@/components/ProviderIcon';
@@ -34,11 +36,12 @@ function entries(run) {
 function bundles(run) {
   const result = [];
   for (const entry of entries(run)) {
-    if (entry.type === 'event' && entry.kind === 'message') result.push({ type: 'message', entry });
-    else if (entry.type === 'command') result.push(entry);
-    else if (entry.type === 'shown') { if (result.at(-1)?.type === 'shown') result.at(-1).artifacts.push(entry.artifact); else result.push({ type: 'shown', artifacts: [entry.artifact] }); }
+    const place = { key: entry.id, at: entry.at };
+    if (entry.type === 'event' && entry.kind === 'message') result.push({ ...place, type: 'message', entry });
+    else if (entry.type === 'command') result.push({ ...place, ...entry });
+    else if (entry.type === 'shown') { if (result.at(-1)?.type === 'shown') result.at(-1).artifacts.push(entry.artifact); else result.push({ ...place, type: 'shown', artifacts: [entry.artifact] }); }
     else {
-      if (result.at(-1)?.type !== 'activity') result.push({ type: 'activity', entries: [] });
+      if (result.at(-1)?.type !== 'activity') result.push({ ...place, type: 'activity', entries: [] });
       result.at(-1).entries.push(entry);
     }
   }
@@ -88,7 +91,26 @@ function AgentMessage({ agent, provider, text, saved, className = 'message assis
   </>;
 }
 
-function Turn({ cycle, index, current, single, onOpenArtifact, activity, direct, device, worklog, onAnswer, onSubChat }) {
+function Bundle({ bundle, cycle, current, agent, provider, saved, onOpenArtifact, onAnswer }) {
+  if (bundle.type === 'shown') return <ShownList runId={cycle.id} artifacts={bundle.artifacts} onAnswer={current ? onAnswer : undefined} onOpen={onOpenArtifact}/>;
+  if (bundle.type === 'command') return <CommandRecord request={bundle.request} agent={agent === 'dispatch' ? agentName(cycle) : agent}/>;
+  if (bundle.type === 'message') return <AgentMessage agent={agent} provider={provider} text={bundle.entry.message} saved={saved}/>;
+  return <details className="activity-bundle"><summary>Activity · {bundle.entries.length} {bundle.entries.length === 1 ? 'update' : 'updates'}</summary><div>{bundle.entries.map(entry => <ActivityEntry key={entry.id} entry={entry} runId={cycle.id} onOpenArtifact={onOpenArtifact}/>)}</div></details>;
+}
+
+// What the agent said, showed and did, in the order it happened.
+function Timeline({ cycle, current, activity, direct, worklog, onSubChat, onOpenArtifact, ...speaker }) {
+  const live = activeStatuses.has(cycle.status), work = useTurnWork(cycle, { live, current, wanted: worklog });
+  const shown = bundles(cycle).filter(bundle => (activity && !direct || bundle.type !== 'activity') && showsSomething(bundle));
+  const agents = onSubChat ? cycle.subagents ?? [] : [], places = placeWork(shown, work.items), helpers = placeWork(shown, agents);
+  return <div className="timeline">{places.map(({ key, bundle, items }, index) => <Fragment key={key}>
+    {bundle && <Bundle bundle={bundle} cycle={cycle} current={current} onOpenArtifact={onOpenArtifact} {...speaker}/>}
+    <WorkLog run={cycle} work={work} items={items} live={live && (index === places.length - 1 || items.some(row => row.running))} onOpenArtifact={onOpenArtifact}/>
+    {helpers[index].items.length > 0 && <SubChatSummary run={cycle} agents={helpers[index].items} onOpen={onSubChat}/>}
+  </Fragment>)}</div>;
+}
+
+function Turn({ cycle, index, current, single, direct, device, onOpenArtifact, ...rest }) {
   const agent = direct ? 'dispatch' : agentName(cycle), provider = direct ? null : cycle.execution?.provider ?? cycle.provider;
   const attachments = cycle.artifacts.filter(isMessageAttachment), saved = useSavedTask(cycle);
   return <section className="history-turn" id={`turn-${cycle.id}`} aria-label={`Turn ${index + 1}`}>
@@ -98,11 +120,7 @@ function Turn({ cycle, index, current, single, onOpenArtifact, activity, direct,
       {direct && device ? null : direct ? <span className="sr-only">You</span> : <span className="message-author">You<time>{new Date(cycle.createdAt).toLocaleString()}</time></span>}
       <p>{cycle.input}</p>{attachments.length > 0 && <EvidenceGroup runId={cycle.id} artifacts={attachments} onOpen={onOpenArtifact}/>}</div>
     {direct && !current && <Link className="turn-link" href={`/chat/${cycle.id}?turn`} aria-label={`Open turn ${index + 1}`} title={new Date(cycle.createdAt).toLocaleString()}><Time at={cycle.createdAt}/></Link>}
-    <div className="timeline">{bundles(cycle).filter(bundle => activity && !direct || bundle.type !== 'activity').map((bundle, position) => bundle.type === 'shown' ? <ShownList key={bundle.artifacts[0].id} runId={cycle.id} artifacts={bundle.artifacts} onAnswer={current ? onAnswer : undefined} onOpen={onOpenArtifact}/> : bundle.type === 'command' ? <CommandRecord key={bundle.id} request={bundle.request} agent={agent === 'dispatch' ? agentName(cycle) : agent}/> : bundle.type === 'message'
-      ? <AgentMessage key={bundle.entry.id} agent={agent} provider={provider} text={bundle.entry.message} saved={saved}/>
-      : <details className="activity-bundle" key={position}><summary>Activity · {bundle.entries.length} {bundle.entries.length === 1 ? 'update' : 'updates'}</summary><div>{bundle.entries.map(entry => <ActivityEntry key={entry.id} entry={entry} runId={cycle.id} onOpenArtifact={onOpenArtifact}/>)}</div></details>)}</div>
-    {worklog && <WorkLog run={cycle} current={current} live={activeStatuses.has(cycle.status)} onOpenArtifact={onOpenArtifact}/>}
-    {onSubChat && <SubChatSummary run={cycle} onOpen={onSubChat}/>}
+    <Timeline cycle={cycle} current={current} direct={direct} agent={agent} provider={provider} saved={saved} onOpenArtifact={onOpenArtifact} {...rest}/>
     {cycle.summary && !activeStatuses.has(cycle.status) && !summaryShown(cycle) && <AgentMessage agent={agent} provider={provider} text={cycle.summary} saved={saved} className="result-summary"/>}
   </section>;
 }

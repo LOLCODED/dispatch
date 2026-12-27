@@ -548,7 +548,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         while (previous && !seen.has(previous)) {
           const run = engine.runs.find(item => item.id === previous);
           if (!run) break;
-          runs.push(viewRun(run)); seen.add(previous); previous = run.previousRunId;
+          await live.steps?.mark(run); runs.push(viewRun(run)); seen.add(previous); previous = run.previousRunId;
         }
         return json(res, 200, runs);
       }

@@ -10,3 +10,5 @@ export function commandOutcome({ state, worked, stopped }, status) {
 }
 
 export const finishedCommands = run => (run.interactions ?? []).filter(item => item.command && item.status !== 'pending' && commandOutcome(item.command, item.status));
+
+export const firstSentence = text => String(text ?? '').replace(/[`*]/g, '').replace(/\s+/g, ' ').trim().match(/^.+?[.!?](?=\s|$)|^.+/)?.[0].replace(/\.$/, '') ?? '';

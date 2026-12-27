@@ -1,4 +1,5 @@
 import { redact } from './redact.mjs';
+import { markWork } from './work-marks.mjs';
 import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
@@ -18,7 +19,7 @@ function bound(step) {
   if (Array.isArray(copy.paths)) copy.paths = copy.paths.slice(0, limits.paths);
   return copy;
 }
-const summarise = (summary = {}, step) => ({ total: (summary.total ?? 0) + 1, browser: (summary.browser ?? 0) + (step.kind === 'browser.step' ? 1 : 0), tools: (summary.tools ?? 0) + (step.kind === 'tool.call' ? 1 : 0), backend: (summary.backend ?? 0) + (step.kind === 'tool.result' && step.view ? 1 : 0), turns: (summary.turns ?? 0) + (step.kind === 'turn.start' ? 1 : 0), bytes: (summary.bytes ?? 0) + (step.bytes ?? 0) });
+const summarise = (summary = {}, step) => ({ total: (summary.total ?? 0) + 1, browser: (summary.browser ?? 0) + (step.kind === 'browser.step' ? 1 : 0), tools: (summary.tools ?? 0) + (step.kind === 'tool.call' ? 1 : 0), backend: (summary.backend ?? 0) + (step.kind === 'tool.result' && step.view ? 1 : 0), turns: (summary.turns ?? 0) + (step.kind === 'turn.start' ? 1 : 0), bytes: (summary.bytes ?? 0) + (step.bytes ?? 0), ...markWork(summary, step) });
 
 // Append-only per-run record of what happened, in order, with enough detail to replay it later.
 export class StepLog {
@@ -51,6 +52,14 @@ export class StepLog {
       try { steps.push(JSON.parse(line)); } catch { steps.push({ seq: total, kind: 'overflow', message: 'Unreadable step.' }); }
     }
     return { steps, next: steps.length === max && total > after + max ? after + max : null, total };
+  }
+  // Turns from before the marks were kept get them the first time their chat is opened.
+  async mark(run) {
+    if (!run.stepCount || run.stepSummary?.marks) return;
+    let marked = {};
+    for await (const line of this.lines(run.id)) try { marked = markWork(marked, JSON.parse(line)); } catch { /* An unreadable step has no place. */ }
+    run.stepSummary = { ...run.stepSummary, marks: [], ...marked };
+    this.store?.saveSoon();
   }
   lastKind(runId) {
     const path = this.path(runId);

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { duration, openFailures, workSteps, workSummary } from '../web/lib/work-steps.mjs';
-import { commandOutcome } from '../web/lib/command-outcome.mjs';
+import { duration, failures, workSteps, workSummary } from '../web/lib/work-steps.mjs';
+import { placeWork, showsSomething } from '../web/lib/work-places.mjs';
+import { markWork } from '../src/work-marks.mjs';
+import { commandOutcome, firstSentence } from '../web/lib/command-outcome.mjs';
 import { rehypeWords } from '../web/lib/rehype-words.mjs';
 import { promptIn } from '../src/terminal-prompt.mjs';
 
@@ -22,9 +24,26 @@ test('a command offered to the owner is left to its own card', () => {
 
 test('a failure stays in sight only until the same command works', () => {
   const failed = [call('1', 'Bash', { command: 'make' }), result('1', 'no', 1, true)];
-  assert.equal(openFailures(workSteps(failed)).length, 1);
+  assert.equal(failures(workSteps(failed)).open.size, 1);
   assert.deepEqual(workSummary(workSteps(failed)), { failed: 1, text: '0 of 1 worked' });
   assert.equal(workSummary(workSteps([...failed, call('2', 'Bash', { command: 'make' }, 2), result('2', 'ok', 3)])).text, '2 commands, all fine');
+});
+
+test('a failure the agent got past is told without alarm', () => {
+  const rows = workSteps([call('1', 'Bash', { command: 'python a.py' }), result('1', 'no', 1, true), call('2', 'Bash', { command: 'python b.py' }, 2), result('2', 'ok', 3)]);
+  assert.deepEqual(workSummary(rows), { failed: 0, text: '2 commands, 1 failed along the way' });
+});
+
+test('work is placed after what came before it, and an item without a time last', () => {
+  const said = (key, seconds, message = 'Hello') => ({ key, type: 'message', at: at(seconds), entry: { message } });
+  const places = placeWork([said('a', 2), said('b', 5)], [{ id: 1, at: at(1) }, { id: 2, at: at(2) }, { id: 3, at: at(4) }, { id: 4, at: at(9) }, { id: 5 }]);
+  assert.deepEqual(places.map(({ key, items }) => [key, items.map(item => item.id)]), [['start', [1]], ['a', [2, 3]], ['b', [4, 5]]]);
+  assert.equal(showsSomething(said('c', 1, '')), false);
+});
+
+test('marks count the work between messages and leave out sub-chats and offered commands', () => {
+  const steps = [call('1', 'Read', {}, 1), result('1', ''), call('2', 'Bash', {}, 2), { kind: 'message', text: 'Now', at: at(3) }, call('3', 'mcp__dispatch__dispatch_command', {}, 4), call('4', 'Agent', {}, 5), { ...call('5', 'Read', {}, 6), parentId: '4' }, call('6', 'Edit', {}, 7)];
+  assert.deepEqual(steps.reduce(markWork, undefined).marks, [{ at: at(1), count: 2 }, { at: at(7), count: 1 }]);
 });
 
 test('times stay short', () => { assert.deepEqual([400, 12_000, 65_000, 3_720_000].map(duration), ['0.4 s', '12 s', '1 min 5 s', '1 h 2 min']); });
@@ -33,6 +52,10 @@ test('a finished command says how it ended, and an unanswered one that it was cu
   const said = (command, status = 'answered') => commandOutcome(command, status)?.[1];
   assert.deepEqual([said({ worked: true }), said({ worked: false }), said({ stopped: true }), said({ state: 'self' }), said({ state: 'waiting' }, 'cancelled'), said({ state: 'running' }, 'cancelled')],
     ['Done', 'It did not work', 'You stopped it', 'You ran it yourself', undefined, 'Stopped with the agent']);
+});
+
+test('a finished command is named by the first sentence of its reason', () => {
+  assert.deepEqual(['This installs `smartctl`. It reads disks.', 'Restart 10.0.0.2 now', ''].map(firstSentence), ['This installs smartctl', 'Restart 10.0.0.2 now', '']);
 });
 
 test('only the end of text being written is split up', () => {

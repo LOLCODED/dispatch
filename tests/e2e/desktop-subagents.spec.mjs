@@ -176,3 +176,22 @@ test('Finished sub-chats are one line that opens, and one that failed stays in s
   await expect(rows).toHaveCount(1); await expect(rows).toContainText('Helper 2');
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('failed.png') });
 });
+
+test('Work sits between the messages where it happened, and an older turn loads its steps only when asked', { tag: '@ui' }, async ({ page, request }) => {
+  const time = second => new Date(Date.UTC(2026, 0, 2, 0, 0, second)).toISOString(), said = (id, second, message) => ({ id, at: time(second), kind: 'message', message });
+  const events = [said('m1', 2, 'I will look first.'), said('m2', 6, 'Found it.')], marks = [{ at: time(3), count: 1 }, { at: time(7), count: 1 }];
+  const made = (id, more) => ({ ...base, id, title: 'Find the bug', input: 'Find the bug', kind: 'answer', status: 'ready', finishedAt: time(9), createdAt: time(0), stepCount: 4, stepSummary: { total: 4, tools: 2, marks }, events, ...more });
+  const ran = [['1', 3, 'npm test', 'one failed'], ['2', 7, 'npm run fix', 'fixed']].flatMap(([callId, second, command, output], index) => [
+    { ...step(index * 2 + 1, { kind: 'tool.call', callId, name: 'Bash', input: { command } }), at: time(second) }, { ...step(index * 2 + 2, { kind: 'tool.result', callId, output, isError: index === 0 }), at: time(second + 1) }]);
+  await show(page, request, [made('abb', { previousRunId: 'abe' }), made('abe', { supersededBy: 'abb' })]);
+  let asked = 0;
+  for (const id of ['abb', 'abe']) await page.route(`/api/runs/${id}/steps*`, route => { if (id === 'abe') asked++; return route.fulfill({ json: { steps: ran, next: null, total: 4 } }); });
+  await page.goto('/chat/abb');
+  const older = page.locator('#turn-abe'), latest = page.locator('#turn-abb');
+  await expect(latest.locator('.timeline')).toHaveText(/look first.*1 command, 1 failed along the way.*Found it.*1 command, done/s);
+  await expect(older.locator('.timeline')).toHaveText(/look first.*1 step.*Found it.*1 step/s);
+  expect(asked).toBe(0);
+  await older.getByRole('button', { name: '1 step' }).last().click();
+  await expect(older.locator('.work-shell')).toContainText('npm run fix');
+  await expect(older.locator('.work-shell')).toHaveCount(1);
+});

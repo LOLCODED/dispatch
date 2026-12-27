@@ -1,6 +1,6 @@
 import { plainMessage } from '../../src/agent-message.mjs';
 import { terminal } from '../../src/catalog.mjs';
-import { startsSubChat } from './sub-chats.mjs';
+import { isWork, startsSubChat } from '../../src/work-marks.mjs';
 
 export const stepIcons = {'turn.start': 'play', 'turn.end': 'flag', message: 'message', 'tool.call': 'wrench', 'tool.result': 'wrench', 'browser.step': 'globe', files: 'files', 'check.start': 'flask', 'check.end': 'flask', 'check.accepted': 'flask', question: 'help', answer: 'reply', delivery: 'send', status: 'circle', 'dev-server': 'server', patch: 'diff', overflow: 'alert' };
 const hidden = new Set(['tool.result', 'check.start', 'agent.message']);
@@ -53,11 +53,10 @@ export function timelinePhases(steps, filter = {}) {
   return items;
 }
 export const phaseRows = items => items.flatMap(item => item.rows ?? []);
-const spoken = new Set(['message', 'question', 'answer']);
 // What the agent did, without the bookkeeping or the words already shown in the chat.
 export function workRows(steps) {
   const failed = new Set(steps.filter(step => step.kind === 'tool.result' && step.isError).map(step => step.callId));
-  return visibleSteps(steps).filter(step => !step.parentId && !startsSubChat(step) && !folded.has(step.kind) && !spoken.has(step.kind)).map(step => step.kind === 'tool.call' && failed.has(step.callId) ? { ...step, failed: true } : step);
+  return steps.filter(isWork).map(step => step.kind === 'tool.call' && failed.has(step.callId) ? { ...step, failed: true } : step);
 }
 export const playableSteps = steps => steps.filter(step => step.kind === 'browser.step' && step.screenshotAfter);
 export function neighbour(steps, current, delta) {

@@ -338,3 +338,19 @@ test('A plan that was moved again and again asks what still matters', { tag: '@u
   await card.getByRole('button', { name: 'Let it go' }).click();
   await expect.poll(() => sent).toEqual([{ action: 'drop' }]);
 });
+
+test('A command types itself out once, not again on coming back to the chat', { tag: '@ui' }, async ({ page, request }) => {
+  const state = await seeded(page, request, everyday()), turn = commandTurn('waiting');
+  turn.interactions[0].createdAt = new Date(Date.now() + 60_000).toISOString();
+  turn.interactions[0].command.text = `echo ${'a long command '.repeat(20)}`;
+  await openChat(page, request, state, turn);
+  const typing = page.locator('.command-shell[data-typing]'), card = page.getByRole('region', { name: 'Command for you to run' });
+  await expect(typing).toBeVisible();
+  await expect(typing).toHaveCount(0);
+  await page.evaluate(() => { window.replayed = 0; new MutationObserver(() => { if (document.querySelector('[data-typing]')) window.replayed++; }).observe(document.body, { subtree: true, childList: true, attributes: true }); });
+  await page.getByRole('link', { name: 'Library' }).click();
+  await expect(card).toHaveCount(0);
+  await page.goBack();
+  await expect(card).toBeVisible();
+  expect(await page.evaluate(() => window.replayed)).toBe(0);
+});

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Lock, Play, X } from 'lucide-react';
+import { Check, ChevronRight, Lock, Play, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CommandOutput, CommandShell } from '@/components/ui/command-shell';
 import { Problem } from '@/components/ui/notice';
@@ -7,11 +7,13 @@ import { Screen } from '@/components/TerminalScreen';
 import { AgentText } from '@/components/AgentText';
 import { api } from '@/lib/workspace';
 import { useAction } from '@/lib/use-action';
+import { useFirstSight } from '@/lib/first-sight';
 import { useTyped } from '@/lib/use-typed';
-import { commandOutcome } from '@/lib/command-outcome.mjs';
+import { commandOutcome, firstSentence } from '@/lib/command-outcome.mjs';
+import './work-log.css';
 import { promptIn } from '../../../src/terminal-prompt.mjs';
 
-const lineHeight = 19, rowLimits = { least: 3, most: 18, more: 4 }, freshMs = 5000;
+const lineHeight = 19, rowLimits = { least: 3, most: 18, more: 4 };
 const Reason = ({ children }) => <AgentText results={false}>{children}</AgentText>;
 
 function Password({ terminalId, onProblem }) {
@@ -54,7 +56,7 @@ const Review = ({ command, busy, onSend, agent }) => <CommandShell aria-label="C
   <CommandOutput>{command.output}</CommandOutput></CommandShell>;
 
 export function CommandCard({ run, request, agent }) {
-  const { command } = request, { busy, error, perform } = useAction(), [fresh] = useState(() => Date.now() - Date.parse(request.createdAt) < freshMs);
+  const { command } = request, { busy, error, perform } = useAction(), fresh = useFirstSight(request.id, request.createdAt);
   const act = (action, more) => perform(() => api(`/api/runs/${run.id}/command`, { requestId: request.id, action, ...more }));
   const say = answer => perform(() => api(`/api/runs/${run.id}/respond`, { requestId: request.id, answers: { command: answer } }));
   return <div className="command-turn">
@@ -66,10 +68,15 @@ export function CommandCard({ run, request, agent }) {
   </div>;
 }
 
+// One that went wrong stays open. The rest fold to a line that says what ran and how it went.
 export function CommandRecord({ request, agent }) {
-  const { command } = request, [tone, label] = commandOutcome(command, request.status), Mark = tone === 'good' ? Check : X;
-  return <div className="command-turn"><Reason>{command.reason}</Reason>
-    <CommandShell aria-label={`Command · ${label}`} command={command.text} place={command.place} footer={<><Mark className="drawn" aria-hidden="true" color={{ good: 'var(--success)', bad: 'var(--danger)' }[tone] ?? 'var(--muted-foreground)'}/><strong>{label}</strong>{request.status === 'answered' && <small>{agent} was told{command.withheld ? ', without the output' : ''}</small>}</>}>
-      {command.output && <CommandOutput data-failed={tone === 'bad' || undefined}>{command.output}</CommandOutput>}
-    </CommandShell></div>;
+  const { command } = request, [tone, label] = commandOutcome(command, request.status), [open, setOpen] = useState(tone === 'bad'), Mark = tone === 'good' ? Check : X;
+  return <section className="command-turn work-log" aria-label={`Command · ${label}`}>
+    <Button variant="ghost" className="work-line" aria-expanded={open} title={open ? 'Hide this command' : 'Show this command and what it said'} onClick={() => setOpen(!open)}>
+      <Mark className="drawn" aria-hidden="true" data-tone={tone}/><span>{firstSentence(command.reason) || command.text}</span><small>{label}</small><ChevronRight aria-hidden="true"/></Button>
+    {open && <><Reason>{command.reason}</Reason>
+      <CommandShell aria-label="What ran" command={command.text} place={command.place} footer={request.status === 'answered' && <small>{agent} was told{command.withheld ? ', without the output' : ''}</small>}>
+        {command.output && <CommandOutput data-failed={tone === 'bad' || undefined}>{command.output}</CommandOutput>}
+      </CommandShell></>}
+  </section>;
 }
