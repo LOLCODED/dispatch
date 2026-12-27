@@ -34,7 +34,7 @@
     "web/pages/Home.jsx": 12,
     "web/pages/Integrations.jsx": 1,
     "web/pages/Sessions.jsx": 3,
-    "web/pages/Workflows.jsx": 6
+    "web/pages/Workflows.jsx": 1
   },
   "own-dialog": {
     "web/components/ChangelogDialog.jsx": 1,
@@ -43,8 +43,7 @@
     "web/components/SessionLauncher.jsx": 1,
     "web/components/SessionLayout.jsx": 1,
     "web/components/WorkflowEditor.jsx": 1,
-    "web/components/work/AttachmentDialog.jsx": 1,
-    "web/pages/Workflows.jsx": 1
+    "web/components/work/AttachmentDialog.jsx": 1
   },
   "own-alert": {
     "web/components/SessionLauncher.jsx": 1,
@@ -59,8 +58,7 @@
     "web/components/work/FolderBar.jsx": 1,
     "web/pages/Home.jsx": 1,
     "web/pages/Projects.jsx": 1,
-    "web/pages/Run.jsx": 2,
-    "web/pages/Workflows.jsx": 1
+    "web/pages/Run.jsx": 2
   },
   "fixed-colour": {
     "web/desktop.css": 10,

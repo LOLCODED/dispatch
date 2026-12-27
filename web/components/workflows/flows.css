@@ -1,0 +1,28 @@
+.flow-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px; } .flow-filters>.list-search { flex:1 1 200px; margin-left:auto; max-width:300px; }
+.flow-filters button[data-bad] { color:var(--danger); }
+.flow-section { min-width:0; } .flow-section>header { display:flex; align-items:center; gap:10px; min-height:40px; border-bottom:1px solid var(--border); color:var(--muted-foreground); }
+.workflows .flow-section>header>h2 { margin:0; font-size:var(--text-body); font-weight:600; color:inherit; } .flow-section>header>small { font-size:var(--text-small); font-variant-numeric:tabular-nums; }
+.workflows .flow-section[data-section=needs]>header>h2 { color:var(--danger); } .flow-section>header>.repeat-tools { display:flex; align-items:center; gap:4px; margin-left:auto; }
+.flows { display:grid; margin:0; padding:0; list-style:none; font-size:var(--text-body); } .flows>li { min-width:0; padding-block:8px; } .flows>li+li { border-top:1px solid var(--border); }
+.flows>.job>div:first-child, .flow-head { display:flex; align-items:center; gap:12px; min-height:48px; min-width:0; }
+.flow-name { flex:1; min-width:0; } .flow-name>strong { display:block; overflow:hidden; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+.job-name>.flow-where, .flow-where { display:flex; flex-wrap:wrap; gap:2px 12px; min-width:0; margin-top:2px; color:var(--muted-foreground); font-size:var(--text-small); }
+.flow-where>* { display:inline-flex; align-items:center; gap:5px; min-width:0; } .flow-where svg { flex:none; width:13px; height:13px; } .flow-where>a:hover { text-decoration:underline; text-underline-offset:3px; }
+.flow-amount { flex:none; width:190px; text-align:right; } .flow-amount>small { color:var(--muted-foreground); font-size:var(--text-small); font-variant-numeric:tabular-nums; } .flow-amount>.job-bar { display:block; margin:6px 0 0; }
+.flow-head>button>svg { transition:rotate .3s cubic-bezier(.22,1,.36,1); } .flow-head>button[aria-expanded=true]>svg { rotate:180deg; }
+.flow[data-bad] .flow-head>.job-mark, .flow-steps>.job[data-asks] .job-mark { color:var(--danger); }
+.flow-steps { gap:6px; margin-left:26px; padding-block:6px 4px; } .flow-steps>.job { position:relative; }
+.flow-steps>.job+.job::before { position:absolute; top:-12px; left:8px; width:1px; height:16px; background:var(--border); content:''; }
+.flow-steps .job-name small { display:flex; flex-wrap:wrap; align-items:center; gap:0 5px; }
+.flow-plan { display:flex; align-items:center; gap:12px; min-height:48px; } .flow-plan:hover strong { text-decoration:underline; text-underline-offset:3px; }
+.flow-plan>svg { flex:none; width:16px; height:16px; color:var(--muted-foreground); } .flow-plan[data-asks]>svg { color:var(--attention); }
+.flow-plan>span { flex:1; min-width:0; overflow-wrap:anywhere; } .flow-plan strong { font-weight:600; } .flow-plan small { display:block; margin-top:2px; color:var(--muted-foreground); font-size:var(--text-small); }
+.flow-plan>.flow-when { flex:0 1 auto; max-width:45%; color:var(--muted-foreground); text-align:right; } .flow-plan .flow-where { display:flex; justify-content:flex-end; }
+.flow-steps .job>div>a { color:var(--muted-foreground); font-size:var(--text-small); }
+.flows .workflow-row { padding:4px 0; border-top:0; } .workflows .flows .workflow-row .workflow-description { height:auto; font-size:var(--text-body); white-space:normal; } .workflows .flows .workflow-row .workflow-description:hover { background:transparent; }
+.workflows .flows .workflow-result { margin:0 0 6px 33px; } .workflows .workflow-start button { height:auto; justify-content:flex-start; white-space:normal; }
+@media(max-width:640px) {
+  .workflows .flows .job-amount { padding-left:28px; } .workflows .flows .workflow-result { margin-left:0; } .flow-steps .job[data-state=waiting] .job-amount { display:none; }
+  .flow-head { flex-wrap:wrap; column-gap:10px; } .flow-name { flex:1 1 0; } .flow-amount { display:flex; order:1; align-items:center; gap:12px; width:100%; padding-left:26px; text-align:left; } .flow-amount>small { flex:none; } .flow-amount>.job-bar { flex:1; margin:0; }
+  .flow-steps { margin-left:12px; } .flow-filters>.list-search { order:-1; flex-basis:100%; max-width:none; margin-left:0; } .flow-section>header { flex-wrap:wrap; } .flow-plan>.flow-when { max-width:40%; }
+}

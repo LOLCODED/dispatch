@@ -317,7 +317,7 @@ test('A parked chat stays in the list and open, and can be changed or started', 
   await page.getByRole('button', { name: 'Just remind me' }).click();
   await expect.poll(() => sent[0]?.action).toBe('remind');
   await page.getByRole('link', { name: 'Workflows', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Once' }).getByRole('link')).toContainText('Does 2 steps without you');
+  await expect(page.getByRole('region', { name: 'Next' }).getByRole('link')).toContainText('Set up the mirror and 1 more');
   await page.screenshot({ path: testInfo.outputPath('workflows.png') });
 });
 
@@ -344,7 +344,7 @@ test('A chat parked on background work says what it waits for', { tag: '@ui' }, 
   await expect(list(page).getByRole('img', { name: 'Parked until its background work is done' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('bar.png'), animations: 'disabled' });
   await page.getByRole('link', { name: 'Workflows', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Once' }).getByRole('link')).toContainText('When “Copy the drive” is done');
+  await expect(page.getByRole('region', { name: 'Now', exact: true })).toContainText('does this in the chat when “Copy the drive” is done');
 });
 
 test('A plan that did not run asks what to do, also on a phone', { tag: '@ui' }, async ({ page, request }, testInfo) => {

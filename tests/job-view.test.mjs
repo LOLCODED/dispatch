@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { amountText, inStrip, jobCards, jobPlaces, leftText, orderJobs, shownJobs, stripLine, turnTasks } from '../web/lib/jobs.mjs';
+import { amountText, inStrip, jobCards, jobPlaces, leftText, orderJobs, stripLine, turnTasks } from '../web/lib/jobs.mjs';
 
 const job = (name, fields) => ({ id: name, name, at: '1', state: 'running', ...fields });
 
@@ -24,12 +24,6 @@ test('jobs of one purpose share a card, and so do those that began together', ()
   assert.deepEqual(places.map(place => [place.at, place.jobs.length]), [['1', 2], ['1', 1], ['1', 1]]);
   assert.deepEqual(jobCards(places).map(card => [card.title, card.jobs.length]), [['Copy', 2], ['2 background jobs', 2]]);
   assert.equal(jobCards(jobPlaces([job('B')]))[0].title, 'B');
-});
-
-test('a list shows what still matters, and a search looks at all of it', () => {
-  const jobs = [job('A', { device: 'Shed' }), job('B', { state: 'done', finishedAt: new Date().toISOString() }), job('C', { state: 'failed', seen: true })];
-  assert.deepEqual(shownJobs(jobs).map(item => item.name), ['A']); assert.deepEqual(shownJobs(jobs, { filter: 'finished' }).map(item => item.name), ['B']);
-  assert.deepEqual(shownJobs(jobs, { query: 'c' }).map(item => item.name), ['C']); assert.deepEqual(shownJobs(jobs, { query: 'shed' }).map(item => item.name), ['A']);
 });
 
 test('amounts and times are plain', () => {

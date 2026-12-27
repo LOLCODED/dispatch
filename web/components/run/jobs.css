@@ -20,7 +20,4 @@
 .job-bar { height:4px; margin-bottom:8px; overflow:hidden; border-radius:var(--radius-round); background:var(--border); } .job-bar>i { display:block; height:100%; background:var(--active); transition:width .5s; }
 .job-segments { display:flex; gap:3px; margin-bottom:8px; } .job-segments>i { flex:1; height:5px; border-radius:var(--radius-round); background:var(--border); }
 .job-segments>i[data-tone=done] { background:var(--success); } .job-segments>i[data-tone=bad] { background:var(--danger); } .job-segments>i[data-tone=running] { background:var(--active); }
-.running-page { display:block; } .running-page>h1 { margin-bottom:14px; }
-.running-filters { display:flex; flex-wrap:wrap; gap:8px; margin-block:12px 24px; } .running-filters button { font-size:var(--text-body); }
-.running-device { margin-bottom:24px; } .running-device>h2 { display:flex; align-items:center; gap:10px; margin-bottom:6px; font-size:var(--text-body); font-weight:600; color:var(--muted-foreground); } .running-device>h2>span { flex:1; }
 @media(max-width:640px) { .job>div:first-child { flex-wrap:wrap; column-gap:8px; padding-block:4px; } .job-name { flex:1 1 0; } .job-amount { order:1; flex-basis:100%; padding-left:24px; } .job-amount:empty { display:none; } .job-log { margin-left:0; } }

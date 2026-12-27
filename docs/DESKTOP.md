@@ -184,7 +184,7 @@ A future option for process continuity is to let the existing terminal helper ow
 
 ## Workflows
 
-**Once** lists parked chats: work or reminders that wait for one set time, or for background work to end. Open one to change it. Pausing all workflows also holds parked work; a plan held past its time asks what to do.
+All work that goes on by itself is here, made by you or by an agent, once or again and again. **Needs you** has what failed or asks something, **Now** what goes on, on every connected device, **Next** what waits for a set time, and **Repeats** what runs on a schedule. A background job, the job after it and the plan that waits for both are one workflow with steps. **Done** has the last day’s finished background jobs. Parked chats of another device show on that device only. Pausing all workflows also holds parked work; a plan held past its time asks what to do.
 
 The previous source switches made it hard to tell how to create a workflow. Choose **+ New workflow**, pick a starter from an empty list, or start a fresh Home request with “Create a workflow to…” or `/workflow`. Both routes open the same editor. Home suggests a type and timing locally. Review the structured behavior before saving. Only read-only investigations send custom instructions to a provider.
 

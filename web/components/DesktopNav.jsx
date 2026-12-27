@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { Button } from '@/components/ui/button';
 import { useDevices } from '@/lib/devices';
-import { Library, MessageSquare, Plus, SquareTerminal, Workflow, Search, Settings, PanelLeft, PanelLeftOpen, Puzzle, X, CircleUserRound, Server, Undo2, ChevronsUpDown, LogOut, Activity } from 'lucide-react';
+import { Library, MessageSquare, Plus, SquareTerminal, Workflow, Search, Settings, PanelLeft, PanelLeftOpen, Puzzle, X, CircleUserRound, Server, Undo2, ChevronsUpDown, LogOut } from 'lucide-react';
 import { needsAttention, workflowKey } from '../../src/workflow-definition.mjs';
 import { Logo } from './Logo';
 import { extensionPath } from './ExtensionFrame';
@@ -12,14 +12,14 @@ import { StarterDialog } from './starters/StarterDialog';
 import { UpdateNotice } from './updates/UpdateNotice';
 import { ProjectDialog } from './chats/ProjectDialog';
 import { newChat, useChats } from '@/lib/chat-list';
-import { useRunningCount } from '@/lib/running-jobs';
+import { useFlowCounts } from '@/lib/use-flows';
 import { boardView } from '@/lib/board.mjs';
 import { byText, filterSort, textMatches } from '@/lib/list-view.mjs';
 import { api, Link, navigate, preference, savePreference, useWorkspace } from '@/lib/workspace';
 import { appShortcut, canSwitchProfiles, onProfileName, profileName, searchShortcutLabel, showProfiles } from '@/lib/shell.mjs';
 
 const pages = [['/library', 'Library', Library], ['/sessions', 'CLI', SquareTerminal], ['/workflows', 'Workflows', Workflow]];
-const runningPage = ['/running', 'Running', Activity];
+const pageWords = { '/sessions': ['sessions', 'terminals'], '/workflows': ['running', 'jobs', 'tasks', 'background', 'automations'] };
 const searchDelayMs = 180;
 
 function useMessageMatches(query) {
@@ -49,8 +49,8 @@ function Palette({ state, plugins, close }) {
   const controls = useListControls(sorts);
   const [index, select] = useState(0);
   const rows = [
-    ...[['/', 'New chat'], ...pages, runningPage, ['/#tasks', 'Work'], ['/sessions?new=1', 'New CLI tab'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
-      .map(([href, label]) => ({ href, label, kind: 'Go to', keywords: href === '/sessions' ? ['sessions', 'terminals'] : [] })),
+    ...[['/', 'New chat'], ...pages, ['/#tasks', 'Work'], ['/sessions?new=1', 'New CLI tab'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
+      .map(([href, label]) => ({ href, label, kind: 'Go to', keywords: pageWords[href] ?? [] })),
     ...(state.starters ?? []).map(({ id, label, connector }) => ({ href: `/?new=${id}`, label, kind: connector })),
     ...plugins.map(view => ({ href: extensionPath(view), label: view.title, kind: 'Plugin' })),
     ...(state.sessions ?? []).map(s => ({ href: '/sessions?open=' + s.id, label: s.name, kind: s.profile + ' · ' + s.activity })),
@@ -92,6 +92,13 @@ function Palette({ state, plugins, close }) {
   </Dialog.Portal>;
 }
 
+// What needs someone comes before new results, and those before what simply goes on.
+function WorkflowBadge({ needs, now, alerts }) {
+  if (needs) return <small data-bad title={`${needs} ${needs === 1 ? 'needs' : 'need'} you`}>{needs}</small>;
+  if (alerts) return <small title="New workflow results">{alerts}</small>;
+  return now > 0 && <small data-live title={`${now} going`}>{now}</small>;
+}
+
 export function DesktopNav({ path }) {
   const { state, connected } = useWorkspace();
   const [collapsed, collapse] = useState(() => preference('desk.collapsed') === 'yes');
@@ -113,7 +120,7 @@ export function DesktopNav({ path }) {
     return result && updated(result) > seen && w.notify !== 'never' &&
       (w.notify === 'always' || result.attention || needsAttention(runs.get(result.run)));
   }).length;
-  const sessions = state.sessions?.filter(s => s.status === 'running').length ?? 0, jobs = useRunningCount();
+  const sessions = state.sessions?.filter(s => s.status === 'running').length ?? 0, flows = useFlowCounts();
   useEffect(() => {
     const key = event => {
       if (appShortcut(event, 't') && location.pathname !== '/sessions' &&
@@ -131,12 +138,11 @@ export function DesktopNav({ path }) {
     return () => window.removeEventListener('keydown', key);
   }, []);
   const fold = value => { savePreference('desk.collapsed', value ? 'yes' : 'no'); collapse(value); };
-  const current = path === '/director' || path.startsWith('/runs/') || path.startsWith('/chat/') ? '/' : path === '/activity' ? '/workflows' : path;
+  const current = path === '/director' || path.startsWith('/runs/') || path.startsWith('/chat/') ? '/' : ['/activity', '/running'].includes(path) ? '/workflows' : path;
   const item = ([href, label, Icon]) => <Link key={href} href={href} title={label} aria-label={label}
     aria-current={(href === '/setup' ? /^\/(setup|brain|admin)/.test(current) : href === current) ? 'page' : undefined}>
     <Icon size={18}/><span>{label}</span>{href === '/sessions' && sessions > 0 && <small>{sessions}</small>}
-    {href === '/workflows' && alerts > 0 && <small title="New workflow results">{alerts}</small>}
-    {href === '/running' && jobs.going + jobs.needs > 0 && <small data-bad={jobs.needs > 0 || undefined} title={jobs.needs ? `${jobs.needs} failed` : `${jobs.going} going`}>{jobs.needs || jobs.going}</small>}
+    {href === '/workflows' && <WorkflowBadge {...flows} alerts={alerts}/>}
   </Link>;
   return <aside className="rail" data-collapsed={collapsed}>
     <div className="brand">
@@ -150,7 +156,7 @@ export function DesktopNav({ path }) {
         <Dialog.Trigger aria-label="Search" title={`Search (${searchShortcutLabel()})`}><Search size={18}/><span>Search</span><kbd>{searchShortcutLabel()}</kbd></Dialog.Trigger>
         {search && <Palette state={state} plugins={plugins} close={() => show(false)}/>}
       </Dialog.Root>
-      {pages.map(item)}{(jobs.going > 0 || jobs.needs > 0 || path === '/running') && item(runningPage)}
+      {pages.map(item)}
       <Link className="chats-link" href="/chats" title="Chats" aria-label="Chats" aria-current={path === '/chats' ? 'page' : undefined}><MessageSquare size={18}/><span>Chats</span></Link>
     </nav>
     <ChatList path={path}/>

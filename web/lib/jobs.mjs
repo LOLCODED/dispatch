@@ -1,5 +1,3 @@
-import { textMatches } from './list-view.mjs';
-
 const broken = new Set(['failed', 'lost']), going = new Set(['running', 'waiting']);
 export const isGoing = job => going.has(job.state);
 export const needsOwner = job => broken.has(job.state) && !job.seen;
@@ -55,15 +53,4 @@ export function jobCards(places) {
 export function cardCounts(jobs) {
   const of = (...states) => jobs.filter(job => states.includes(job.state)).length;
   return { done: of('done'), bad: of('failed', 'lost'), running: of('running'), idle: of('waiting', 'skipped', 'stopped'), going: jobs.some(isGoing) };
-}
-
-const today = (job, now) => job.finishedAt && new Date(job.finishedAt).toDateString() === now.toDateString();
-export const filters = [
-  { id: 'needs', label: 'Needs you', shows: needsOwner }, { id: 'running', label: 'Running', shows: job => job.state === 'running' }, { id: 'waiting', label: 'Waiting', shows: job => job.state === 'waiting' },
-  { id: 'finished', label: 'Finished today', shows: (job, now) => job.state === 'done' && today(job, now) },
-];
-// Without a filter: everything that still matters, wherever it runs.
-export function shownJobs(jobs, { filter, query = '', now = new Date() } = {}) {
-  const only = filters.find(item => item.id === filter)?.shows ?? (query ? () => true : job => isGoing(job) || needsOwner(job));
-  return orderJobs(jobs.filter(job => only(job, now) && textMatches([job.name, job.group, job.chatTitle, job.device], query.trim().toLowerCase())));
 }
