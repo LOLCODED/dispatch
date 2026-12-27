@@ -617,7 +617,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       }
       if (devices && await remoteFileRoute(devices, req, res, url, path)) return;
       if (await evidenceRoute({ live, engine, viewRun, traceViewer }, req, res, url, path)) return;
-      const clientRoute = (desktop && /^\/(?:director|library|sessions|running|activity|workflows|chats|(?:projects|shared)\/[a-f0-9-]+|there\/[a-z0-9.-]+(?::\d+)?\/(?:sessions|(?:chat|runs)\/[a-f0-9-]+))$/.test(path)) || /^\/(?:welcome|setup(?:\/keyboard|\/integrations|\/profiles|\/devices)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
+      const clientRoute = (desktop && /^\/(?:director|library|sessions|running|activity|workflows|chats(?:\/all)?|(?:projects|shared)\/[a-f0-9-]+|there\/[a-z0-9.-]+(?::\d+)?\/(?:sessions|(?:chat|runs)\/[a-f0-9-]+))$/.test(path)) || /^\/(?:welcome|setup(?:\/keyboard|\/integrations|\/profiles|\/devices)?|brain|admin(?:\/projects(?:\/(?:new|[a-f0-9-]+))?)?|(?:runs|chat)\/[a-f0-9-]+|extensions\/[a-z][a-z0-9]{1,30}\/[a-zA-Z][a-zA-Z0-9]{0,39})?$/.test(path);
       const clientAsset = /^\/assets\/[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(path);
       if (req.method === 'GET' && (clientRoute || clientAsset)) {
         const name = clientRoute ? 'index.html' : path, content = appAssets.get(name);

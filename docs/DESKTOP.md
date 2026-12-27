@@ -96,7 +96,9 @@ The shell runs on the current profile’s host with your account’s permissions
 
 ### Organize chats
 
-The sidebar lists every chat under a **project**: a name plus any number of repositories.
+The sidebar lists projects first, then every chat without one by date. A **project** is a name plus any number of repositories. Projects go by last use, open on their three latest chats, and show when something in a closed one needs you. A project nobody used for a month moves under **quiet projects**, unless it is among the five latest, and comes back with its next message. Older chats load as you scroll.
+
+**All chats**, from **All … chats** in a project, **archived** at the end of the list or Search, finds chats by name, project, device or archive, and moves or archives many at once. **Tidy up** there suggests archiving finished chats that were quiet for three months, once there are ten, and joining two projects with exactly the same repositories. **Look** shows the chats first. Every change has an **Undo**, and nothing is deleted. **Not now** hides the suggestions for a month on this device.
 
 - A repository outside every project groups its own chats, so nothing needs setting up.
 - When a chat changes repositories that share no project, a bar above the chat offers to group them. When two or more open chats are about the same ticket, it offers a group named after the ticket, such as `AB#9999`. **Not now** is remembered, and **Undo** ungroups. A chat gets one suggestion at most, ticket first. After two refusals in a row dispatch stops suggesting that kind of group, and **Always group** does it without asking. Both are in **Settings → Home**, saved per profile as `desktop.groupTickets` and `desktop.groupRepositories`.
@@ -105,8 +107,8 @@ The sidebar lists every chat under a **project**: a name plus any number of repo
 - **New project** makes one by hand. A name with a ticket reference, such as `AB#1234`, files chats that mention it.
 - A chat is filed under the project you moved it to, else its ticket's project, else the project it was started in, else the only project holding every repository it changed. Anything else stays under **Chats**. A manual move is final.
 - **+** next to a project starts a chat in it. If only another device has the repository, the chat runs there.
-- **Archive**, in a chat's menu, puts a finished chat away without deleting it, with **Undo**. It waits under **archived** in its project, and the project stays even when all its chats are archived. A new message brings it back, and a merged pull request archives it. A push to the base branch does not, so you can go on. Search still finds archived chats. The time at the end of a row is how long ago something last happened there.
-- **Needs you** filters the list in place. Drag a project heading, or use **Move up** and **Move down**, to reorder.
+- **Archive**, in a chat's menu, puts a finished chat away without deleting it, with **Undo**. It waits in **All chats**, and the project stays even when all its chats are archived. A new message brings it back, and a merged pull request archives it. A push to the base branch does not, so you can go on. Search still finds archived chats. The time at the end of a row is how long ago something last happened there.
+- **Needs you** filters the list in place. Drag a project heading, or use **Move up** and **Move down**, to reorder. **Sort all by last use** goes back to the usual order.
 - Search (Ctrl or Command+K) also looks inside requests and agent messages and shows the matching words.
 
 On narrow screens the list is its own page, **Chats**. Projects are stored in `desktop.workspaces`, their order in `desktop.projectOrder` and declined suggestions in `desktop.dismissedOffers`. Task-board folders are separate and unchanged.

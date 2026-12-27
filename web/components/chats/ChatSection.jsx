@@ -1,68 +1,39 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Archive, Ellipsis, FolderPlus, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
-import { ChatRow, NameField } from './ChatRow';
+import { ChevronRight } from 'lucide-react';
+import { ChatRow } from './ChatRow';
+import { ProjectFolder } from './ProjectFolder';
 import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useDevices } from '@/lib/devices';
-import { deleteProject, moveSection, newChat, openProject, updateProject } from '@/lib/chat-list';
-import { useSectionDrag } from '@/lib/use-section-drag';
-import { preference, savePreference } from '@/lib/workspace';
+import { Skeleton } from '@/components/ui/skeleton';
+import { byPeriod, firstPeriods, withQuiet } from '@/lib/chat-shelf.mjs';
+import { useGrowing } from '@/lib/use-growing';
 
-const firstRows = 3, moreRows = 20;
+const pinnedRows = 8, openFolders = 4, loadingWidths = ['62%', '48%', '70%'], monthPattern = / \d{4}$/;
 
-function ProjectMenu({ section, projects, onRename }) {
-  const index = projects.findIndex(item => item.id === section.id);
-  const make = () => openProject({ name: section.name, projectIds: section.projectIds });
-  return <DropdownMenu>
-    <DropdownMenuTrigger aria-label={`Options for ${section.name}`} title="Project options"><Ellipsis aria-hidden="true"/></DropdownMenuTrigger>
-    <DropdownMenuContent align="start" className="chat-menu" onCloseAutoFocus={event => { if (document.querySelector('.chat-name')) event.preventDefault(); }}>
-      {section.automatic ? <DropdownMenuItem onSelect={make}><FolderPlus aria-hidden="true"/>Make a project</DropdownMenuItem> : <>
-        <DropdownMenuItem onSelect={onRename}><Pencil aria-hidden="true"/>Rename</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => openProject({ id: section.id })}><Settings2 aria-hidden="true"/>Edit project</DropdownMenuItem>
-      </>}
-      {index > 0 && <DropdownMenuItem onSelect={() => moveSection(projects, section.id, projects[index - 1].id)}><ArrowUp aria-hidden="true"/>Move up</DropdownMenuItem>}
-      {index >= 0 && index < projects.length - 1 && <DropdownMenuItem onSelect={() => moveSection(projects, section.id, projects[index + 1].id)}><ArrowDown aria-hidden="true"/>Move down</DropdownMenuItem>}
-      {!section.automatic && <><DropdownMenuSeparator/><DropdownMenuItem onSelect={() => deleteProject(section.id)}><Trash2 aria-hidden="true"/>Ungroup</DropdownMenuItem></>}
-    </DropdownMenuContent>
-  </DropdownMenu>;
+export function Pinned({ chats, projects, currentKey, update }) {
+  const [all, showAll] = useState(false), shown = all ? chats : chats.slice(0, pinnedRows);
+  if (!chats.length) return null;
+  return <section className="chat-section" aria-label="Pinned"><h2>Pinned</h2>
+    <ul>{shown.map(chat => <ChatRow key={chat.key} chat={chat} projects={projects} current={chat.key === currentKey} chips update={update}/>)}</ul>
+    {chats.length > pinnedRows && <Button type="button" variant="ghost" className="chat-more" onClick={() => showAll(!all)}>{all ? 'Show fewer' : `Show ${chats.length - pinnedRows} more`}</Button>}
+  </section>;
 }
 
-function useCollapsed(id) {
-  const key = `desk.chats.closed.${id}`, [closed, set] = useState(() => preference(key) === 'yes');
-  return [closed, () => { savePreference(key, closed ? 'no' : 'yes'); set(!closed); }];
+export function Folders({ projects, filtering, ...row }) {
+  const [open, setOpen] = useState(false), used = filtering ? projects.filter(project => project.chats.length) : projects, { shown, quiet } = withQuiet(used), latest = shown.find(project => project.chats.length);
+  const folder = project => <ProjectFolder key={project.id} project={project} projects={projects} first={project === latest || projects.length <= openFolders} filtering={filtering} {...row}/>;
+  if (!used.length) return null;
+  return <><h2>Projects</h2>{shown.map(folder)}
+    {quiet.length > 0 && <Button type="button" variant="ghost" className="chat-more chat-quiet" aria-expanded={open} title={open ? 'Hide the projects nobody used for a month' : 'Show the projects nobody used for a month'} onClick={() => setOpen(!open)}><ChevronRight aria-hidden="true"/>{quiet.length} quiet {quiet.length === 1 ? 'project' : 'projects'}</Button>}
+    {open && quiet.map(folder)}</>;
 }
 
-const summary = (section, closed) => section.title ?? (section.repositories?.length > 1 ? section.repositories.join('  ') : closed && section.chats.length ? String(section.chats.length) : '');
-
-function ArchivedChats({ chats, ...row }) {
-  const [open, setOpen] = useState(false), [limit, setLimit] = useState(moreRows), shown = open || chats.some(chat => chat.key === row.currentKey), hidden = chats.length - limit;
-  return <>
-    <Button variant="ghost" className="chat-more" aria-expanded={shown} title={shown ? 'Hide archived chats' : 'Show archived chats'} onClick={() => setOpen(!shown)}><Archive aria-hidden="true"/>{chats.length} archived</Button>
-    {shown && <ul className="chat-archived">{chats.slice(0, limit).map(chat => <ChatRow key={chat.key} chat={chat} projects={row.projects} current={chat.key === row.currentKey} chips={row.chips} update={row.update}/>)}</ul>}
-    {shown && hidden > 0 && <Button variant="ghost" className="chat-more" onClick={() => setLimit(limit + moreRows)}>Show {Math.min(hidden, moreRows)} more</Button>}
-  </>;
-}
-
-export function ChatSection({ section, projects, currentKey, filtering, update }) {
-  const [collapsed, toggle] = useCollapsed(section.id), [limit, setLimit] = useState(firstRows), [renaming, rename] = useState(false);
-  const { away } = useDevices(), placed = section.elsewhere && away.find(item => item.name === section.name);
-  const movable = projects.some(item => item.id === section.id) && !section.elsewhere, drag = useSectionDrag(target => moveSection(projects, section.id, target));
-  const closed = collapsed && !filtering, project = Boolean(section.projectIds);
-  const kept = section.chats.filter((chat, index) => filtering || index < limit || chat.needs || chat.working || chat.key === currentKey);
-  const hidden = section.chats.length - kept.length, chips = !section.elsewhere && (!project || section.ticket || section.repositories.length > 1 || !section.projectIds.length);
-  return <section className="chat-section" aria-label={section.name} data-section={movable ? section.id : undefined}>
-    <header {...(movable && !renaming ? drag : {})}>
-      {renaming ? <NameField initial={section.name} label="Project name" onSave={name => updateProject(section.id, { name })} onClose={() => rename(false)}/> : <>
-        <button type="button" className="chat-heading" aria-expanded={!closed} onClick={toggle}><strong>{section.name}</strong><small>{summary(section, closed)}</small></button>
-        {(project || placed) && <span className="chat-actions">
-          <button type="button" aria-label={`New chat in ${section.name}`} title="New chat in this project" onClick={() => newChat(section, placed?.id)}><Plus aria-hidden="true"/></button>
-          {project && <ProjectMenu section={section} projects={projects} onRename={() => rename(true)}/>}
-        </span>}
-      </>}
-    </header>
-    {!closed && <ul>{kept.map(chat => <ChatRow key={chat.key} chat={chat} projects={projects} current={chat.key === currentKey} chips={chips} update={update}/>)}</ul>}
-    {!closed && hidden > 0 && <button type="button" className="chat-more" onClick={() => setLimit(limit + moreRows)}>Show {Math.min(hidden, moreRows)} more</button>}
-    {!closed && !hidden && !filtering && limit > firstRows && section.chats.length > firstRows && <button type="button" className="chat-more" onClick={() => setLimit(firstRows)}>Show less</button>}
-    {!closed && section.done?.length > 0 && <ArchivedChats chats={section.done} projects={projects} currentKey={currentKey} chips={chips} update={update}/>}
+// Every chat without a project. Older ones follow as you scroll.
+export function LooseChats({ chats, projects, currentKey, update }) {
+  const [limit, end] = useGrowing(chats.length);
+  if (!chats.length) return null;
+  return <section className="chat-section chat-loose" aria-label="Chats">
+    {firstPeriods(byPeriod(chats), limit).map(({ name, chats: shown, count }) => <div key={name}><h2>{name}{monthPattern.test(name) && <small>{count}</small>}</h2>
+      <ul>{shown.map(chat => <ChatRow key={chat.key} chat={chat} projects={projects} current={chat.key === currentKey} chips update={update}/>)}</ul></div>)}
+    {limit < chats.length && <div ref={end} className="chat-loading" role="status" aria-label="Loading older chats">{loadingWidths.map(width => <Skeleton key={width} width={width}/>)}</div>}
   </section>;
 }

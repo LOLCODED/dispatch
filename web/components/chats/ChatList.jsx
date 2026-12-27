@@ -1,10 +1,12 @@
 import { Problem } from '@/components/ui/notice';
 import { useEffect, useState } from 'react';
-import { FolderPlus } from 'lucide-react';
+import { Archive, FolderPlus } from 'lucide-react';
 import { StarterEntries } from '@/components/starters/StarterEntries';
-import { ChatSection } from './ChatSection';
+import { Folders, LooseChats, Pinned } from './ChatSection';
+import { Button } from '@/components/ui/button';
 import { useBoardAction } from '@/lib/board-actions';
-import { openProject, sharedChange, useChats } from '@/lib/chat-list';
+import { allChatsPath, openProject, sharedChange, useChats } from '@/lib/chat-list';
+import { Link } from '@/lib/workspace';
 
 const undoMs = 8000;
 
@@ -28,7 +30,7 @@ function useArchiveUndo() {
 }
 
 export function ChatList({ path, roomy = false }) {
-  const { rows, pinned, needs, projects, loose, looseDone } = useChats(), { error, setError, send } = useBoardAction();
+  const { rows, pinned, needs, projects, loose } = useChats(), { error, setError, send } = useBoardAction();
   const [filter, setFilter] = useState(false), [archived, setArchived] = useArchiveUndo(), currentKey = useCurrentChat(rows, path, send);
   const filtering = filter && needs > 0;
   const update = async (chat, change) => {
@@ -36,17 +38,18 @@ export function ChatList({ path, roomy = false }) {
     if (result && change.settled !== undefined) setArchived(change.settled ? chat : null);
     return result;
   };
-  const sections = [{ id: 'pinned', name: 'Pinned', chats: pinned }, ...projects, { id: 'chats', name: 'Chats', chats: loose, done: looseDone }]
-    .map(section => filtering ? { ...section, chats: section.chats.filter(chat => chat.needs), done: [] } : section)
-    .filter(section => section.chats.length || section.done?.length || section.projectIds && !section.automatic && !filtering);
+  const some = chats => filtering ? chats.filter(chat => chat.needs) : chats, row = { projects, currentKey, update }, archivedCount = rows.filter(chat => chat.settled).length;
   return <div className="chat-list" data-roomy={roomy || undefined}>
-    <div className="chat-scroll">
+    <div className="chat-scroll" data-scroller>
       {needs > 0 && <button type="button" className="chat-needs" aria-pressed={filtering} onClick={() => setFilter(!filtering)}>
         <span className="chat-marker" data-kind="needs" aria-hidden="true"/><span>{needs} {needs === 1 ? 'needs' : 'need'} you</span>{filtering && <small>Show all</small>}
       </button>}
-      {sections.map(section => <ChatSection key={section.id} section={section} projects={projects} currentKey={currentKey} filtering={filtering} update={update}/>)}
+      <Pinned chats={some(pinned)} {...row}/>
+      <Folders {...row} projects={projects.map(project => ({ ...project, chats: some(project.chats) }))} filtering={filtering}/>
       {!filtering && <button type="button" className="chat-more chat-add" onClick={() => openProject({})}><FolderPlus aria-hidden="true"/>New project</button>}
       {!filtering && <StarterEntries/>}
+      <LooseChats chats={some(loose)} {...row}/>
+      {!filtering && archivedCount > 0 && <Button asChild variant="ghost" className="chat-more chat-add"><Link href={`${allChatsPath()}?archived=1`}><Archive aria-hidden="true"/>{archivedCount.toLocaleString('en-US')} archived</Link></Button>}
     </div>
     <Problem onDismiss={() => setError('')}>{error}</Problem>
     {archived && <div className="chat-undo" role="status"><span>Archived “{archived.title}”</span><button type="button" onClick={() => update(archived, { settled: false })}>Undo</button></div>}

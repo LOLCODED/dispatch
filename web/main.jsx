@@ -28,6 +28,7 @@ import { Profiles } from '@/pages/Profiles';
 import { Start } from '@/pages/Start';
 import { Devices } from '@/pages/Devices';
 import { JoinRequests } from '@/components/devices/JoinRequests';
+import { AllChats } from '@/pages/AllChats';
 import { Library } from '@/pages/Library';
 import { TooltipLayer } from '@/components/TooltipLayer';
 import { Workflows } from '@/pages/Workflows';
@@ -48,6 +49,7 @@ function route(path, finishSetup, desktop) {
   if (group) return <Project key={group[1]} id={group[1]}/>;
   const shared = desktop && path.match(/^\/shared\/([a-f0-9-]+)$/);
   if (shared) return <SharedChat key={shared[1]} id={shared[1]}/>;
+  if (desktop && path === '/chats/all') return <AllChats key={location.search}/>;
   if (desktop && path === '/chats') return <main className="chats-page"><ChatList path={path} roomy/></main>;
   if (path === '/director' || (desktop && path === '/')) return <Home/>;
   if (path === '/sessions') return <Sessions/>;

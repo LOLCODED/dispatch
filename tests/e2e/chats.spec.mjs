@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.mjs';
+import { visit } from './devices-state.mjs';
 import { readyRun } from './ui-helpers.mjs';
 
 const music = { id: 'b1', name: 'Music', projectIds: ['a1', 'a2', 'a3'] };
@@ -52,9 +53,7 @@ test('200 chats stay grouped, bounded and scroll inside the sidebar', { tag: '@u
   const group = section(page, 'Music');
   await expect(group.getByRole('listitem')).toHaveCount(3);
   await expect(section(page, 'notes').getByRole('listitem')).toHaveCount(3);
-  await group.getByRole('button', { name: 'Show 20 more' }).click();
-  await expect(group.getByRole('listitem')).toHaveCount(23);
-  await expect(group.getByRole('link', { name: /Move deploys/ })).toContainText('infra api');
+  await expect(group.getByRole('link', { name: /Sync playlists/ })).toContainText('player api');
   const box = await page.evaluate(() => ({ page: document.documentElement.scrollHeight - innerHeight, list: document.querySelector('.chat-scroll').scrollHeight > document.querySelector('.chat-scroll').clientHeight }));
   expect(box).toEqual({ page: 0, list: true });
   await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeInViewport();
@@ -63,6 +62,10 @@ test('200 chats stay grouped, bounded and scroll inside the sidebar', { tag: '@u
   await expect(group.getByRole('listitem')).toHaveCount(0);
   await page.reload();
   await expect(section(page, 'Music').getByRole('listitem')).toHaveCount(0);
+  await expect(section(page, 'Music').getByRole('img', { name: 'Needs you' })).toBeVisible();
+  await section(page, 'Music').getByRole('button', { name: /^Music/ }).click();
+  await section(page, 'Music').getByRole('link', { name: /^All \d+ chats$/ }).click();
+  await expect(page.getByRole('combobox', { name: 'Project' })).toContainText('Music'); await expect(page.getByRole('main').getByRole('listitem').first()).toContainText('Music');
 });
 
 test('Chats needing you filter in place, and archiving can be undone', { tag: '@ui' }, async ({ page, request }) => {
@@ -92,16 +95,59 @@ test('A project stays when its last chat is archived, and keeps the chat within 
   for (; await chats.count(); before++) {
     await chats.first().hover();
     await chats.first().getByRole('button', { name: /^More for / }).click(); await page.getByRole('menuitem', { name: 'Archive' }).click();
-    await expect(music1.getByRole('button', { name: `${before + 1} archived` })).toBeVisible();
+    await expect(list(page).getByRole('link', { name: `${before + 1} archived`, exact: true })).toBeVisible();
   }
   await expect(music1).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('archived-closed.png') });
-  await music1.getByRole('button', { name: `${before} archived` }).click();
-  await expect(chats).toHaveCount(before);
-  await page.screenshot({ path: testInfo.outputPath('archived-open.png') });
-  await chats.first().hover();
-  await chats.first().getByRole('button', { name: /^More for / }).click(); await page.getByRole('menuitem', { name: 'Bring back' }).click();
-  await expect(music1.getByRole('button', { name: /archived$/ })).toHaveCount(before > 1 ? 1 : 0);
+  await page.screenshot({ path: testInfo.outputPath('archived.png') });
+  await music1.getByRole('link', { name: `All ${before} chats` }).click();
+  const found = page.getByRole('main').getByRole('listitem'); await expect(found).toHaveCount(before);
+  await page.getByRole('checkbox', { name: `Select all ${before}` }).check(); await page.getByRole('button', { name: `Bring back ${before}` }).click();
+  await expect(page.getByRole('status').filter({ hasText: `Brought back ${before} chats` })).toBeVisible(); await expect(chats.first()).toBeVisible();
+});
+
+const monthsBack = (index, days) => { const at = new Date(Date.UTC(2026, 11, 27, 9) - days * 86_400_000 - index * 60_000).toISOString(); return { createdAt: at, startedAt: at, finishedAt: at }; };
+const words = ['Compare two routers', 'Plan the trip', 'Rename the photos', 'Write a cover letter', 'Fix the printer', 'Soup for six people'];
+// Two years of use: 2,000 chats, 36 projects, most of them left alone for long.
+async function twoYears(page, request) {
+  await page.clock.setFixedTime(new Date(Date.UTC(2026, 11, 27, 12)));
+  const names = Array.from({ length: 36 }, (_, index) => ['Player', 'Billing', 'Website', 'Home lab', 'Notes', 'Wingsuit'][index] ?? `Side project ${index}`), groups = names.map((name, index) => ({ id: `e${index.toString(16).padStart(2, '0')}`, name, projectIds: [] }));
+  const runs = Array.from({ length: 2000 }, (_, index) => { const own = index % 2 ? groups[Math.floor(index / 2) % 36] : null, place = own ? groups.indexOf(own) : 0; return chat(index, `${words[index % 6]} ${index}`, [], { ...monthsBack(index, own ? place * 8 + Math.floor(index / 72) * 20 : Math.floor(index / 3)), ...(own && { workspaceId: own.id }), ...(index === 3 && { status: 'blocked', question: 'Which one?' }) }); });
+  const state = await seeded(page, request, runs, { 'desktop.workspaces': [...groups, { id: 'f1', name: 'Tunes', projectIds: ['a1'] }, { id: 'f2', name: 'Music player', projectIds: ['a1'] }] });
+  for (const run of runs.slice(900)) state.board.items[run.id] = { done: { runId: run.id } };
+  state.board.seenFrom = '2027-01-01T00:00:00Z';
+  return state;
+}
+
+for (const [size, viewport, path] of [['wide', { width: 1280, height: 1000 }, '/'], ['phone', { width: 390, height: 844 }, '/chats']]) test(`After two years the sidebar is still short, and older chats follow on scrolling (${size})`, { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await page.setViewportSize(viewport); if (size === 'wide') await page.emulateMedia({ colorScheme: 'dark' });
+  await twoYears(page, request); await visit(page, path); await expect(page.locator('.reveal')).toHaveCount(0);
+  await expect(list(page).getByRole('button', { name: '1 needs you' })).toBeVisible();
+  await expect(section(page, 'Billing').getByRole('listitem')).toHaveCount(0); await expect(section(page, 'Billing').getByRole('img', { name: 'Needs you' })).toBeVisible();
+  await expect(section(page, 'Player').getByRole('listitem')).toHaveCount(3);
+  const quiet = list(page).getByRole('button', { name: /quiet projects$/ }); await expect(quiet).toBeVisible(); expect(await list(page).locator('.chat-folder:visible').count()).toBeLessThan(10);
+  const loose = section(page, 'Chats'); await expect(loose.getByRole('heading').first()).toHaveText('Today'); await expect(loose.getByRole('listitem')).toHaveCount(40);
+  await page.screenshot({ path: testInfo.outputPath(`two-years-${size}.png`), animations: 'disabled' });
+  await loose.getByRole('status', { name: 'Loading older chats' }).scrollIntoViewIfNeeded(); await expect.poll(() => loose.getByRole('listitem').count()).toBeGreaterThan(40);
+  await page.locator('.chat-scroll:visible').evaluate(element => element.scrollTo(0, element.scrollHeight)); await expect.poll(() => loose.getByRole('listitem').count()).toBeGreaterThan(100);
+  await page.screenshot({ path: testInfo.outputPath(`scrolled-${size}.png`), animations: 'disabled' });
+  await quiet.click(); await expect.poll(() => list(page).locator('.chat-folder:visible').count()).toBeGreaterThan(30);
+});
+
+for (const [size, viewport] of [['wide', { width: 1280, height: 1000 }], ['phone', { width: 390, height: 844 }]]) test(`All chats can be searched, picked together and tidied up, with a way back (${size})`, { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await page.setViewportSize(viewport); const state = await twoYears(page, request); await visit(page, '/chats/all');
+  const main = page.getByRole('main'), tidy = main.getByRole('region', { name: 'Tidy up' }), archived = () => Object.values(state.board.items).filter(item => item.done).length, before = archived();
+  await expect(tidy.getByRole('listitem')).toHaveCount(2); await expect(tidy).toContainText('“Music player” and “Tunes” look like one project');
+  await main.getByRole('listitem').filter({ hasText: 'Plan the trip 1' }).first().getByRole('checkbox').check();
+  await expect(main.getByRole('toolbar', { name: 'Selected chats' })).toContainText('1 selected');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath(`all-chats-${size}.png`), animations: 'disabled' });
+  await tidy.getByRole('button', { name: 'Look' }).first().click(); await expect(main.getByText(/chats with nothing left to do/)).toBeVisible(); expect(archived()).toBe(before);
+  await page.screenshot({ path: testInfo.outputPath(`look-${size}.png`), animations: 'disabled' });
+  await main.getByRole('button', { name: /^Archive \d+$/ }).click(); await expect(main.getByRole('status').filter({ hasText: /^Archived \d+ chats/ })).toBeVisible(); expect(archived()).toBeGreaterThan(before + 100);
+  await main.getByRole('button', { name: 'Undo' }).click(); await expect.poll(archived).toBe(before);
+  await main.getByRole('button', { name: 'Join them' }).click(); await expect.poll(() => state.preferences.values['desktop.workspaces'].filter(group => ['Tunes', 'Music player'].includes(group.name)).length).toBe(1);
+  await main.getByRole('button', { name: 'Undo' }).click(); await expect.poll(() => state.preferences.values['desktop.workspaces'].filter(group => ['Tunes', 'Music player'].includes(group.name)).length).toBe(2);
+  await main.getByLabel('Find a chat').fill('printer 4'); await expect(main.getByRole('listitem').filter({ hasNotText: 'printer 4' }).filter({ has: page.getByRole('checkbox') })).toHaveCount(0);
 });
 
 test('A chat can be pinned, renamed and moved, and projects reorder by drag', { tag: '@ui' }, async ({ page, request }) => {

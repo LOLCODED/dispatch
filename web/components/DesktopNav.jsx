@@ -19,7 +19,7 @@ import { api, Link, navigate, preference, savePreference, useWorkspace } from '@
 import { appShortcut, canSwitchProfiles, onProfileName, profileName, searchShortcutLabel, showProfiles } from '@/lib/shell.mjs';
 
 const pages = [['/library', 'Library', Library], ['/sessions', 'CLI', SquareTerminal], ['/workflows', 'Workflows', Workflow]];
-const pageWords = { '/sessions': ['sessions', 'terminals'], '/workflows': ['running', 'jobs', 'tasks', 'background', 'automations'] };
+const pageWords = { '/chats/all': ['archive', 'tidy', 'clean up'], '/sessions': ['sessions', 'terminals'], '/workflows': ['running', 'jobs', 'tasks', 'background', 'automations'] };
 const searchDelayMs = 180;
 
 function useMessageMatches(query) {
@@ -49,7 +49,7 @@ function Palette({ state, plugins, close }) {
   const controls = useListControls(sorts);
   const [index, select] = useState(0);
   const rows = [
-    ...[['/', 'New chat'], ...pages, ['/#tasks', 'Work'], ['/sessions?new=1', 'New CLI tab'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
+    ...[['/', 'New chat'], ...pages, ['/chats/all', 'All chats'], ['/#tasks', 'Work'], ['/sessions?new=1', 'New CLI tab'], ['/setup', 'Settings'], ['/brain', 'Memory'], ['/admin/projects', 'Repositories'], ['/setup/integrations', 'Integrations']]
       .map(([href, label]) => ({ href, label, kind: 'Go to', keywords: pageWords[href] ?? [] })),
     ...(state.starters ?? []).map(({ id, label, connector }) => ({ href: `/?new=${id}`, label, kind: connector })),
     ...plugins.map(view => ({ href: extensionPath(view), label: view.title, kind: 'Plugin' })),

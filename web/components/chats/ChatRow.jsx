@@ -9,9 +9,11 @@ import { looseId } from '../../../src/chat-projects.mjs';
 
 const markers = { needs: 'Needs you', working: 'Working', fresh: 'New reply' };
 
-function ChatMarker({ chat }) {
+export function ChatMarker({ chat }) {
   if (chat.parkedUntil && !chat.needs && !chat.working) { const label = `Parked until ${chat.parkedUntil === 'work' ? 'its background work is done' : whenText(new Date(chat.parkedUntil))}`; return <span className="chat-marker chat-parked" role="img" aria-label={label} title={label}><Clock3 aria-hidden="true"/></span>; }
-  const kind = Object.keys(markers).find(key => chat[key]);
+  return <Marker kind={Object.keys(markers).find(key => chat[key])}/>;
+}
+export function Marker({ kind }) {
   return <span className="chat-marker" data-kind={kind} role={kind && 'img'} aria-label={kind && markers[kind]} title={kind && markers[kind]}/>;
 }
 
@@ -55,11 +57,12 @@ function ChatActions({ chat, projects, update, onRename }) {
   </span>;
 }
 
-function ChatTime({ chat }) {
+export function ChatTime({ chat }) {
   const at = activityAt(chat.entry), parked = chat.parkedUntil && chat.parkedUntil !== 'work';
   if (parked) return <small>{dayText(new Date(chat.parkedUntil))}</small>;
-  return at && !chat.working ? <time className="chat-time" dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>{ageText(at)}</time> : null;
+  return at && !chat.working ? <ChatAge at={at}/> : null;
 }
+export const ChatAge = ({ at }) => <time className="chat-time" dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>{ageText(at)}</time>;
 
 export function ChatRow({ chat, projects, current, chips, update }) {
   const [renaming, rename] = useState(false);

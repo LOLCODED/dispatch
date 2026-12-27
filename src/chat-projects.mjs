@@ -43,10 +43,10 @@ export const needsYou = entry => entry.state === 'decision';
 export const isWorking = entry => ['active', 'queued', 'reviewing'].includes(entry.state);
 export const isFresh = (entry, seenFrom) => !needsYou(entry) && !isWorking(entry) && Boolean(seenFrom) && entry.item.seenRunId !== entry.latest.id && Date.parse(entry.latest.finishedAt) > Date.parse(seenFrom);
 
+// Where the owner put them, then by last use. A project without a chat is new, so it goes before those.
 function inOrder(sections, order) {
-  const rank = new Map(order.map((id, index) => [id, index]));
-  return sections.map((section, index) => ({ section, index }))
-    .sort((a, b) => (rank.get(a.section.id) ?? Infinity) - (rank.get(b.section.id) ?? Infinity) || a.index - b.index).map(({ section }) => section);
+  const rank = new Map(order.map((id, index) => [id, index])), of = section => rank.get(section.id) ?? Infinity, used = section => section.lastAt ?? Infinity;
+  return sections.toSorted((a, b) => of(a) - of(b) || used(b) - used(a) || 0);
 }
 
 const names = (ids, projects) => ids.map(id => projects.find(project => project.id === id)?.name).filter(Boolean);
@@ -146,11 +146,14 @@ export function chatSections(entries, context) {
     .sort((a, b) => Boolean(b.back) - Boolean(a.back) || activityAt(b.entry) - activityAt(a.entry));
   const listed = rows.filter(row => !row.settled), pinned = listed.filter(row => row.pinned), rest = listed.filter(row => !row.pinned), done = rows.filter(row => row.settled), filed = [...rest, ...done];
   const saved = context.groups.map(group => ({ ...group, repositories: names(group.projectIds, context.projects), automatic: false }));
-  const sections = inOrder([...saved, ...repositorySections(filed, context), ...sharedSections(filed)], context.order ?? []);
+  const lastAt = new Map();
+  for (const row of rows) lastAt.set(row.home, Math.max(lastAt.get(row.home) ?? 0, activityAt(row.entry)));
+  const chatsOf = Map.groupBy(rest, row => row.home), doneOf = Map.groupBy(done, row => row.home);
+  const sections = inOrder([...saved, ...repositorySections(filed, context), ...sharedSections(filed)].map(section => ({ ...section, lastAt: lastAt.get(section.id) })), context.order ?? []);
   return {
     rows, pinned, needs: listed.filter(row => row.needs).length,
-    projects: sections.map(section => ({ ...section, chats: rest.filter(row => row.home === section.id), done: done.filter(row => row.home === section.id) })),
-    loose: rest.filter(row => row.home === looseId), looseDone: done.filter(row => row.home === looseId),
+    projects: sections.map(section => ({ ...section, chats: chatsOf.get(section.id) ?? [], done: doneOf.get(section.id) ?? [] })),
+    loose: chatsOf.get(looseId) ?? [], looseDone: doneOf.get(looseId) ?? [],
   };
 }
 

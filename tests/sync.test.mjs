@@ -66,7 +66,7 @@ test('a local profile makes no request and stores no record', async t => {
   const { call, port } = await listen(t, engine, { sync: { send: async () => { calls++; }, everyMs: 5 } });
   const run = await live.create({ input: 'Why?', kind: 'answer' }, { director: true });
   await settle(engine, run);
-  for (const path of ['/chats', '/projects/a1', '/shared/a1']) {
+  for (const path of ['/chats', '/chats/all', '/running', '/projects/a1', '/shared/a1']) {
     const page = await fetch(`http://127.0.0.1:${port}${path}`, { headers: { authorization: 'Basic ' + Buffer.from('desktop:test').toString('base64') } });
     assert.notEqual(page.status, 404, path);
   }

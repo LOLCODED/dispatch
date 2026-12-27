@@ -76,6 +76,9 @@ export function moveSection(sections, id, target) {
   setPreference('desktop.projectOrder', ids);
 }
 
+export const sortByUse = () => setPreference('desktop.projectOrder', []);
+export const allChatsPath = (project = '') => `/chats/all${project && `?project=${encodeURIComponent(project)}`}`;
+
 export function newChat(section, repository = section?.automatic ? section.projectIds[0] : null) {
   const scope = section && !section.automatic ? section.id : '';
   if (preferenceNow('desktop.scope') !== scope) setPreference('desktop.scope', scope);
