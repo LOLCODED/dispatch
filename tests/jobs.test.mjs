@@ -92,3 +92,41 @@ test('an agent’s own background command is seen and ends with its turn', () =>
 });
 
 test('the job tool is offered only where it can be used', () => { assert.ok(toolSet({ job: true }).includes(jobTool)); assert.ok(!toolSet({}).includes(jobTool)); });
+
+const later = { reason: 'The copy has to be there first.', steps: [{ name: 'Check the copy' }] };
+async function parkedOn(t, commands) {
+  const fixture = await setup(t), { live, run, start } = fixture, ids = []; live.parked.ready = true;
+  for (const [name, command] of commands) ids.push((await start(name, command, ids.length ? { after: ids.at(-1) } : {})).id);
+  live.parked.call(run, { ...later, after: [ids.at(-1)] });
+  const plan = () => live.parked.items.at(-1), next = async () => { for (let tries = 0; tries < 100 && fixture.engine.runs.length < 2 && plan()?.state !== 'missed'; tries++) await delay(50); return fixture.engine.runs.length > 1 ? fixture.engine.runs[0] : null; };
+  return { ...fixture, ids, plan, next, act: (action, more) => live.parked.act(plan().id, { action, ...more }) };
+}
+
+test('a chat goes on by itself the moment its background work ends, not at a guessed time', async t => {
+  const { engine, plan, next, act } = await parkedOn(t, [['Copy', 'sleep 0.3'], ['Check', 'sleep 0.3']]);
+  assert.deepEqual([plan().at, plan().state], [undefined, 'offered']); await act('park');
+  assert.equal(engine.runs.length, 1);
+  const run = await next(); assert.match(run.input, /Check the copy/); assert.match(run.input, /- Check: finished/); assert.doesNotMatch(run.input, /did not finish/);
+  await settle(engine, run); assert.equal(engine.runs.length, 2);
+});
+
+test('failed work is looked into at once, and work the owner stopped starts nothing', async t => {
+  const failed = await parkedOn(t, [['Copy', 'sleep 0.2; echo disk full; exit 1'], ['Check', 'true']]); await failed.act('park');
+  const run = await failed.next(); assert.match(run.input, /- Check: skipped/); assert.match(run.input, /Look into what did not finish first/); await settle(failed.engine, run);
+  const stopped = await parkedOn(t, [['Copy', 'sleep 30'], ['Check', 'true']]); await stopped.act('park'); await stopped.jobs.act(stopped.ids[0], 'stop');
+  assert.equal(await stopped.next(), null); assert.deepEqual([stopped.plan().state, stopped.plan().stopped], ['missed', true]);
+});
+
+test('a guessed time is refused while jobs run, and the owner can still choose either', async t => {
+  const { live, run, ids, plan, act } = await parkedOn(t, [['Copy', 'sleep 30']]), at = '2027-12-01T09:00';
+  assert.throws(() => live.parked.call(run, { ...later, at }), error => error.message.includes(ids[0]) && /instead of guessing/.test(error.message));
+  assert.throws(() => live.parked.call(run, { ...later, after: ['nope'] }), /no such job/);
+  live.parked.call(run, { ...later, at, after: [] }); assert.ok(plan().at);
+  await act('park', { after: ids }); assert.deepEqual([plan().at, plan().after], [undefined, ids]);
+  await act('park', { at: new Date(Date.now() + 3_600_000).toISOString() }); assert.equal(plan().after, undefined);
+});
+
+test('accepting after the work has ended starts right away', async t => {
+  const { engine, ids, until, act } = await parkedOn(t, [['Copy', 'sleep 0.2']]); await until(ids[0], 'done');
+  const { runId } = await act('park'); assert.equal(engine.runs[0].id, runId); await settle(engine, engine.runs[0]);
+});

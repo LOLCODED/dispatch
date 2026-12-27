@@ -1,7 +1,9 @@
 export const limits = { name: 100, command: 8000, group: 100, open: 50, kept: 200, log: 12_000, shownLog: 60_000 };
 
+export const isOpen = job => job?.state === 'waiting' || job?.state === 'running';
+
 export const jobTool = {
-  name: 'dispatch_job', kind: 'job', description: 'Run a long command in the background so it goes on after this turn and after dispatch closes: a big copy, a backup, a long build. The operator sees it live, with its log and a Stop button, so never start one with nohup, & or a service instead. start gives back its id; wait for another job with after; jobs started for one purpose share a group. Print "@progress 21/24" from the command whenever a count is known. read: how one is doing and the end of its log. list: every job. stop: end one. Short commands you wait for do not belong here. A job does not survive a restart of this computer.',
+  name: 'dispatch_job', kind: 'job', description: 'Run a long command in the background so it goes on after this turn and after dispatch closes: a big copy, a backup, a long build. The operator sees it live, with its log and a Stop button, so never start one with nohup, & or a service instead. start gives back its id; wait for another job with after; jobs started for one purpose share a group. Print "@progress 21/24" from the command whenever a count is known. read: how one is doing and the end of its log. list: every job. stop: end one. Short commands you wait for do not belong here. A job does not survive a restart of this computer. To go on once it ends, offer dispatch_later with after.',
   inputSchema: { type: 'object', properties: {
     action: { type: 'string', enum: ['start', 'list', 'read', 'stop'] },
     name: { type: 'string', maxLength: limits.name, description: 'What it does, in a few plain words.' },

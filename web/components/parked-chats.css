@@ -4,4 +4,4 @@
 .parked-chats>a>svg { width:19px; height:19px; color:var(--muted-foreground); } .parked-chats>a[data-asks]>svg { color:var(--attention); }
 .parked-chats>a>span { flex:1; min-width:0; overflow-wrap:anywhere; } .parked-chats strong { font-weight:600; }
 .parked-chats small { display:block; margin-top:3px; color:var(--muted-foreground); font-size:var(--text-small); }
-.parked-chats>a>.parked-when { flex:none; text-align:right; }
+.parked-chats>a>.parked-when { flex:0 1 auto; max-width:45%; text-align:right; }

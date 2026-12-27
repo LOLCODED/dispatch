@@ -8,10 +8,10 @@ import { InputError } from '../engine.mjs';
 import { redact } from '../redact.mjs';
 import { lastLine, minutesLeft, progressIn, readable } from './progress.mjs';
 import { JobRunner } from './runner.mjs';
-import { limits } from './tool.mjs';
+import { isOpen, limits } from './tool.mjs';
 
 const everyMs = 1500, dayMs = 86_400_000, tailBytes = 8000;
-const open = new Set(['waiting', 'running']), wrong = new Set(['failed', 'lost', 'skipped']);
+const wrong = new Set(['failed', 'lost', 'skipped']);
 const problems = { lost: 'It ended without a result. This computer may have restarted.' };
 const words = (value, limit) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, limit) : '';
 
@@ -28,12 +28,12 @@ export class Jobs {
   get items() { return this.live.engine.store.state.jobs ??= []; }
   connect() { this.ready = true; this.#watch(); }
   close() { this.ready = false; clearTimeout(this.timer); }
-  get running() { return this.items.filter(job => open.has(job.state)); }
+  get running() { return this.items.filter(job => isOpen(job)); }
 
   async call(run, args, { signal } = {}) {
     if (!this.ready) throw new InputError('Background jobs need the dispatch app.');
     if (args.action === 'start') return this.#ask(run, args, signal);
-    if (args.action === 'list') return { jobs: this.items.filter(job => open.has(job.state) || job.chat === this.#chatOf(run)).slice(-50).map(job => this.#told(job)) };
+    if (args.action === 'list') return { jobs: this.items.filter(job => isOpen(job) || job.chat === this.#chatOf(run)).slice(-50).map(job => this.#told(job)) };
     const job = this.#find(args.id);
     if (args.action === 'stop') { if (job.chat !== this.#chatOf(run)) throw new InputError('That job belongs to another chat. Only the operator can stop it.'); await this.#stop(job); return this.#told(job); }
     return { ...this.#told(job), log: this.log(job.id, limits.log) };
@@ -62,13 +62,13 @@ export class Jobs {
     const job = this.#find(id);
     if (action === 'stop') await this.#stop(job);
     else if (action === 'retry') await this.#retry(job);
-    else if (action === 'seen') { if (open.has(job.state)) throw new InputError('This job is still going.', 409); job.seen = true; }
+    else if (action === 'seen') { if (isOpen(job)) throw new InputError('This job is still going.', 409); job.seen = true; }
     else throw new InputError('Choose stop, retry or seen.');
     this.#save();
     return { ok: true };
   }
   async #stop(job) {
-    if (!open.has(job.state)) throw new InputError('This job is already over.', 409);
+    if (!isOpen(job)) throw new InputError('This job is already over.', 409);
     const before = job.state;
     this.#end(job, 'stopped');
     if (before === 'running') await this.runner.stop(job);
@@ -100,7 +100,7 @@ export class Jobs {
 
   async #begin(job) {
     const first = job.after && this.items.find(item => item.id === job.after);
-    if (first && open.has(first.state)) return false;
+    if (first && isOpen(first)) return false;
     if (first && first.state !== 'done') { this.#end(job, 'skipped', `“${first.name}” did not finish.`); return true; }
     Object.assign(job, { state: 'running', startedAt: new Date().toISOString() });
     try { Object.assign(job, await this.runner.start(job)); } catch (error) { this.#end(job, 'failed', error.message); }
@@ -116,7 +116,9 @@ export class Jobs {
     job.exitCode = seen.exitCode;
     this.#end(job, seen.exitCode === 0 ? 'done' : 'failed', seen.exitCode === 0 ? null : redact(lastLine(text)) || 'It said nothing about why.');
   }
-  #end(job, state, problem) { Object.assign(job, { state, finishedAt: new Date().toISOString(), ...(problem && { problem: String(problem).slice(0, 300) }) }); this.#save(); }
+  #end(job, state, problem) { Object.assign(job, { state, finishedAt: new Date().toISOString(), ...(problem && { problem: String(problem).slice(0, 300) }) }); this.#save(); this.live.parked?.tick().catch(error => console.error('Parked chats:', error.message)); }
+  // Stopped by hand, or never started because the job before it was.
+  wasStopped(job) { return job.state === 'stopped' || job.state === 'skipped' && this.items.some(first => first.id === job.after && this.wasStopped(first)); }
 
   log(id, characters = limits.shownLog) { return redact(readable(this.runner.tail(this.#find(id).id, characters * 2))).slice(-characters); }
   detail(id) { const job = this.#find(id); return { ...this.#view(job), command: redact(job.command), cwd: job.cwd, log: this.log(id) }; }
@@ -125,7 +127,7 @@ export class Jobs {
   // For the screens of other devices, which cannot look a chat up here.
   recent(now = Date.now()) {
     const runs = new Map(this.live.engine.runs.map(run => [run.id, run]));
-    return this.list().filter(job => open.has(job.state) || wrong.has(job.state) && !job.seen || now - Date.parse(job.finishedAt) < dayMs).slice(-100).map(job => ({ ...job, chatTitle: this.live.engine.store.state.board?.items?.[job.chat]?.title ?? runs.get(job.runId)?.title?.slice(0, 120) }));
+    return this.list().filter(job => isOpen(job) || wrong.has(job.state) && !job.seen || now - Date.parse(job.finishedAt) < dayMs).slice(-100).map(job => ({ ...job, chatTitle: this.live.engine.store.state.board?.items?.[job.chat]?.title ?? runs.get(job.runId)?.title?.slice(0, 120) }));
   }
   #view({ id, chat, runId, name, group, after, at, state, startedAt, finishedAt, progress, problem, seen }) {
     return { id, chat, runId, name, group, after, at, state, startedAt, finishedAt, progress: progress ?? undefined, problem, seen, minutesLeft: state === 'running' ? minutesLeft({ progress, startedAt }) ?? undefined : undefined };
@@ -137,7 +139,7 @@ export class Jobs {
     return job;
   }
   #prune() {
-    const over = this.items.filter(job => !open.has(job.state) && !this.items.some(other => other.after === job.id && open.has(other.state))), extra = over.slice(0, Math.max(0, this.items.length - limits.kept));
+    const over = this.items.filter(job => !isOpen(job) && !this.items.some(other => other.after === job.id && isOpen(other))), extra = over.slice(0, Math.max(0, this.items.length - limits.kept));
     for (const job of extra) this.runner.forget(job.id);
     if (extra.length) this.live.engine.store.state.jobs = this.items.filter(job => !extra.includes(job));
   }

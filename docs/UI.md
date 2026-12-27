@@ -35,7 +35,7 @@ An agent's words go through `AgentText`, and nothing else renders them. `readMes
 
 ## Work for later
 
-dispatch offers to park a chat with `ParkCard`; there is no Park button. A parked chat keeps its place in the list and stays open, with `ParkedBar` above the message box. When its time comes, or was missed, it counts as needing its owner. The card always says what has and has not started.
+dispatch offers to park a chat with `ParkCard`; there is no Park button. A parked chat keeps its place in the list and stays open, with `ParkedBar` above the message box. When its time comes, or was missed, it counts as needing its owner. The card always says what has and has not started. A plan that waits for work names that work; the time left is shown beside it as an estimate and never decides anything.
 
 ## Commands and the agent's work
 

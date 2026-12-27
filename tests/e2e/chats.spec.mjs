@@ -275,13 +275,13 @@ test('A command that ran stays in the chat with what it said', { tag: '@ui' }, a
 const parkedPlan = (runId, extra = {}) => ({ id: 'a0b1', chat: runId, runId, latestRunId: runId, state: 'offered', reason: 'You are out on Sunday.', at: new Date(2026, 0, 4, 10).toISOString(), place: { name: 'homeserver', staysOn: true },
   steps: [{ name: 'Set up the mirror', password: true, on: true }, { name: 'Copy everything over', note: 'About 80 minutes', on: true }, { name: 'Erase the old drive', note: 'Cannot be undone, so it is up to you', on: false }], ...extra });
 
-async function openParked(page, request, extra) {
+async function openParked(page, request, extra, more) {
   await page.clock.setFixedTime(new Date(2026, 0, 2, 21));
   const state = await seeded(page, request, everyday()), sent = [];
   await page.route('/api/parked/*', route => { sent.push(route.request().postDataJSON()); return route.fulfill({ json: {} }); });
   const { id } = await readyRun(request, 'Seeded conversation');
-  state.parked = [parkedPlan(id, extra)];
-  Object.assign(state.runs[0], { status: 'ready', question: null, ...(extra && { parked: { state: extra.state, at: state.parked[0].at } }) });
+  state.parked = [parkedPlan(id, extra)]; Object.assign(state, more?.(id));
+  Object.assign(state.runs[0], { status: 'ready', question: null, ...(extra && { parked: { state: extra.state, at: state.parked[0].at, after: Boolean(extra.after) } }) });
   await openChat(page, request, state, { id, kind: 'answer', director: true, baseSha: null, checks: [], artifacts: [], events: [], summary: 'Then Sunday fits well.' });
   return { sent, state };
 }
@@ -316,6 +316,32 @@ test('A parked chat stays in the list and open, and can be changed or started', 
   await page.getByRole('link', { name: 'Workflows', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Once' }).getByRole('link')).toContainText('Does 2 steps without you');
   await page.screenshot({ path: testInfo.outputPath('workflows.png') });
+});
+
+for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) test(`A plan can wait for background work instead of a time (${size})`, { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await page.setViewportSize(viewport);
+  const jobs = chat => [{ id: 'job-1', chat, runId: chat, name: 'Find the missing songs on Soulseek', state: 'running', at: new Date(2026, 0, 2, 20).toISOString(), startedAt: new Date(2026, 0, 2, 20).toISOString(), progress: { done: 127, total: 297 }, minutesLeft: 27 }];
+  const { sent } = await openParked(page, request, { state: 'waiting', mode: 'start' }, chat => ({ jobs: jobs(chat) }));
+  await page.getByRole('button', { name: 'Change', exact: true }).click();
+  await page.getByRole('button', { name: /Change the time/ }).click();
+  await page.screenshot({ path: testInfo.outputPath(`pick-${size}.png`), animations: 'disabled' });
+  await page.getByRole('button', { name: /^When “Find the missing songs on Soulseek” is done/ }).click();
+  const card = page.getByRole('region', { name: 'Change the plan' });
+  await expect(card).toContainText('Starts as soon as it ends, about 27 min left.');
+  await page.screenshot({ path: testInfo.outputPath(`waits-${size}.png`), animations: 'disabled' });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await card.getByRole('button', { name: 'Start, but wait for my password' }).click();
+  await expect.poll(() => sent).toEqual([{ action: 'park', after: ['job-1'], steps: [0, 1] }]);
+});
+
+test('A chat parked on background work says what it waits for', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const jobs = chat => [{ id: 'job-1', chat, runId: chat, name: 'Copy the drive', state: 'running', at: new Date(2026, 0, 2, 20).toISOString(), startedAt: new Date(2026, 0, 2, 20).toISOString(), minutesLeft: 27 }];
+  await openParked(page, request, { state: 'waiting', mode: 'start', at: undefined, after: ['job-1'] }, chat => ({ jobs: jobs(chat) }));
+  await expect(page.getByRole('status').filter({ hasText: 'Parked until “Copy the drive” is done' })).toContainText('About 27 min left. I will do 2 steps then.');
+  await expect(list(page).getByRole('img', { name: 'Parked until its background work is done' })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('bar.png'), animations: 'disabled' });
+  await page.getByRole('link', { name: 'Workflows', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Once' }).getByRole('link')).toContainText('When “Copy the drive” is done');
 });
 
 test('A plan that did not run asks what to do, also on a phone', { tag: '@ui' }, async ({ page, request }, testInfo) => {

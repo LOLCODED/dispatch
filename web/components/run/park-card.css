@@ -14,7 +14,9 @@
 .park-card>footer { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px; border-top:1px solid var(--border); }
 .menu-popup.when-picker { width:340px; max-width:calc(100vw - 24px); max-height:var(--radix-popover-content-available-height); padding:16px; }
 .when-picker>p { margin-bottom:12px; color:var(--muted-foreground); font-size:var(--text-body); }
-.when-row { display:flex; align-items:center; min-height:48px; margin-top:10px; border-top:1px solid var(--border); font-size:var(--text-body); color:var(--muted-foreground); } .when-row>span { flex:1; }
+.when-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .park-card>header>.choice-trigger { max-width:min(100%, 420px); } .park-card>header>.choice-trigger>svg { flex:none; }
+.when-picker>.when-ends { display:flex; height:auto; margin-bottom:12px; padding:10px 12px; justify-content:flex-start; text-align:left; white-space:normal; } .when-ends>span { flex:1; min-width:0; overflow-wrap:anywhere; } .when-ends small { display:block; color:var(--muted-foreground); font-size:var(--text-small); font-weight:400; } .when-ends>svg { flex:none; }
+.when-row { display:flex; align-items:center; min-height:48px; margin-top:10px; border-top:1px solid var(--border); font-size:var(--text-body); color:var(--muted-foreground); } .when-row>span { flex:1; } .parked-bar strong { overflow-wrap:anywhere; }
 .when-picker>button { width:100%; }
 .parked-bar>span { flex:1; min-width:0; } .parked-bar small { display:block; color:var(--muted-foreground); font-size:var(--text-small); } .parked-bar>button { margin-left:0; }
 .parked-bar>svg { color:var(--success); }

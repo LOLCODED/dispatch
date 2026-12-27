@@ -55,7 +55,7 @@ function chatRow(entry, context) {
   const repositories = names(chatRepositories(entry, context.homeProjectId), context.projects);
   return {
     key: entry.key, runId: entry.latest.id, href: `/chat/${entry.latest.id}`, title: entry.item.title ?? entry.title, repositories, home: chatHome(entry, context), pinned: Boolean(entry.item.pinned),
-    needs: needsYou(entry), working: isWorking(entry), fresh: isFresh(entry, context.seenFrom), settled: isSettled(entry), parkedUntil: entry.latest.parked?.state === 'waiting' ? entry.latest.parked.at : null, back: isBack(entry.latest), entry,
+    needs: needsYou(entry), working: isWorking(entry), fresh: isFresh(entry, context.seenFrom), settled: isSettled(entry), parkedUntil: entry.latest.parked?.state === 'waiting' ? entry.latest.parked.after ? 'work' : entry.latest.parked.at : null, back: isBack(entry.latest), entry,
   };
 }
 

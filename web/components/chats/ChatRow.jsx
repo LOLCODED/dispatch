@@ -9,7 +9,7 @@ import { looseId } from '../../../src/chat-projects.mjs';
 const markers = { needs: 'Needs you', working: 'Working', fresh: 'New reply' };
 
 function ChatMarker({ chat }) {
-  if (chat.parkedUntil && !chat.needs && !chat.working) { const label = `Parked until ${whenText(new Date(chat.parkedUntil))}`; return <span className="chat-marker chat-parked" role="img" aria-label={label} title={label}><Clock3 aria-hidden="true"/></span>; }
+  if (chat.parkedUntil && !chat.needs && !chat.working) { const label = `Parked until ${chat.parkedUntil === 'work' ? 'its background work is done' : whenText(new Date(chat.parkedUntil))}`; return <span className="chat-marker chat-parked" role="img" aria-label={label} title={label}><Clock3 aria-hidden="true"/></span>; }
   const kind = Object.keys(markers).find(key => chat[key]);
   return <span className="chat-marker" data-kind={kind} role={kind && 'img'} aria-label={kind && markers[kind]} title={kind && markers[kind]}/>;
 }
@@ -61,7 +61,7 @@ export function ChatRow({ chat, projects, current, chips, update }) {
   if (renaming) return <li className="chat-row"><NameField initial={chat.title} label="Chat name" onSave={title => update(chat, { title })} onClose={() => rename(false)}/></li>;
   return <li className="chat-row">
     <Link href={chat.href} aria-current={current ? 'page' : undefined} title={chat.device && !chat.atHome ? `${chat.title} · ${chat.working ? 'running on' : 'last on'} ${chat.device}` : chat.title}>
-      <ChatMarker chat={chat}/><span className="chat-title">{chat.title}</span>{chat.parkedUntil && <small>{dayText(new Date(chat.parkedUntil))}</small>}
+      <ChatMarker chat={chat}/><span className="chat-title">{chat.title}</span>{chat.parkedUntil && chat.parkedUntil !== 'work' && <small>{dayText(new Date(chat.parkedUntil))}</small>}
       {chat.device && !chat.atHome && <MonitorSmartphone className="chat-device" role="img" aria-label={`Last on ${chat.device}`}/>}
       {chips && chat.repositories.length > 0 && <small>{chat.repositories.slice(0, 3).join('  ')}{chat.repositories.length > 3 ? ` +${chat.repositories.length - 3}` : ''}</small>}
     </Link>
