@@ -73,10 +73,13 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: xvfb-run --auto-servernum npm run release:smoke
 
-  # Only the native part of the Mac app needs a Mac, and only when it changed. GitHub has few of them.
+  # Only the native part of the Mac app needs a Mac, and only when no Mac has built it yet. GitHub has few of them.
   mac-plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       needed: ${{ steps.plan.outputs.needed }}
     env:
@@ -106,15 +109,13 @@ jobs:
       - run: npm ci
       - run: npm run release:mac
       - run: npm run release:smoke
-      - if: failure()
-        run: mkdir -p .dispatch-mac && touch .dispatch-mac/failed
-      - if: always()
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
           name: mac-shell
           path: .dispatch-mac/
           include-hidden-files: true
-          retention-days: 7
+          if-no-files-found: error
+          retention-days: 30
 
   # What installed copies set to Preview update to.
   preview:
@@ -123,6 +124,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      actions: read
       contents: write
     concurrency:
       group: preview
@@ -150,6 +152,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      actions: read
       contents: write
     concurrency:
       group: preview
@@ -164,9 +167,5 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: mac-shell*
-          path: .dispatch-mac
       - if: env.RELEASE_KEY != ''
         run: npm ci && npm run build && npx vite build --mode profile-panel && node scripts/release/add-mac.mjs

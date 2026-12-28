@@ -6,7 +6,7 @@ import { describe, emptyFolder, macPlatform, officialNode, pack, packApp, root, 
 
 // The native part of the Mac app: its window, dictation and terminal helper. It rarely changes and is the only part that
 // needs a Mac. So a Mac builds and tests it once, and every preview puts the rest around it on Linux.
-const sources = ['desktop/*.swift', 'desktop/terminal', 'desktop/Info.plist', 'desktop/build.sh', 'docs/assets/dispatch-logo.svg'], bundle = join(root, 'dist/Dispatch.app');
+const sources = ['desktop/*.swift', 'desktop/terminal', 'desktop/Info.plist', 'desktop/build.sh', 'docs/assets/dispatch-logo.svg'], bundle = join(root, 'dist/Dispatch.app'), looksBack = 10;
 const gh = (...args) => run('gh', args);
 
 export function shellName() {
@@ -20,7 +20,26 @@ export const packShell = folder => { const file = `${shellName()}.tar.gz`; pack(
 function published() {
   try { return JSON.parse(gh('release', 'view', 'preview', '--json', 'assets')).assets.map(({ name }) => name); } catch { return []; }
 }
+export function takeShell(privateKey) {
+  if (hasShell()) return true;
+  let built = null;
+  try { built = findBuilt(); } catch (error) { console.warn(`Could not look for a Mac build: ${error.message}`); }
+  if (built) publishShell(built, privateKey);
+  return Boolean(built);
+}
 export function hasShell() { const names = published(), name = shellName(); return names.includes(`${name}.json`) && names.includes(`${name}.tar.gz`); }
+
+// What a Mac already built from these files and tested, on any branch of this repository. A fork could offer anything under
+// the same name, so its files are never looked at.
+export function findBuilt() {
+  const folder = join(root, '.dispatch-mac'), file = `${shellName()}.tar.gz`, { artifacts } = JSON.parse(gh('api', `repos/{owner}/{repo}/actions/artifacts?name=mac-shell&per_page=${looksBack}`));
+  const own = artifacts.filter(({ expired, workflow_run: from }) => !expired && from && from.repository_id === from.head_repository_id);
+  for (const { workflow_run: from } of own) {
+    gh('run', 'download', String(from.id), '--name', 'mac-shell', '--dir', emptyFolder(folder));
+    if (existsSync(join(folder, file))) return folder;
+  }
+  return null;
+}
 
 // The signature goes last, so a shell without one is only half there.
 export function publishShell(folder, privateKey) {
@@ -48,7 +67,7 @@ export async function addMac(output, build) {
 }
 
 if (process.argv[2] === 'plan') {
-  const needed = !hasShell();
+  const needed = !hasShell() && !findBuilt();
   if (process.env.GITHUB_OUTPUT && existsSync(process.env.GITHUB_OUTPUT)) appendFileSync(process.env.GITHUB_OUTPUT, `needed=${needed}\n`);
   console.log(needed ? `${shellName()} has to be built on a Mac.` : `${shellName()} is there, so no Mac is needed.`);
 }

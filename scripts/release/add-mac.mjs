@@ -1,15 +1,13 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readManifest } from '../../src/updates/releases.mjs';
-import { addMac, publishShell, shellName } from './mac-shell.mjs';
+import { addMac, takeShell } from './mac-shell.mjs';
 import { emptyFolder, root, run, signRelease } from './package.mjs';
 
-// Keeps a shell that a Mac just built and tested, and adds the Mac app to the preview of this build. A newer preview is left alone.
-const built = join(root, '.dispatch-mac'), folders = existsSync(built) ? readdirSync(built) : [], shell = ['', ...folders].find(name => existsSync(join(built, name, `${shellName()}.tar.gz`)));
+// Adds the Mac app to the preview of this build, once a Mac has built and tested its shell. A newer preview is left alone.
 const upload = file => run('gh', ['release', 'upload', 'preview', '--clobber', file]);
 
 async function add() {
-  publishShell(join(built, shell), process.env.RELEASE_KEY);
   const folder = emptyFolder(join(root, '.dispatch-release')), build = Number(run('git', ['rev-list', '--count', 'HEAD']).trim());
   run('gh', ['release', 'download', 'preview', '--pattern', 'release.json', '--dir', folder]);
   const released = JSON.parse(readFileSync(join(folder, 'release.json'), 'utf8')), manifest = readManifest(Buffer.from(released.manifest, 'base64'), released.signature);
@@ -20,5 +18,4 @@ async function add() {
   return `Preview ${build} is out for Macs too.`;
 }
 
-if (['', ...folders].some(name => existsSync(join(built, name, 'failed')))) throw new Error('A Mac built this shell and its test failed.');
-console.log(shell !== undefined ? await add() : 'GitHub had no free Mac. The next push tries again, or run the Mac job of this one once more.');
+console.log(takeShell(process.env.RELEASE_KEY) ? await add() : 'No Mac has built this shell yet. The next push asks for one again.');
