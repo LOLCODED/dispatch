@@ -3,11 +3,13 @@
 #   curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh
 # For a server, add: -s -- --server
 set -eu
-case "$(uname -s)-$(uname -m)" in
+# A terminal opened with Rosetta calls an Apple silicon Mac an Intel one.
+machine=$(uname -m)
+[ "$(uname -s)" = Darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] && machine=arm64
+case "$(uname -s)-$machine" in
   Linux-x86_64) platform=linux-x64 ;;
   Darwin-arm64) platform=darwin-arm64 ;;
-  Darwin-x86_64) platform=darwin-x64 ;;
-  *) echo "This installer is for macOS and for 64-bit Linux on Intel or AMD. See docs/DESKTOP.md for others." >&2; exit 1 ;;
+  *) echo "This installer is for Macs with Apple silicon and for 64-bit Linux on Intel or AMD. See docs/DESKTOP.md for others." >&2; exit 1 ;;
 esac
 if command -v sha256sum >/dev/null; then matches() { sha256sum -c - >/dev/null; }; else matches() { shasum -a 256 -c - >/dev/null; }; fi
 for tool in curl tar git; do command -v "$tool" >/dev/null || { echo "Install $tool first." >&2; exit 1; }; done

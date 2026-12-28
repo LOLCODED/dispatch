@@ -17,10 +17,13 @@ function readAsset(asset) {
 }
 
 // Nothing in a manifest is used before its signature matches, so a download can come from anywhere without being trusted.
-export function readManifest(bytes, signature, key = releaseKey) {
+export function readSigned(bytes, signature, key = releaseKey) {
   if (!key) throw new InputError('This version of dispatch cannot check downloads.', 409);
   if (!verify(null, bytes, publicKeyFrom(key), Buffer.from(String(signature).trim(), 'base64'))) throw new InputError('The new version is not signed by dispatch, so it was not used.', 409);
-  const manifest = JSON.parse(bytes);
+  return JSON.parse(bytes);
+}
+export function readManifest(bytes, signature, key) {
+  const manifest = readSigned(bytes, signature, key);
   if (!Number.isSafeInteger(manifest.build) || manifest.build < 1 || !channels.includes(manifest.channel) || typeof manifest.version !== 'string') throw new InputError('The new version could not be read.', 502);
   return manifest;
 }

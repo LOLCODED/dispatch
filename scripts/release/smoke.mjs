@@ -43,7 +43,7 @@ function stamp(broken) {
   };
 }
 const runtime = { node: nodeAsset(), ...(kinds.includes('app') && !mac && { electron: packElectron(feed) }) };
-const apps = Object.fromEntries(Object.entries(builds).map(([name, build]) => [name, packApp(feed, build, stamp(name === 'broken'))]));
+const apps = Object.fromEntries(Object.entries(builds).map(([name, build]) => [name, packApp(feed, build, { change: stamp(name === 'broken') })]));
 lap('packages built');
 const offer = name => signRelease(feed, { build: builds[name], version: '2.0.0', channel: 'preview', commit: 'c'.repeat(40), date: new Date().toISOString(), platforms: { [platform]: { app: apps[name], ...runtime } }, news: [{ build: builds[name], title: `Change ${builds[name]}` }] }, secret);
 

@@ -131,7 +131,7 @@ extension Desktop: WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSMe
     func showPanel(in window: NSWindow, screen: String = "list", problem: String = "", target: Profile? = nil) {
         guard let owner = window.workspaceView, let profile = profile(owner) else { return }
         closePanel(window)
-        let folder = resources.appendingPathComponent("Panel")
+        let folder = copy.root.appendingPathComponent("dist/panel")
         guard let css = try? String(contentsOf: folder.appendingPathComponent("panel.css"), encoding: .utf8),
               let script = try? String(contentsOf: folder.appendingPathComponent("panel.js"), encoding: .utf8) else {
             fail("Rebuild Dispatch to restore the profile interface.")

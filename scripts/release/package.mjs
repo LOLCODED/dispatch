@@ -3,11 +3,10 @@ import { createHash, createPrivateKey, sign } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-export const root = join(import.meta.dirname, '../..'), target = 'x86_64-unknown-linux-musl', macPlatforms = ['darwin-arm64', 'darwin-x64'];
-// One Mac package serves both kinds of processor.
-export const mac = process.platform === 'darwin', platform = mac ? `darwin-${process.arch}` : 'linux-x64', packageName = (build, name = mac ? 'darwin' : platform) => `dispatch-${build}-${name}.tar.gz`;
-const shell = mac ? ['dist/Dispatch.app'] : ['desktop/linux', 'dist/linux'];
-const included = ['bin', 'src', 'scripts', ...shell, 'desktop/sources', 'docs/assets/dispatch-logo.svg', 'web/lib', 'dist/client', 'node_modules/playwright', 'node_modules/playwright-core', 'package.json', 'LICENSE', 'README.md'];
+export const root = join(import.meta.dirname, '../..'), target = 'x86_64-unknown-linux-musl';
+export const mac = process.platform === 'darwin', macPlatform = 'darwin-arm64', platform = mac ? macPlatform : 'linux-x64';
+const shells = { 'darwin-arm64': ['dist/Dispatch.app', 'dist/panel'], 'linux-x64': ['desktop/linux', 'dist/linux'] };
+const included = ['bin', 'src', 'scripts', 'desktop/sources', 'docs/assets/dispatch-logo.svg', 'web/lib', 'dist/client', 'node_modules/playwright', 'node_modules/playwright-core', 'package.json', 'LICENSE', 'README.md'];
 const left = /^(?:src\/connectors\/[^/]+\/test|scripts\/(?:release|ci|readme-demo)|dist\/linux\/(?:node-path|.*\.desktop))(?:\/|$)/;
 export const versions = { electron: JSON.parse(readFileSync(join(root, 'node_modules/electron/package.json'), 'utf8')).version, node: process.versions.node };
 
@@ -18,18 +17,18 @@ export function run(command, args, options = {}) {
 }
 
 const flags = mac ? ['--uid', '0', '--gid', '0'] : ['--sort=name', '--mtime=@0', '--owner=0', '--group=0', '--numeric-owner'];
-const pack = (parent, folder, file) => run('tar', [...flags, '-czf', file, '-C', parent, folder], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+export const pack = (parent, folder, file) => run('tar', [...flags, '-czf', file, '-C', parent, folder], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
 export function describe(folder, file) {
   const bytes = readFileSync(join(folder, file));
   return { file, sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length };
 }
 
 // The app without Electron and Node, which change rarely and are downloaded apart.
-export function packApp(output, build, change = () => {}) {
-  const stage = join(output, 'stage'), folder = join(stage, 'dispatch'), file = packageName(build);
+export function packApp(output, build, { name = platform, change = () => {} } = {}) {
+  const stage = join(output, 'stage'), folder = join(stage, 'dispatch'), file = `dispatch-${build}-${name}.tar.gz`;
   rmSync(stage, { recursive: true, force: true });
-  for (const path of included) cpSync(join(root, path), join(folder, path), { recursive: true, filter: source => !left.test(relative(root, source)) });
-  if (!mac) cpSync(join(root, `.dispatch-build/target/${target}/release/dispatch-terminal`), join(folder, 'dist/linux/dispatch-terminal'));
+  for (const path of [...included, ...shells[name]]) cpSync(join(root, path), join(folder, path), { recursive: true, filter: source => !left.test(relative(root, source)) });
+  if (name === 'linux-x64') cpSync(join(root, `.dispatch-build/target/${target}/release/dispatch-terminal`), join(folder, 'dist/linux/dispatch-terminal'));
   change(folder);
   pack(stage, 'dispatch', join(output, file));
   rmSync(stage, { recursive: true, force: true });
@@ -51,9 +50,12 @@ export async function officialNode(platform = 'linux-x64') {
   return { url: `${folder}/${name}`, sha256, size, version: versions.node };
 }
 
-export function signRelease(output, manifest, privateKey) {
+export function signed(manifest, privateKey) {
   const bytes = Buffer.from(JSON.stringify(manifest)), key = createPrivateKey({ key: Buffer.from(privateKey, 'base64'), format: 'der', type: 'pkcs8' });
-  const release = { manifest: bytes.toString('base64'), signature: sign(null, bytes, key).toString('base64') };
+  return { manifest: bytes.toString('base64'), signature: sign(null, bytes, key).toString('base64') };
+}
+export function signRelease(output, manifest, privateKey) {
+  const release = signed(manifest, privateKey);
   writeFileSync(join(output, 'release.json'), JSON.stringify(release));
   return release;
 }

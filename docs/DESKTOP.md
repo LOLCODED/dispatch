@@ -4,7 +4,7 @@ The desktop app runs on macOS and Linux. Both use a Node 24 service, a Rust PTY 
 
 ## Install on a Mac
 
-You need macOS 13 or later and Git. Quit a dispatch that is already open with Command-Q, then run:
+You need a Mac with Apple silicon, macOS 13 or later and Git. Quit a dispatch that is already open with Command-Q, then run:
 
 ```sh
 curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh
