@@ -20,7 +20,7 @@
 .flow-plan>.flow-when { flex:0 1 auto; max-width:45%; color:var(--muted-foreground); text-align:right; } .flow-plan .flow-where { display:flex; justify-content:flex-end; }
 .flow-steps .job>div>a { color:var(--muted-foreground); font-size:var(--text-small); }
 .flows .workflow-row { padding:4px 0; border-top:0; } .workflows .flows .workflow-row .workflow-description { height:auto; font-size:var(--text-body); white-space:normal; } .workflows .flows .workflow-row .workflow-description:hover { background:transparent; }
-.workflows .flows .workflow-result { margin:0 0 6px 33px; } .workflows .workflow-start button { height:auto; justify-content:flex-start; white-space:normal; }
+.workflows .flows .workflow-result { margin:0 0 6px 33px; }
 @media(max-width:640px) {
   .workflows .flows .job-amount { padding-left:28px; } .workflows .flows .workflow-result { margin-left:0; } .flow-steps .job[data-state=waiting] .job-amount { display:none; }
   .flow-head { flex-wrap:wrap; column-gap:10px; } .flow-name { flex:1 1 0; } .flow-amount { display:flex; order:1; align-items:center; gap:12px; width:100%; padding-left:26px; text-align:left; } .flow-amount>small { flex:none; } .flow-amount>.job-bar { flex:1; margin:0; }
@@ -28,3 +28,9 @@
 }
 .schedule-days { display:flex; flex-wrap:wrap; gap:6px; } .workflow-editor .schedule-days button { min-width:42px; } .desk.workflow-editor .schedule-days button[aria-pressed=true] { background:var(--secondary); color:var(--foreground); }
 .workflow-detail>pre { overflow-x:auto; margin:6px 0; padding:8px 10px; border-radius:var(--radius-md); background:var(--secondary); font-size:var(--text-small); white-space:pre-wrap; }
+.flow-none { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding-block:14px; font-size:var(--text-body); }
+.workflow-first { box-sizing:border-box; display:flex; flex-direction:column; align-items:center; gap:36px; min-height:100%; padding:48px 16px 24px; }
+.workflow-first>.start-screen { margin-block:auto; } .workflow-first>.flow-section { width:min(860px,100%); }
+.workflow-first>.flow-section, .workflow-first:has(>.flow-section)>.start-screen { margin-bottom:auto; }
+.workflows .start-line .start-chat { gap:7px; min-height:36px; margin-right:4px; padding:6px 14px; border:1px solid var(--border); border-radius:var(--radius-round); background:var(--card); font-size:var(--text-reading); color:var(--foreground); } .workflows .start-line .start-chat:hover { border-color:var(--primary); background:var(--secondary); box-shadow:none; }
+.workflow-first>footer { display:grid; gap:8px; width:min(660px,100%); } .workflow-first>footer summary { text-align:center; }

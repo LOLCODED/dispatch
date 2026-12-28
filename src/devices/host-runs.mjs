@@ -239,7 +239,7 @@ export class HostRuns {
     const wanted = Array.isArray(ids) ? ids.slice(0, 200).map(id => this.row(id)).filter(Boolean) : [], open = this.open.all().map(read), stores = this.stores(device, profile);
     const rows = new Map([...wanted, ...open].filter(row => this.visible(device, row, profile)).map(row => [row.id, row]));
     if (stores) this.visitors.put(device, working);
-    return [...await Promise.all([...rows.values()].map(row => this.view(row))), ...(stores ? [...this.own.views(), ...this.visitors.list(device.id)] : [])];
+    return [...await Promise.all([...rows.values()].map(row => this.view(row))), ...(stores ? [...this.own.views(), ...this.sync.servers.sentViews(), ...this.visitors.list(device.id)] : [])];
   }
 
   // Which of this profile's chats need someone or have a reply nobody read, by their latest turn, as the list here shows them.

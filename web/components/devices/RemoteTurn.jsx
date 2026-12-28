@@ -10,7 +10,7 @@ import { IconButton } from '@/components/IconButton';
 import { AgentText } from '@/components/AgentText';
 import { plainMessage } from '../../../src/agent-message.mjs';
 import { Notice, NoticeAction, Problem } from '@/components/ui/notice';
-import { lastSeen, refresh, useDevices } from '@/lib/devices';
+import { lastSeen, refresh, useDevices, useHere } from '@/lib/devices';
 import { providerName } from '@/lib/providers.mjs';
 import { useAction } from '@/lib/use-action';
 import { api, navigate } from '@/lib/workspace';
@@ -18,11 +18,12 @@ import { api, navigate } from '@/lib/workspace';
 const act = (chat, action, more) => api(`/api/devices/chats/${chat.id}`, { action, ...more });
 
 function Waiting({ chat, server, run }) {
+  const { said } = useHere();
   const here = () => run(async () => { const { run: id } = await act(chat, 'move'); refresh(); navigate(`/chat/${id}`); }), cancel = <NoticeAction kind="caution" secondary onClick={() => run(() => act(chat, 'cancel'))}>Cancel</NoticeAction>;
   if (chat.state === 'stopping') return <Notice kind="note" title={`Stopping on ${chat.device}.`}>It ends as soon as {chat.device} can be reached.</Notice>;
   if (chat.uncertain) return <Notice kind="caution" title={`Waiting for an answer from ${chat.device}.`} actions={cancel}>It may already have arrived there, so it cannot move. It never runs twice.</Notice>;
   if (chat.online) return <AgentPulse agent={chat.device} activity={`Sending to ${chat.device}.`}/>;
-  return <Notice kind="caution" title={`Waiting for ${chat.device}.`} actions={<><NoticeAction kind="caution" onClick={here}>Run on this computer</NoticeAction>{cancel}</>}>
+  return <Notice kind="caution" title={`Waiting for ${chat.device}.`} actions={<><NoticeAction kind="caution" onClick={here}>Run on {said}</NoticeAction>{cancel}</>}>
     {lastSeen(server?.seen)}. This starts by itself once it is back.</Notice>;
 }
 
@@ -35,8 +36,9 @@ function Blocked({ chat, run }) {
 }
 
 function Failed({ chat, run }) {
+  const { said } = useHere();
   const { blocked, run: started } = chat.progress ?? {}, here = () => run(async () => { const { run: id } = await act(chat, 'move'); refresh(); navigate(`/chat/${id}`); });
-  return <Notice kind="problem" title={`${chat.device} did not run this.`} actions={<>{!started && chat.mine && <NoticeAction kind="problem" onClick={here}>Run on this computer</NoticeAction>}{chat.mine && <NoticeAction kind="problem" secondary onClick={() => run(async () => { await act(chat, 'cancel'); refresh(); navigate('/'); })}>Remove</NoticeAction>}</>}>{blocked?.message}</Notice>;
+  return <Notice kind="problem" title={`${chat.device} did not run this.`} actions={<>{!started && chat.mine && <NoticeAction kind="problem" onClick={here}>Run on {said}</NoticeAction>}{chat.mine && <NoticeAction kind="problem" secondary onClick={() => run(async () => { await act(chat, 'cancel'); refresh(); navigate('/'); })}>Remove</NoticeAction>}</>}>{blocked?.message}</Notice>;
 }
 
 function RemoteDecision({ chat, run, agent, onOpen }) {

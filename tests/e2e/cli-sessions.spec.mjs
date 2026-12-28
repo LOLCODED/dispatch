@@ -52,7 +52,7 @@ test('With no tabs open, earlier sessions sit under the terminal tiles and one p
   await expect(page.getByText('Open a terminal')).toBeVisible();
   await expect(rows).toHaveCount(8);
   await expect(rows.first()).toContainText('Fix the checkout total');
-  const tiles = await page.locator('.terminal-tile').first().boundingBox(), list = await page.locator('.cli-recent').boundingBox();
+  const tiles = await page.locator('.start-tile').first().boundingBox(), list = await page.locator('.cli-recent').boundingBox();
   expect(list.y).toBeGreaterThan(tiles.y + tiles.height);
   await picture(page, 'no-tabs');
   await page.getByRole('button', { name: 'Next page' }).click();
@@ -68,7 +68,7 @@ test('With no tabs open, earlier sessions sit under the terminal tiles and one p
 
 test('With nothing earlier, the empty page is only the tiles', { tag: '@ui' }, async ({ page, request }) => {
   await cli(page, request, { found: [] });
-  await expect(page.locator('.terminal-tile').first()).toBeVisible();
+  await expect(page.locator('.start-tile').first()).toBeVisible();
   await expect(page.getByText('Pick up where you left off')).toHaveCount(0);
   await picture(page, 'nothing-earlier');
   await page.getByRole('button', { name: 'Earlier sessions' }).click();
@@ -175,6 +175,57 @@ test('The wheel goes to the terminal as whole lines with the place of the pointe
   const wheel = () => sent.filter(data => 'wheel' in data);
   await expect.poll(() => wheel().reduce((sum, data) => sum + data.wheel, 0)).toBe(-6);
   for (const { row, col } of wheel()) { expect(row).toBe(3); expect(col).toBeGreaterThan(5); }
+});
+
+// A terminal that shows the frame it is given, and keeps what is sent to it.
+async function terminal(page, request, frame, { profile = 'shell' } = {}) {
+  await cli(page, request, { sessions: [{ ...running, profile }], open: ['a'] });
+  const sent = [], after = [], spans = [[0, 0, 'on ', '#a1db89', null, true, false, false, false, false], [0, 3, 'main', null, null, false, false, false, false, false], [2, 2, 'Jump to bottom', null, null, false, false, false, true, false]];
+  const shown = { spans, cursor: [3, 0], hidden: false, scroll: 0, rows: 20, cols: 80, mouse: 'none', copy: null, ...frame };
+  await page.route(/\/api\/terminals\/(?:a|stream\?ids=a)$/, route => {
+    if (route.request().method() === 'POST') { sent.push(route.request().postDataJSON()); return route.fulfill({ json: {} }); }
+    const data = value => `data: ${JSON.stringify(route.request().url().includes('stream') ? { id: 'a', frame: value } : value)}\n\n`;
+    return route.fulfill({ contentType: 'text/event-stream', body: `retry: 300\n${[shown, ...after.splice(0).map(more => ({ ...shown, ...more }))].map(data).join('')}` });
+  });
+  await page.goto('/'); await page.getByRole('link', { name: 'CLI', exact: true }).click();
+  const screen = page.getByRole('application'); await expect(screen).toContainText('Jump to bottom');
+  return { screen, sent, after };
+}
+
+test('Keys do in a terminal what they do in any other', { tag: '@ui' }, async ({ page, request }) => {
+  const { screen, sent } = await terminal(page, request, {}, { profile: 'claude' }); await screen.focus();
+  for (const key of ['Control+Backspace', 'Control+ArrowLeft', 'Shift+Tab', 'Shift+Enter', 'Alt+b', 'Shift+PageUp']) await page.keyboard.press(key);
+  await expect.poll(() => sent.filter(data => 'input' in data || 'scroll' in data)).toEqual([{ input: '\x17' }, { input: '\x1b[1;5D' }, { input: '\x1b[Z' }, { input: '\x1b\r' }, { input: '\x1bb' }, { scroll: 19 }]);
+  await expect(screen).toBeFocused();
+});
+
+test('A click and a drag reach a program that follows the mouse, and Shift selects text instead', { tag: '@ui' }, async ({ page, request }) => {
+  const { screen, sent } = await terminal(page, request, { mouse: 'drag', alternate: true }), clicks = () => sent.filter(data => 'mouse' in data);
+  const at = await screen.getByText('Jump to bottom').boundingBox(), y = at.y + at.height / 2;
+  await page.mouse.click(at.x + 4, y);
+  await expect.poll(clicks).toEqual([{ mouse: 'down', button: 0, row: 2, col: 2, shift: false, alt: false, ctrl: false }, { mouse: 'up', button: 0, row: 2, col: 2, shift: false, alt: false, ctrl: false }]);
+  await expect(screen).toBeFocused();
+  await page.mouse.move(at.x + 4, y); await page.mouse.down(); await page.mouse.move(at.x + at.width - 4, y, { steps: 6 }); await page.mouse.up();
+  await expect.poll(() => clicks().slice(2).map(({ mouse }) => mouse)).toEqual(expect.arrayContaining(['down', 'move', 'up'])); expect(clicks().at(-1)).toMatchObject({ mouse: 'up', col: 15 });
+  const count = clicks().length; await page.keyboard.down('Shift'); await page.mouse.move(at.x + 1, y); await page.mouse.down(); await page.mouse.move(at.x + at.width - 1, y, { steps: 4 }); await page.mouse.up(); await page.keyboard.up('Shift');
+  expect(clicks().length).toBe(count); expect(await page.evaluate(() => getSelection().toString())).toContain('Jump to bott');
+});
+
+test('What a program copies reaches the clipboard, also when it draws right after, but not what it copied before', { tag: '@ui' }, async ({ page, request, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const word = text => Buffer.from(text).toString('base64'), read = () => page.evaluate(() => navigator.clipboard.readText());
+  const { screen, after } = await terminal(page, request, { copy: { id: 1, data: word('old') } });
+  await page.evaluate(() => navigator.clipboard.writeText('mine')); await screen.focus();
+  after.push({ copy: null }, { copy: { id: 2, data: word('new ✓') } }, { copy: null });
+  await expect.poll(read).toBe('new ✓');
+});
+
+test('Copied text keeps the lines of the screen', { tag: '@ui' }, async ({ page, request, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { screen } = await terminal(page, request), first = await screen.getByText('on', { exact: true }).boundingBox(), last = await screen.getByText('Jump to bottom').boundingBox();
+  await page.mouse.move(first.x + 1, first.y + 9); await page.mouse.down(); await page.mouse.move(last.x + last.width - 1, last.y + 9, { steps: 8 }); await page.mouse.up();
+  await page.keyboard.press('Control+Shift+C');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('on main\n\n  Jump to bottom');
 });
 
 test('After a restart tabs continue their conversation by themselves, and what cannot come back is gone', { tag: '@ui' }, async ({ page, request }) => {

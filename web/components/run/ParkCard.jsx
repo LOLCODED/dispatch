@@ -6,6 +6,7 @@ import { Checkbox } from '@/components/Checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Problem } from '@/components/ui/notice';
 import { JobRows } from '@/components/run/Jobs';
+import { useHere } from '@/lib/devices';
 import { usePlan } from '@/lib/parked';
 import { jobsToWaitFor, stillWaits, waitLeft, waitText } from '@/lib/parked-wait.mjs';
 import { useWorkspace } from '@/lib/workspace';
@@ -38,8 +39,8 @@ function Steps({ steps, on, busy, onToggle, onEarly }) {
 }
 
 function Place({ place }) {
-  const Icon = place?.staysOn ? Server : Laptop;
-  return <span className="park-place" title={place?.staysOn ? `${place.name} is always on` : 'Runs on this computer, if it is on then'}><Icon aria-hidden="true"/>{place?.staysOn ? place.name : 'This computer'}</span>;
+  const here = useHere(), Icon = place?.staysOn ? Server : Laptop;
+  return <span className="park-place" title={place?.staysOn ? `${place.name} is always on` : `Runs on ${here.said}, if it is on then`}><Icon aria-hidden="true"/>{place?.staysOn ? place.name : here.name}</span>;
 }
 
 const inSentence = at => whenText(new Date(at)).replace(/^(?:Today|Tomorrow|Yesterday)/, word => word.toLowerCase());
@@ -83,12 +84,12 @@ export function ParkCard({ plan, onDone }) {
   </section>;
 }
 
-const promise = plan => plan.mode === 'remind' ? 'I will bring it back then.' : `I will do ${plural(plan.steps.filter(step => step.on).length)} then. ${plan.place?.staysOn ? '' : 'Keep this computer on.'}`;
+const promise = (plan, here) => plan.mode === 'remind' ? 'I will bring it back then.' : `I will do ${plural(plan.steps.filter(step => step.on).length)} then. ${plan.place?.staysOn ? '' : `Keep ${here.said} on.`}`;
 
 export function ParkedBar({ plan, work = [] }) {
-  const { state: { jobs = [] } } = useWorkspace(), { busy, error, act } = usePlan(plan), left = plan.after && waitLeft(plan.after, jobs), [changing, change] = useState(false), [open, setOpen] = useState(false);
+  const { state: { jobs = [] } } = useWorkspace(), here = useHere(), { busy, error, act } = usePlan(plan), left = plan.after && waitLeft(plan.after, jobs), [changing, change] = useState(false), [open, setOpen] = useState(false);
   if (changing) return <ParkCard key={plan.at ?? 'work'} plan={plan} onDone={() => change(false)}/>;
-  return <><div className="parked-work" data-open={open && work.length > 0 || undefined}><div className="paused-bar parked-bar" role="status"><Clock3 size={18} aria-hidden="true"/><span><strong>Parked until {momentOf(plan, jobs)}</strong><small>{left && `${capital(left)}. `}{promise(plan)}</small></span>
+  return <><div className="parked-work" data-open={open && work.length > 0 || undefined}><div className="paused-bar parked-bar" role="status"><Clock3 size={18} aria-hidden="true"/><span><strong>Parked until {momentOf(plan, jobs)}</strong><small>{left && `${capital(left)}. `}{promise(plan, here)}</small></span>
     <Button variant="ghost" size="sm" disabled={busy} onClick={() => change(true)}>Change</Button><Button variant="ghost" size="sm" disabled={busy} onClick={() => act('start')}>Start now</Button>
     {work.length > 0 && <Button variant="ghost" size="icon-sm" aria-expanded={open} aria-label={open ? 'Hide the background jobs' : 'Show the background jobs'} title={open ? 'Hide the background jobs' : 'Show the background jobs'} onClick={() => setOpen(!open)}><ChevronDown aria-hidden="true"/></Button>}</div>
     {open && work.length > 0 && <div className="parked-jobs"><JobRows jobs={work}/><ul className="parked-steps">{plan.steps.filter(step => step.on).map(step => <li key={step.name}><Clock3 aria-hidden="true"/><span>{step.name}<small>Then, in this chat</small></span></li>)}</ul></div>}</div><Problem>{error}</Problem></>;

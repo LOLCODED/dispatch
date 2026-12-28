@@ -112,18 +112,23 @@ function ThereChat({ origin, run, title, server }) {
   return <main className="there-chat">{!server.online && <Notice kind="note" placement="bar" title={`${server.name} is not answering.`}>This page catches up by itself once it is back.</Notice>}<iframe title={title} src={src} allow="fullscreen; clipboard-write; microphone; gamepad; autoplay"/></main>;
 }
 
+// A chat of another profile is not in this one's records, but its background work names it.
+const withJob = (servers, id) => servers.find(server => server.jobs?.some(job => job.runId === id));
+
 // Where the chat has its own page now: the device it runs on, or the one that ran its latest turn. It stays once it is open, also while that device is away.
-function useOwnPage({ chat, sent, devices }) {
-  const open = useRef(null), last = sent.at(-1), run = last ? last.progress?.run?.id : chat?.latest.id, origin = last ? last.origin : chat && serverOf(chat.latest.device, devices);
+function useOwnPage({ id, chat, sent, devices }) {
+  const open = useRef(null), last = sent.at(-1), known = !last && !chat && withJob(devices.servers, id), run = last ? last.progress?.run?.id : chat?.latest.id ?? id, origin = last ? last.origin : chat ? serverOf(chat.latest.device, devices) : known?.origin;
   const server = devices.servers.find(item => item.origin === origin), ready = run && server?.online && server.pages && manages(server) && !last?.watch;
   if (ready && open.current?.origin !== origin) open.current = { origin, run };
   else if (last && last.origin !== open.current?.origin) open.current = ready ? { origin, run } : null;
-  return open.current && { ...open.current, server };
+  const shown = devices.servers.find(item => item.origin === open.current?.origin);
+  return shown ? { ...open.current, server: shown } : null;
 }
 
 export function SharedChat({ id }) {
   const devices = useDevices(), { chat, problem } = useSharedChat(id, devices.copies.map(copy => copy.remote + copy.state).join()), ids = new Set([id, chat?.id, ...(chat?.turnIds ?? [])]), sent = devices.chats.filter(item => ids.has(item.id) || item.chat && ids.has(item.chat));
-  const own = useOwnPage({ chat, sent, devices }), replyHere = new URLSearchParams(location.search).get('reply') === 'here';
+  const own = useOwnPage({ id, chat, sent, devices }), replyHere = new URLSearchParams(location.search).get('reply') === 'here';
+  if (own && !chat && !sent.length) return <ThereChat key={own.origin} {...own} title={`Chat on ${own.server.name}`}/>;
   if (!chat && !sent.length && !problem) return <SkeletonPage label="Opening the chat"/>;
   if (!chat && !sent.length) return <main className="run-page"><Heading title="Chat not here yet"/><Problem>{problem}</Problem></main>;
   if (own && !replyHere) return <ThereChat key={own.origin} {...own} title={chat?.title ?? sent.at(-1).title}/>;

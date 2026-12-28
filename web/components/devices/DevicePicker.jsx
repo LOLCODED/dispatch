@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MissingConnection } from './Connections';
 import { DeviceIcon } from './DeviceIcon';
-import { accountText, lastSeen, useDevices } from '@/lib/devices';
+import { accountText, lastSeen, useDevices, useHere } from '@/lib/devices';
 import { framed } from '@/lib/there.mjs';
 import { navigate } from '@/lib/workspace';
 import './devices.css';
@@ -35,19 +35,20 @@ function DeviceHere({ device }) {
 
 // Where the next message runs. It stays hidden while this computer is the only place there is.
 export function DevicePicker({ value, onChange, disabled, working = false }) {
-  const { usable, self, server: here } = useDevices(), server = usable.find(item => item.origin === value);
-  if (!usable.length) return here ? <DeviceHere device={{ ...here, staysOn: self.staysOn }}/> : null;
-  const name = server?.name ?? 'This computer', where = server ? `Runs on ${name} · ${serverDetail(server)}` : 'Runs on this computer';
+  const { usable } = useDevices(), here = useHere(), server = usable.find(item => item.origin === value);
+  if (!usable.length) return here.away ? <DeviceHere device={here}/> : null;
+  const name = server?.name ?? here.name, where = server ? `Runs on ${name} · ${serverDetail(server)}` : `Runs on ${here.said}`;
   return <DropdownMenu>
     <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm" className="device-picker" disabled={disabled || working} data-server={Boolean(server) || undefined} data-offline={server && !server.online || undefined} aria-label={`Runs on ${name}. Change device`} title={working ? `${where}. You can change it once this answer is done.` : where}>
-      <DeviceIcon device={server}/><span>{name}{server && <small>{server.online ? <AccountText device={server}/> : 'Offline'}</small>}</span><ChevronDown aria-hidden="true"/>
+      <DeviceIcon device={server ?? here}/><span>{name}{server && <small>{server.online ? <AccountText device={server}/> : 'Offline'}</small>}</span><ChevronDown aria-hidden="true"/>
     </Button></DropdownMenuTrigger>
     <DropdownMenuContent align="start" className="device-menu">
       <DropdownMenuLabel>Device this chat runs on</DropdownMenuLabel>
-      <Option name="This computer" detail="Stops when you turn this computer off" chosen={!server} onChoose={() => onChange('')}/>
+      <Option device={here} name={here.name} detail={here.staysOn ? 'Keeps going when your other devices are off' : `Stops when you turn ${here.said} off`} chosen={!server} onChoose={() => onChange('')}/>
       {usable.map(item => <Option key={item.origin} device={item} name={item.name} detail={item.online ? <AccountText device={item}/> : serverDetail(item)} chosen={item.origin === value} onChoose={() => onChange(item.origin)}/>)}
       <DropdownMenuSeparator/>
-      <DropdownMenuItem className="device-option" onSelect={() => navigate('/setup/devices')}><Plus aria-hidden="true"/>Connect a device</DropdownMenuItem>
+      {here.away ? <p className="device-hint">{framed ? `This chat is on ${here.name}, so these are the devices ${here.name} is connected to.` : `These are the devices ${here.name} is connected to.`}</p>
+        : <DropdownMenuItem className="device-option" onSelect={() => navigate('/setup/devices')}><Plus aria-hidden="true"/>Connect a device</DropdownMenuItem>}
     </DropdownMenuContent>
   </DropdownMenu>;
 }

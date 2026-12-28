@@ -11,6 +11,12 @@ async function desktop(page, request) {
   return state;
 }
 
+async function setUp(page, type) {
+  await page.getByRole('button', { name: 'Set it up yourself' }).click();
+  await page.getByRole('combobox', { name: 'Workflow type' }).click();
+  await page.getByRole('option', { name: type, exact: true }).click();
+}
+
 test('Home opens the document picker and preserves the draft across removal and reselection', { tag: '@ui' }, async ({ page, request }) => {
   await desktop(page, request);
   const sends = [];
@@ -357,9 +363,8 @@ test('Home keeps the active reply, supports dictating a draft and opens workspac
   await page.getByRole('button', { name: 'Stop dictation' }).click();
   await expect(draft).toHaveValue('Please check this');
   await page.getByRole('link', { name: 'Workflows' }).click();
-  await expect(page.getByRole('heading', { name: 'Workflows' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Start a workflow' })).toBeVisible();
   await expect(page.getByLabel('Project', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Check all now' })).toBeDisabled();
 });
 
 test('New tab supports keyboard launch, native history, searchable folders and opening beside', { tag: '@ui' }, async ({ page, request }) => {
@@ -386,7 +391,7 @@ test('New tab supports keyboard launch, native history, searchable folders and o
   await expect(page.locator('.new-tab')).toHaveText('New tab');
   await page.screenshot({ path: test.info().outputPath('launcher-empty.png') });
   const dialog = page.getByRole('dialog', { name: /New (tab|panel)/ });
-  const menu = page.locator('.terminal-tiles');
+  const menu = page.locator('.start-tiles');
   await expect(menu.getByRole('button', { name: 'Shell' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('launcher.png') });
   await menu.getByRole('button', { name: 'Claude Code' }).click();
@@ -756,15 +761,14 @@ test('A named workspace can observe review notifications without choosing a repo
   const picker = name => page.getByRole('combobox', { name, exact: true });
   const option = name => page.getByRole('option', { name, exact: true });
   await expect(picker('Project')).toContainText('Product');
-  const reviews = page.getByRole('button', { name: /^Pull request reviews/ });
-  await reviews.click();
+  await setUp(page, 'Pull request reviews');
   await picker('Trigger').click();
   await option('Webhook + schedule').click();
   await picker('Permission').click();
   await option('Active').click();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(writes).toEqual([]);
-  await reviews.click();
+  await setUp(page, 'Pull request reviews');
   await picker('Trigger').click();
   await option('Webhook + schedule').click();
   await page.getByRole('button', { name: 'Save paused' }).click();
@@ -911,17 +915,14 @@ test('a shared ticket queue needs no repository and never activates on selection
   await expect(page.getByText('All workspaces')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('empty-home.png') });
   await page.getByRole('link', { name: 'Workflows' }).click();
-  await expect(page.getByText(/Board · Product/)).toBeVisible();
-  await expect(page.getByLabel('Ticket queue connection')).toHaveCount(0);
-  const queue = page.getByRole('button', { name: /^Ticket queue/ });
-  await expect(queue).toBeEnabled();
+  await setUp(page, 'Ticket queue');
+  await expect(page.getByLabel('Read connection')).toContainText('Board · Product');
   await page.screenshot({ path: testInfo.outputPath('ticket-queue.png') });
-  await queue.click();
   await page.getByLabel('Permission', { exact: true }).click();
   await page.getByRole('option', { name: 'Active' }).click();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(writes).toEqual([]);
-  await queue.click();
+  await setUp(page, 'Ticket queue');
   await page.getByRole('combobox', { name: 'Trigger' }).click();
   await page.getByRole('option', { name: 'Schedule', exact: true }).click();
   await page.getByRole('button', { name: 'Save paused' }).click();
@@ -1047,7 +1048,7 @@ test('the workflow editor holds every kind of schedule', { tag: '@ui' }, async (
   await page.route('/api/settings', route => { saved.push(route.request().postDataJSON().value); state.workflows = saved.at(-1); return route.fulfill({ json: {} }); });
   await page.goto('/'); await page.getByRole('link', { name: 'Workflows', exact: true }).first().click();
   const pick = async (label, option) => { await page.getByRole('combobox', { name: label, exact: true }).click(); await page.getByRole('option', { name: option, exact: true }).click(); };
-  await page.getByRole('button', { name: 'New workflow' }).click();
+  await page.getByRole('button', { name: 'Set it up yourself' }).click();
   await page.getByLabel('What should happen').fill('Check the backup folder');
   await pick('Trigger', 'Schedule'); await pick('Repeat', 'Every month');
   await page.getByLabel('Days of the month').fill('1, last');

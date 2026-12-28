@@ -17,6 +17,7 @@ import { GoneTerminals } from '@/components/GoneTerminals';
 import { withoutTerminals } from '@/lib/terminal-gone.mjs';
 import { describe, outdated, useGone, useRecoverable, useResume, useStartedTerminals } from '@/lib/terminal-restore';
 import { TerminalTiles } from '@/components/TerminalTiles';
+import { StartScreen } from '@/components/ui/start-screen';
 import { closePopout, dropTab, tabsAddress, useEndedTerminals, useTabWindows } from '@/lib/popouts';
 import { TabsElsewhere, TabWindowButton, SessionPanes, SessionTab, middleClickCloses, SessionPane, panelNames, panelIcons, evidence, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
 import { useEffect, useRef, useState } from 'react';
@@ -105,7 +106,7 @@ function CliScreen({ screen, choices, earlier: { scope, ...earlier }, reading, r
   const { problem, ...found } = useCliSessions(scope), { sessions } = found;
   if (screen === 'history') return <><Problem>{problem}</Problem>{sessions?.length === 0 ? <div className="desk-empty"><History size={36} strokeWidth={1.5} aria-hidden="true"/><strong>No earlier sessions</strong></div> : !problem && <SessionHistory {...found} chosen={reading} choose={read} {...earlier}/>}</>;
   return <div className="cli-page" data-alone={problem || sessions?.length === 0 ? '' : undefined}>
-    <div className="desk-empty session-empty"><strong>Open a terminal</strong><TerminalTiles {...choices}/></div>
+    <StartScreen title="Open a terminal"><TerminalTiles {...choices}/></StartScreen>
     <Problem>{problem}</Problem>
     <RecentSessions {...found} onRead={read} {...earlier}/>
   </div>;

@@ -5,7 +5,7 @@ import { providerIcon } from '@/components/ProviderIcon';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { Fold } from '@/components/run/WorkLog';
-import { manages, openScreen, useDevices } from '@/lib/devices';
+import { manages, openScreen, useDevices, useHere } from '@/lib/devices';
 import { relativeTime } from '@/lib/status.mjs';
 import { useAction } from '@/lib/use-action';
 import { api, navigate } from '@/lib/workspace';
@@ -20,7 +20,7 @@ export const talkFacts = ({ device, at, total }) => [device, at && relativeTime(
 
 // Opens it where it lives: as a page here, as a tab that carries on, or on the screen of the device that has it.
 function useOpen({ kind, ref, href, origin }) {
-  const { busy, error, perform } = useAction(), { servers } = useDevices(), server = origin && servers.find(item => item.origin === origin), id = ref.split(':').at(-1);
+  const { busy, error, perform } = useAction(), here = useHere(), { servers } = useDevices(), server = origin && servers.find(item => item.origin === origin), id = ref.split(':').at(-1);
   const open = async () => {
     if (href) return navigate(href);
     if (kind === 'tab') return navigate(`/sessions?open=${id}`);
@@ -28,7 +28,7 @@ function useOpen({ kind, ref, href, origin }) {
     const tab = await api(`${server ? `/there/${new URL(origin).host}` : ''}/api/cli-sessions/${id}`, {});
     return server ? openScreen(server, 'cli') : navigate(`/sessions?open=${tab.id}`);
   };
-  return { busy, error, open: () => perform(open), off: origin && !server?.online ? 'That device is off' : server && !manages(server) ? `This computer may only read the chats of ${server.name}` : null, away: server?.name };
+  return { busy, error, open: () => perform(open), off: origin && !server?.online ? 'That device is off' : server && !manages(server) ? `${here.name} may only read the chats of ${server.name}` : null, away: server?.name };
 }
 
 export function ReadLine({ item }) {

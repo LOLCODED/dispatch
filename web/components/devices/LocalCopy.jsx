@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { FolderBrowser } from '@/components/FolderBrowser';
 import { Modal } from '@/components/ui/modal';
 import { Notice, NoticeAction, NoticeProgress, Problem } from '@/components/ui/notice';
-import { refresh, useDevices } from '@/lib/devices';
+import { refresh, useDevices, useHere } from '@/lib/devices';
 import { useAction } from '@/lib/use-action';
 import { api, navigate, useWorkspace } from '@/lib/workspace';
 
@@ -17,23 +17,25 @@ function ChooseFolder({ name, chat, remote, onClose }) {
 }
 
 function Offer({ name, copy, onClone, onChoose, busy }) {
+  const { said } = useHere();
   const failed = copy?.state === 'failed', kind = failed ? 'problem' : 'caution';
-  return <Notice kind={kind} title={failed ? `${name} was not cloned.` : `${name} is not on this computer yet.`} actions={<>
+  return <Notice kind={kind} title={failed ? `${name} was not cloned.` : `${name} is not on ${said} yet.`} actions={<>
     <NoticeAction kind={kind} disabled={busy} onClick={onClone}>{failed ? 'Try again' : 'Clone it here'}</NoticeAction>
     <NoticeAction kind={kind} secondary disabled={busy} onClick={onChoose}>I already have it</NoticeAction></>}>
-    {failed ? copy.problem : 'You can still talk here. Cloning uses this computer’s own Git sign-in and runs nothing from the repository.'}</Notice>;
+    {failed ? copy.problem : `You can still talk here. Cloning uses the Git sign-in of ${said} and runs nothing from the repository.`}</Notice>;
 }
 
 function Added({ name, project, onDismiss }) {
-  return <Notice kind="result" title={`${name} is on this computer now.`} onDismiss={onDismiss} actions={<NoticeAction kind="result" secondary onClick={() => navigate(`/admin/projects/${project}`)}>Choose its checks</NoticeAction>}>
+  const { said } = useHere();
+  return <Notice kind="result" title={`${name} is on ${said} now.`} onDismiss={onDismiss} actions={<NoticeAction kind="result" secondary onClick={() => navigate(`/admin/projects/${project}`)}>Choose its checks</NoticeAction>}>
     It has no checks or setup commands yet, so nothing in it runs by itself.</Notice>;
 }
 
 function Repository({ chat, repository: { name, remote }, copy }) {
-  const { busy, error, perform } = useAction(), [choosing, choose] = useState(false), run = action => perform(async () => { await act(chat, remote, action); refresh(); });
+  const { said } = useHere(), { busy, error, perform } = useAction(), [choosing, choose] = useState(false), run = action => perform(async () => { await act(chat, remote, action); refresh(); });
   if (copy?.state === 'done') return <Added name={name} project={copy.project} onDismiss={() => run('forget')}/>;
-  if (copy?.state === 'cloning') return <Notice kind="note" title={`Cloning ${name} to this computer.`}><NoticeProgress label={copy.step ?? 'Connecting'} percent={copy.percent}/></Notice>;
-  if (!remote) return <Notice kind="caution" title={`${name} is not on this computer.`}>You can still talk here. It has no address to clone from.</Notice>;
+  if (copy?.state === 'cloning') return <Notice kind="note" title={`Cloning ${name} to ${said}.`}><NoticeProgress label={copy.step ?? 'Connecting'} percent={copy.percent}/></Notice>;
+  if (!remote) return <Notice kind="caution" title={`${name} is not on ${said}.`}>You can still talk here. It has no address to clone from.</Notice>;
   return <><Offer name={name} copy={copy} busy={busy} onClone={() => run('clone')} onChoose={() => choose(true)}/><Problem>{error}</Problem>
     {choosing && <ChooseFolder name={name} chat={chat} remote={remote} onClose={() => choose(false)}/>}</>;
 }

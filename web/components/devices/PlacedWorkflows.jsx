@@ -19,7 +19,7 @@ const sorts = [{ value: 'default', label: 'Saved order' }, { value: 'name', labe
 export function useWorkflowPlaces() {
   const { shared, usable } = useDevices(), server = usable.find(item => item.origin === shared.origin) ?? null;
   const list = shared.workflows ?? [], change = (id, body) => api(`/api/shared/workflows${id ? `/${id}` : ''}`, body);
-  return { list, change, here: shared.device, server: server && { id: onServer, name: server.name } };
+  return { list, looking: shared.state === 'connected' && !shared.synced, change, here: shared.device, server: server && { id: onServer, name: server.name, staysOn: server.staysOn } };
 }
 
 function Confirm({ item, action, onClose, onDone }) {

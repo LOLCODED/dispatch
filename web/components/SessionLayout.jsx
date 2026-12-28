@@ -13,6 +13,7 @@ import { SkeletonLines } from '@/components/ui/skeleton';
 import { GitCompare, FolderOpen, ListChecks, MessageSquare, Globe, ShieldAlert, GripVertical, Plus, SquareTerminal, Columns2, LayoutPanelLeft, Pencil, PictureInPicture2, Rows2, Undo2, X } from 'lucide-react';
 import { AlertDialog } from 'radix-ui';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import './tab-marks.css';
 
 export function CloseSessions({ sessions, name, close, tab = false }) {
   const live = sessions.filter(s => s.status === 'running' && !s.disconnected);

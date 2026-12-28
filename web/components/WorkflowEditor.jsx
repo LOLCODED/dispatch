@@ -4,6 +4,7 @@ import { Bell, CalendarClock, Eye, Laptop, Layers, Server, Shield, Workflow, X }
 import { Select } from './Select';
 import { api, Link, useWorkspace } from '@/lib/workspace';
 import { useWorkflowPlaces } from '@/components/devices/PlacedWorkflows';
+import { useHere } from '@/lib/devices';
 import { ScheduleFields } from '@/components/workflows/ScheduleFields';
 import { changeKind, scheduleOf } from '@/lib/schedule-form.mjs';
 import { suggestWorkflow, timing, weekdayTimes, workflowAction, workflowKey, workflowSources } from '../../src/workflow-definition.mjs';
@@ -25,8 +26,10 @@ export async function saveWorkflows(previous, value) {
   window.dispatchEvent(new Event('dispatch-refresh'));
 }
 
+const runsWhile = ({ name, staysOn }) => `${name} · ${staysOn ? 'always on' : 'only while it is on'}`;
+
 export function WorkflowEditor({ workspace, initial, close, saved }) {
-  const { state } = useWorkspace();
+  const { state } = useWorkspace(), here = useHere();
   const { groups, scope } = workspace;
   const previous = initial.previous, places = useWorkflowPlaces(), record = initial.record ?? (previous && places.list.find(item => item.here && item.key === workflowKey(previous)));
   const [runsOn, runOn] = useState(() => record?.runsOn ?? places.here), choosesPlace = Boolean(places.server);
@@ -116,7 +119,7 @@ export function WorkflowEditor({ workspace, initial, close, saved }) {
           </Select></label>
         </div>
         {choosesPlace && <label>Runs on<Select aria-label="Runs on" icon={remote ? Server : Laptop} value={runsOn} onChange={e => { runOn(e.target.value); fail(''); }}>
-          <option value={places.here}>This computer · only while it is on</option><option value={places.server.id}>{places.server.name} · always on</option>
+          <option value={places.here}>{runsWhile(here)}</option><option value={places.server.id}>{runsWhile(places.server)}</option>
           {record && ![places.here, places.server.id].includes(record.runsOn) && <option value={record.runsOn}>{record.place}</option>}
         </Select></label>}
         {scheduled && (source === 'reviews' ? <p>{timing(policy)}{catchup && ' · Includes scheduled inbox catch-up'}</p> :

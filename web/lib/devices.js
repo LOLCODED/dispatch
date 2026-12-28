@@ -62,6 +62,12 @@ export function useDevices() {
   return { self, nearby, servers, chats, copies, made, profiles, joining, server, asks, updating, shared, usable, away: awayRepositories(shared, made, self, usable) };
 }
 
+// What to call the device this page belongs to. Seen from another one, "this computer" would be the wrong one.
+export function useHere() {
+  const { self = {}, server } = useWorkspace().state.devices ?? {}, away = Boolean(server);
+  return { away, name: away ? server.name : 'This computer', said: away ? server.name : 'this computer', staysOn: Boolean(self.staysOn) };
+}
+
 // A device that already delivers each of these repositories through a working connection does not need another one for that.
 const deliversWithout = (server, id, remotes) => remotes.length > 0 && remotes.every(remote => { const used = server.deliveries?.[remote]; return used && used !== id && connectionOn(server, used)?.state === 'ready'; });
 export const missingOn = (self, server, remotes = []) => (self.connections ?? []).filter(({ id, on, delivers }) => {

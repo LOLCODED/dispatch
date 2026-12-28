@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bell, CirclePlay, Ellipsis, GitPullRequest, History, Inbox, Newspaper, Pause, Pencil, Play, Plus, Search, Trash2, Workflow } from 'lucide-react';
+import { Bell, CirclePlay, Ellipsis, GitPullRequest, History, Inbox, Newspaper, Pause, Pencil, Play, Search, Trash2, Workflow } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { connections, saveWorkflows } from '@/components/WorkflowEditor';
 import { HistoryList, checkDate } from '@/components/workflows/Checks';
@@ -72,16 +72,6 @@ export function RepeatRow({ w, groups, repeats, onEdit }) {
     {result && <p className="workflow-result" data-attention={attention} data-news={news || undefined}>{attention && !/^Needs attention/.test(result.message) ? 'Needs attention · ' : ''}{task ? <Link href={`/chat/${task.id}`}>{result.message}{!result.told && ` · ${state.labels[task.status] ?? task.status}`}</Link> : result.message}{next && ` · ${checkDate(result.at)}`}</p>}
     {open && <div className="workflow-detail"><p>{workflowAction(w)} {w.title && w.prompt} {w.success}</p>{w.command && <pre>{w.command}</pre>}<HistoryList owner={workflowKey(w)} last={result?.id}/></div>}
   </li>;
-}
-
-export function RepeatStart({ scope, onEdit }) {
-  const { state } = useWorkspace();
-  return <section className="workflow-start"><h2>Start with a routine</h2><p>Choose an example or describe a workflow on Home.</p>
-    {Object.entries(workflowSources).map(([source, spec]) => {
-      const Icon = icons[source], options = connections(state, source, scope);
-      return <Button type="button" variant="ghost" key={source} onClick={() => onEdit({ source })}><Icon size={19}/><span>{spec.label}<small>{options.length === 1 && `${options[0].label} · `}{source === 'check' ? spec.active : spec.observe}</small></span><Plus size={17}/></Button>;
-    })}
-  </section>;
 }
 
 export function RepeatConfirm({ repeats: { pending: { row, action }, proceed, cancel } }) {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Check, CircleDashed, CornerUpLeft, Laptop, Pencil } from 'lucide-react';
+import { ArrowUpRight, Check, CircleDashed, CornerUpLeft, Pencil } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
@@ -10,7 +10,7 @@ import { StateDot } from '@/components/work/StateDot';
 import { EntryTime, SavedImages } from '@/components/work/TaskBoard';
 import { groupLooks } from '@/components/work/WorkCounts';
 import { useBoardAction } from '@/lib/board-actions';
-import { useDevices } from '@/lib/devices';
+import { useDevices, useHere } from '@/lib/devices';
 import { editTarget } from '@/lib/board.mjs';
 import { frameOf } from '@/lib/there.mjs';
 import { relativeTime } from '@/lib/status.mjs';
@@ -23,9 +23,9 @@ function Mark({ item, folders, busy, send }) {
 }
 
 function Place({ device }) {
-  const { servers } = useDevices(), known = servers.find(server => server.name === device);
+  const { servers } = useDevices(), here = useHere(), known = servers.find(server => server.name === device);
   if (!servers.length) return null;
-  return <span className="work-place">{device ? <DeviceIcon device={known ?? {}}/> : <Laptop aria-hidden="true"/>}<span>{device ?? 'This computer'}</span></span>;
+  return <span className="work-place">{device ? <DeviceIcon device={known ?? {}}/> : <DeviceIcon device={here}/>}<span>{device ?? here.name}</span></span>;
 }
 
 function Next({ item, busy, send }) {

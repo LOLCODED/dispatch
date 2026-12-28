@@ -6,9 +6,11 @@ import { WorkflowEditor } from '@/components/WorkflowEditor';
 import { PlacedWorkflows, useWorkflowPlaces } from '@/components/devices/PlacedWorkflows';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
+import { SkeletonRows } from '@/components/ui/skeleton';
 import { RecentChecks } from '@/components/workflows/Checks';
 import { FlowRows, Section } from '@/components/workflows/Flows';
-import { RepeatConfirm, RepeatRow, RepeatStart, repeatAsks, repeatMatches, useRepeats } from '@/components/workflows/Repeats';
+import { RepeatConfirm, RepeatRow, repeatAsks, repeatMatches, useRepeats } from '@/components/workflows/Repeats';
+import { WorkflowStart } from '@/components/workflows/WorkflowStart';
 import { flowMatches, inSection } from '@/lib/flows.mjs';
 import { useFlows } from '@/lib/use-flows';
 import { Link, useWorkspace } from '@/lib/workspace';
@@ -42,32 +44,70 @@ function Webhooks({ scope }) {
 
 const inScope = scope => w => !scope || w.workspaceId === scope.id || (!w.workspaceId && scope.projectIds.includes(w.projectId));
 
-export function Workflows() {
-  const workspace = useDesktopWorkspace(), { scope, groups } = workspace, { state } = useWorkspace(), places = useWorkflowPlaces(), repeats = useRepeats();
-  const [editor, edit] = useState(null), [filter, setFilter] = useState(null), [query, setQuery] = useState(''), key = [filter, query, scope?.id].join();
-  const saved = (state.workflows ?? []).filter(inScope(scope)), found = saved.filter(w => !query || repeatMatches(w, query, state, groups)), asking = found.filter(w => repeatAsks(w, state)), quiet = filter === 'repeats' ? found : found.filter(w => !asking.includes(w));
-  const flows = useFlows().filter(flow => !query || flowMatches(flow, query)), of = id => inSection(flows, id), away = places.list.filter(item => !item.here).length, paged = usePage(quiet, 10, key);
-  const counts = { needs: of('needs').length + asking.length, now: of('now').length, next: of('next').length, done: of('done').length, repeats: found.length + away }, any = saved.length + away > 0;
-  const shows = id => filter ? filter === id : counts[id] > 0 && (id !== 'done' || Boolean(query));
-  const row = w => <RepeatRow key={workflowKey(w)} w={w} groups={groups} repeats={repeats} onEdit={() => edit({ previous: w })}/>;
-  return <main className="desk workflows"><div className="desk-body">
-    <header className="desk-title"><h1>Workflows</h1><button className="desk-primary" onClick={() => edit({})}><Plus size={18}/>New workflow</button></header>
-    <Filters counts={counts} filter={filter} setFilter={setFilter} query={query} setQuery={setQuery}/>
+function Standing({ repeats }) {
+  const { state } = useWorkspace();
+  return <>
     {state.paused && <p role="status">All workflows are paused. Resume workflows from Home when ready.</p>}
     <Problem>{repeats.error}</Problem>
     {repeats.pending && <RepeatConfirm repeats={repeats}/>}
-    {['needs', 'now', 'next', 'done'].filter(shows).map(id => <Section key={id} id={id} label={labels[id]} count={counts[id]}>
+  </>;
+}
+
+function More({ workspace: { groups, scope } }) {
+  return <><RecentChecks groups={groups} scope={scope}/><Webhooks scope={scope}/></>;
+}
+
+const Nothing = ({ text, back, onBack }) => <p className="flow-none" role="status">{text}{back && <Button type="button" variant="outline" size="sm" onClick={onBack}>{back}</Button>}</p>;
+
+function NothingRepeats({ workspace: { scope, choose }, elsewhere }) {
+  if (elsewhere) return <Nothing text={`Nothing repeats in ${scope.name}.`} back="Show all projects" onBack={() => choose('')}/>;
+  return <Nothing text="Nothing repeats yet."/>;
+}
+
+function FirstRun({ workspace, repeats, done, onSetUp }) {
+  return <div className="workflow-first">
+    <Standing repeats={repeats}/>
+    <WorkflowStart workspace={workspace} onSetUp={onSetUp}/>
+    {done.length > 0 && <Section id="done" label={labels.done} count={done.length}><FlowRows flows={done}/></Section>}
+    <footer><More workspace={workspace}/></footer>
+  </div>;
+}
+
+function WorkflowLists({ workspace, repeats, flows: every, places, edit, view: { filter, setFilter, query, setQuery } }) {
+  const { scope, groups } = workspace, { state } = useWorkspace(), key = [filter, query, scope?.id].join(), all = state.workflows ?? [];
+  const saved = all.filter(inScope(scope)), found = saved.filter(w => !query || repeatMatches(w, query, state, groups)), asking = found.filter(w => repeatAsks(w, state)), quiet = filter === 'repeats' ? found : found.filter(w => !asking.includes(w));
+  const flows = every.filter(flow => !query || flowMatches(flow, query)), of = id => inSection(flows, id), away = places.list.filter(item => !item.here).length, paged = usePage(quiet, 10, key);
+  const counts = { needs: of('needs').length + asking.length, now: of('now').length, next: of('next').length, done: of('done').length, repeats: found.length + away };
+  const shows = id => filter ? filter === id : counts[id] > 0 && (id !== 'done' || Boolean(query)), repeating = filter === 'repeats' || !filter && (!query || counts.repeats > 0);
+  const hidden = !saved.length && all.length > 0, unmatched = (filter ? filter !== 'repeats' || Boolean(query && saved.length) : Boolean(query)) && !(filter ? counts[filter] : Object.values(counts).some(Boolean));
+  const row = w => <RepeatRow key={workflowKey(w)} w={w} groups={groups} repeats={repeats} onEdit={() => edit({ previous: w })}/>;
+  return <div className="desk-body">
+    <header className="desk-title"><h1>Workflows</h1><button className="desk-primary" onClick={() => edit({})}><Plus size={18}/>New workflow</button></header>
+    <Filters counts={counts} filter={filter} setFilter={setFilter} query={query} setQuery={setQuery}/>
+    <Standing repeats={repeats}/>
+    {['needs', 'now', 'next', 'done'].filter(id => shows(id) && counts[id]).map(id => <Section key={id} id={id} label={labels[id]} count={counts[id]}>
       {of(id).length > 0 && <FlowRows flows={of(id)} resetKey={key}/>}{id === 'needs' && asking.length > 0 && <ul className="flows">{asking.map(row)}</ul>}</Section>)}
-    {(filter === 'repeats' || !filter && (!query || counts.repeats > 0)) && <Section id="repeats" label={labels.repeats} count={counts.repeats || ''} tools={<div className="repeat-tools">{groups.length > 0 && <WorkspacePicker workspace={workspace}/>}{!scope && <CheckAll repeats={repeats}/>}</div>}>
+    {repeating && <Section id="repeats" label={labels.repeats} count={counts.repeats || ''} tools={<div className="repeat-tools">{groups.length > 0 && <WorkspacePicker workspace={workspace}/>}{!scope && <CheckAll repeats={repeats}/>}</div>}>
       <ul className="flows">{paged.items.map(row)}</ul><Pager paged={paged}/>
       <PlacedWorkflows onEdit={record => edit({ previous: record.policy, record })}/>
-      {!any && (flows.length ? <p className="muted">Nothing repeats yet.</p> : <RepeatStart scope={scope} onEdit={edit}/>)}
+      {places.looking && !away ? <SkeletonRows label="Reading your workflows" rows={2} icons/> : (hidden || !saved.length && !away) && <NothingRepeats workspace={workspace} elsewhere={hidden}/>}
     </Section>}
-    {query && !Object.values(counts).some(Boolean) && <p>No matching workflows.</p>}
-    <RecentChecks groups={groups} scope={scope}/><Webhooks scope={scope}/>
-    {editor && <WorkflowEditor workspace={workspace} initial={editor} close={() => edit(null)} saved={policy => {
-      edit(null); setQuery('');
-      if (scope && policy.workspaceId !== scope.id) workspace.choose(policy.workspaceId === 'all' ? '' : policy.workspaceId);
-    }}/>}
-  </div></main>;
+    {unmatched && <Nothing text={query ? 'No matching workflows.' : 'Nothing here now.'} back="Show all" onBack={() => { setFilter(null); setQuery(''); }}/>}
+    <More workspace={workspace}/>
+  </div>;
+}
+
+export function Workflows() {
+  const workspace = useDesktopWorkspace(), { state } = useWorkspace(), places = useWorkflowPlaces(), repeats = useRepeats(), flows = useFlows();
+  const [editor, edit] = useState(null), [filter, setFilter] = useState(null), [query, setQuery] = useState('');
+  const done = inSection(flows, 'done'), first = !places.looking && !state.workflows?.length && !places.list.some(item => !item.here) && done.length === flows.length;
+  const saved = policy => {
+    edit(null); setQuery('');
+    if (workspace.scope && policy.workspaceId !== workspace.scope.id) workspace.choose(policy.workspaceId === 'all' ? '' : policy.workspaceId);
+  };
+  return <main className="desk workflows" aria-label="Workflows">
+    {first ? <FirstRun workspace={workspace} repeats={repeats} done={done} onSetUp={() => edit({})}/>
+      : <WorkflowLists workspace={workspace} repeats={repeats} flows={flows} places={places} edit={edit} view={{ filter, setFilter, query, setQuery }}/>}
+    {editor && <WorkflowEditor workspace={workspace} initial={editor} close={() => edit(null)} saved={saved}/>}
+  </main>;
 }

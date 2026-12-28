@@ -27,7 +27,7 @@ export class SyncRemote {
   async read(response) {
     const result = await response.json().catch(() => null);
     if (response.ok && result) return result;
-    throw Object.assign(new InputError(result?.error ?? 'That device gave an unexpected reply.', [401, 403, 409, 429].includes(response.status) ? response.status : 502), { revoked: response.status === 401, unsupported: response.status === 404, refused: response.status < 500 });
+    throw Object.assign(new InputError(result?.error ?? 'That device gave an unexpected reply.', [401, 403, 409, 429].includes(response.status) ? response.status : 502), { revoked: response.status === 401 && Boolean(result?.error), unsupported: response.status === 404, refused: response.status < 500 });
   }
   // One request of a page about a chat there, whose answer may keep coming for as long as the page is open.
   async visit(path, options) {

@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { freePort } from '../src/devices/network.mjs';
 import { Engine } from '../src/engine.mjs';
 import { LiveService } from '../src/live.mjs';
 import { rest } from '../src/library/resting.mjs';
@@ -93,6 +94,26 @@ export async function computer(t, server, name, options = {}) {
   const send = (input, more) => call('/api/devices/chats', { origin, input, kind: 'answer', ...more }).then(({ body }) => body);
   const ask = async input => { const run = await setup.live.create({ input, kind: 'answer' }, { director: true }); await settle(setup.engine, run); return run; };
   return { ...setup, http, call, devices, shared, until, join: join_, keep, chat, send, ask, network, name };
+}
+
+// Computers that are open to each other at their own addresses, beside the server. One in "asleep" answers nobody.
+export const addressOf = name => `https://${name.toLowerCase()}.example.test`;
+export async function computers(t, names) {
+  const server = await serverProcess(t), found = {}, asleep = new Set();
+  const send = async (address, options) => {
+    const url = new URL(address), name = names.find(item => addressOf(item) === url.origin), devices = found[name]?.http.devices;
+    if (!name) return sendTo(server)(address, options);
+    if (asleep.has(name) || !devices?.door.access) throw Object.assign(new Error('closed'), { cause: { code: 'ECONNREFUSED' } });
+    return sendTo({ port: devices.device.port }, { host: url.host })(address, options);
+  };
+  for (const name of names) {
+    const item = found[name] = await computer(t, server, name, { send });
+    item.http.devices.device.update({ port: await freePort(firstPort += 60), name, runs: 'full' });
+    assert.equal((await item.call('/api/devices/share', { on: true, address: addressOf(name) })).status, 200);
+  }
+  const connect = async (from, to, access = [home, 'read', 'run', 'manage']) => { const { body: { code } } = await found[to].call('/api/devices/manage', { action: 'pair', access }); assert.equal((await found[from].call('/api/devices/join', { origin: addressOf(to), name: from, code })).status, 200); };
+  const open = async (from, to) => { const { origin: at, profiles: [{ id }] } = (await found[from].devices()).servers.find(item => item.origin === addressOf(to)); found[from].http.devices.sync.begin({ origin: at, profile: id }); await found[from].until(async () => (await found[from].shared()).synced, 'level'); };
+  return { server, asleep, connect, open, ...found };
 }
 
 // Something this device can start, in a folder of its own, with a code host for its private repository.

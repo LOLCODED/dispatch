@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { InputError } from '../engine.mjs';
+import { redact } from '../redact.mjs';
 import { syncVersion } from '../sync/keeper.mjs';
 import { SyncRemote } from '../sync/remote.mjs';
 import { appProfiles, serversPath } from './app-profiles.mjs';
@@ -93,12 +94,21 @@ export class Servers {
       this.known.set(origin, { ...answer, behind: false, online: true, seen: Date.now(), problem: null });
       this.rememberServer(origin, answer);
       this.made?.learn(origin, made, answer.made);
-      if (!answer.me.access.includes('run')) return;
+      if (!answer.me.access.includes('run')) return this.letGo(origin, 'no longer runs chats for this computer');
       for (const row of this.rows().filter(item => item.origin === origin && item.state === 'waiting')) await this.deliver(server, row);
       await this.follow(server);
     } catch (error) {
       if (!error.status) throw error;
       this.known.set(origin, { ...before, online: this.mayBeBack(before, error), problem: error.message, revoked: Boolean(error.revoked) });
+      if (error.revoked) this.letGo(origin, 'removed this computer');
+    }
+  }
+
+  // A device stops the chats of one it no longer allows and says nothing more about them. Left open, they could never end here.
+  letGo(origin, why) {
+    for (const row of this.rows().filter(item => item.origin === origin && (item.state !== 'waiting' || item.uncertain))) {
+      if (row.state === 'stopping') this.remove.run(row.id);
+      else this.put({ ...row, state: 'failed', uncertain: false, progress: { ...row.progress, phase: 'failed', blocked: { message: `${this.nameOf(origin)} ${why}, so this chat was stopped there.` } } });
     }
   }
 
@@ -139,7 +149,7 @@ export class Servers {
 
   // A computer that opened a profile kept there also says what it is working on itself.
   async follow(server) {
-    const { origin } = server, shares = this.sync.sharesWith(origin), working = shares ? this.runs.own.views() : [], mine = this.rows().filter(row => row.origin === origin && row.state !== 'waiting');
+    const { origin } = server, shares = this.sync.sharesWith(origin), working = shares ? [...this.runs.own.views(), ...this.sentViews(origin)] : [], mine = this.rows().filter(row => row.origin === origin && row.state !== 'waiting');
     if (!mine.length && !shares) return this.seeOthers(origin, []);
     const { chats, marks = {} } = await this.remote(server).call('runs', { profile: this.sync.identity.ensure().id, ids: mine.map(row => row.id), ...(shares && { working }) }), found = new Map(chats.map(view => [view.id, view]));
     for (const row of mine) {
@@ -154,6 +164,12 @@ export class Servers {
   }
   // Replaced in one step, so a chat another computer sent never blinks out of view while it is being read again.
   seeOthers(origin, views) { this.others = [...this.others.filter(item => item.origin !== origin), ...views.map(view => ({ ...view, origin }))]; }
+
+  // What this profile has running on further devices, for the others that have it open. They can only watch it.
+  sentViews(except) {
+    return this.rows().filter(row => row.origin !== except && row.state === 'sent' && row.progress?.run).map(({ id, origin, thread, createdAt, body, progress }) => ({
+      id, title: redact(body.title), input: redact(body.input), chat: thread, from: this.sync.device.name, device: this.nameOf(origin), watch: true, createdAt, phase: 'running', project: body.project ?? null, repository: body.repository?.name ?? null, run: progress.run }));
+  }
 
   // A server that never heard of it has nothing to stop.
   async stopOn(row) {
@@ -171,7 +187,12 @@ export class Servers {
     this.put({ ...row, state: view.phase === 'done' ? 'finished' : 'failed', uncertain: false, body: view.run ? { ...row.body, files: undefined, images: undefined, shared: undefined } : row.body, progress });
   }
 
-  nameOf(origin) { return this.known.get(origin)?.server?.name ?? this.find(origin)?.server ?? new URL(origin).host; }
+  calledItself(origin) { return this.known.get(origin)?.server?.name ?? this.find(origin)?.server ?? new URL(origin).host; }
+  // Two devices can have the same name, and a chat must never go to the wrong one. Their addresses tell them apart.
+  nameOf(origin) {
+    const name = this.calledItself(origin), taken = this.list().filter(item => item.origin !== origin).map(item => this.calledItself(item.origin));
+    return taken.some(other => other.toLowerCase() === name.toLowerCase()) ? `${name.slice(0, 36)} (${new URL(origin).hostname.split('.')[0].slice(0, 20)})` : name;
+  }
 
   usable(origin) {
     const server = this.find(origin), state = this.known.get(origin);

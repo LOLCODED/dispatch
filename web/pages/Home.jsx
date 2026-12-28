@@ -36,6 +36,7 @@ import { DeviceNote, DevicePicker } from '@/components/devices/DevicePicker';
 import { awayItem, useDevices, usualDevice } from '@/lib/devices';
 import { MissingRemotes } from '@/components/starters/MissingRemotes';
 import { onCompose, useHomeWidgets } from '@/lib/widgets';
+import { draftKey as draftKeyOf } from '@/lib/starters';
 const commandsFor = (reply, mode) => mode === 'search' ? [] : reply ? chatCommands(reply) : ['todo', 'widget', ...(mode === 'auto' ? ['workflow'] : []), 'forget'];
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 function Composer({ state, workspace, taskRef, children }) {
@@ -43,7 +44,7 @@ function Composer({ state, workspace, taskRef, children }) {
   const { afterDispatch } = usePreferences();
   const [workflow, composeWorkflow] = useState(null);
   const [connectionId, setConnection] = useState();
-  const draftKey = workspaceId ? 'desk.draft.' + workspaceId : 'desk.draft';
+  const draftKey = draftKeyOf(workspaceId);
   const [input, write] = useState(() => preference(draftKey));
   const devices = useDevices(), { away } = devices;
   const [chosen, project] = useState(() => { const asked = new URLSearchParams(location.search).get('repository'); return state.projects.some(p => p.id === asked) || awayItem(away, asked) ? asked : 'auto'; }),

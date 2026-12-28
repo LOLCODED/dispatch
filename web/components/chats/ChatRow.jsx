@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Archive, ArchiveRestore, Check, Clock3, Ellipsis, FolderInput, FolderPlus, Laptop, MonitorSmartphone, Pencil, Pin, PinOff } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useHere } from '@/lib/devices';
 import { openProject } from '@/lib/chat-list';
 import { Link, navigate } from '@/lib/workspace';
 import { ageText, dayText, whenText } from '@/lib/when.mjs';
@@ -42,14 +43,14 @@ function MoveMenu({ chat, projects, update }) {
 }
 
 function ChatActions({ chat, projects, update, onRename }) {
-  const ArchiveIcon = chat.settled ? ArchiveRestore : Archive;
+  const ArchiveIcon = chat.settled ? ArchiveRestore : Archive, { said } = useHere();
   return <span className="chat-actions">
     <DropdownMenu>
       <DropdownMenuTrigger aria-label={`More for ${chat.title}`} title="More"><Ellipsis aria-hidden="true"/></DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="chat-menu" onCloseAutoFocus={event => { if (document.querySelector('.chat-name')) event.preventDefault(); }}>
         <DropdownMenuItem onSelect={() => update(chat, { pinned: !chat.pinned })}>{chat.pinned ? <PinOff aria-hidden="true"/> : <Pin aria-hidden="true"/>}{chat.pinned ? 'Unpin' : 'Pin'}</DropdownMenuItem>
         <DropdownMenuItem onSelect={onRename}><Pencil aria-hidden="true"/>Rename</DropdownMenuItem>
-        {chat.shared && !chat.working && <DropdownMenuItem onSelect={() => navigate(`/shared/${chat.shared}?reply=here`)}><Laptop aria-hidden="true"/>Continue on this computer</DropdownMenuItem>}
+        {chat.shared && !chat.working && <DropdownMenuItem onSelect={() => navigate(`/shared/${chat.shared}?reply=here`)}><Laptop aria-hidden="true"/>Continue on {said}</DropdownMenuItem>}
         <MoveMenu chat={chat} projects={projects} update={update}/>
         {!chat.working && <DropdownMenuItem onSelect={() => update(chat, { settled: !chat.settled })}><ArchiveIcon aria-hidden="true"/>{chat.settled ? 'Bring back' : 'Archive'}</DropdownMenuItem>}
       </DropdownMenuContent>

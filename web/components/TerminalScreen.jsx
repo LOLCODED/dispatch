@@ -1,20 +1,13 @@
 import { followEvents } from '@/lib/event-stream';
 import { Problem } from '@/components/ui/notice';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { isMac } from '@/lib/shell.mjs';
+import { fromBase64, selectedText } from '@/lib/terminal-copy.mjs';
+import { scrollTo, terminalInput } from '@/lib/terminal-keys.mjs';
+import { cellAt, lineHeight, useTerminalMouse } from '@/lib/use-terminal-mouse';
 import { api } from '@/lib/workspace';
 
-const keys = {
-  Enter: '\r',
-  Escape: '\x1b',
-  Backspace: '\x7f',
-  Tab: '\t',
-  Delete: '\x1b[3~',
-  PageUp: '\x1b[5~',
-  PageDown: '\x1b[6~',
-  Home: '\x1b[H',
-  End: '\x1b[F',
-};
-const arrows = { ArrowUp: 'A', ArrowDown: 'B', ArrowLeft: 'D', ArrowRight: 'C' };
+const plainShells = new Set(['shell', 'command']);
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 // A split can exceed the browser's per-host connection limit. Route frames
 // directly to the interested screen so output never re-renders its siblings.
@@ -38,7 +31,6 @@ export function TerminalStream({ ids, children }) {
   return <Stream.Provider value={stream}>{children}</Stream.Provider>;
 }
 
-const lineHeight = 19;
 // A trackpad reports many small moves. They add up to whole lines, and what arrives during a request goes out with the next one.
 function useWheel(el, post) {
   const wheel = useRef({ pixels: 0, busy: false }).current;
@@ -51,12 +43,21 @@ function useWheel(el, post) {
     flush();
   }
   return event => {
-    const { left, top } = el.current.getBoundingClientRect(), cell = el.current.querySelector('i').getBoundingClientRect().width;
     const unit = event.deltaMode === 1 ? lineHeight : event.deltaMode === 2 ? el.current.clientHeight : 1;
     wheel.pixels += event.deltaY * unit;
-    wheel.row = Math.max(0, Math.floor((event.clientY - top) / lineHeight));
-    wheel.col = Math.max(0, Math.floor((event.clientX - left) / (cell || 1)));
+    Object.assign(wheel, cellAt(el.current, event));
     flush();
+  };
+}
+
+// A program can copy for its user, also from another device. Only the screen in use takes it, and never something from before it was opened.
+function useCopied(el, fail) {
+  const seen = useRef(null);
+  return ({ copy }) => {
+    const old = seen.current === null || !copy || copy.id === seen.current;
+    seen.current = copy?.id ?? seen.current ?? 0;
+    if (old || !document.hasFocus() || !el.current?.contains(document.activeElement)) return;
+    navigator.clipboard.writeText(fromBase64(copy.data)).catch(() => fail('Could not copy that. Hold Shift to select it, then copy.'));
   };
 }
 
@@ -68,12 +69,13 @@ export function Screen({ session, onFrame, easyPaste = false }) {
     queue = useRef(Promise.resolve());
   const stream = useContext(Stream);
   const path = '/api/terminals/' + session.id;
+  const copied = useCopied(el, setProblem);
   useEffect(() => { if (frame) onFrame?.(frame); }, [frame]);
   function send(data) {
     return queue.current = queue.current.then(() => api(path, data)).catch((error) => setProblem(error.message));
   }
   useEffect(() => {
-    const update = value => { setFrame(value); setProblem(''); };
+    const update = value => { setFrame(value); setProblem(''); copied(value); };
     const lost = () => setAway(true), back = () => setAway(false);
     let stop;
     if (stream) {
@@ -105,23 +107,27 @@ export function Screen({ session, onFrame, easyPaste = false }) {
     };
   }, [path, session.status, stream]);
   const onWheel = useWheel(el, send);
+  const mouse = useTerminalMouse(el, send, session.status === 'running' ? frame?.mouse : null);
   function appKey(e) {
-    const selected = e.key.toLowerCase() === 'c' && getSelection().toString();
+    const selected = e.key.toLowerCase() === 'c' && selectedText(el.current);
     if (!selected) return;
     e.preventDefault();
     navigator.clipboard.writeText(selected).catch(() => setProblem('Could not copy the selection.'));
   }
   function key(e) {
-    if (e.ctrlKey && e.shiftKey && !e.altKey) return appKey(e);
+    if (e.ctrlKey && e.shiftKey && !e.altKey && /^[a-z]$/i.test(e.key)) return appKey(e);
     if (easyPaste && e.ctrlKey && e.key === 'v') return;
-    if ((e.shiftKey && e.key === 'Tab') || (e.ctrlKey && [']', '[', 'k', 'K'].includes(e.key)) || e.metaKey || e.isComposing || session.status !== 'running') return;
-    let input = Object.hasOwn(keys, e.key) ? keys[e.key] : null;
-    if (Object.hasOwn(arrows, e.key)) input = '\x1b' + (frame?.application ? 'O' : '[') + arrows[e.key];
-    if (e.key.length === 1) input = e.ctrlKey ? String.fromCharCode(e.key.toUpperCase().charCodeAt(0) & 31) : e.key;
-    if (input) {
-      e.preventDefault();
-      send({ input });
-    }
+    if (e.nativeEvent.isComposing || session.status !== 'running') return;
+    const scroll = scrollTo(e, frame ?? {}), input = scroll === null ? terminalInput(e, { application: frame?.application, mac: isMac(), newline: !plainShells.has(session.profile) }) : null;
+    if (scroll === null && input === null) return;
+    e.preventDefault();
+    send(scroll === null ? { input } : { scroll });
+  }
+  function copy(e) {
+    const text = selectedText(el.current);
+    if (!text) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', text);
   }
   function paste(e) {
     e.preventDefault();
@@ -142,6 +148,8 @@ export function Screen({ session, onFrame, easyPaste = false }) {
         role="application"
         aria-label={session.profile + ' terminal'}
         onPaste={paste}
+        onCopy={copy}
+        {...mouse}
         onKeyDown={key}
         onWheel={(e) => session.status === 'running' && onWheel(e)}
       >
@@ -149,6 +157,8 @@ export function Screen({ session, onFrame, easyPaste = false }) {
         {frame?.spans.map(([row, col, text, fg, bg, bold, underline, dim, inverse, italic]) => (
           <span
             key={row + '-' + col}
+            data-row={row}
+            data-col={col}
             style={{
               position: 'absolute',
               top: row * 19,

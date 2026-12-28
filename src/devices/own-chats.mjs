@@ -1,6 +1,7 @@
 import { terminal } from '../catalog.mjs';
 import { rootOf } from '../conversations.mjs';
 import { InputError } from '../engine.mjs';
+import { deviceName } from './grants.mjs';
 import { redact } from '../redact.mjs';
 import { shareable } from '../sync/collect.mjs';
 import { runView } from './run-view.mjs';
@@ -47,7 +48,7 @@ export class Visitors {
   known = new Map();
   put(device, views) { this.known.set(device.id, { name: device.name, at: Date.now(), views: (Array.isArray(views) ? views : []).slice(0, limit).filter(validView) }); }
   list(except) {
-    return [...this.known].filter(([id, { at }]) => id !== except && Date.now() - at < visitMs).flatMap(([, { name, views }]) => views.map(view => ({ ...view, phase: 'running', from: name, device: name, watch: true })));
+    return [...this.known].filter(([id, { at }]) => id !== except && Date.now() - at < visitMs).flatMap(([, { name, views }]) => views.map(view => ({ ...view, phase: 'running', from: name, device: deviceName(view.device) ?? name, watch: true })));
   }
   forget(id) { this.known.delete(id); }
 }

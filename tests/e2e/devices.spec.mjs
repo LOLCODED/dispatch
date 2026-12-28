@@ -633,3 +633,30 @@ test('A device’s own screen says where chats run and how to choose another dev
   await expect(page.getByRole('menu')).toContainText('Open dispatch on your own computer to choose where a chat runs.');
   await page.screenshot({ path: testInfo.outputPath('own-screen.png'), animations: 'disabled' });
 });
+
+test('A device that knows other devices is called by its name on its own page, never “This computer”', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const mac = { name: 'MacBook', origin: 'https://macbook.example.test' }, plain = clientDevices({ chats: [] });
+  await openDevices(page, request, { devices: { ...plain, self: { ...plain.self, name: mac.name }, server: mac }, shared: { state: 'local' } });
+  await visit(page, '/');
+  await page.getByRole('button', { name: 'Runs on MacBook. Change device' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem').first()).toContainText('Stops when you turn MacBook off'); await expect(menu).toContainText('These are the devices MacBook is connected to.');
+  await expect(menu).not.toContainText(/this computer|Connect a device/i); await expect(menu.getByRole('menuitem', { name: /Shed/ })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('macbook-page.png'), animations: 'disabled' });
+});
+
+test('A chat with background work on a device opens there, also from a profile that does not hold it', { tag: '@ui' }, async ({ page, request }) => {
+  const run = '10000000-0000-4000-8000-0000000000aa', job = { id: 'j1', chat: run, runId: run, name: 'Copy the iPad', state: 'running', at: new Date().toISOString(), chatTitle: 'Back up the iPad' };
+  await openDevices(page, request, { devices: clientDevices({ servers: [{ ...shed, pages: true, jobs: [job] }], chats: [] }), shared: { state: 'local' } });
+  await visit(page, `/shared/${run}`);
+  await expect(page.locator('.there-chat iframe')).toHaveAttribute('src', `/there/${new URL(shedOrigin).host}/chat/${run}`);
+  await expect(page.getByRole('main')).not.toContainText('Chat not here yet');
+});
+
+test('A laptop that keeps a profile is not promised to be always on', { tag: '@ui' }, async ({ page, request }) => {
+  await openDevices(page, request, { devices: clientDevices({ servers: [{ ...shed, staysOn: false }], chats: [] }) });
+  await visit(page, '/workflows');
+  await page.getByRole('button', { name: 'New workflow' }).click();
+  await page.getByRole('combobox', { name: 'Runs on' }).click();
+  await expect(page.getByRole('option', { name: 'Shed · only while it is on' })).toBeVisible(); await expect(page.getByRole('option', { name: /always on/ })).toHaveCount(0);
+});

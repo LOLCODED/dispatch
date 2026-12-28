@@ -106,6 +106,12 @@ Whatever waits for data shows a placeholder in the place and size of what comes.
 - `SetupFrame` in `components/setup/` is the only first-run screen: one question, its accent word, one line of help, then the choices. Add a question as a step there, never as a separate window. A computer, a computer that joins another, and a server share the steps and see only the ones that concern them.
 - `SetupMap` beside it shows what the answers add up to: a profile, the device it is kept on, and what is connected.
 
+## Pages with nothing in them yet
+
+- `StartScreen` in `components/ui/start-screen.jsx` is the empty page of CLI and Workflows: a heading, one `StartLine`, and `StartTiles`. Each `StartTile` does something in one press. The dashed one (`more`) is the longer way, and it comes last.
+- A tile that starts something in a chat uses `draftChat`: the words wait in the box and the owner sends them.
+- A project, search or filter that hides everything is not an empty page. Say what is hidden and give one button back to all.
+
 ## Search and choices
 
 - A reply continues the page: `useChatRun` keeps the turn on screen until the next one arrives, and `useTurnGlide` moves the conversation up. Key nothing in a chat page by the run id unless it must start over with each turn.

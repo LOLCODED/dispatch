@@ -20,10 +20,21 @@ const CANONICAL: u64 = if cfg!(target_os = "macos") {
     0x2
 };
 
+const MOST_COPIED: usize = 400_000;
+
 #[derive(Default)]
-struct TerminalReplies(Vec<u8>);
+struct TerminalReplies {
+    answers: Vec<u8>,
+    copied: Option<String>,
+}
 
 impl vt100::Callbacks for TerminalReplies {
+    fn copy_to_clipboard(&mut self, _: &mut Screen, _: &[u8], data: &[u8]) {
+        if !data.is_empty() && data.len() <= MOST_COPIED {
+            self.copied = String::from_utf8(data.to_vec()).ok();
+        }
+    }
+
     fn unhandled_csi(
         &mut self,
         screen: &mut Screen,
@@ -34,18 +45,18 @@ impl vt100::Callbacks for TerminalReplies {
     ) {
         let parameter = params.first().and_then(|group| group.first()).copied();
         match (first, code, parameter) {
-            (None, 'c', _) => self.0.extend_from_slice(b"\x1b[?1;2c"),
-            (Some(b'>'), 'c', _) => self.0.extend_from_slice(b"\x1b[>0;0;0c"),
-            (None, 'n', Some(5)) => self.0.extend_from_slice(b"\x1b[0n"),
+            (None, 'c', _) => self.answers.extend_from_slice(b"\x1b[?1;2c"),
+            (Some(b'>'), 'c', _) => self.answers.extend_from_slice(b"\x1b[>0;0;0c"),
+            (None, 'n', Some(5)) => self.answers.extend_from_slice(b"\x1b[0n"),
             (None | Some(b'?'), 'n', Some(6)) => {
                 let (row, col) = screen.cursor_position();
                 let prefix = if first.is_some() { "?" } else { "" };
-                let _ = write!(self.0, "\x1b[{prefix}{};{}R", row + 1, col + 1);
+                let _ = write!(self.answers, "\x1b[{prefix}{};{}R", row + 1, col + 1);
             }
-            (Some(b'?'), 'u', _) => self.0.extend_from_slice(b"\x1b[?0u"),
+            (Some(b'?'), 'u', _) => self.answers.extend_from_slice(b"\x1b[?0u"),
             (None, 't', Some(18)) => {
                 let (rows, cols) = screen.size();
-                let _ = write!(self.0, "\x1b[8;{rows};{cols}t");
+                let _ = write!(self.answers, "\x1b[8;{rows};{cols}t");
             }
             _ => {}
         }
@@ -220,13 +231,52 @@ fn tail(screen: &mut Screen, limit: usize) -> String {
         .join("\n")
 }
 
-fn wheel_report(encoding: MouseProtocolEncoding, up: bool, row: u16, col: u16) -> Vec<u8> {
-    let button = if up { 64 } else { 65 };
-    if encoding == MouseProtocolEncoding::Sgr {
-        return format!("\x1b[<{button};{};{}M", col + 1, row + 1).into_bytes();
+const MOTION: u8 = 32;
+const NO_BUTTON: u8 = 3;
+
+fn mouse_report(screen: &Screen, code: u8, released: bool, row: u16, col: u16) -> Vec<u8> {
+    if screen.mouse_protocol_encoding() == MouseProtocolEncoding::Sgr {
+        let end = if released { 'm' } else { 'M' };
+        return format!("\x1b[<{code};{};{}{end}", col + 1, row + 1).into_bytes();
     }
     let place = |value: u16| (value + 33).min(255) as u8;
-    vec![0x1b, b'[', b'M', button + 32, place(col), place(row)]
+    let code = if released { code | NO_BUTTON } else { code };
+    vec![0x1b, b'[', b'M', code + 32, place(col), place(row)]
+}
+
+fn mouse_name(mode: MouseProtocolMode) -> &'static str {
+    match mode {
+        MouseProtocolMode::None => "none",
+        MouseProtocolMode::Press => "press",
+        MouseProtocolMode::PressRelease => "click",
+        MouseProtocolMode::ButtonMotion => "drag",
+        MouseProtocolMode::AnyMotion => "move",
+    }
+}
+
+// A click or a drag, for a program that asked for this kind of report.
+fn mouse_input(screen: &Screen, cmd: &serde_json::Value) -> Option<Vec<u8>> {
+    let mode = screen.mouse_protocol_mode();
+    let button = cmd["button"].as_u64().map(|button| button.min(2) as u8);
+    let action = cmd["mouse"].as_str()?;
+    let wanted = match action {
+        "down" => mode != MouseProtocolMode::None,
+        "up" => !matches!(mode, MouseProtocolMode::None | MouseProtocolMode::Press),
+        "move" if button.is_some() => {
+            matches!(
+                mode,
+                MouseProtocolMode::ButtonMotion | MouseProtocolMode::AnyMotion
+            )
+        }
+        "move" => mode == MouseProtocolMode::AnyMotion,
+        _ => false,
+    };
+    let held = |key: &str, bit: u8| if cmd[key] == true { bit } else { 0 };
+    let motion = if action == "move" { MOTION } else { 0 };
+    let code =
+        button.unwrap_or(NO_BUTTON) + motion + held("shift", 4) + held("alt", 8) + held("ctrl", 16);
+    let (row, col) = (cell(&cmd["row"]), cell(&cmd["col"]));
+    wanted.then(|| mouse_report(screen, code, action == "up", row, col))
 }
 
 // A program that follows the mouse scrolls itself. Another full-screen one gets arrow keys, as in other terminals.
@@ -234,7 +284,7 @@ fn wheel_report(encoding: MouseProtocolEncoding, up: bool, row: u16, col: u16) -
 fn wheel_input(screen: &Screen, lines: i64, row: u16, col: u16) -> Option<Vec<u8>> {
     let (up, count) = (lines < 0, lines.unsigned_abs() as usize);
     if screen.mouse_protocol_mode() != MouseProtocolMode::None {
-        let report = wheel_report(screen.mouse_protocol_encoding(), up, row, col);
+        let report = mouse_report(screen, if up { 64 } else { 65 }, false, row, col);
         return Some(report.repeat(count.div_ceil(LINES_PER_NOTCH)));
     }
     let key: &[u8] = match (screen.application_cursor(), up) {
@@ -335,7 +385,7 @@ fn run() -> Result<()> {
                 let mut terminal = reading_terminal.lock().expect("terminal lock");
                 terminal.parser.process(&bytes[..length]);
                 terminal.revision += 1;
-                std::mem::take(&mut terminal.parser.callbacks_mut().0)
+                std::mem::take(&mut terminal.parser.callbacks_mut().answers)
             };
             let _ = reader_notify.try_send(());
             if !replies.is_empty()
@@ -372,6 +422,13 @@ fn run() -> Result<()> {
                     t.show(0);
                     let _ = notify.try_send(());
                 }
+            } else if cmd["mouse"].is_string() {
+                let input = mouse_input(terminal.lock().unwrap().parser.screen(), &cmd);
+                if let Some(input) = input {
+                    if writer.lock().unwrap().write_all(&input).is_err() {
+                        break;
+                    }
+                }
             } else if cmd["wheel"].is_i64() {
                 let input = terminal.lock().unwrap().wheel(&cmd);
                 if let Some(input) = input {
@@ -399,6 +456,7 @@ fn run() -> Result<()> {
         std::process::exit(0);
     });
     let mut previous = None;
+    let mut copies = 0;
     loop {
         let exited = child.try_wait()?;
         if exited.is_some() {
@@ -412,10 +470,14 @@ fn run() -> Result<()> {
             let ending = exited
                 .as_ref()
                 .map(|_| tail(t.parser.screen_mut(), TAIL_LINES));
+            let copy = t.parser.callbacks_mut().copied.take().map(|data| {
+                copies += 1;
+                serde_json::json!({"id": copies, "data": data})
+            });
             let screen = t.parser.screen();
             let (rows, cols) = screen.size();
             let spans = spans(screen);
-            let frame = serde_json::json!({"spans":spans,"cursor":screen.cursor_position(),"hidden":screen.hide_cursor()||screen.scrollback()>0,"scroll":screen.scrollback(),"paste":screen.bracketed_paste(),"application":screen.application_cursor(),"rows":rows.get(),"cols":cols.get(),"secret":secret,"tail":ending});
+            let frame = serde_json::json!({"spans":spans,"cursor":screen.cursor_position(),"hidden":screen.hide_cursor()||screen.scrollback()>0,"scroll":screen.scrollback(),"paste":screen.bracketed_paste(),"application":screen.application_cursor(),"alternate":screen.alternate_screen(),"mouse":mouse_name(screen.mouse_protocol_mode()),"copy":copy,"rows":rows.get(),"cols":cols.get(),"secret":secret,"tail":ending});
             drop(t);
             println!("{frame}");
         } else {
@@ -462,6 +524,48 @@ mod tests {
             wheel_input(old.screen(), 1, 0, 300).unwrap(),
             b"\x1b[Ma\xff!"
         );
+    }
+
+    #[test]
+    fn clicks_and_drags_go_only_to_a_program_that_asked_for_them() {
+        let click = |screen: &Screen, data| mouse_input(screen, &data);
+        let down = serde_json::json!({"mouse":"down","button":0,"row":2,"col":5});
+        let up = serde_json::json!({"mouse":"up","button":0,"row":2,"col":5});
+        let drag = serde_json::json!({"mouse":"move","button":0,"row":2,"col":6,"ctrl":true});
+        let hover = serde_json::json!({"mouse":"move","row":2,"col":6});
+        let full = after("\x1b[?1003h\x1b[?1006h");
+        assert_eq!(click(full.screen(), down.clone()).unwrap(), b"\x1b[<0;6;3M");
+        assert_eq!(click(full.screen(), up.clone()).unwrap(), b"\x1b[<0;6;3m");
+        assert_eq!(
+            click(full.screen(), drag.clone()).unwrap(),
+            b"\x1b[<48;7;3M"
+        );
+        assert_eq!(
+            click(full.screen(), hover.clone()).unwrap(),
+            b"\x1b[<35;7;3M"
+        );
+        let old = after("\x1b[?1000h");
+        assert_eq!(click(old.screen(), up).unwrap(), b"\x1b[M#&#");
+        assert!(click(old.screen(), drag).is_none());
+        assert!(click(after("\x1b[?1002h").screen(), hover).is_none());
+        assert!(click(after("one").screen(), down).is_none());
+    }
+
+    #[test]
+    fn a_program_can_copy_but_never_too_much() {
+        let mut parser = Parser::new_with_callbacks(
+            dimension(10, 250),
+            dimension(40, 500),
+            100,
+            TerminalReplies::default(),
+        );
+        parser.process(b"\x1b]52;c;aGVsbG8=\x07");
+        assert_eq!(
+            parser.callbacks_mut().copied.take().as_deref(),
+            Some("aGVsbG8=")
+        );
+        parser.process(format!("\x1b]52;c;{}\x07", "a".repeat(MOST_COPIED + 1)).as_bytes());
+        assert!(parser.callbacks_mut().copied.is_none());
     }
 
     #[test]
