@@ -5,13 +5,14 @@
 .device-picker>svg { flex:none; width:15px; height:15px; }
 .device-picker>svg:last-child { width:13px; height:13px; color:var(--muted-foreground); }
 .device-picker>span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.account-marks { display:inline-flex; gap:5px; vertical-align:-2px; }
 .device-picker small { margin-left:6px; font-weight:400; color:var(--muted-foreground); }
 .menu-popup.device-menu { width:330px; max-width:calc(100vw - 24px); }
 .menu-item.device-option { align-items:flex-start; justify-content:flex-start; }
 .device-hint { padding:7px 10px; color:var(--muted-foreground); font-size:var(--text-small); line-height:1.4; }
 .device-option>svg { flex:none; width:16px; height:16px; margin-top:1px; }
 .device-option>span~svg { margin-left:auto; }
-.device-option span { display:grid; gap:2px; min-width:0; }
+.device-option>span { display:grid; gap:2px; min-width:0; }
 .device-option strong { font-weight:560; }
 .device-option small { color:var(--muted-foreground); font-size:var(--text-small); line-height:1.4; }
 :is(.desk-compose .notice, .composer-bar~.notice) { margin-top:12px; }

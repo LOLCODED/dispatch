@@ -6,6 +6,12 @@
 .desk .desk-actions button.composer-choice[data-risk], .composer-choice[data-risk], .device-option[data-risk] :is(strong, svg:first-child) { color:var(--danger); }
 .desk .desk-actions button.afk-toggle, .composer-pickers button.afk-toggle { justify-content:center; width:35px; padding:0; border-radius:var(--radius-round); color:var(--muted-foreground); }
 .desk .desk-actions button.afk-toggle[aria-pressed=true], .desk .desk-actions button.afk-toggle[aria-pressed=true]:hover, .composer-pickers button.afk-toggle[aria-pressed=true] { background:var(--primary); color:var(--primary-foreground); }
+.run-composer { container:run-composer / inline-size; }
+.run-composer .composer-pickers { flex:1 1 340px; flex-wrap:nowrap; }
+.run-composer .composer-pickers>button { flex:none; min-width:0; }
+.run-composer .composer-pickers>button.device-picker { flex-shrink:1; min-width:92px; }
+.run-composer .composer-pickers>small { flex:1 1 0; }
+.run-composer .composer-actions { flex:none; }
 :is(.desk-compose, .run-composer)[data-afk] { border-color:var(--primary); }
 .menu-popup.search-select.model-menu { max-width:none; }
 .model-menu .effort-picker { border-top:1px solid var(--border); margin-top:5px; padding-top:12px; }
@@ -13,4 +19,14 @@
 @media (max-width:540px) {
   .composer-choice[data-risk]>span, .composer-choice>svg:last-child { display:none; }
   .desk .desk-actions button.composer-choice, .composer-pickers button.composer-choice { max-width:150px; padding-inline:7px; }
+}
+@container run-composer (max-width:640px) {
+  .run-composer .composer-pickers>button:not(.afk-toggle) { flex-shrink:1; }
+}
+@container run-composer (max-width:500px) {
+  .run-composer .composer-bar { gap:6px; }
+  .run-composer .composer-pickers { display:contents; }
+  .run-composer .composer-pickers>button.device-picker { max-width:calc(100% - 156px); }
+  .run-composer .composer-pickers>button.composer-choice { max-width:150px; }
+  .run-composer .composer-choice[data-risk]>span { display:none; }
 }

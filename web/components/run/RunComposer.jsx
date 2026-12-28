@@ -45,7 +45,7 @@ const openedReadOnly = run => run.ownerAccess === false || run.ownerAccess !== t
 const noCommands = [];
 const placeholders = {
   followup: 'Add a detail, answer a question, or ask for a change…',
-  interrupt: 'Redirect the agent — sending stops this turn and continues with your note…',
+  interrupt: 'Add to what the agent is doing, or change it…',
   starting: 'Draft your next instruction — you can interrupt once the agent session starts…',
   unavailable: 'Draft your next instruction — reference diff lines or drop screenshots here…',
   handoff: 'Chat reopens when the push, landing or pull request finishes.',

@@ -1,4 +1,4 @@
-import { AccountText } from '@/components/devices/AccountText';
+import { AccountMarks, AccountText } from '@/components/devices/AccountText';
 import { Check, ChevronDown, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -40,7 +40,7 @@ export function DevicePicker({ value, onChange, disabled, working = false }) {
   const name = server?.name ?? here.name, where = server ? `Runs on ${name} · ${serverDetail(server)}` : `Runs on ${here.said}`;
   return <DropdownMenu>
     <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm" className="device-picker" disabled={disabled || working} data-server={Boolean(server) || undefined} data-offline={server && !server.online || undefined} aria-label={`Runs on ${name}. Change device`} title={working ? `${where}. You can change it once this answer is done.` : where}>
-      <DeviceIcon device={server ?? here}/><span>{name}{server && <small>{server.online ? <AccountText device={server}/> : 'Offline'}</small>}</span><ChevronDown aria-hidden="true"/>
+      <DeviceIcon device={server ?? here}/><span>{name}{server && <small>{server.online ? <AccountMarks device={server}/> : 'Offline'}</small>}</span><ChevronDown aria-hidden="true"/>
     </Button></DropdownMenuTrigger>
     <DropdownMenuContent align="start" className="device-menu">
       <DropdownMenuLabel>Device this chat runs on</DropdownMenuLabel>

@@ -50,7 +50,7 @@ function Redirect({ chat }) {
     if (!busy && input.trim()) perform(async () => { await api(`/api/devices/chats/${chat.id}`, { action: 'message', input }); setInput(''); refresh(); });
   };
   return <div className="run-dock"><form className="composer run-composer" onSubmit={send}>
-    <CommandTextarea aria-label="Reply" placeholder="Redirect the agent. Sending stops this turn and continues with your note…" maxLength={12000} value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => submitOnShortcut(event, keybinds.send)}/>
+    <CommandTextarea aria-label="Reply" placeholder="Add to what the agent is doing, or change it…" maxLength={12000} value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => submitOnShortcut(event, keybinds.send)}/>
     <div className="composer-bar"><div className="composer-actions"><IconButton type="submit" variant="default" label="Interrupt and send" icon={ArrowUpRight} disabled={busy || !input.trim()}/></div></div><Problem>{error}</Problem>
   </form></div>;
 }

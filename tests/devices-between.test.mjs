@@ -81,6 +81,19 @@ test('a chat the keeper of a profile sent on to a third device is seen while it 
   server.release(); assert.equal((await answered(PC, id)).latest.deviceName, 'Shed'); await PC.until(async () => !await PC.chat(id), 'and is no longer listed as working');
 });
 
+test('a chat sent to the keeper and answered there afterwards is seen working by the computer that sent it', slow, async t => {
+  const { PC, MacBook, connect, open } = await computers(t, ['PC', 'MacBook']);
+  await connect('PC', 'MacBook'); await open('PC', 'MacBook');
+  const { id } = await send(PC, 'MacBook', 'Look at the player');
+  await answered(PC, id);
+  await PC.until(async () => (await PC.chat(id))?.state !== 'sent', 'the sent turn is over');
+  const next = await MacBook.live.followup(id, { input: 'hold and think again' });
+  const seen = await PC.until(async () => (await PC.devices()).chats.find(item => item.id === next.id), 'the reply typed on the MacBook is seen working');
+  assert.deepEqual([seen.chat, seen.mine, seen.progress.phase], [id, false, 'running']);
+  assert.equal((await PC.call(`/api/devices/chats/${next.id}`, { action: 'stop' })).status, 200);
+  await PC.until(async () => (await PC.shared()).threads.some(item => item.id === id && item.turnIds.includes(next.id)) && !(await PC.devices()).chats.some(item => item.id === next.id), 'then it is over here too');
+});
+
 test('and one another computer of the profile sent on is seen by its keeper', slow, async t => {
   const { server, PC, Mac, connect, open } = await computers(t, ['PC', 'Mac']);
   await connect('PC', 'Mac'); await PC.join([home, 'run', 'manage']); await open('PC', 'Mac');

@@ -33,6 +33,9 @@ test('interrupting a running conversation hands its slot to the follow-up', asyn
   await settle(engine, next); await settle(engine, waiting);
   assert.deepEqual(adapter.calls.map(call => call.workspace), [running.workspace, running.workspace, waiting.workspace]);
   assert.equal(engine.holds, 0);
+  assert.match(adapter.calls[1].prompt, /cut off before it finished[^]*finish what was still open[^]*Change of plan/);
+  const later = await live.followup(next.id, { input: 'One more thing' }); await settle(engine, later);
+  assert.doesNotMatch(adapter.calls.at(-1).prompt, /cut off before it finished/);
 });
 test('cancelling a queued run prevents work and cancelling an active run stops it without a handoff', async t => {
   const { engine, live, project, adapter } = await liveFixture(t, { concurrency: 1, behavior: waitsForAbort });

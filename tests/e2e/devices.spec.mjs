@@ -12,6 +12,37 @@ test('With only this computer there is no device to choose', { tag: '@ui' }, asy
   await expect(page.locator('.device-picker')).toHaveCount(0);
 });
 
+test('A device with every agent signed in names them in one flowing line', { tag: '@ui' }, async ({ page, request }) => {
+  const names = ['Claude Code', 'Codex', 'OpenCode', 'pi'], providers = ['claude', 'codex', 'opencode', 'pi'].map((id, index) => ({ id, name: names[index], ready: true }));
+  await openDevices(page, request, { devices: clientDevices({ servers: [{ ...shed, providers }] }) });
+  await visit(page, '/');
+  await page.locator('.device-picker').click();
+  const detail = page.getByRole('menuitem', { name: /Shed/ }).locator('small');
+  for (const name of names) await expect(detail).toContainText(name);
+  await shoot(page, 'device-menu-every-agent');
+  const lines = await detail.evaluate(node => node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight));
+  expect(lines).toBeLessThan(2.6);
+});
+
+test('A long device name shortens before the buttons of the message box leave their row', { tag: '@ui' }, async ({ page, request }) => {
+  const long = 'Colbys-MacBook-Pro-in-the-studio.local', devices = clientDevices({ chats: [] });
+  const { state } = await openDevices(page, request, { devices: { ...devices, server: { name: long, origin: 'https://macbook.example.test' } } });
+  const run = { id: 'c0de', input: 'Compare the reports', title: 'Compare the reports', summary: 'Both passed.', createdAt: new Date().toISOString(), mode: 'live', kind: 'answer', status: 'ready', provider: 'codex', access: 'full', nextAccess: 'full', conversational: true, project: { name: 'Workspace' }, sessionId: 's1', director: true, events: [], interactions: [], checks: [], artifacts: [] };
+  state.runs = [run];
+  await page.route('/api/runs/c0de/events', route => route.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(run)}\n\n` }));
+  await page.route('/api/runs/c0de/history', route => route.fulfill({ json: [] }));
+  await visit(page, '/chat/c0de');
+  const box = page.locator('.run-composer'), middle = async locator => { const { y, height } = await locator.boundingBox(); return y + height / 2; };
+  const afk = box.locator('.afk-toggle'), send = box.getByRole('button', { name: 'Continue', exact: true });
+  await expect(box.locator('.device-picker')).toContainText(long);
+  for (const width of [1440, 1000, 800, 700, 600, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await shoot(page, `message-box-${width}`);
+    await expect.poll(async () => Math.abs(await middle(afk) - await middle(send)), `at ${width}px`).toBeLessThan(3);
+    await expect.poll(() => box.evaluate(node => node.scrollWidth - node.clientWidth), `nothing sticks out at ${width}px`).toBeLessThanOrEqual(0);
+  }
+});
+
 for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]])
   test(`A chat is sent to a server from the composer, after saying what leaves (${size})`, { tag: '@ui' }, async ({ page, request }) => {
     await page.setViewportSize(viewport);

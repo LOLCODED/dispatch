@@ -32,7 +32,7 @@ export class HostRuns {
   visitors = new Visitors();
   commands = new Once();
   constructor({ live, thisDevice, sync, clone = cloneRepository }) {
-    Object.assign(this, { live, thisDevice, sync, clone, remotes: sync.remotes, engine: live.engine, own: new OwnChats({ live, sync }) });
+    Object.assign(this, { live, thisDevice, sync, clone, remotes: sync.remotes, engine: live.engine, own: new OwnChats({ live, sync, carriedOnHere: run => this.carriedOnHere(run) }) });
     const { db } = this.engine.store;
     db.exec(`CREATE TABLE IF NOT EXISTS host_runs (id TEXT PRIMARY KEY, device TEXT NOT NULL, deviceName TEXT NOT NULL, profile TEXT NOT NULL, state TEXT NOT NULL,
       body TEXT NOT NULL, blocked TEXT, createdAt INTEGER NOT NULL)`);
@@ -48,6 +48,11 @@ export class HostRuns {
   // Newest first. A chat that carried on by itself has more than one run.
   runs(id) { return this.engine.runs.filter(run => run.remote?.id === id); }
   run(id) { return this.runs(id)[0] ?? null; }
+  // A reply typed on this device after the sent chat was over. The sender no longer asks about it, so it counts as this device's own.
+  carriedOnHere({ id, remote }) {
+    const row = this.row(remote.id);
+    return id !== remote.id && ['finished', 'failed'].includes(row?.state) && row.body.stored === true;
+  }
   set(id, state, blocked = null) { this.write.run(state, blocked && JSON.stringify(blocked), id); }
   fail(id, message) {
     this.set(id, 'failed', { message });

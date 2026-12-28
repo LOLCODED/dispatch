@@ -10,11 +10,11 @@ const settlingMs = 60_000, visitMs = 20_000, limit = 50, idShape = /^[a-f0-9-]{3
 
 // Chats started on this device itself, as the others that open its profile see and steer them while they work.
 export class OwnChats {
-  constructor({ live, sync }) { Object.assign(this, { live, sync, engine: live.engine }); }
+  constructor({ live, sync, carriedOnHere }) { Object.assign(this, { live, sync, carriedOnHere, engine: live.engine }); }
 
   // A finished one stays until its turn is on record, so it never blinks out of view on the other side.
   working(run) {
-    if (run.mode !== 'live' || run.kind === 'landing' || run.remote) return false;
+    if (run.mode !== 'live' || run.kind === 'landing' || run.remote && !this.carriedOnHere(run)) return false;
     return !terminal.has(run.status) || shareable(run) && Date.now() - Date.parse(run.finishedAt) < settlingMs && !this.sync.records.get('turn', run.id);
   }
   find(id) { return this.engine.runs.find(run => run.id === id && this.working(run)) ?? null; }
