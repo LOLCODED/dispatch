@@ -25,6 +25,9 @@ import { boardView } from '@/lib/board.mjs';
 import { desktopBrief } from '../../src/briefing.mjs';
 import { sentWork } from '../../src/chat-projects.mjs';
 import { WidgetGrid } from '@/components/widgets/WidgetGrid';
+import { needsOf } from '@/lib/needs.mjs';
+import { AskingBar } from '@/components/work/AskingBar';
+import { FailedCard, MissingCard } from '@/components/work/NeedsCards';
 import { DiskAlert, useLowDisk } from '@/components/work/DiskAlert';
 import { ComposerTips } from '@/components/work/ComposerTips';
 import { CommandTextarea } from '@/components/CommandTextarea';
@@ -436,8 +439,11 @@ export function Home() {
     {board ? <WorkList key={route + scope?.id} state={state} scope={scope} asked={location.hash === '#attention' ? 'needs' : new URLSearchParams(location.search).get('show')}/> :
       <div className="home-center" data-widgets={widgets.length > 0 || undefined}>
         <DiskAlert disk={lowDisk}/>
+        <FailedCard/>
+        <MissingCard/>
+        <AskingBar away/>
         <Composer key={`${scope?.id ?? 'all'}:${chat}`} state={state} workspace={workspace} taskRef={taskRef}>
-          <Briefing brief={brief} connected={connected} elsewhere={sentWork(state.devices?.chats).asking.length}/>
+          <Briefing brief={brief} connected={connected} elsewhere={sentWork(state.devices?.chats).asking.length} failed={needsOf('broken', state).length}/>
         </Composer>
         <WorkCounts state={state} scope={scope}/>
         {widgets.length > 0 && <WidgetGrid items={widgets} state={state}/>}

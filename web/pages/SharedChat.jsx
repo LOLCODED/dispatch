@@ -1,3 +1,4 @@
+import { AskingBar } from '@/components/work/AskingBar';
 import { SkeletonPage } from '@/components/ui/skeleton';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, ExternalLink, FileText, Laptop, MessageSquare, Server } from 'lucide-react';
@@ -61,6 +62,7 @@ function Conversation({ chat, sent, diffOf, onDiff }) {
   const end = useRef(null), turns = chat?.turns.filter(turn => !sent.some(item => item.id === turn.id)) ?? [], remotes = [...new Set(turns.flatMap(turn => turn.repositories ?? []).map(item => item.remote).filter(Boolean))];
   useEffect(() => { end.current.scrollTop = end.current.scrollHeight; }, [chat?.latest.id, sent.length, sent.at(-1)?.progress?.phase]);
   return <div className="chat-tile" data-direct>
+    <AskingBar except={[chat?.id, ...(chat?.turnIds ?? []), ...sent.flatMap(item => [item.id, item.progress?.run?.id])]}/>
     <section ref={end} tabIndex={0} className="conversation" aria-label="Task conversation">{turns.length > 0 && <ElsewhereTurns turns={turns} diffOf={diffOf} onDiff={onDiff}/>}{sent.map(item => <RemoteTurn key={item.id} chat={item}/>)}</section>
     {chat && !sent.length && <div className="run-dock"><LocalCopies chat={chat}/><Composer key={chat.id} id={chat.id} latest={chat.latest} remotes={remotes}/></div>}
     {steerable(sent.at(-1)) && <Redirect chat={sent.at(-1)}/>}
@@ -102,18 +104,18 @@ function Opened({ chat, sent }) {
 }
 
 // Exactly the page that device shows for this chat, because it is the same one.
-function ThereChat({ origin, run, title, server }) {
+function ThereChat({ origin, run, title, server, ids }) {
   const [src] = useState(() => frameOf(origin, `/chat/${run}`));
   useEffect(() => {
     const leave = event => navigate(event.detail);
     window.addEventListener(leaveEvent, leave);
     return () => window.removeEventListener(leaveEvent, leave);
   }, []);
-  return <main className="there-chat">{!server.online && <Notice kind="note" placement="bar" title={`${server.name} is not answering.`}>This page catches up by itself once it is back.</Notice>}<iframe title={title} src={src} allow="fullscreen; clipboard-write; microphone; gamepad; autoplay"/></main>;
+  return <main className="there-chat"><AskingBar except={[run, ...ids]}/>{!server.online && <Notice kind="note" placement="bar" title={`${server.name} is not answering.`}>This page catches up by itself once it is back.</Notice>}<iframe title={title} src={src} allow="fullscreen; clipboard-write; microphone; gamepad; autoplay"/></main>;
 }
 
 // A chat of another profile is not in this one's records, but its background work names it.
-const withJob = (servers, id) => servers.find(server => server.jobs?.some(job => job.runId === id));
+const withJob = (servers, id) => servers.find(server => server.jobs?.some(job => job.runId === id)) ?? servers.find(server => new URL(server.origin).host === new URLSearchParams(location.search).get('on'));
 
 // Where the chat has its own page now: the device it runs on, or the one that ran its latest turn. It stays once it is open, also while that device is away.
 function useOwnPage({ id, chat, sent, devices }) {
@@ -128,9 +130,9 @@ function useOwnPage({ id, chat, sent, devices }) {
 export function SharedChat({ id }) {
   const devices = useDevices(), { chat, problem } = useSharedChat(id, devices.copies.map(copy => copy.remote + copy.state).join()), ids = new Set([id, chat?.id, ...(chat?.turnIds ?? [])]), sent = devices.chats.filter(item => ids.has(item.id) || item.chat && ids.has(item.chat));
   const own = useOwnPage({ id, chat, sent, devices }), replyHere = new URLSearchParams(location.search).get('reply') === 'here';
-  if (own && !chat && !sent.length) return <ThereChat key={own.origin} {...own} title={`Chat on ${own.server.name}`}/>;
+  if (own && !chat && !sent.length) return <ThereChat key={own.origin} {...own} ids={[...ids]} title={`Chat on ${own.server.name}`}/>;
   if (!chat && !sent.length && !problem) return <SkeletonPage label="Opening the chat"/>;
   if (!chat && !sent.length) return <main className="run-page"><Heading title="Chat not here yet"/><Problem>{problem}</Problem></main>;
-  if (own && !replyHere) return <ThereChat key={own.origin} {...own} title={chat?.title ?? sent.at(-1).title}/>;
+  if (own && !replyHere) return <ThereChat key={own.origin} {...own} ids={[...ids]} title={chat?.title ?? sent.at(-1).title}/>;
   return <main className="run-page"><Opened chat={chat} sent={sent}/></main>;
 }

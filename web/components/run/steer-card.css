@@ -9,3 +9,5 @@
 .steer-card>p { display:flex; align-items:flex-start; gap:10px; margin:12px 16px; color:var(--muted-foreground); } .steer-card>p>svg { flex:none; width:16px; height:16px; margin-top:3px; color:var(--attention); }
 .steer-card>footer { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px; border-top:1px solid var(--border); } .steer-card>footer>.grow { flex:1; }
 .steer-record { padding:4px 0 8px; } .steer-record>.steer-words { margin-inline:0; }
+.steer-card>header>svg { flex:none; width:18px; height:18px; } .setup-line { display:flex; align-items:center; gap:12px; min-height:40px; margin:0; font-weight:600; } .setup-line>span { min-width:0; overflow-wrap:anywhere; }
+.setup-line>small { flex:none; color:var(--muted-foreground); font-size:var(--text-small); font-weight:400; } .setup-line>svg { flex:none; width:16px; height:16px; color:var(--muted-foreground); } .setup-line>svg[data-tone=good] { color:var(--success); }

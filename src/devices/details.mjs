@@ -1,5 +1,6 @@
 import { InputError } from '../engine.mjs';
 import { connectionSwitches, describeConnections } from '../connectors/setup.mjs';
+import { LostSetup } from './lost-setup.mjs';
 import { installedTools } from './tools.mjs';
 import { providerCatalog } from '../providers.mjs';
 
@@ -12,17 +13,23 @@ export class DeviceDetails {
   connections = [];
   connectionsCheckedAt = 0;
   checkedAt = 0;
-  constructor(live, remotes) { this.live = live; this.remotes = remotes; }
+  constructor(live, remotes) { this.live = live; this.remotes = remotes; this.lost = new LostSetup(live.engine.store); }
   jobs() { return this.live.jobs.recent(); }
+  needs() { return { broken: this.live.needs?.broken() ?? [], missing: this.live.needs?.missing() ?? [], asking: this.live.needs?.asking() ?? [] }; }
 
-  async refreshProviders() {
+  async refreshProviders({ now = false } = {}) {
     const enabled = this.live.providers.enabledIds(), key = enabled.join();
-    if (this.key === key && Date.now() - this.checkedAt < checkEveryMs) return;
+    if (!now && this.key === key && Date.now() - this.checkedAt < (this.lost.waits('agent') ? settlingMs : checkEveryMs)) return;
     Object.assign(this, { key, checkedAt: Date.now() });
     const known = providerCatalog.filter(({ id }) => enabled.includes(id));
     this.providers = await Promise.all(known.map(async ({ id, name }) => ({ id, name, ready: await this.ready(id) })));
+    this.lost.note('agent', this.providers);
     await this.listModels();
   }
+  // Whoever looks at the setup may have just signed in, so the other devices hear of it now and not minutes later.
+  recheck(kind) { (kind === 'agent' ? this.refreshProviders({ now: true }) : this.refreshConnections({ now: true })).catch(error => console.error('Checking sign-ins:', error.message)); }
+  // Notices a sign-in that ran out before someone needs it, also while no other device asks.
+  watchSetup() { Promise.all([this.refreshProviders(), this.live.connectorPlugins.loadAll().then(() => this.refreshConnections())]).catch(error => console.error('Checking sign-ins:', error.message)); }
   // Someone may be signing in there right now, so one that is on but not ready is looked at more often.
   async refreshConnections({ now = false } = {}) {
     const { connectors } = this.live, key = connectionSwitches(connectors).map(({ id, on }) => `${id}:${on}`).join();
@@ -30,6 +37,7 @@ export class DeviceDetails {
     if (!now && this.connectionsKey === key && Date.now() - this.connectionsCheckedAt < everyMs) return;
     Object.assign(this, { connectionsKey: key, connectionsCheckedAt: Date.now() });
     this.connections = await describeConnections(connectors);
+    this.lost.note('connection', this.connections.filter(({ on }) => on).map(item => ({ ...item, ready: item.state === 'ready' })));
   }
   async setConnection({ id, on }) {
     if (typeof on !== 'boolean') throw new InputError('Choose on or off.');

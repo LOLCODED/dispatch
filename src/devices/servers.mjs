@@ -308,8 +308,12 @@ export class Servers {
   }
   // A change to any chat on a device this one may manage, in whichever profile it is.
   async steer(origin, id, input) {
+    return this.#change(origin, `/api/conversations/${id}`, input);
+  }
+  settle(origin, input) { return this.#change(origin, '/api/needs', input); }
+  async #change(origin, path, input) {
     const remote = this.remote(this.find(origin));
-    try { return await this.askTwice(() => remote.post(`/api/conversations/${id}`, input, AbortSignal.timeout(steerMs)), true); } catch (error) {
+    try { return await this.askTwice(() => remote.post(path, input, AbortSignal.timeout(steerMs)), true); } catch (error) {
       if (error.unsupported) throw new InputError(`Update dispatch on ${this.nameOf(origin)} to change its chats from here.`, 409);
       throw error;
     } finally { this.schedule(0); }

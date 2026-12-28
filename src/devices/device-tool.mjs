@@ -2,6 +2,7 @@ import { InputError } from '../engine.mjs';
 import { blockedByRules, selfRule, whoami } from './network.mjs';
 import { neighbours, openUp } from './opening-up.mjs';
 import { lookAround } from './routes.mjs';
+import { SetupOffers } from './setup-offer.mjs';
 
 const everyMs = 1000, yes = { open: 'Open it', connect: 'Send the request' }, no = 'No';
 const asking = wants => wants === 'run' ? ['read', 'run'] : ['read'], tries = 5;
@@ -11,22 +12,25 @@ const wishes = { read: 'read its chats', run: 'read its chats and run chats ther
 export const deviceTool = {
   name: 'dispatch_devices', kind: 'devices', description: 'Connect the operator’s own devices, when they ask for it or when a chat they ask about is on a device that is not connected. look: this device, those connected and what each allows, others found on their private network, and computers there on which dispatch does not answer. connect: ask a found device, or one askedThrough another, to let this one in; the operator approves it there, by number, and this waits for that. open: let other devices find this one; needed on the device that is to be read. You can never approve a request, choose an address or give more access: only the operator does, on screen.',
   inputSchema: { type: 'object', properties: {
-    action: { type: 'string', enum: ['look', 'connect', 'open'] },
-    device: { type: 'string', maxLength: 100, description: 'connect: its name from look.' },
+    action: { type: 'string', enum: ['look', 'connect', 'open', 'setUp'] },
+    device: { type: 'string', maxLength: 100, description: 'connect, setUp: its name from look. Empty for this one in setUp.' },
+    what: { type: 'string', maxLength: 60, description: 'setUp: an agent or connection to install or sign in to, such as Codex or GitHub. The operator does it with one click, also for another device.' },
+    reason: { type: 'string', maxLength: 300, description: 'setUp: one plain sentence for the operator.' },
     wants: { type: 'string', enum: Object.keys(wishes), description: 'connect: read (default) is enough to ask how its chats are going.' },
   }, required: ['action'], additionalProperties: false },
 };
-export const deviceBrief = ' Connect devices only with dispatch_devices, never with commands or requests of your own to dispatch.';
+export const deviceBrief = ' Connect devices only with dispatch_devices, never with commands or requests of your own to dispatch. When a device lacks an agent or connection that the work needs, offer setUp instead of telling the operator to go there.';
 
 export class DeviceTool {
   agreed = new WeakSet();
-  constructor({ live, devices, waitMs = everyMs }) { Object.assign(this, { live, devices, waitMs }); }
+  constructor({ live, devices, waitMs = everyMs }) { Object.assign(this, { live, devices, waitMs, setups: new SetupOffers({ live, devices }) }); }
 
   async call(run, args, { signal }) {
     if (args.action === 'look') return this.#look();
     if (args.action === 'connect') return this.#connect(run, args, signal);
     if (args.action === 'open') return this.#open(run, signal);
-    throw new InputError('Choose look, connect or open.');
+    if (args.action === 'setUp') return this.setups.call(run, args, signal);
+    throw new InputError('Choose look, connect, open or setUp.');
   }
 
   async #look() {
@@ -35,7 +39,7 @@ export class DeviceTool {
     const through = around.found.filter(({ name }) => !known.includes(name)).map(({ name, online, viaName }) => ({ name, online, through: viaName }));
     return {
       here: { name: device.name, open, ...(device.reachable && !open && { problem: 'It was opened, but its address does not answer now. Use open.' }) },
-      connected: connected.map(({ name, online, access }) => ({ name, online, allows: access })), found,
+      connected: connected.map(({ name, online, access, ...server }) => ({ name, online, allows: access, ...(online && SetupOffers.able(server)) })), found,
       ...(through.length && { askedThrough: through, note: 'These are not open yet. connect also works for them: the request shows on that device by itself, and the operator opens it there with one click.' }),
       ...(others.length && { withoutAnswer: others, withoutAnswerNote: 'On these, dispatch is missing, closed or not open to other devices. Unless they are listed under askedThrough, the operator types “let my other devices reach this one” in a new chat there, or uses Settings, Devices.' }),
       ...(around.older.length && { olderVersion: around.older, olderNote: 'These run a dispatch that cannot pass a request on. Updating them allows it.' }),

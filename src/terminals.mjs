@@ -68,9 +68,9 @@ export class Terminals {
       return { ...item.info, activity: terminalActivity(item) };
     });
   }
-  async start({ projectId, runId, profile, access, history, workspaceId, login = false, prompt, model }) {
+  async start({ projectId, runId, profile, access, history, workspaceId, login = false, prompt, model }, { away = false } = {}) {
     if (login && (login !== true || access !== 'standard' || history || projectId || runId)) throw new InputError('Sign in from home with CLI defaults.');
-    const command = await this.profiles.resolve(profile, { login, access, history: history === true });
+    const command = await this.profiles.resolve(profile, { login, away, access, history: history === true });
     const sessionId = profile === 'claude' && !login && !history ? randomUUID() : undefined;
     if (sessionId) command.push('--session-id', sessionId);
     if (prompt !== undefined) command.push(...promptArguments({ profile, prompt, model, plain: !login && !history }));
@@ -247,7 +247,7 @@ export class Terminals {
           attached.delete(item);
           pending.delete(client);
           if (multiplex) res.write('data: {"id":"' + id + '","exit":true}\n\n');
-          else res.end('event: exit\ndata: {}\n\n');
+          else res.end(`event: exit\ndata: ${JSON.stringify({ exitCode: item?.info.exitCode })}\n\n`);
         },
       };
       if (item?.frame) client.frame(item.frame);

@@ -226,7 +226,7 @@ export class ParkedChats {
     const kept = this.items.filter(item => item.state === 'declined' ? this.#latest(item) : this.#shows(item));
     if (kept.length !== this.items.length) { this.#state.parked = kept; this.#save(); }
   }
-  #set(item, state) { item.state = state; this.#save(); }
+  #set(item, state) { Object.assign(item, { state, since: this.clock().toISOString() }); this.#save(); }
   #remove(item) { this.#state.parked = this.items.filter(entry => entry !== item); this.#save(); }
   #save() { this.live.engine.store.save(); }
 }

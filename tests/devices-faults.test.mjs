@@ -88,10 +88,10 @@ test('a keeper that went back to an older copy of its data gets everything again
 
 test('what was sent just before a keeper went back to an older copy is sent again', slow, async t => {
   const { PC, Mac, connect, open, trouble } = await computers(t, ['PC', 'Mac']); await connect('PC', 'Mac'); await open('PC', 'Mac'); const { id: first } = await PC.ask('in the copy');
-  const has = (device, turn) => async () => (await device.shared()).threads?.some(item => item.turnIds.includes(turn)), { sync } = PC.http.devices, position = () => sync.config.since; await PC.until(() => position() >= (sync.config.sent?.seq ?? Infinity), 'the PC read everything');
+  const has = (device, turn) => async () => (await device.shared()).threads?.some(item => item.turnIds.includes(turn)), { sync } = PC.http.devices, position = () => sync.config.since; await Mac.until(has(Mac, first), 'the Mac has the first'); await PC.until(() => position() >= (sync.config.sent?.seq ?? Infinity), 'the PC read everything');
   trouble.Mac = async (path, next) => { if (path === 'changes') throw new Error('asleep'); return next(); };
   const before = position(), { id } = await PC.ask('sent, then asleep'); await Mac.until(has(Mac, id), 'the Mac has it'); assert.equal(position(), before);
-  Mac.engine.store.db.prepare('DELETE FROM sync_records WHERE id=?').run(id); Mac.http.devices.sync.records.revision++; assert.equal(await has(Mac, id)(), false); trouble.Mac = null;
+  Mac.engine.store.db.prepare('DELETE FROM sync_records WHERE seq>=(SELECT seq FROM sync_records WHERE id=?)').run(id); Mac.http.devices.sync.records.revision++; assert.equal(await has(Mac, id)(), false); trouble.Mac = null;
   await Mac.until(has(Mac, id), 'it is sent again'); assert.equal(await has(Mac, first)(), true);
 });
 

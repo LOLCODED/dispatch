@@ -61,14 +61,14 @@ function useCopied(el, fail) {
   };
 }
 
-export function Screen({ session, onFrame, easyPaste = false }) {
+export function Screen({ session, onFrame, onExit, easyPaste = false }) {
   const [frame, setFrame] = useState(null),
     [problem, setProblem] = useState(''),
     [away, setAway] = useState(false);
   const el = useRef(),
     queue = useRef(Promise.resolve());
   const stream = useContext(Stream);
-  const path = '/api/terminals/' + session.id;
+  const path = (session.at ?? '') + '/api/terminals/' + session.id;
   const copied = useCopied(el, setProblem);
   useEffect(() => { if (frame) onFrame?.(frame); }, [frame]);
   function send(data) {
@@ -83,7 +83,7 @@ export function Screen({ session, onFrame, easyPaste = false }) {
       if (stream.frames.has(session.id)) update(stream.frames.get(session.id));
     }
     else {
-      stop = followEvents(path, { onMessage: event => update(JSON.parse(event.data)), onLost: lost, onBack: back, onExit: refresh });
+      stop = followEvents(path, { onMessage: event => update(JSON.parse(event.data)), onLost: lost, onBack: back, onExit: ended => { onExit?.(ended); refresh(); } });
     }
     if (el.current.closest('[data-focused=true]') && !document.activeElement?.matches('input, textarea, [contenteditable]'))
       el.current.focus({ preventScroll: true });

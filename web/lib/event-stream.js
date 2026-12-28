@@ -18,7 +18,7 @@ export function followEvents(path, { onMessage, onExit, onLost, onBack }) {
       retry = setTimeout(open, wait);
       wait = Math.min(wait * 2, slowestRetryMs);
     };
-    if (onExit) source.addEventListener('exit', () => { close(); onExit(); });
+    if (onExit) source.addEventListener('exit', event => { close(); onExit(JSON.parse(event.data)); });
   };
   open();
   return close;

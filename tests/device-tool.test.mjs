@@ -44,7 +44,7 @@ test('an agent connects a device after one yes here and an approval there, and t
 test('a no here sends nothing, a no there connects nothing, and an unknown name is refused', slow, async t => {
   const no = await setup(t, { reply: 'No' }); assert.equal((await no.use({ action: 'connect', device: 'Shed' })).connected, false); assert.deepEqual(await no.server.control({ action: 'requests' }), []);
   for (const device of ['https://evil.example', 'server.example.test', '']) await assert.rejects(no.use({ action: 'connect', device }), /No device of that name/);
-  await assert.rejects(no.use({ action: 'approve' }), /look, connect or open/);
+  await assert.rejects(no.use({ action: 'approve' }), /look, connect, open or setUp/);
   const { server, laptop, use } = await setup(t), connecting = use({ action: 'connect', device: 'Shed', wants: 'run' }), request = await asked(laptop, server);
   assert.deepEqual(request.wants, ['read', 'run']); await server.control({ action: 'decline', id: request.id });
   assert.match((await connecting).note, /declined/); assert.equal((await laptop.devices()).servers.length, 0);

@@ -9,26 +9,29 @@ import { terminalLink } from '@/lib/terminal-links.mjs';
 import { useAction } from '@/lib/use-action';
 import { api, useWorkspace } from '@/lib/workspace';
 
-export const agentSteps = {
-  install: agent => api('/api/providers/install', { id: agent.id }),
-  login: agent => api('/api/terminals', { profile: agent.id, access: 'standard', login: true }),
-  turnOn: agent => api('/api/providers', { id: agent.id, enabled: true }),
-};
-export const connectionSteps = {
-  install: ({ id }) => api('/api/connectors/setup', { id, step: 'install' }),
-  login: ({ id }) => api('/api/connectors/setup', { id, step: 'login' }),
-  turnOn: ({ id }) => api('/api/connectors', { id, enabled: true }),
-};
-const closeTerminal = id => api('/api/terminals/' + id, { close: true });
+// The same steps on this device or, through its address here, on one that this device manages.
+export const stepsAt = at => ({
+  agent: { source: `${at}/api/providers/setup`, steps: {
+    install: agent => api(`${at}/api/providers/install`, { id: agent.id }),
+    login: agent => api(`${at}/api/terminals`, { profile: agent.id, access: 'standard', login: true }),
+    turnOn: agent => api(`${at}/api/providers`, { id: agent.id, enabled: true }),
+  } },
+  connection: { source: `${at}/api/connectors/setup`, steps: {
+    install: ({ id }) => api(`${at}/api/connectors/setup`, { id, step: 'install' }),
+    login: ({ id }) => api(`${at}/api/connectors/setup`, { id, step: 'login' }),
+    turnOn: ({ id }) => api(`${at}/api/connectors`, { id, enabled: true }),
+  } },
+});
+export const { agent: { steps: agentSteps }, connection: { steps: connectionSteps } } = stepsAt('');
 
-function useAgentWork({ agent, first, steps, onChange }) {
+function useAgentWork({ agent, at, first, steps, onChange }) {
   const { state } = useWorkspace(), { busy, error, perform } = useAction();
-  const [step, setStep] = useState(first), [session, setSession] = useState(null);
+  const [step, setStep] = useState(first), [session, setSession] = useState(null), [ended, setEnded] = useState(null), closeTerminal = id => api(`${at}/api/terminals/${id}`, { close: true });
   const started = useRef(false), wasMissing = useRef(agent.state === 'missing');
-  const live = session && (state.sessions?.find(item => item.id === session.id) ?? session), exited = live?.status === 'exited';
+  const live = session && (at ? { ...session, at, ...(ended && { status: 'exited', ...ended }) } : state.sessions?.find(item => item.id === session.id) ?? session), exited = live?.status === 'exited';
   const start = next => perform(async () => {
     if (session) await closeTerminal(session.id).catch(() => {});
-    setStep(next); setSession(null);
+    setStep(next); setSession(null); setEnded(null);
     setSession(await steps[next](agent));
     refresh();
   });
@@ -41,7 +44,7 @@ function useAgentWork({ agent, first, steps, onChange }) {
   useEffect(() => { if (exited && live.exitCode === 0) finish(); }, [exited]);
   useEffect(() => { if (first === 'login' && !started.current) { started.current = true; start('login'); } }, []);
   const stop = () => { if (session) closeTerminal(session.id).then(refresh, () => {}); };
-  return { step, live, failed: exited && live.exitCode !== 0, busy, error, start, stop };
+  return { step, live, failed: exited && live.exitCode !== 0, busy, error, start, stop, setEnded };
 }
 
 function Review({ agent, place }) {
@@ -64,8 +67,8 @@ function Outcome({ agent, place }) {
 }
 
 // Installing and signing in stay in one window, in a terminal the owner watches.
-export function AgentWork({ agent, place, first, steps = agentSteps, onChange, onClose }) {
-  const { step, live, failed, busy, error, start, stop } = useAgentWork({ agent, first, steps, onChange });
+export function AgentWork({ agent, at = '', place, first, steps = agentSteps, onChange, onClose }) {
+  const { step, live, failed, busy, error, start, stop, setEnded } = useAgentWork({ agent, at, first, steps, onChange });
   const [link, setLink] = useState(null), signIn = step === 'login';
   const close = () => { stop(); onClose(); }, needsSignIn = step === 'done' && agent.state === 'login';
   const again = failed || (error && !live && step !== 'done');
@@ -79,7 +82,7 @@ export function AgentWork({ agent, place, first, steps = agentSteps, onChange, o
   return <Modal title={title} size={live ? 'large' : 'medium'} persistent={Boolean(live)} onClose={close} footer={footer}>
     {step === 'review' && <Review agent={agent} place={place}/>}
     {live && signIn && !failed && <SignInHelp link={link} help={agent.signInHelp ?? undefined}/>}
-    {live && <div className="agent-terminal" data-focused="true"><Screen key={live.id} session={live} easyPaste onFrame={signIn ? frame => setLink(terminalLink(frame)) : undefined}/></div>}
+    {live && <div className="agent-terminal" data-focused="true"><Screen key={live.id} session={live} easyPaste onExit={setEnded} onFrame={signIn ? frame => setLink(terminalLink(frame)) : undefined}/></div>}
     {!live && ['install', 'login'].includes(step) && !error && <p className="muted" role="status">Starting…</p>}
     {step === 'done' && <Outcome agent={agent} place={place}/>}
     <Problem>{error}</Problem>

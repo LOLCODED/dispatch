@@ -2,6 +2,7 @@ import { sentWork } from '../../src/chat-projects.mjs';
 import { desktopBrief } from '../../src/briefing.mjs';
 import { workflowKey } from '../../src/workflow-definition.mjs';
 import { boardView } from './board.mjs';
+import { needsOf } from './needs.mjs';
 
 export const defaultVolume = 60;
 
@@ -27,12 +28,15 @@ function workflowNews({ workflows = [], workflowChecks = {} }) {
   });
 }
 
+// A failed chat of this device is counted as waiting already. Anything else that broke is only told about, once.
+const failures = state => needsOf('broken', state).filter(item => item.origin || item.kind !== 'chat').map(item => ({ key: `decision:broken-${item.id}`, title: `${item.title} failed`, href: '/' }));
+
 export function attentionOf({ runs = [], board = {}, desktop, devices, ...rest }) {
   if (desktop) {
     const { decisions } = desktopBrief(boardView({ runs, board }));
     const waiting = [...decisions.map(entry => ({ key: askKey(entry), title: chatName(entry), href: `/chat/${entry.latest.id}` })),
       ...sentWork(devices?.chats).asking.map(chat => ({ key: sentKey(chat), title: chat.title, href: `/shared/${chat.chat ?? chat.id}` }))];
-    const announced = [...waiting, ...workflowNews(rest)];
+    const announced = [...waiting, ...workflowNews(rest), ...failures({ devices, ...rest })];
     return { count: waiting.length, decisions: waiting.length, asks: new Set(announced.map(({ key }) => key)), ...waitingOf(announced) };
   }
   const { decision, review } = boardView({ runs, board });

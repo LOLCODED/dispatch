@@ -28,7 +28,7 @@ function OptionPicture({ runId, artifact }) {
   return <span className="answer-picture">{shownKind(artifact) === 'video' ? <video src={src} autoPlay muted loop playsInline/> : <img src={src} alt=""/>}</span>;
 }
 
-export function Decision({ runId, request, onAnswered, agent, provider, screenshot = null, artifacts = [], appUrl = null, onOpenArtifact, answerRef, heading = true, send = body => api(`/api/runs/${runId}/respond`, body) }) {
+export function Decision({ runId, request, onAnswered, agent, provider, screenshot = null, artifacts = [], appUrl = null, onOpenArtifact, answerRef, heading = true, files = true, send = body => api(`/api/runs/${runId}/respond`, body) }) {
   const draftKey = `dispatch-question-${runId}-${request.id}`;
   const [draft] = useState(() => { try { return JSON.parse(preference(draftKey, '{}')); } catch { return {}; } });
   const [answers, setAnswers] = useState(draft.answers ?? {}), [other, setOther] = useState(draft.other ?? {}), [questionIndex, setQuestionIndex] = useState(Math.min(draft.questionIndex ?? 0, (request.questions?.length ?? 1) - 1)), [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -59,10 +59,10 @@ export function Decision({ runId, request, onAnswered, agent, provider, screensh
       <a href={previewUrl} target="_blank" rel="noreferrer">Open app in a new tab ↗</a>
     </div>}
     <DecisionView runId={runId} screenshots={screenshots} appUrl={previewUrl} playing={playing} onOpenArtifact={onOpenArtifact}/>
-    <form onPaste={attachments.pasted.paste} onSubmit={event => { event.preventDefault(); if (questionIndex < request.questions.length - 1) setQuestionIndex(questionIndex + 1); else respond({ answers: Object.fromEntries(request.questions.map(item => [item.id, (answers[item.id] ?? '__other__') === '__other__' ? other[item.id] : answers[item.id]])) }); }}>
+    <form onPaste={files ? attachments.pasted.paste : undefined} onSubmit={event => { event.preventDefault(); if (questionIndex < request.questions.length - 1) setQuestionIndex(questionIndex + 1); else respond({ answers: Object.fromEntries(request.questions.map(item => [item.id, (answers[item.id] ?? '__other__') === '__other__' ? other[item.id] : answers[item.id]])) }); }}>
       <ChoiceQuestion key={question.id} question={question.question} label={question.label} markdown details={question.details} options={question.options} value={answers[question.id] ?? (question.options?.length ? '' : '__other__')} other={other[question.id] ?? ''} onChange={value => setAnswers({ ...answers, [question.id]: value })} onOtherChange={value => setOther({ ...other, [question.id]: value })} picture={picture} onEnlarge={enlarge}>{shows.length > 0 && <ShownList runId={runId} artifacts={shows} onAnswer={offer} onOpen={onOpenArtifact}/>}</ChoiceQuestion>
       <AttachmentList attachments={attachments} busy={busy}/>
-      <div className="decision-actions"><AttachButton attachments={attachments} disabled={busy}/>{questionIndex > 0 && <IconButton label="Previous question" icon={ChevronLeft} onClick={() => setQuestionIndex(questionIndex - 1)}/>}<IconButton type="submit" variant="default" label={questionIndex < request.questions.length - 1 ? 'Next question' : 'Send answer'} icon={questionIndex < request.questions.length - 1 ? ChevronRight : Send} disabled={busy || reading || !(answers[question.id] && answers[question.id] !== '__other__' || other[question.id]?.trim())}/></div>
+      <div className="decision-actions">{files && <AttachButton attachments={attachments} disabled={busy}/>}{questionIndex > 0 && <IconButton label="Previous question" icon={ChevronLeft} onClick={() => setQuestionIndex(questionIndex - 1)}/>}<IconButton type="submit" variant="default" label={questionIndex < request.questions.length - 1 ? 'Next question' : 'Send answer'} icon={questionIndex < request.questions.length - 1 ? ChevronRight : Send} disabled={busy || reading || !(answers[question.id] && answers[question.id] !== '__other__' || other[question.id]?.trim())}/></div>
     </form>
     <Problem>{error}</Problem>
   </section>;

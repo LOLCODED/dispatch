@@ -114,6 +114,12 @@ When the sandbox refuses a web host during a turn (Claude Code reports it as `de
 
 **Changes to other chats.** An agent can offer to tell another chat something, stop it, or stop or retry one of its background jobs, here or on a connected device. The card shows exactly what will happen, and one click does it.
 
+**What failed while you were away.** The start page lists chats, background jobs, plans and workflows that failed here or on a connected device that allows **Manage this device**, with the reason and one button: try again, continue with another agent at a usage limit, or set up an agent that was signed out. **Try all again** does every one that needs no choice. A chat you have opened, and anything older than 14 days, is not listed.
+
+**Something a device is missing.** When an agent or connection that worked stops working here or on a connected device, the start page says so with a button that signs in from where you are. An agent can offer the same in a chat when the work needs it. The sign-in runs on that device, and a code or link is opened in your own browser. Anything else, such as Xcode, is set up on the device itself.
+
+**Another chat has a question.** A bar at the top of the open chat says which other chats wait for you, here or on a connected device. Open it to read the question and answer it there. Questions with pictures, plans, commands and approvals open their own chat instead. **Later** hides one question.
+
 dispatch's own tools (`dispatch_question`, `dispatch_command`, `dispatch_show`, `dispatch_memory`, `dispatch_repository`, `dispatch_browser_*`) are one registry served to both CLIs by a per-turn local MCP server. The MCP server name `dispatch` is reserved.
 
 **Adding a repository mid-task.** When a ticket needs a folder outside the task, the agent can use `dispatch_repository` to inspect the folder and add it, instead of editing it in place. A repository you have already saved joins without asking, with its settings as they are. For a folder dispatch has not saved yet, or when the agent also asks to link it for future tasks (`alwaysLink`), you see the settings and commands dispatch would save and answer **Add it** or **Not now**; once you approve, the folder is saved. When the turn ends, dispatch continues the ticket in the same session with the new repository in its own worktree, with its own checks and commit. Agents set name, base branch, checks, setup, text-only paths, instructions, browser and review; `alwaysLink` also links it to the task's repository for future tasks. Tested with doubles only.

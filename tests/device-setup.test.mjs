@@ -26,7 +26,7 @@ function folder(t) {
   return path;
 }
 const entry = (name, origin, n) => ({ id: `00000000-0000-4000-8000-00000000001${n}`, name, origin });
-const noPlugins = { loadAll: async () => {} };
+const noPlugins = { loadAll: async () => {} }, unsaved = () => ({ store: { state: {}, save() {} } });
 function connections({ state = 'missing', device } = {}) {
   const probes = { count: 0, state }, setup = { tool: 'Forge CLI', guide: 'https://forge.example.test', folder: '~/.local/bin', install: { linux: 'get-forge' }, signIn: 'forge login' };
   const status = async () => { probes.count++; return { available: probes.state !== 'missing', authenticated: probes.state === 'ready' }; };
@@ -123,7 +123,7 @@ test('a one-time link fits a QR code, and an oversized one is refused', () => {
 });
 
 test('a device lists the models of an agent that was just signed in', async () => {
-  const models = [], live = { providers: { enabledIds: () => ['claude'], adapter: () => ({ capabilities: async () => ({ available: true, authenticated: true }) }) }, settingsRegistry: { get: () => 'personal' }, projects: [], connectors: connections().service, connectorPlugins: noPlugins,
+  const models = [], live = { engine: unsaved(), providers: { enabledIds: () => ['claude'], adapter: () => ({ capabilities: async () => ({ available: true, authenticated: true }) }) }, settingsRegistry: { get: () => 'personal' }, projects: [], connectors: connections().service, connectorPlugins: noPlugins,
     get modelCatalog() { return { models, allModels: models }; }, refreshed: 0, async refreshModels() { this.refreshed++; models.push({ provider: 'claude', model: 'haiku', displayName: 'Haiku' }); } };
   const details = new DeviceDetails(live, null);
   assert.deepEqual((await details.read()).models.map(({ model }) => model), ['haiku']);
@@ -155,7 +155,7 @@ test('setup says what a connection still needs, and runs only the steps its conn
 });
 
 test('a device never checks a connection that is off, and looks again soon while one is being set up', async () => {
-  const { service, probes } = connections(), live = { connectors: service, connectorPlugins: noPlugins, setGlobalConnector: ({ id, enabled }) => service.setGlobal(id, { enabled }) }, details = new DeviceDetails(live, null);
+  const { service, probes } = connections(), live = { engine: unsaved(), connectors: service, connectorPlugins: noPlugins, setGlobalConnector: ({ id, enabled }) => service.setGlobal(id, { enabled }) }, details = new DeviceDetails(live, null);
   await details.refreshConnections();
   assert.deepEqual([details.connections.map(({ id, on, state }) => [id, on, state]), probes.count], [[['forge', false, 'off']], 0]);
   assert.equal((await details.setConnection({ id: 'forge', on: true })).state, 'missing');

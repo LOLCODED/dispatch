@@ -100,13 +100,19 @@ export class Door {
   // Someone who reaches this address learns its name, so it can be picked from a list.
   whoami() { return { id: this.device.id, name: this.device.name, staysOn: this.device.staysOn, version: syncVersion }; }
 
+  // Work goes wrong in any running profile. Signing in from another device reaches only its home profile, so only that one says what is missing.
+  async needs(device, home) {
+    const kept = this.kept().filter(({ id }) => id === primaryId || this.profiles.running([id]).length), named = this.kept().length > 1;
+    const lists = await Promise.all(kept.map(({ id, name }) => { const placed = item => ({ ...item, profile: id, near: id === home, ...(named && { profileName: name }) }); return Promise.resolve(this.service(id).perform(device, 'needs', {})).then(({ broken, missing, asking }) => ({ broken: broken.map(placed), asking: asking.map(placed), missing: id === home ? missing.map(item => ({ ...item, profile: id })) : [] }), () => ({ broken: [], missing: [], asking: [] })); }));
+    return { broken: lists.flatMap(({ broken }) => broken), asking: lists.flatMap(({ asking }) => asking), missing: lists.flatMap(({ missing }) => missing) };
+  }
   async hello(device, profile, { made, device: from } = {}) {
     this.heard?.(from);
     this.grants.touch.run(Date.now(), device.id);
     const has = item => device.access.includes(item), main = this.main(), home = this.homeOf(device, profile);
     return {
       version: syncVersion, me: { id: device.id, name: device.name, access: device.access.filter(item => permissions.includes(item)) },
-      server: { pages: true, once: true, device: this.device.id, name: this.device.name, staysOn: this.device.staysOn, account: this.device.account, runs: this.device.runs, ...(has('run') && main && await this.service(main).perform(device, 'describe', {})), ...(has('manage') && home && { jobs: await this.service(home).perform({ ...device, access: ['manage'] }, 'jobs', {}) }) },
+      server: { pages: true, once: true, device: this.device.id, name: this.device.name, staysOn: this.device.staysOn, account: this.device.account, runs: this.device.runs, ...(has('run') && main && await this.service(main).perform(device, 'describe', {})), ...(has('manage') && { needs: await this.needs(device, home) }), ...(has('manage') && home && { jobs: await this.service(home).perform({ ...device, access: ['manage'] }, 'jobs', {}) }) },
       profiles: this.kept().filter(({ id }) => has(id)).map(({ id, name, detail }) => ({ id, name, detail })), calls: this.calls.forDevice(device.id),
       ...(has('manage') && { update: this.updates?.status() ?? null, asks: this.access.requests.list(), ...(made?.length && home && { made: await this.service(home).perform({ ...device, access: ['manage'] }, 'made', { ids: made }) }) }),
     };

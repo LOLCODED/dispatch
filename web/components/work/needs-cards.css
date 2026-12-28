@@ -1,0 +1,13 @@
+.needs-card { border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--card); font-size:var(--text-body); overflow:hidden; }
+.needs-card>header { display:flex; align-items:center; gap:10px; min-height:52px; padding:8px 10px 8px 16px; border-bottom:1px solid var(--border); }
+.needs-card>header>svg { flex:none; width:18px; height:18px; color:var(--danger); }
+.needs-card>header>strong { flex:1; min-width:0; font-weight:600; overflow-wrap:anywhere; }
+.needs-card>ul { margin:0; padding:0; list-style:none; } .need { display:flex; align-items:center; gap:16px; min-height:60px; padding:10px 10px 10px 16px; } .need+.need { border-top:1px solid var(--border); }
+.need-text { flex:1; min-width:0; } .need-text>small { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; margin-top:2px; overflow:hidden; color:var(--muted-foreground); font-size:var(--text-small); overflow-wrap:anywhere; }
+.need-text>.need-title { display:block; width:auto; max-width:100%; height:auto; padding:0; overflow:hidden; font-size:inherit; font-weight:600; text-align:left; text-overflow:ellipsis; white-space:nowrap; } .need-text>.need-title:not(.need-missing):hover { background:transparent; text-decoration:underline; text-underline-offset:3px; }
+.need-where { display:flex; flex-wrap:wrap; align-items:center; gap:2px 6px; margin-top:4px; color:var(--muted-foreground); font-size:var(--text-small); } .need-where svg { flex:none; width:13px; height:13px; } .need-where>time { margin-left:4px; }
+.need-done { display:inline-flex; flex:none; align-items:center; gap:7px; padding-right:8px; color:var(--muted-foreground); } .need-done>svg { width:15px; height:15px; color:var(--success); }
+.needs-card>.needs-more { width:100%; border-top:1px solid var(--border); border-radius:0; background:transparent; }
+.needs-over { display:flex; align-items:center; gap:10px; margin:0; padding:14px 16px; } .needs-over>svg { flex:none; width:16px; height:16px; color:var(--success); }
+.need-text>.need-missing { display:flex; align-items:center; gap:8px; white-space:normal; } .need-missing>svg { flex:none; width:16px; height:16px; }
+@media(max-width:640px) { .need { flex-wrap:wrap; gap:10px; } .need-text { flex-basis:100%; } .need-text+* { margin-left:auto; } }

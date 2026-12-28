@@ -1,14 +1,14 @@
 import { blockedQuestionOf, answerOptions, remainingOptions, remainingQuestion } from './question.mjs';
 import { openNetworkAsk, networkQuestion } from '../../src/network-ask.mjs';
 import { openRemaining } from '../../src/remaining.mjs';
+import { retryInput } from '../../src/retry-input.mjs';
 import { isBack, pullRequestState } from '../../src/board-state.mjs';
 export * from '../../src/board-state.mjs';
 
-const retryInput = 'Try again from where you stopped.';
 
 function requestAsk(request) {
   if (request.command) return { kind: 'open', text: request.command.reason };
-  if (request.steer) return { kind: 'open', text: request.steer.reason };
+  if (request.steer || request.setup) return { kind: 'open', text: (request.steer ?? request.setup).reason };
   if (request.questions?.length !== 1) return { kind: 'open', text: 'The agent has several questions.' };
   const [question] = request.questions;
   return { kind: 'request', requestId: request.id, questionId: question.id, text: question.question, options: answerOptions(question.options).map(option => ({ label: option.text, value: option.label, recommended: option.recommended })) };

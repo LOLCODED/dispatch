@@ -21,7 +21,7 @@ const commands = {
 };
 const loginArgs = { codex: ['login'], claude: ['auth', 'login'], cursor: ['login'] };
 
-// Codex signs in through a browser on the same machine. On a server it gives a code to enter anywhere instead.
+// Codex signs in through a browser on the same machine. For someone who is not at it, it gives a code to enter anywhere instead.
 const remoteLoginArgs = { codex: ['--device-auth'] };
 
 // `history` is true for the CLI's own list of sessions, or the id of the one to continue.
@@ -137,11 +137,11 @@ export class TerminalProfiles {
     }
     return Object.fromEntries(Object.entries(profiles).map(([id, { state, unified }]) => [id, { state, ...(unified && { unified }) }]));
   }
-  async resolve(profile, { access, history, login }) {
+  async resolve(profile, { access, history, login, away }) {
     const [, ...options] = commandFor(profile, access, history);
     const { command, state } = await this.inspect(profile);
     if (profile === 'shell' && state === 'missing') throw new InputError('Check the default shell on this host and try again.', 409);
-    if (login && state === 'login' && Object.hasOwn(loginArgs, profile)) return [command, ...loginArgs[profile], ...(this.hosted ? remoteLoginArgs[profile] ?? [] : [])];
+    if (login && state === 'login' && Object.hasOwn(loginArgs, profile)) return [command, ...loginArgs[profile], ...(this.hosted || away ? remoteLoginArgs[profile] ?? [] : [])];
     if (login || !['ready', 'native'].includes(state)) throw new InputError('Check this provider in CLI before starting.', 409);
     return [command, ...options];
   }

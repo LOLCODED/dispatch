@@ -1,0 +1,9 @@
+.asking-bar { flex:none; min-width:0; border-bottom:1px solid var(--border); background:var(--card); font-size:var(--text-body); }
+.asking-bar>ul { max-height:min(560px,60vh); margin:0; padding:0; overflow:auto; list-style:none; } .asking-all+ul, .ask+.ask { border-top:1px solid var(--border); }
+.asking-bar button[aria-expanded] { flex:1; justify-content:flex-start; gap:10px; width:100%; min-width:0; max-width:none; min-height:44px; padding:0 14px; border-radius:0; background:transparent; font-size:inherit; font-weight:400; }
+.asking-bar button[aria-expanded]>svg { flex:none; } .asking-bar button[aria-expanded]>svg:last-child { transition:rotate .3s cubic-bezier(.22,1,.36,1); color:var(--muted-foreground); } .asking-bar button[aria-expanded=true]>svg:last-child { rotate:180deg; } .asking-all>svg:last-child { margin-left:auto; }
+.ask-line { display:flex; align-items:center; padding-right:10px; } .ask-line strong { flex:0 1 auto; min-width:0; overflow:hidden; font-weight:600; text-overflow:ellipsis; white-space:nowrap; } .ask-line small { flex:1 1 0; min-width:0; overflow:hidden; color:var(--muted-foreground); font-size:var(--text-small); text-align:left; text-overflow:ellipsis; white-space:nowrap; }
+.ask-where { display:inline-flex; flex:none; align-items:center; gap:6px; color:var(--muted-foreground); font-size:var(--text-small); } .ask-where svg { width:14px; height:14px; }
+.ask-body { max-width:820px; margin-inline:auto; padding:6px 16px 14px; } .ask-body>.decision { margin:0; }
+.needs-card+.asking-bar, .home-center>.asking-bar { border:1px solid var(--border); border-radius:var(--radius-panel); overflow:hidden; }
+@media(max-width:640px) { .ask-line small { display:none; } .ask-line strong { flex:1; text-align:left; } }

@@ -29,6 +29,8 @@ import { providerStates, withUserPrograms } from './provider-setup.mjs';
 import { hostSetup } from './devices/host-setup.mjs';
 import { AllChats } from './devices/all-chats.mjs';
 import { Steering } from './steering.mjs';
+import { Needs } from './needs.mjs';
+import { NeedsEverywhere } from './devices/needs-everywhere.mjs';
 import { Door, DoorLink, visits } from './devices/door.mjs';
 import { openEventStream } from './event-stream.mjs';
 import { thereRoute } from './devices/there.mjs';
@@ -216,6 +218,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const devices = desktop && connectDevices({ engine, live, sync, thisDevice, terminals, headless, resources: desktop.resources, options: { ...desktop.sync, updates: desktop.updates, quit: () => desktop.quit?.() } });
   if (desktop) live.chatReader = new ChatReader({ live, terminals, sync, servers: devices.servers, device: thisDevice });
   if (desktop) live.steering = new Steering({ live, reader: live.chatReader, servers: devices.servers });
+  if (desktop) live.needs = new Needs({ live, director, lost: sync.details.lost });
+  const everywhere = desktop && new NeedsEverywhere({ needs: live.needs, servers: devices.servers, profiles: devices.profiles });
   if (desktop) live.deviceTool = new DeviceTool({ live, devices });
   if (desktop) live.handoffs = new Handoffs({ live, terminals, sync, servers: devices.servers, device: thisDevice });
   const door = devices?.door;
@@ -296,6 +300,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         }
         const visit = front && path.startsWith(visits) ? door.visit(req, res, url) : null;
         if (visit) { req.url = visit.path; url = new URL(visit.path, `http://${authority}`); path = url.pathname; }
+        if (visit && path === '/api/needs' && req.method === 'POST') return json(res, 200, await everywhere.here(await jsonBody(req, 65536)));
         if (visit && door.chats.answers(path)) return json(res, 200, req.method === 'GET' ? await door.chats.answer(url) : await door.chats.change(url, await jsonBody(req, 65536)));
         if (!visit && front && path.startsWith('/api/sync/')) return json(res, 200, await door.handle(req, url, jsonBody));
         if (front) {
@@ -307,6 +312,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           res.writeHead(401,{'WWW-Authenticate':'Basic realm="dispatch"'}); res.end(); return;
         }
         if (await thereRoute(devices.servers, req, res, url)) return;
+        if (path === '/api/needs' && req.method === 'POST') return json(res, 200, await everywhere.act(await jsonBody(req, 65536)));
         const away = front || req.headers['x-dispatch-away'] === '1';
         if (away && (path === '/api/desktop/quit' || path === '/api/folders/pick' || /^\/api\/runs\/[a-f0-9-]+\/open$/.test(path))) throw new InputError('Do this on the device itself. Use the folder browser to select a path on it.', 403);
         if (path === '/api/shared' || path.startsWith('/api/shared/')) { const result = await sharedRoute({ sync, live }, req, path, jsonBody); if (result) return json(res, ...result); }
@@ -384,10 +390,10 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         const earlier = path.match(/^\/api\/cli-sessions\/([a-f0-9-]{36})$/);
         if (earlier && req.method === 'GET') return json(res, 200, await terminals.earlier.read(earlier[1]));
         if (earlier && req.method === 'POST') return json(res, 201, await terminals.resume(earlier[1], (await jsonBody(req, 1024)).workspaceId));
-        if (req.method==='GET' && path==='/api/providers/setup') return json(res, 200, await providerStates(terminals));
+        if (req.method==='GET' && path==='/api/providers/setup') { const states = await providerStates(terminals); sync.details.recheck('agent'); return json(res, 200, states); }
         if (req.method==='POST' && path==='/api/providers/install') return json(res,201,terminals.install((await jsonBody(req)).id));
-        if (path === '/api/connectors/setup') return json(res, ...await connectionSetupRoute(live, terminals, req));
-        if (req.method==='POST' && path==='/api/terminals') return json(res,201,await terminals.start(await jsonBody(req)));
+        if (path === '/api/connectors/setup') { const reply = await connectionSetupRoute(live, terminals, req); sync.details.recheck('connection'); return json(res, ...reply); }
+        if (req.method==='POST' && path==='/api/terminals') return json(res,201,await terminals.start(await jsonBody(req), { away }));
         const session=path.match(/^\/api\/terminals\/([a-f0-9-]+)$/);
         if (session && req.method==='POST') return json(res,200,terminals.control(session[1],await body(req,100000)));
         if (session && req.method==='GET') return terminals.subscribe(session[1],res);
@@ -407,7 +413,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       if (req.method === 'POST' && path === '/api/queue/hold') return json(res, 200, engine.holdQueue((await jsonBody(req)).seconds));
       if (req.method === 'POST' && path === '/api/queue/release') { await jsonBody(req); return json(res, 200, engine.releaseQueue()); }
       if (req.method === 'GET' && path === '/api/workspace') { await live.connectorPlugins.loadAll(); live.reconcileWorktrees(); if (!desktop) live.pullRequests.watch(); }
-      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, jobs: live.jobs.list(), handoffs: live.handoffs.list(), widgets: live.widgets.catalog(), shared: sync.overview(), devices: await devicesOverview(devices, { away: isAway(req, front) }), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list().filter(item => !item.command), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), parked:live.parked.list(), staged,
+      if (req.method === 'GET' && path === '/api/workspace') return json(res, 200, { mode: 'local', ...(desktop && {desktop:true, jobs: live.jobs.list(), needs: { broken: live.needs.broken(), missing: live.needs.missing(), asking: live.needs.asking() }, handoffs: live.handoffs.list(), widgets: live.widgets.catalog(), shared: sync.overview(), devices: await devicesOverview(devices, { away: isAway(req, front) }), webhooks:{reviews:Boolean(desktop.secret),tickets:Boolean(desktop.ticketSecret)}, sessions:terminals.list().filter(item => !item.command), activity:director.recent(), workflowChecks:director.latest(), workflows:engine.store.state.workflows ?? [], paused:Boolean(engine.store.state.directorPaused), parked:live.parked.list(), staged,
         ...(isAway(req, front) && { hosted: true }), ticketSources:ticketCatalog(live), chatActions:hasChatActions(live), modelDefault: live.modelDefault,
         sources:live.registry.withHook('workflow.scan').filter(h=>h.access==='read').map(({connector})=>({
           id:connector.id,name:connector.name,tickets:Boolean(live.registry.hook(connector.id,'ticket.read')),
@@ -647,7 +653,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   };
   const server = http.createServer(answer);
   if (desktop) {
-    const tick = () => { live.parked.tick().catch(error => console.error('Parked chats:', error.message)); return director.tick().catch(error => console.error('Workflow tick:',error.message)).finally(wakeOnEvent); };
+    const tick = () => { sync.details.watchSetup(); live.parked.tick().catch(error => console.error('Parked chats:', error.message)); return director.tick().catch(error => console.error('Workflow tick:',error.message)).finally(wakeOnEvent); };
     let timer, stopUpdates;
     const describe = () => { try { saveAbout(devices); } catch (error) { console.error('Profile summary:', error.message); } };
     server.once('listening', () => { timer = setInterval(() => { tick(); describe(); }, 30000); tick(); describe(); sync.start(); devices.servers.start(); stopUpdates = devices.updates.schedule(); openDoor(devices, answer).catch(error => console.error('Front door:', error.message)); });
@@ -691,6 +697,7 @@ async function insideRoute(devices, area, action, input) {
   if (area === 'host' && action === 'setup') return hostSetup(devices, input);
   if (area === 'host' && action === 'devices') return devices.link.call('manage', input);
   if (area === 'keeper' && action === 'report') return removalReport(devices);
+  if (area === 'keeper' && action === 'need') return devices.live.needs.act(input);
   if (area === 'keeper' && action === 'steer') return devices.live.steering.perform(input.id, input.input ?? {});
   if (area === 'keeper') return devices.keeper.perform(input.device ?? {}, action, input.data ?? {});
   if (area === 'door' && devices.door) return devices.door.control(action, input);
