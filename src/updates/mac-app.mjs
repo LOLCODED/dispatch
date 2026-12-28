@@ -23,6 +23,10 @@ export function placeApp(folder) {
   return place;
 }
 
+export function removeApp() {
+  if (idOf(placedApp()) === bundleId) rmSync(placedApp(), { recursive: true });
+}
+
 // Through `open`, so macOS counts permissions such as the microphone to dispatch and not to whatever started it.
 export function openApp() {
   const env = passedOn.filter(name => process.env[name]).flatMap(name => ['--env', `${name}=${process.env[name]}`]);

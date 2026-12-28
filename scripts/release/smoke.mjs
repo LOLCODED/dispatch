@@ -9,7 +9,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { runningEndpoint } from '../../src/devices/local-services.mjs';
 import { runProcess } from '../../src/process.mjs';
 import { processAlive } from '../../src/process-identity.mjs';
-import { openApp } from '../../src/updates/mac-app.mjs';
 import { emptyFolder, mac, packApp, packElectron, platform, run, signRelease, versions } from './package.mjs';
 
 // Installs real packages from a feed of its own, moves a server and the app to a newer version, then offers one that cannot start.
@@ -68,6 +67,7 @@ async function install(home, args) {
   const { exitCode, output } = await runProcess(process.execPath, [join(app, 'bin/setup.mjs'), ...args], { cwd: home, env: env(home) });
   assert.equal(exitCode, 0, output);
   rmSync(app, { recursive: true });
+  return output;
 }
 function start(home, command, args) {
   const child = spawn(command, args, { env: env(home), stdio: 'inherit', cwd: home });
@@ -120,15 +120,16 @@ async function server() {
 async function app() {
   const home = emptyFolder(join(work, 'app')), dataDir = join(home, 'data'), current = join(home, 'dispatch/current');
   offer('first');
-  await install(home, []);
-  if (mac) { Object.assign(process.env, env(home)); openApp(); }
-  else {
-    assert.match(readFileSync(join(home, 'share/applications/dispatch-desktop.desktop'), 'utf8'), /dispatch\/current\/electron/);
-    start(home, join(current, 'electron'), [join(current, 'desktop/linux')]);
-  }
+  assert.match(await install(home, []), mac ? /Opening dispatch/ : /dispatch is open/);
+  const entry = join(home, 'share/applications/dispatch-desktop.desktop'), placed = mac ? join(home, 'Applications/Dispatch.app') : entry;
+  if (!mac) assert.match(readFileSync(entry, 'utf8'), /dispatch\/current\/electron/);
   const opened = () => JSON.parse(readFileSync(join(dataDir, 'app.json'), 'utf8'));
   await moves(home, dataDir, async build => { const { pid, build: open } = opened(); return processAlive(pid) && open === build; });
-  children.push(opened().pid, runningEndpoint(dataDir).pid);
+  const left = [opened().pid, runningEndpoint(dataDir).pid];
+  children.push(...left);
+  const { exitCode, output } = await runProcess(join(current, 'node'), [join(current, 'bin/setup.mjs'), '--uninstall', '--yes'], { cwd: home, env: env(home) });
+  assert.equal(exitCode, 0, output);
+  assert.deepEqual([...left.map(processAlive), existsSync(join(home, 'dispatch')), existsSync(placed), existsSync(join(dataDir, 'workspace.sqlite'))], [false, false, false, false, true], output);
 }
 
 const deadline = delay(limitMs, null, { ref: false }).then(() => { throw new Error(`Not finished in ${limitMs / 1000} s.`); });

@@ -10,7 +10,7 @@ You need a Mac with Apple silicon, macOS 13 or later and Git. Quit a dispatch th
 curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh
 ```
 
-It puts **Dispatch** into the Applications folder of your account, and its versions into `~/.local/share/dispatch-app`. From then on it [updates itself](HOSTING.md#update-a-server). It uses the same data as an app built from a checkout, so remove that one from the Dock.
+It opens dispatch when it is done. It puts **Dispatch** into the Applications folder of your account, and its versions into `~/.local/share/dispatch-app`. From then on it [updates itself](HOSTING.md#update-a-server). It uses the same data as an app built from a checkout, so remove that one from the Dock.
 
 The app has no Apple certificate. dispatch checks each download with its own key instead. macOS may ask again for the microphone and speech recognition after an update.
 
@@ -36,7 +36,7 @@ To install the app, run this. It needs `curl`, `tar` and `git`, and downloads ab
 curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh
 ```
 
-It goes into `~/.local/share/dispatch-app`, appears in your app launcher and [updates itself](HOSTING.md#update-a-server). It uses the same data as an app built from a checkout, so quit that one first.
+It goes into `~/.local/share/dispatch-app`, opens when it is done, appears in your app launcher and [updates itself](HOSTING.md#update-a-server). It uses the same data as an app built from a checkout, so quit that one first.
 
 To run it from a checkout instead, install dependencies, then run `npm run desktop`. It needs Cargo and downloads Electron, about 250 MB, on the first build. `npm run desktop:launcher` adds dispatch to your app launcher with the paths of this checkout. Run it again if you move the checkout.
 
@@ -48,20 +48,44 @@ To run it from a checkout instead, install dependencies, then run `npm run deskt
 - Dictation is macOS only. Without a system tray, start dispatch again to reopen a closed window.
 - Electron keeps its sandbox on. Distributions that block unprivileged user namespaces need an AppArmor profile that allows them for the Electron binary, as below.
 
+### Missing libraries
+
+A system with a desktop and a web browser usually has everything. On a smaller one the installer names what is missing. These packages bring it:
+
+| System | Install |
+| --- | --- |
+| Ubuntu 24.04 and later, Debian 13 | `sudo apt install libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libx11-xcb1` |
+| Ubuntu 22.04, Debian 12 | `sudo apt install libgtk-3-0 libnss3 libasound2 libgbm1 libx11-xcb1` |
+| Fedora, AlmaLinux 9 | `sudo dnf install gtk3 nss alsa-lib mesa-libgbm libX11-xcb` |
+| Arch | `sudo pacman -S gtk3 nss alsa-lib mesa` |
+| openSUSE Tumbleweed | `sudo zypper install libgtk-3-0 mozilla-nss libasound2 libgbm1 libX11-xcb1 dejavu-fonts` |
+
+dispatch needs glibc, so Alpine and NixOS are not supported.
+
 ### Ubuntu
 
-Ubuntu 23.10 and later block the sandbox the app uses, so it may not open. The installer says so when it finds this. Allow it for dispatch alone, once; updates keep working:
+Ubuntu 23.10 and later block the sandbox the app uses, so it cannot open. The installer finds this, shows the rule that allows it for dispatch alone, and adds it if you say yes. Adding it needs your password. Updates keep working. To add it yourself, run:
 
 ```sh
 sudo tee /etc/apparmor.d/dispatch-desktop >/dev/null <<'EOF'
 abi <abi/4.0>,
 include <tunables/global>
-profile dispatch-desktop @{HOME}/.local/share/dispatch-app/runtime/electron-*/electron flags=(unconfined) {
+profile dispatch-desktop "@{HOME}/.local/share/dispatch-app/runtime/electron-*/electron" flags=(unconfined) {
   userns,
 }
 EOF
 sudo apparmor_parser -r /etc/apparmor.d/dispatch-desktop
 ```
+
+## Remove the app
+
+The same on a Mac and on Linux:
+
+```sh
+curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh -s -- --uninstall
+```
+
+It asks first, stops dispatch with its terminals and agents, and removes the app, its versions and its place among your apps. Then it asks about your chats and data. They stay unless you say yes, which moves them to the trash. That folder also holds dispatch's own worktrees, with any work in them that is not pushed. Your repositories, agent CLIs and their sign-ins are not touched. With `-s -- --uninstall --yes` it does not ask, and keeps your data. If your other devices could reach this computer through Tailscale, `tailscale serve reset` ends that.
 
 ## Profiles
 

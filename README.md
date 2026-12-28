@@ -26,7 +26,7 @@ On a Mac with Apple silicon, or on 64-bit Linux (Intel or AMD), paste this into 
 curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh
 ```
 
-Then open dispatch from your Applications folder or app launcher. A short setup asks which agents to use and where your work should run. You need Git and at least one agent CLI; the installer brings the rest, checks each download, and never asks for your password. This is the preview, and it updates itself. On Ubuntu 23.10 or later, the app [needs one more step](docs/DESKTOP.md#ubuntu).
+dispatch opens when it is done. A short setup asks which agents to use and where your work should run. You need Git and at least one agent CLI; the installer brings the rest and checks each download. This is the preview, and it updates itself. It needs your password only on Ubuntu 23.10 or later, for [one rule it shows you first](docs/DESKTOP.md#ubuntu). To remove it, see [Remove the app](docs/DESKTOP.md#remove-the-app).
 
 <details>
 <summary>Build it from source instead</summary>

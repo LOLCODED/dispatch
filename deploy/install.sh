@@ -2,7 +2,17 @@
 # Installs dispatch, which then updates itself. For the app on this computer:
 #   curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh
 # For a server, add: -s -- --server
+# To remove the app, add: -s -- --uninstall
 set -eu
+
+remove() {
+  current=${DISPATCH_APP_INSTALL:-$HOME/.local/share/dispatch-app}/current
+  [ -x "$current/node" ] || { echo "dispatch is not installed for this account." >&2; exit 1; }
+  [ -f "$current/src/updates/uninstall.mjs" ] || { echo "This version cannot remove itself yet. Open dispatch, update it, then run this again." >&2; exit 1; }
+  exec "$current/node" "$current/bin/setup.mjs" "$@"
+}
+
+install() {
 # A terminal opened with Rosetta calls an Apple silicon Mac an Intel one.
 machine=$(uname -m)
 [ "$(uname -s)" = Darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] && machine=arm64
@@ -11,6 +21,7 @@ case "$(uname -s)-$machine" in
   Darwin-arm64) platform=darwin-arm64 ;;
   *) echo "This installer is for Macs with Apple silicon and for 64-bit Linux on Intel or AMD. See docs/DESKTOP.md for others." >&2; exit 1 ;;
 esac
+[ "$platform" != linux-x64 ] || [ -e /lib64/ld-linux-x86-64.so.2 ] || { echo "dispatch needs glibc in its usual place, which this system does not have. Alpine and NixOS are not supported." >&2; exit 1; }
 if command -v sha256sum >/dev/null; then matches() { sha256sum -c - >/dev/null; }; else matches() { shasum -a 256 -c - >/dev/null; }; fi
 for tool in curl tar git; do command -v "$tool" >/dev/null || { echo "Install $tool first." >&2; exit 1; }; done
 work=$(mktemp -d)
@@ -30,3 +41,7 @@ echo "Getting dispatch…"
 curl -fsSL -o "$work/${file#*  }" "$feed/${file#*  }"
 (cd "$work" && echo "$file" | matches && mkdir app && tar -xzf "${file#*  }" -C app --strip-components=1)
 "$node" "$work/app/bin/setup.mjs" "$@"
+}
+
+# Called on the last line, so a download that breaks off halfway runs nothing.
+case " $* " in *" --uninstall "*) remove "$@" ;; *) install "$@" ;; esac
