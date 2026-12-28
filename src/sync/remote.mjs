@@ -43,6 +43,6 @@ export class SyncRemote {
   ask(input) { return this.call('ask', input); }
   asked() { return this.call('asked'); }
   push(records) { return this.call('push', { records }); }
-  changes(since, seen) { return this.call(`changes?${new URLSearchParams({ since, ...(seen && { seen }) })}`); }
+  changes(since, seen, sent) { return this.call(`changes?${new URLSearchParams({ since, ...(seen && { seen }), ...(sent && { sent: sent.seq, sentMark: sent.mark }) })}`); }
   erase() { return this.call('erase', {}); }
 }

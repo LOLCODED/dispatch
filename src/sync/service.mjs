@@ -157,17 +157,18 @@ export class SyncService {
     for (let waiting = next(); waiting.length; waiting = next()) {
       const fits = waiting.filter(validRecord);
       if (fits.length < waiting.length) console.error('Kept only here, because it is too large to share:', waiting.filter(record => !fits.includes(record)).map(({ kind, id }) => `${kind} ${id}`).join(', '));
-      if (fits.length) await remote.push(fits.map(({ kind, id, at, body, device, deviceName }) => ({ kind, id, at, body, ...(device !== this.device.id && { by: deviceName }) })));
+      const { last } = fits.length ? await remote.push(fits.map(({ kind, id, at, body, device, deviceName }) => ({ kind, id, at, body, ...(device !== this.device.id && { by: deviceName }) }))) : {};
       this.records.markSent(waiting);
+      if (last) this.remember({ sent: last });
     }
   }
 
   async pull() {
     const remote = this.remote();
     for (let more = true; more;) {
-      const page = await remote.changes(this.config.since ?? 0, this.config.seen);
+      const page = await remote.changes(this.config.since ?? 0, this.config.seen, this.config.sent);
       if (!Array.isArray(page.records) || !page.records.every(validRecord) || !Number.isSafeInteger(page.next)) throw new InputError('Unsupported sync records. Update dispatch on both sides.', 502);
-      if (page.rewound === true) { this.records.resend(this.device.id); this.remember({ since: 0, seen: null }); return this.schedule(0); }
+      if (page.rewound === true) { this.records.resend(this.device.id); this.remember({ since: 0, seen: null, sent: null }); return this.schedule(0); }
       for (const record of page.records) this.records.put(record);
       more = page.more === true && page.next > (this.config.since ?? 0);
       if (page.next !== this.config.since) this.remember({ since: page.next, seen: page.records.length ? recordMark(page.records.at(-1)) : this.config.seen });

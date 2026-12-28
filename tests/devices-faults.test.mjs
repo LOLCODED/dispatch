@@ -73,7 +73,7 @@ test('one record that cannot travel does not keep the others back', slow, async 
 test('what was written while a clock was ahead travels once the clock is right', slow, async t => {
   const { PC, Mac, connect, open } = await computers(t, ['PC', 'Mac']); await connect('PC', 'Mac'); await open('PC', 'Mac');
   const real = Date.now; Date.now = () => real() + 8 * 3_600_000; const { id } = await PC.ask('from the future'); await PC.http.devices.sync.collect(); Date.now = real;
-  await Mac.until(async () => (await Mac.shared()).threads?.some(item => item.turnIds.includes(id)), 'it arrives'); assert.equal((await PC.shared()).problem ?? null, null);
+  await Mac.until(async () => (await Mac.shared()).threads?.some(item => item.turnIds.includes(id)), 'it arrives'); await PC.until(async () => !(await PC.shared()).problem, 'the warning goes');
   assert.ok(Mac.http.devices.sync.records.get('turn', id).at <= Date.now() + 1000);
 });
 
@@ -84,6 +84,15 @@ test('a keeper that went back to an older copy of its data gets everything again
   const { db } = Mac.engine.store; db.exec("DELETE FROM sync_records; UPDATE sqlite_sequence SET seq=0 WHERE name='sync_records'"); Mac.http.devices.sync.records.revision++;
   const { id: later } = await Mac.ask('after the loss');
   await PC.until(has(PC, later), 'the PC learns the new one'); await Mac.until(has(Mac, id), 'and gives back the old one');
+});
+
+test('what was sent just before a keeper went back to an older copy is sent again', slow, async t => {
+  const { PC, Mac, connect, open, trouble } = await computers(t, ['PC', 'Mac']); await connect('PC', 'Mac'); await open('PC', 'Mac'); const { id: first } = await PC.ask('in the copy');
+  const has = (device, turn) => async () => (await device.shared()).threads?.some(item => item.turnIds.includes(turn)), { sync } = PC.http.devices, position = () => sync.config.since; await PC.until(() => position() >= (sync.config.sent?.seq ?? Infinity), 'the PC read everything');
+  trouble.Mac = async (path, next) => { if (path === 'changes') throw new Error('asleep'); return next(); };
+  const before = position(), { id } = await PC.ask('sent, then asleep'); await Mac.until(has(Mac, id), 'the Mac has it'); assert.equal(position(), before);
+  Mac.engine.store.db.prepare('DELETE FROM sync_records WHERE id=?').run(id); Mac.http.devices.sync.records.revision++; assert.equal(await has(Mac, id)(), false); trouble.Mac = null;
+  await Mac.until(has(Mac, id), 'it is sent again'); assert.equal(await has(Mac, first)(), true);
 });
 
 test('two profiles writing the list of devices at once lose none', slow, async t => {

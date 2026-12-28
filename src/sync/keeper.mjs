@@ -23,7 +23,7 @@ export class ProfileKeeper {
     if (records.some(record => record.at > latest)) throw new InputError('This device’s clock is ahead. Correct its time, then sync again.');
     const kept = records.filter(record => this.mayWrite(device, record)).filter(({ kind, id, at, body, by }) => this.records.put({ kind, id, at, body, device: device.id, deviceName: deviceName(by) ?? device.name }));
     if (kept.length) this.sync?.schedule(0);
-    return { kept: kept.length };
+    return { kept: kept.length, last: this.records.last() };
   }
   // A schedule that runs here is work on this device, so it needs that permission too.
   mayWrite(device, { kind, id, body }) {
@@ -31,10 +31,10 @@ export class ProfileKeeper {
     return body.runsOn !== keeperId && this.records.get(kind, id)?.body.runsOn !== keeperId;
   }
 
-  changes({ since, seen }) {
+  changes({ since, seen, sent, sentMark }) {
     if (!Number.isSafeInteger(since) || since < 0) throw new InputError('Unsupported sync position.');
     const records = this.records.since(since, pageSize);
-    return { records: records.map(({ unsent, ...record }) => record), next: records.at(-1)?.seq ?? since, rewound: this.records.rewound(since, seen), more: records.length === pageSize };
+    return { records: records.map(({ unsent, ...record }) => record), next: records.at(-1)?.seq ?? since, rewound: this.records.rewound(since, seen) || Number.isSafeInteger(sent) && this.records.rewound(sent, sentMark), more: records.length === pageSize };
   }
 
   // The first one to ask for a scheduled time gets it, wherever the workflow is moving from or to.

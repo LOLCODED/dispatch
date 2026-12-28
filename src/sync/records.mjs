@@ -60,6 +60,7 @@ export class RecordStore {
     const { top } = this.db.prepare('SELECT COALESCE(MAX(seq), 0) AS top FROM sync_records').get(), there = this.db.prepare('SELECT * FROM sync_records WHERE seq=?').get(seq);
     return top < seq || Boolean(seen && there) && recordMark(there) !== seen;
   }
+  last() { const row = this.db.prepare('SELECT * FROM sync_records ORDER BY seq DESC LIMIT 1').get(); return row && { seq: row.seq, mark: recordMark(row) }; }
   eraseDevice(device) {
     const { changes } = this.db.prepare('DELETE FROM sync_records WHERE device=?').run(device);
     this.revision++;

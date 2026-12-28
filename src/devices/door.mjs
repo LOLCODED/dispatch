@@ -13,6 +13,7 @@ import { deviceName, digest, Grants, permissions } from './grants.mjs';
 import { whoami } from './network.mjs';
 
 const onlineMs = 30_000, checkMs = 20_000, chosenCookie = '__Host-dispatch-profile';
+const positionsIn = query => ({ since: Number(query.get('since') ?? 0), seen: query.get('seen'), ...(query.has('sent') && { sent: Number(query.get('sent')), sentMark: query.get('sentMark') }) });
 const forProfile = new Set(['push', 'changes', 'erase', 'slot']), forRuns = new Set(['run', 'runs', 'command', 'diff', 'file']);
 export const visits = '/api/sync/there/';
 const readable = /^\/api\/conversations(?:\/(?:cli\/)?[\w-]+)?$/;
@@ -245,7 +246,7 @@ export class Door {
     const device = this.grants.find(bearer(req));
     if (!device) throw new InputError('This device is no longer connected. Connect it again.', 401);
     if (!['GET', 'POST'].includes(req.method) || get !== (action === 'changes')) throw new InputError('Not found', 404);
-    return this.perform(device, action, get ? { since: Number(url.searchParams.get('since') ?? 0), seen: url.searchParams.get('seen') } : await readBody(req, 8_000_000), req.headers['x-dispatch-profile']);
+    return this.perform(device, action, get ? positionsIn(url.searchParams) : await readBody(req, 8_000_000), req.headers['x-dispatch-profile']);
   }
 
   // What the services of this device's other profiles ask of its door.
