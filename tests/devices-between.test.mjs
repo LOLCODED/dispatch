@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { addProfile, readCatalog, saveCatalog } from '../src/devices/catalog.mjs';
+import { Store } from '../src/store.mjs';
+import { RecordStore } from '../src/sync/records.mjs';
 import { addressOf, computers, home } from './device-double.mjs';
 
 // Two computers and a server that all know each other, as at home: any of them can keep a profile, sleep or be removed.
@@ -94,4 +99,47 @@ test('twenty chats sent at once all arrive once', slow, async t => {
   await connect('PC', 'Mac'); await open('PC', 'Mac');
   await Promise.all(Array.from({ length: 20 }, (_, index) => send(PC, 'Mac', `task ${index}`)));
   await PC.until(async () => (await PC.shared()).threads.length === 20 && !(await PC.devices()).chats.length, 'all are answered'); assert.equal(Mac.engine.runs.length, 20);
+});
+
+// A profile that nobody opened since the computer started: only its files are there.
+function closedProfile(device, name, runs) {
+  const { dataDir } = device.engine, { profile, catalog } = addProfile(readCatalog(dataDir), { name }), folder = join(dataDir, 'Profiles', profile.id);
+  saveCatalog(dataDir, catalog);
+  const store = new Store(folder, true); store.state.runs = runs; store.save();
+  const records = new RecordStore(store.db), body = { chat: 'kept-1', title: 'Holiday budget', request: 'Plan the holiday budget', answer: 'Planned.', createdAt: '2026-01-01', finishedAt: '2026-01-01', repositories: [] };
+  records.put({ kind: 'turn', id: 'kept-1', device: 'tablet', deviceName: 'Tablet', at: 5, body }); store.db.close();
+  return { ...profile, folder };
+}
+const taxes = '10000000-0000-4000-8000-00000000000a';
+const old = more => ({ id: taxes, mode: 'live', title: 'Tax return', input: 'Sort the receipts, the key is ghp_0123456789abcdefghijklmnopqrstuvwxyzAB', summary: 'Sorted.', status: 'ready', createdAt: '2026-01-02', ...more });
+
+test('asking about a computer looks in every profile kept on it, without starting a closed one', slow, async t => {
+  const { PC, Mac, connect } = await computers(t, ['PC', 'Mac']);
+  await connect('PC', 'Mac', ['read']); await Mac.ask('a recipe for soup');
+  const work = closedProfile(Mac, 'Work', [old(), old({ id: 'b-1', title: 'Tax website', status: 'implementing' })]), run = { id: 'asking' }, { chatReader } = PC.live;
+  const { found, notLookedAt } = await chatReader.find(run, 'tax'), chat = found.find(({ title }) => title === 'Tax return');
+  assert.deepEqual([chat.device, chat.profile, chat.ref], ['Mac', 'Work', 'chat:mac.example.test:' + taxes]); assert.ok(!notLookedAt?.some(line => line.startsWith('Mac')));
+  assert.equal(found.find(({ title }) => title === 'Tax website').state, 'Interrupted', 'nothing works in a closed profile');
+  assert.equal((await chatReader.find(run, 'soup')).found.find(({ device }) => device === 'Mac').profile, readCatalog(Mac.engine.dataDir).profiles[0].name);
+  const read = await chatReader.read(run, { ref: chat.ref }); assert.equal(read.profile, 'Work'); assert.match(read.messages[0].text, /receipts/); assert.doesNotMatch(JSON.stringify(read), /ghp_0123/);
+  const kept = (await chatReader.find(run, 'holiday')).found[0]; assert.equal(kept.profile, 'Work'); assert.equal((await chatReader.read(run, { ref: kept.ref })).messages.at(-1).text, 'Planned.');
+  await assert.rejects(chatReader.read(run, { ref: 'chat:mac.example.test:nope' }), /not on that device/);
+  assert.equal(existsSync(join(work.folder, 'desktop.json')), false);
+});
+
+test('a chat of another profile opens in that profile', slow, async t => {
+  const { PC, Mac, connect } = await computers(t, ['PC', 'Mac']);
+  await connect('PC', 'Mac'); const work = closedProfile(Mac, 'Work', [old()]), { id: soup } = await Mac.ask('a recipe for soup');
+  const screen = async show => (await PC.call('/api/devices/screen', { origin: addressOf('Mac'), show })).body.url;
+  assert.match(await screen(`chat-${taxes}`), new RegExp(`profile=${work.id}`)); assert.match(await screen(`chat-${soup}`), new RegExp(`profile=${home}`));
+});
+
+test('a device without Read chats sees no profile, and a chat both know is listed once', slow, async t => {
+  const { PC, Mac, connect, open } = await computers(t, ['PC', 'Mac']);
+  await connect('PC', 'Mac', [home, 'run']); closedProfile(Mac, 'Work', [old()]);
+  const closed = await PC.live.chatReader.find({ id: 'asking' }, 'tax'); assert.deepEqual(closed.found, []); assert.match(closed.notLookedAt.find(line => line.startsWith('Mac')), /may not look/);
+  await Mac.call('/api/devices/manage', { action: 'access', id: (await onlyDevice(Mac)).id, access: [home, 'read', 'run'] });
+  await open('PC', 'Mac'); const { id } = await PC.ask('a poem about frost'); await Mac.until(async () => (await Mac.shared()).threads?.some(item => item.turnIds.includes(id)), 'the Mac has it');
+  await PC.until(async () => (await PC.devices()).servers[0].access.includes('read'), 'the new access');
+  assert.equal((await PC.live.chatReader.find({ id: 'asking' }, 'frost')).found.length, 1);
 });

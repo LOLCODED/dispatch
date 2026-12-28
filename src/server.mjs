@@ -27,6 +27,7 @@ import { ConnectorStorage } from './connectors/storage.mjs';
 import { connectionStates, setupStep } from './connectors/setup.mjs';
 import { providerStates, withUserPrograms } from './provider-setup.mjs';
 import { hostSetup } from './devices/host-setup.mjs';
+import { AllChats } from './devices/all-chats.mjs';
 import { Door, DoorLink, visits } from './devices/door.mjs';
 import { openEventStream } from './event-stream.mjs';
 import { thereRoute } from './devices/there.mjs';
@@ -215,6 +216,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   if (desktop) live.deviceTool = new DeviceTool({ live, devices });
   if (desktop) live.handoffs = new Handoffs({ live, terminals, sync, servers: devices.servers, device: thisDevice });
   const door = devices?.door;
+  if (door) door.chats = new AllChats({ kept: () => door.kept(), folder: id => devices.profiles.folder(id), own: () => live.chatReader, device: thisDevice });
   if (desktop) { live.ownerCommands.connect(terminals); live.parked.ready = true; live.jobs.connect(); }
   if (desktop) live.widgets.connect({ activity: () => director.recent(), checks: () => director.latest(), terminals: () => terminals.list(), devices: () => devicesOverview(devices) });
   if (desktop) director.sharedSlot = (policy, window) => sync.slot(policy, window);
@@ -290,7 +292,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         }
         const visit = front && path.startsWith(visits) ? door.visit(req, res, url) : null;
         if (visit) { req.url = visit.path; url = new URL(visit.path, `http://${authority}`); path = url.pathname; }
-        else if (front && path.startsWith('/api/sync/')) return json(res, 200, await door.handle(req, url, jsonBody));
+        if (visit && req.method === 'GET' && door.chats.answers(path)) return json(res, 200, await door.chats.answer(url));
+        if (!visit && front && path.startsWith('/api/sync/')) return json(res, 200, await door.handle(req, url, jsonBody));
         if (front) {
           if (!visit && !await door.access.authorize(req, res, path)) return;
           if (path === '/api/devices/open' && req.method === 'POST') { const { id } = await jsonBody(req); door.choose(res, id); return json(res, 200, { id }); }

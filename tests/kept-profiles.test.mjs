@@ -124,6 +124,13 @@ test('a browser sees one profile of a server at a time, and a removed one loses 
   if (live.statusCode === 200) { const over = once(live, 'close'); await server.control({ action: 'revoke', id: listed.find(item => item.name === 'Phone').id }); await over; }
 });
 
+test('a profile that runs on a server beside the first one answers for its own chats', slow, async t => {
+  const server = await realServer(t), pc = await computer(t, server, 'PC'), other = await computer(t, server, 'Laptop');
+  called(pc, 'Work'); await pc.ask('water the garden'); await pc.join(['manage']); await move(pc, origin); await other.join(['read']);
+  const seen = await until(async () => (await other.live.chatReader.find({ id: 'asking' }, 'garden')).found[0], 'the laptop finds it');
+  assert.equal(seen.profile, 'Work'); const { messages } = await other.live.chatReader.read({ id: 'asking' }, { ref: seen.ref }); assert.match(messages[0].text, /water the garden/);
+});
+
 test('a code from the server’s own terminal lets the first computer approve the next one', slow, async t => {
   const server = await realServer(t), pc = await computer(t, server, 'PC'), { code } = await server.control({ action: 'pair' });
   assert.equal((await pc.call('/api/devices/join', { origin, name: 'PC', code })).status, 200);

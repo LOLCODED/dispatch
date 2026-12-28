@@ -16,6 +16,11 @@ export function accepts(existing, incoming) {
 
 const read = row => row && { ...row, body: JSON.parse(row.body), unsent: Boolean(row.unsent) };
 
+export function savedRecords(db) {
+  const kept = db.prepare("SELECT 1 FROM sqlite_master WHERE name='sync_records'").get();
+  return kept ? db.prepare('SELECT * FROM sync_records ORDER BY seq').all().map(read) : [];
+}
+
 export class RecordStore {
   revision = 0;
   constructor(db) {

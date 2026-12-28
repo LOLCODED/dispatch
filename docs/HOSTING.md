@@ -38,7 +38,7 @@ When you approve a computer, you choose what it gets:
 | Permission | Allows |
 |---|---|
 | Open a profile | Reading and adding to that profile. Each profile kept on the device has its own switch |
-| Read chats | Looking up what was said in chats and CLI sessions here and how background jobs are going. No files, settings or terminals, and secrets it recognises are removed before anything is sent |
+| Read chats | Looking up what was said in chats and CLI sessions here, in every profile kept on this device, and how background jobs are going. A profile that is not running is read from its file and not started. No files, settings or terminals, and secrets it recognises are removed before anything is sent |
 | Run chats here | Using this device's agent sign-ins, within its own limit |
 | Manage this device | Approving, changing and removing devices, moving profiles there and opening its screen. Treat it like full access |
 

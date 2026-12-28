@@ -5,7 +5,7 @@ export const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'))
 export const profileMeaning = 'A profile is what you are working on: its chats, projects, widgets, Home and workflows.';
 export const deviceMeaning = 'A device is any computer running dispatch. A chat runs on one of them, with the agent sign-ins that device has.';
 export const permissionText = {
-  read: ['Read chats', 'Its agents can look up what was said in chats and CLI sessions here, and how background jobs are going. Nothing more.'],
+  read: ['Read chats', 'Its agents can look up what was said in chats and CLI sessions here, in every profile kept on it, and how background jobs are going. Nothing more.'],
   run: ['Run chats here', 'Uses this device’s agent sign-ins, within the limit set on it.'],
   manage: ['Manage this device', 'Open its own screen, change its settings and approve devices. Treat it like full access.'],
 };

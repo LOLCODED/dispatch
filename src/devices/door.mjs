@@ -199,10 +199,16 @@ export class Door {
       call: () => { this.need(device, 'manage'); return this.calls.place(device, data); },
       take: () => this.take(device, data), release: () => this.release(device, profile),
       update: () => { this.need(device, 'manage'); return updateHere(this.updates, data); },
-      devices: () => { this.need(device, 'manage'); return data.action === 'screen' ? this.access.screenFor(device, data.show, this.homeOf(device, profile)) : this.access.control(data); },
+      devices: () => { this.need(device, 'manage'); return data.action === 'screen' ? this.screen(device, data.show, profile) : this.access.control(data); },
     };
     if (!Object.hasOwn(actions, action)) throw new InputError('Not found', 404);
     return actions[action]();
+  }
+
+  // A chat opens in the profile that has it, whichever one the other device shows.
+  async screen(device, show, profile) {
+    const [, chat] = /^chat-([\w-]+)$/.exec(show) ?? [];
+    return this.access.screenFor(device, show, chat && await this.chats?.holder(chat) || this.homeOf(device, profile));
   }
 
   // A device that may manage this one opens a chat's own page here. It gets what its screen here would show, and nothing
