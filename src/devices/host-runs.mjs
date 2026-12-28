@@ -2,6 +2,7 @@ import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs';
 import { terminal } from '../catalog.mjs';
 import { intent } from '../director-control.mjs';
 import { InputError } from '../engine.mjs';
+import { Once } from '../once.mjs';
 import { shareable, turnBody } from '../sync/collect.mjs';
 import { providerName } from '../providers.mjs';
 import { widgetRequest } from '../widget-layout.mjs';
@@ -12,7 +13,7 @@ import { OwnChats, Visitors } from './own-chats.mjs';
 import { cloneRepository, validPlace } from './repositories.mjs';
 import { runView } from './run-view.mjs';
 
-const idShape = /^[a-f0-9-]{36}$/, bodyLimit = 7_500_000, filePart = 4_000_000, commandsKept = 500;
+const idShape = /^[a-f0-9-]{36}$/, bodyLimit = 7_500_000, filePart = 4_000_000;
 const read = row => row && { ...row, body: JSON.parse(row.body), blocked: row.blocked ? JSON.parse(row.blocked) : null };
 const interrupted = 'That device restarted before this chat began, so it was not started again. Send it again.';
 const cloneFailed = 'That device could not clone the repository.';
@@ -29,7 +30,7 @@ const requestFields = ({ input, title, kind, chat, shared, repository, project, 
 export class HostRuns {
   working = new Set();
   visitors = new Visitors();
-  commands = new Map();
+  commands = new Once();
   constructor({ live, thisDevice, sync, clone = cloneRepository }) {
     Object.assign(this, { live, thisDevice, sync, clone, remotes: sync.remotes, engine: live.engine, own: new OwnChats({ live, sync }) });
     const { db } = this.engine.store;
@@ -147,10 +148,7 @@ export class HostRuns {
   // A device sends a command again when the answer got lost. The same key gives the same answer and does nothing twice.
   command(device, { key, ...command }) {
     if (!idShape.test(key ?? '')) return this.perform(device, command);
-    const known = `${device.id} ${key}`, done = this.commands.get(known) ?? this.perform(device, command);
-    this.commands.set(known, done);
-    if (this.commands.size > commandsKept) this.commands.delete(this.commands.keys().next().value);
-    return done;
+    return this.commands.do(`${device.id} ${key}`, () => this.perform(device, command));
   }
   async perform(device, { id, profile, kind, ...input }) {
     const row = this.row(id), own = !row && this.stores(device, profile) ? this.own.find(id) : null;

@@ -16,6 +16,7 @@ import { commandTool } from './owner-commands.mjs';
 import { laterTool } from './parked.mjs';
 import { handoffTool } from './handoffs.mjs';
 import { chatsTool } from './chat-reader.mjs';
+import { steerTool } from './steering.mjs';
 import { jobTool } from './jobs/tool.mjs';
 export const questionTool = {
   name: 'dispatch_question', kind: 'question', description: 'Ask the operator 1–3 questions when a requirement is unclear or the choice is theirs (a look, a go-ahead): never list that as work left. Offer 2–3 options; dispatch adds Other. If it is visual, show it: files on the question or one picture per option. Waits for the answer.',
@@ -90,11 +91,11 @@ export const browserReviewTool = {
   }, required: ['assessment', 'steps', 'screenshots'], additionalProperties: false },
 };
 
-export const dispatchTools = Object.fromEntries([questionTool, memoryTool, riskTool, worktreeTool, repositoryTool, permissionTool, browserReviewTool, ...browserTools, httpTool, sqlTool, serviceTool, ciTool, databaseTool, settingsTool, directorTool, widgetsTool, showTool, guideTool, agentTool, commandTool, laterTool, workflowTool, jobTool, chatsTool, handoffTool, deviceTool].map(tool => [tool.name, tool]));
+export const dispatchTools = Object.fromEntries([questionTool, memoryTool, riskTool, worktreeTool, repositoryTool, permissionTool, browserReviewTool, ...browserTools, httpTool, sqlTool, serviceTool, ciTool, databaseTool, settingsTool, directorTool, widgetsTool, showTool, guideTool, agentTool, commandTool, laterTool, workflowTool, jobTool, chatsTool, steerTool, handoffTool, deviceTool].map(tool => [tool.name, tool]));
 export const bridgeTools = [questionTool, memoryTool];
 
-export function toolSet({ question = false, memory = false, browser = false, review = false, risk = false, repository = false, discovery = false, permission = false, http = false, sql = false, service = false, ci = false, database = false, settings = false, show = false, agents = false, command = false, later = false, workflow = false, job = false, chats = false, handoff = false, devices = false } = {}) {
-  return [...(question ? [questionTool] : []), ...(command ? [commandTool] : []), ...(later ? [laterTool] : []), ...(workflow ? [workflowTool] : []), ...(job ? [jobTool] : []), ...(chats ? [chatsTool] : []), ...(handoff ? [handoffTool] : []), ...(devices ? [deviceTool] : []), ...(agents ? [agentTool] : []), ...(show ? [showTool, guideTool] : []), ...(memory ? [memoryTool] : []), ...(browser ? browserTools : []), ...(browser && review ? [browserReviewTool] : []), ...(http ? [httpTool] : []), ...(sql ? [sqlTool] : []), ...(service ? [serviceTool] : []), ...(ci ? [ciTool] : []), ...(database ? [databaseTool] : []), ...(settings ? [settingsTool] : []), ...(risk ? [riskTool] : []), ...(discovery ? [worktreeTool] : []), ...(repository ? [repositoryTool] : []), ...(permission ? [permissionTool] : [])];
+export function toolSet({ question = false, memory = false, browser = false, review = false, risk = false, repository = false, discovery = false, permission = false, http = false, sql = false, service = false, ci = false, database = false, settings = false, show = false, agents = false, command = false, later = false, workflow = false, job = false, chats = false, steer = false, handoff = false, devices = false } = {}) {
+  return [...(question ? [questionTool] : []), ...(command ? [commandTool] : []), ...(later ? [laterTool] : []), ...(workflow ? [workflowTool] : []), ...(job ? [jobTool] : []), ...(chats ? [chatsTool] : []), ...(steer ? [steerTool] : []), ...(handoff ? [handoffTool] : []), ...(devices ? [deviceTool] : []), ...(agents ? [agentTool] : []), ...(show ? [showTool, guideTool] : []), ...(memory ? [memoryTool] : []), ...(browser ? browserTools : []), ...(browser && review ? [browserReviewTool] : []), ...(http ? [httpTool] : []), ...(sql ? [sqlTool] : []), ...(service ? [serviceTool] : []), ...(ci ? [ciTool] : []), ...(database ? [databaseTool] : []), ...(settings ? [settingsTool] : []), ...(risk ? [riskTool] : []), ...(discovery ? [worktreeTool] : []), ...(repository ? [repositoryTool] : []), ...(permission ? [permissionTool] : [])];
 }
 export const toolNames = tools => tools.map(tool => tool.name);
 export const toolSchemaCharacters = tools => JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length;

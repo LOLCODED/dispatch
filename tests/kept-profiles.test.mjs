@@ -131,6 +131,15 @@ test('a profile that runs on a server beside the first one answers for its own c
   assert.equal(seen.profile, 'Work'); const { messages } = await other.live.chatReader.read({ id: 'asking' }, { ref: seen.ref }); assert.match(messages[0].text, /water the garden/);
 });
 
+test('a change goes to the profile that has the chat, and only from a device that may manage the server', slow, async t => {
+  const server = await realServer(t), pc = await computer(t, server, 'PC'), other = await computer(t, server, 'Laptop');
+  called(pc, 'Work'); const chat = await pc.ask('water the garden'); await pc.join(['manage']); await move(pc, origin); await other.join(['read']);
+  const steer = (device, id, more) => device.http.devices.servers.steer(origin, id, { key: chat.id, action: 'stop', ...more });
+  await until(async () => (await pc.live.chatReader.find({ id: 'asking' }, 'garden')).found.length, 'the server has it');
+  await assert.rejects(steer(pc, chat.id), /not on that device/, 'the server only keeps a copy of what ran on the PC'); await assert.rejects(steer(pc, chat.id, { key: 'x' }), /Unsupported/);
+  await assert.rejects(steer(pc, primaryId), /not on that device/); await assert.rejects(steer(other, chat.id), /not been allowed/);
+});
+
 test('a code from the server’s own terminal lets the first computer approve the next one', slow, async t => {
   const server = await realServer(t), pc = await computer(t, server, 'PC'), { code } = await server.control({ action: 'pair' });
   assert.equal((await pc.call('/api/devices/join', { origin, name: 'PC', code })).status, 200);

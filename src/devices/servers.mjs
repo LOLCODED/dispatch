@@ -9,7 +9,7 @@ import { SyncRemote } from '../sync/remote.mjs';
 import { appProfiles, serversPath } from './app-profiles.mjs';
 import { Rounds } from './rounds.mjs';
 
-const intervalMs = 5000, activeMs = 1500, slowestMs = 20_000, missesAllowed = 4, asksAtOnce = 200, againMs = 300, clockMs = 2000, asleepMs = 10_000, slowestRounds = 50;
+const intervalMs = 5000, activeMs = 1500, slowestMs = 20_000, missesAllowed = 4, asksAtOnce = 200, againMs = 300, steerMs = 30_000, clockMs = 2000, asleepMs = 10_000, slowestRounds = 50;
 const read = row => row && { ...row, uncertain: Boolean(row.uncertain), body: JSON.parse(row.body), progress: row.progress ? JSON.parse(row.progress) : null };
 // What a device answers decides what is shown and stopped here, so one that makes no sense is never taken in.
 function understood(answer) {
@@ -297,11 +297,22 @@ export class Servers {
   // The key lets that device recognise a command whose answer got lost, so it can be sent again without happening twice.
   async commandOnce(server, command) {
     const remote = this.remote(server);
-    try { return await remote.call('command', command); } catch (error) {
-      if (!error.unsent && !(error.unclear && this.known.get(server.origin)?.server?.once)) throw error;
+    return this.askTwice(() => remote.call('command', command), this.known.get(server.origin)?.server?.once);
+  }
+  async askTwice(ask, knowsKeys) {
+    try { return await ask(); } catch (error) {
+      if (!error.unsent && !(error.unclear && knowsKeys)) throw error;
       await sleep(againMs);
-      return remote.call('command', command);
+      return ask();
     }
+  }
+  // A change to any chat on a device this one may manage, in whichever profile it is.
+  async steer(origin, id, input) {
+    const remote = this.remote(this.find(origin));
+    try { return await this.askTwice(() => remote.post(`/api/conversations/${id}`, input, AbortSignal.timeout(steerMs)), true); } catch (error) {
+      if (error.unsupported) throw new InputError(`Update dispatch on ${this.nameOf(origin)} to change its chats from here.`, 409);
+      throw error;
+    } finally { this.schedule(0); }
   }
   // Any chat of this profile on a server can be answered or stopped, including one another computer sent.
   act(id, input) {

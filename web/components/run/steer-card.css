@@ -1,0 +1,11 @@
+.steer-card { margin-block:16px; border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--card); font-size:var(--text-body); overflow:hidden; animation:command-in .5s cubic-bezier(.22,1,.36,1); }
+.steer-card>header { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; min-height:48px; padding:10px 16px; border-bottom:1px solid var(--border); }
+.steer-card>header>strong { flex:1 1 200px; min-width:0; font-weight:600; overflow-wrap:anywhere; }
+.steer-where { display:inline-flex; align-items:center; gap:8px; color:var(--muted-foreground); } .steer-where svg { flex:none; width:16px; height:16px; }
+.steer-words { position:relative; max-height:260px; margin:12px 16px; padding:12px 14px; overflow:auto; border-radius:var(--radius-box); background:var(--secondary); overflow-wrap:anywhere; }
+.steer-words>button { position:absolute; top:9px; right:6px; background:var(--secondary); }
+.steer-card>.steer-words>:first-child { padding-right:52px; }
+.steer-card>textarea { width:calc(100% - 32px); min-height:120px; margin:12px 16px; font-size:var(--text-body); }
+.steer-card>p { display:flex; align-items:flex-start; gap:10px; margin:12px 16px; color:var(--muted-foreground); } .steer-card>p>svg { flex:none; width:16px; height:16px; margin-top:3px; color:var(--attention); }
+.steer-card>footer { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px; border-top:1px solid var(--border); } .steer-card>footer>.grow { flex:1; }
+.steer-record { padding:4px 0 8px; } .steer-record>.steer-words { margin-inline:0; }

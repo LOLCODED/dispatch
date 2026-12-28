@@ -28,6 +28,7 @@ import { connectionStates, setupStep } from './connectors/setup.mjs';
 import { providerStates, withUserPrograms } from './provider-setup.mjs';
 import { hostSetup } from './devices/host-setup.mjs';
 import { AllChats } from './devices/all-chats.mjs';
+import { Steering } from './steering.mjs';
 import { Door, DoorLink, visits } from './devices/door.mjs';
 import { openEventStream } from './event-stream.mjs';
 import { thereRoute } from './devices/there.mjs';
@@ -214,11 +215,12 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   const sync = desktop && new SyncService({ engine, live, thisDevice, summaries: () => engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)), ...desktop.sync });
   const devices = desktop && connectDevices({ engine, live, sync, thisDevice, terminals, headless, resources: desktop.resources, options: { ...desktop.sync, updates: desktop.updates, quit: () => desktop.quit?.() } });
   if (desktop) live.chatReader = new ChatReader({ live, terminals, sync, servers: devices.servers, device: thisDevice });
+  if (desktop) live.steering = new Steering({ live, reader: live.chatReader, servers: devices.servers });
   if (desktop) live.deviceTool = new DeviceTool({ live, devices });
   if (desktop) live.handoffs = new Handoffs({ live, terminals, sync, servers: devices.servers, device: thisDevice });
   const door = devices?.door;
   if (door) door.heard = from => devices.servers.heard(from);
-  if (door) door.chats = new AllChats({ kept: () => door.kept(), folder: id => devices.profiles.folder(id), own: () => live.chatReader, device: thisDevice });
+  if (door) door.chats = new AllChats({ kept: () => door.kept(), folder: id => devices.profiles.folder(id), own: () => live.chatReader, device: thisDevice, steer: (profile, id, input) => profile === primaryId ? live.steering.perform(id, input) : devices.profiles.call(profile, '/api/keeper/steer', { id, input }) });
   if (desktop) { live.ownerCommands.connect(terminals); live.parked.ready = true; live.jobs.connect(); }
   if (desktop) live.widgets.connect({ activity: () => director.recent(), checks: () => director.latest(), terminals: () => terminals.list(), devices: () => devicesOverview(devices) });
   if (desktop) director.sharedSlot = (policy, window) => sync.slot(policy, window);
@@ -294,7 +296,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         }
         const visit = front && path.startsWith(visits) ? door.visit(req, res, url) : null;
         if (visit) { req.url = visit.path; url = new URL(visit.path, `http://${authority}`); path = url.pathname; }
-        if (visit && req.method === 'GET' && door.chats.answers(path)) return json(res, 200, await door.chats.answer(url));
+        if (visit && door.chats.answers(path)) return json(res, 200, req.method === 'GET' ? await door.chats.answer(url) : await door.chats.change(url, await jsonBody(req, 65536)));
         if (!visit && front && path.startsWith('/api/sync/')) return json(res, 200, await door.handle(req, url, jsonBody));
         if (front) {
           if (!visit && !await door.access.authorize(req, res, path)) return;
@@ -371,6 +373,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (parkedPlan) return json(res, 200, await live.parked.act(parkedPlan[1], await jsonBody(req, 4096)));
         const ownerCommand = req.method === 'POST' && path.match(/^\/api\/runs\/([a-f0-9-]+)\/command$/);
         if (ownerCommand) return json(res, 200, await live.ownerCommands.act(ownerCommand[1], await jsonBody(req, 1024)));
+        const steer = req.method === 'POST' && path.match(/^\/api\/(runs|conversations)\/([a-f0-9-]{36})(\/steer)?$/);
+        if (steer && (steer[1] === 'runs') === Boolean(steer[3])) return json(res, 200, await live.steering[steer[3] ? 'act' : 'perform'](steer[2], await jsonBody(req, 65536)));
         if (path === '/api/terminals/stream' && req.method === 'GET') return terminals.stream((url.searchParams.get('ids') ?? '').split(','), res);
         if (path === '/api/terminals/profiles' && req.method === 'GET') return json(res, 200, await terminals.profiles.list());
         if (path === '/api/terminals/profiles' && req.method === 'POST') return json(res, 200, await terminals.profiles.list(await jsonBody(req)));
@@ -687,6 +691,7 @@ async function insideRoute(devices, area, action, input) {
   if (area === 'host' && action === 'setup') return hostSetup(devices, input);
   if (area === 'host' && action === 'devices') return devices.link.call('manage', input);
   if (area === 'keeper' && action === 'report') return removalReport(devices);
+  if (area === 'keeper' && action === 'steer') return devices.live.steering.perform(input.id, input.input ?? {});
   if (area === 'keeper') return devices.keeper.perform(input.device ?? {}, action, input.data ?? {});
   if (area === 'door' && devices.door) return devices.door.control(action, input);
   throw new InputError('Not found', 404);

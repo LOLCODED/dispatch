@@ -16,7 +16,7 @@ export const commandBrief = ' When only the operator can run a command (sudo, a 
 const limits = { command: 4000, reason: 500, output: 12_000, stopMs: 1500, secret: 4 };
 export const choices = { self: 'I ran it myself', decline: 'Not now' };
 // Characters that would make the command on screen differ from the one that runs.
-const deceptive = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+export const deceptive = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
 
 function checked(args) {
   const command = typeof args?.command === 'string' ? args.command.replaceAll('\r\n', '\n').trim() : '', reason = typeof args?.reason === 'string' ? args.reason.trim() : '';

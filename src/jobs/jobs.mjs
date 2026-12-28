@@ -7,6 +7,7 @@ import { rootOf } from '../conversations.mjs';
 import { InputError } from '../engine.mjs';
 import { redact } from '../redact.mjs';
 import { lastLine, minutesLeft, progressIn, readable } from './progress.mjs';
+import { isGone, lookElsewhere, lookMs } from './elsewhere.mjs';
 import { JobRunner } from './runner.mjs';
 import { isOpen, limits } from './tool.mjs';
 
@@ -23,7 +24,7 @@ function folderOf(run, cwd) {
 
 // Commands that go on by themselves. They are kept in the workspace state, so closing dispatch loses sight of none.
 export class Jobs {
-  constructor(live, { runner = new JobRunner(join(live.engine.dataDir, 'jobs')) } = {}) { this.live = live; this.runner = runner; this.ready = false; }
+  constructor(live, { runner = new JobRunner(join(live.engine.dataDir, 'jobs')) } = {}) { this.live = live; this.runner = runner; this.ready = false; this.looks = new Map(); }
 
   get items() { return this.live.engine.store.state.jobs ??= []; }
   connect() { this.ready = true; this.#watch(); }
@@ -33,6 +34,7 @@ export class Jobs {
   async call(run, args, { signal } = {}) {
     if (!this.ready) throw new InputError('Background jobs need the dispatch app.');
     if (args.action === 'start') return this.#ask(run, args, signal);
+    if (args.action === 'watch') return this.#follow(run, args);
     if (args.action === 'list') return { jobs: this.items.filter(job => isOpen(job) || job.chat === this.#chatOf(run)).slice(-50).map(job => this.#told(job)) };
     const job = this.#find(args.id);
     if (args.action === 'stop') { if (job.chat !== this.#chatOf(run)) throw new InputError('That job belongs to another chat. Only the operator can stop it.'); await this.#stop(job); return this.#told(job); }
@@ -58,6 +60,36 @@ export class Jobs {
     return this.#told(job);
   }
 
+  // Looks at work that goes on in another chat. It reads and runs nothing, so nobody has to allow it.
+  async #follow(run, args) {
+    if (this.running.length >= limits.open) throw new InputError(`${limits.open} jobs are already open. Wait for some to end.`, 409);
+    const { ref, device, away, name, state, ...now } = await lookElsewhere(this.live.chatReader, args), chat = this.#chatOf(run);
+    if (state !== 'running') throw new InputError(`That has already ended: ${state}${now.problem ? ` (${now.problem})` : ''}. Go on now.`, 409);
+    const known = this.running.find(job => job.chat === chat && job.watch?.ref === ref && job.watch.job === args.job);
+    if (known) return this.#told(known);
+    const at = new Date().toISOString(), job = { id: randomUUID(), chat, runId: run.id, name: words(args.name, limits.name) || words(name, limits.name), command: '', watch: { ref, device, away, ...(args.job && { job: args.job }) }, at, state: 'running', startedAt: now.startedAt ?? at, ...(now.progress && { progress: now.progress }) };
+    this.live.engine.store.state.jobs = [...this.items, job];
+    this.#prune(); this.#save(); this.#watch();
+    return this.#told(job);
+  }
+  #lookAt(job) {
+    if (Date.now() - (this.looks.get(job.id) ?? 0) < lookMs) return;
+    this.looks.set(job.id, Infinity);
+    lookElsewhere(this.live.chatReader, job.watch, job.at).then(found => this.#seenThere(job, found), error => this.#notSeen(job, error)).finally(() => this.looks.set(job.id, Date.now()));
+  }
+  #seenThere(job, { state, progress, startedAt, problem }) {
+    if (!isOpen(job)) return;
+    Object.assign(job, { progress: progress ?? job.progress, startedAt: startedAt ?? job.startedAt, problem: undefined });
+    if (state === 'running') this.#save(); else this.#end(job, state, problem);
+  }
+  // A device that sleeps says nothing about its work, so this goes on until it answers.
+  #notSeen(job, error) {
+    if (!isOpen(job)) return;
+    if (isGone(error)) return this.#end(job, 'lost', `${job.watch.device} no longer has it.`);
+    job.problem = `${job.watch.device} does not answer now. Its last word is shown.`;
+    this.#save();
+  }
+
   async act(id, action) {
     const job = this.#find(id);
     if (action === 'stop') await this.#stop(job);
@@ -71,7 +103,7 @@ export class Jobs {
     if (!isOpen(job)) throw new InputError('This job is already over.', 409);
     const before = job.state;
     this.#end(job, 'stopped');
-    if (before === 'running') await this.runner.stop(job);
+    if (before === 'running' && !job.watch) await this.runner.stop(job);
     this.#watch();
   }
   // What waited for it waits again.
@@ -103,12 +135,14 @@ export class Jobs {
     if (first && isOpen(first)) return false;
     if (first && first.state !== 'done') { this.#end(job, 'skipped', `“${first.name}” did not finish.`); return true; }
     Object.assign(job, { state: 'running', startedAt: new Date().toISOString() });
+    if (job.watch) { this.looks.delete(job.id); this.#save(); return true; }
     try { Object.assign(job, await this.runner.start(job)); } catch (error) { this.#end(job, 'failed', error.message); }
     if (job.state === 'stopped') await this.runner.stop(job);
     this.#save();
     return true;
   }
   #check(job) {
+    if (job.watch) return this.#lookAt(job);
     const seen = this.runner.look(job), text = this.runner.tail(job.id, tailBytes), progress = progressIn(text);
     if (JSON.stringify(progress) !== JSON.stringify(job.progress ?? null)) { job.progress = progress; this.#save(); }
     if (seen.state === 'running') { if (seen.pid && !job.pid) { Object.assign(job, { pid: seen.pid, pidStarted: seen.pidStarted }); this.#save(); } return; }
@@ -134,8 +168,8 @@ export class Jobs {
     const runs = new Map(this.live.engine.runs.map(run => [run.id, run]));
     return this.list().filter(job => isOpen(job) || wrong.has(job.state) && !job.seen || now - Date.parse(job.finishedAt) < dayMs).slice(-100).map(job => ({ ...job, chatTitle: this.live.engine.store.state.board?.items?.[job.chat]?.title ?? runs.get(job.runId)?.title?.slice(0, 120) }));
   }
-  #view({ id, chat, runId, name, group, after, at, state, startedAt, finishedAt, progress, problem, seen }) {
-    return { id, chat, runId, name, group, after, at, state, startedAt, finishedAt, progress: progress ?? undefined, problem, seen, minutesLeft: state === 'running' ? minutesLeft({ progress, startedAt }) ?? undefined : undefined };
+  #view({ id, chat, runId, name, watch, group, after, at, state, startedAt, finishedAt, progress, problem, seen }) {
+    return { id, chat, runId, name, ...(watch && { watches: watch.device, away: watch.away }), group, after, at, state, startedAt, finishedAt, progress: progress ?? undefined, problem, seen, minutesLeft: state === 'running' ? minutesLeft({ progress, startedAt }) ?? undefined : undefined };
   }
   #told(job) { const { chat, runId, seen, at, ...rest } = this.#view(job); return { ...rest, exitCode: job.exitCode }; }
   #find(id) {

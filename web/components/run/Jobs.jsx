@@ -43,13 +43,13 @@ function JobLog({ job }) {
 const tookMs = job => job.finishedAt && job.startedAt ? Date.parse(job.finishedAt) - Date.parse(job.startedAt) : null;
 
 export function JobRow({ job, children }) {
-  const [open, setOpen] = useState(false), { busy, error, act } = useJobAction(job), took = tookMs(job), again = needsOwner(job) || job.state === 'stopped' && !job.withTurn;
+  const [open, setOpen] = useState(false), { busy, error, act } = useJobAction(job), took = tookMs(job), again = !job.watches && (needsOwner(job) || job.state === 'stopped' && !job.withTurn);
   return <li className="job" data-state={job.state}>
-    <div><JobMark job={job}/><span className="job-name"><strong title={job.name}>{job.name}</strong>{children}{job.problem && <small data-bad={needsOwner(job) || undefined}>{job.problem}</small>}{job.withTurn && isGoing(job) && <small>Ends when the agent is done</small>}</span>
+    <div><JobMark job={job}/><span className="job-name"><strong title={job.name}>{job.name}</strong>{children}{job.watches && <small>{job.away ? `On ${job.watches}` : 'In another chat'}</small>}{job.problem && <small data-bad={needsOwner(job) || undefined}>{job.problem}</small>}{job.withTurn && isGoing(job) && <small>Ends when the agent is done</small>}</span>
       <small className="job-amount">{amountText(job) || took !== null && duration(took)}</small>
       {again && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => act('retry')}><RotateCcw aria-hidden="true"/>Try again</Button>}
-      {!job.withTurn && <IconButton size="icon-sm" label={open ? 'Hide the log' : 'Show the log'} icon={FileText} aria-expanded={open} onClick={() => setOpen(!open)}/>}
-      {!job.withTurn && isGoing(job) && <IconButton size="icon-sm" label={`Stop ${job.name}`} icon={Square} disabled={busy} onClick={() => act('stop')}/>}
+      {!job.withTurn && !job.watches && <IconButton size="icon-sm" label={open ? 'Hide the log' : 'Show the log'} icon={FileText} aria-expanded={open} onClick={() => setOpen(!open)}/>}
+      {!job.withTurn && isGoing(job) && <IconButton size="icon-sm" label={job.watches ? `Stop watching ${job.name}` : `Stop ${job.name}`} icon={Square} disabled={busy} onClick={() => act('stop')}/>}
       {needsOwner(job) && <IconButton size="icon-sm" label="I have seen this" icon={Check} disabled={busy} onClick={() => act('seen')}/>}</div>
     {open && <JobLog job={job}/>}
     <Problem>{error}</Problem>

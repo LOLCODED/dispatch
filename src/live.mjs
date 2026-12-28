@@ -2,6 +2,7 @@ import { redact } from './redact.mjs';
 import { AgentHelpers } from './agent-helpers.mjs';
 import { Jobs } from './jobs/jobs.mjs';
 import { chatsBrief } from './chat-reader.mjs';
+import { steerBrief } from './steering.mjs';
 import { handoffBrief } from './handoffs.mjs';
 import { jobBrief } from './jobs/tool.mjs';
 import { finishBackground, observeBackground } from './jobs/turn-tasks.mjs';
@@ -1148,6 +1149,7 @@ export class LiveService {
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'workflow') ? run.workflowKey ? workflowTurnBrief(this.engine.store.state.workflows?.find(policy => workflowKey(policy) === run.workflowKey)) : workflowBrief + (readOnly ? '' : workflowOffer) : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'job') ? jobBrief : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'chats') ? chatsBrief : '') +
+        (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'steer') ? steerBrief : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'handoff') ? handoffBrief : '') +
         (this.toolCalls.tools(run, this.providers.contract(run.provider), { readOnly }).some(tool => tool.kind === 'devices') ? deviceBrief : '') +
         (canRequest ? ' If the objective requires editing code, call dispatch_worktrees with only the necessary saved Git paths, then end this turn.' : '') +

@@ -16,7 +16,9 @@ import { ShownList } from '@/components/run/Shown';
 import { isShown, waitingIds } from '@/lib/shown.mjs';
 import { AuthorLogo } from '@/components/ProviderIcon';
 import { CommandRecord } from '@/components/run/CommandCard';
+import { SteerRecord } from '@/components/run/SteerCard';
 import { finishedCommands } from '@/lib/command-outcome.mjs';
+import { finishedSteers } from '@/lib/steer.mjs';
 import { ReadLine } from '@/components/run/ReadLine';
 import { HandoffLine } from '@/components/run/HandoffCard';
 import { JobCard } from '@/components/run/Jobs';
@@ -34,6 +36,7 @@ function entries(run) {
     ...run.checks.map((check, index) => ({ id: `check-${index}`, at: check.startedAt, type: 'check', check })),
     ...run.artifacts.filter(artifact => !isMessageAttachment(artifact) && !waiting.has(artifact.id)).map(artifact => ({ id: artifact.id, at: artifact.capturedAt, type: isShown(artifact) ? 'shown' : 'artifact', artifact })),
     ...finishedCommands(run).map(request => ({ id: request.id, at: request.createdAt, type: 'command', request })),
+    ...finishedSteers(run).map(request => ({ id: request.id, at: request.createdAt, type: 'steer', request })),
   ].sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? '')));
 }
 
@@ -42,7 +45,7 @@ function bundles(run) {
   for (const entry of entries(run)) {
     const place = { key: entry.id, at: entry.at };
     if (entry.type === 'event' && entry.kind === 'message') result.push({ ...place, type: 'message', entry });
-    else if (entry.type === 'command') result.push({ ...place, ...entry });
+    else if (['command', 'steer'].includes(entry.type)) result.push({ ...place, ...entry });
     else if (entry.type === 'shown') { if (result.at(-1)?.type === 'shown') result.at(-1).artifacts.push(entry.artifact); else result.push({ ...place, type: 'shown', artifacts: [entry.artifact] }); }
     else {
       if (result.at(-1)?.type !== 'activity') result.push({ ...place, type: 'activity', entries: [] });
@@ -98,6 +101,7 @@ function AgentMessage({ agent, provider, text, saved, className = 'message assis
 function Bundle({ bundle, cycle, current, agent, provider, saved, onOpenArtifact, onAnswer }) {
   if (bundle.type === 'shown') return <ShownList runId={cycle.id} artifacts={bundle.artifacts} onAnswer={current ? onAnswer : undefined} onOpen={onOpenArtifact}/>;
   if (bundle.type === 'command') return <CommandRecord request={bundle.request} agent={agent === 'dispatch' ? agentName(cycle) : agent}/>;
+  if (bundle.type === 'steer') return <SteerRecord request={bundle.request}/>;
   if (bundle.type === 'message') return <AgentMessage agent={agent} provider={provider} text={bundle.entry.message} saved={saved}/>;
   return <details className="activity-bundle"><summary>Activity · {bundle.entries.length} {bundle.entries.length === 1 ? 'update' : 'updates'}</summary><div>{bundle.entries.map(entry => <ActivityEntry key={entry.id} entry={entry} runId={cycle.id} onOpenArtifact={onOpenArtifact}/>)}</div></details>;
 }

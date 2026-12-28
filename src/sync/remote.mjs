@@ -38,7 +38,7 @@ export class SyncRemote {
       throw this.unreachable(error);
     }
   }
-  async post(path, input) { return this.read(await this.visit(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) })); }
+  async post(path, input, signal) { return this.read(await this.visit(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input), signal })); }
   pair(input) { return this.call('pair', input); }
   ask(input) { return this.call('ask', input); }
   asked() { return this.call('asked'); }

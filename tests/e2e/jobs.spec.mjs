@@ -91,3 +91,10 @@ test('A crowd of workflows stays in short lists that can be searched', { tag: '@
   await show.getByRole('button', { name: /^Next 25/ }).click(); await expect(now).toHaveCount(0);
   await show.getByRole('button', { name: 'All', exact: true }).click(); await page.getByLabel('Search workflows').fill('notes 25'); await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1);
 });
+
+test('Work watched on another device says where it is and offers no log and no second try', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await open(page, request, [job(1, { name: 'Copy the phone', watches: 'MacBook', away: true, progress: { done: 412, total: 2906 }, minutesLeft: 34, problem: 'MacBook does not answer now. Its last word is shown.' })]);
+  await strip(page).getByRole('button', { name: /Copy the phone/ }).click(); const row = strip(page).getByRole('listitem');
+  await expect(row).toContainText('On MacBook'); await expect(row).toContainText('412 of 2,906'); await expect(row.getByRole('button', { name: 'Stop watching Copy the phone' })).toBeVisible(); await expect(row.getByRole('button')).toHaveCount(1);
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('watched.png') });
+});

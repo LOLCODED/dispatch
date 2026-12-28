@@ -22,7 +22,7 @@ function setup({ online = true, access = ['manage'], old = false } = {}) {
 
 test('one search looks at the CLI, chats, tabs and other devices, but not at the chat that asks', async () => {
   const { run, reader } = setup(), { found } = await reader.call(run, { action: 'find', query: 'photo' });
-  assert.deepEqual(found.map(item => item.ref).sort(), [`chat:${there}`, 'chat:b', `cli:${here}`, `cli:shed.test:${away}`, `chat:shed.test:${there}`].sort());
+  assert.deepEqual(found.map(item => item.ref).sort(), ['chat:b', `cli:${here}`, `cli:shed.test:${away}`, `chat:shed.test:${there}`].sort());
   assert.ok((await reader.find(run)).found.some(item => item.ref === 'tab:tab-1')); assert.ok(!(await reader.find(run)).found.some(item => item.ref === 'chat:now'));
 });
 
