@@ -45,7 +45,8 @@ export class Door {
   receives(req) { return Boolean(this.access) && req.headers.host === this.access.origin.host; }
 
   kept() { return appProfiles(this.device.root).filter(profile => !profile.keptOn); }
-  main() { return this.kept()[0]?.id ?? null; }
+  // With every profile kept on other devices, the first one here still runs what others send to this one.
+  main() { return (this.kept()[0] ?? appProfiles(this.device.root)[0])?.id ?? null; }
   service(id) { return id === primaryId ? this.keeper : { perform: (device, action, data) => this.profiles.call(id, `/api/keeper/${action}`, { device, data }) }; }
   online({ seen }) { return Boolean(seen && Date.now() - seen < onlineMs); }
 
@@ -98,12 +99,13 @@ export class Door {
   // Someone who reaches this address learns its name, so it can be picked from a list.
   whoami() { return { id: this.device.id, name: this.device.name, staysOn: this.device.staysOn, version: syncVersion }; }
 
-  async hello(device, profile, { made } = {}) {
+  async hello(device, profile, { made, device: from } = {}) {
+    this.heard?.(from);
     this.grants.touch.run(Date.now(), device.id);
     const has = item => device.access.includes(item), main = this.main(), home = this.homeOf(device, profile);
     return {
       version: syncVersion, me: { id: device.id, name: device.name, access: device.access.filter(item => permissions.includes(item)) },
-      server: { pages: true, name: this.device.name, staysOn: this.device.staysOn, account: this.device.account, runs: main ? this.device.runs : 'off', ...(has('run') && main && await this.service(main).perform(device, 'describe', {})), ...(has('manage') && home && { jobs: await this.service(home).perform({ ...device, access: ['manage'] }, 'jobs', {}) }) },
+      server: { pages: true, once: true, device: this.device.id, name: this.device.name, staysOn: this.device.staysOn, account: this.device.account, runs: this.device.runs, ...(has('run') && main && await this.service(main).perform(device, 'describe', {})), ...(has('manage') && home && { jobs: await this.service(home).perform({ ...device, access: ['manage'] }, 'jobs', {}) }) },
       profiles: this.kept().filter(({ id }) => has(id)).map(({ id, name, detail }) => ({ id, name, detail })), calls: this.calls.forDevice(device.id),
       ...(has('manage') && { update: this.updates?.status() ?? null, asks: this.access.requests.list(), ...(made?.length && home && { made: await this.service(home).perform({ ...device, access: ['manage'] }, 'made', { ids: made }) }) }),
     };
@@ -125,6 +127,14 @@ export class Door {
   neighbours(device) {
     this.need(device, 'manage');
     return this.grants.list().filter(({ id }) => id !== device.id).map(item => ({ id: item.id, name: item.name, online: this.online(item) }));
+  }
+  // One device that connected again at another address of this one, as its two tokens show, goes on as what it was, with what it was given now.
+  inherit(device, { token }) {
+    const before = this.grants.find(typeof token === 'string' ? token : null);
+    if (!before || before.id === device.id) return { id: device.id };
+    this.grants.replace(before.id, device.id);
+    this.access.closeScreens(device.id);
+    return { id: before.id };
   }
   need(device, permission) { if (!device.access.includes(permission)) throw new InputError(refused, 403); }
 
@@ -195,7 +205,7 @@ export class Door {
     if (action === 'connection') { this.need(device, 'manage'); const { id, as } = this.runner(device, profile); return this.service(id).perform({ ...as, access: [...as.access, 'manage'] }, action, data); }
     const actions = {
       hello: () => this.hello(device, profile, data), meet: () => this.meet(device, profile), rename: () => this.rename(device, data), leave: () => ({ left: this.revoke(device.id) }),
-      neighbours: () => this.neighbours(device), answer: () => this.calls.answer(device, data), called: () => this.calls.read(device, data),
+      neighbours: () => this.neighbours(device), inherit: () => this.inherit(device, data), answer: () => this.calls.answer(device, data), called: () => this.calls.read(device, data),
       call: () => { this.need(device, 'manage'); return this.calls.place(device, data); },
       take: () => this.take(device, data), release: () => this.release(device, profile),
       update: () => { this.need(device, 'manage'); return updateHere(this.updates, data); },
@@ -235,7 +245,7 @@ export class Door {
     const device = this.grants.find(bearer(req));
     if (!device) throw new InputError('This device is no longer connected. Connect it again.', 401);
     if (!['GET', 'POST'].includes(req.method) || get !== (action === 'changes')) throw new InputError('Not found', 404);
-    return this.perform(device, action, get ? { since: Number(url.searchParams.get('since') ?? 0) } : await readBody(req, 8_000_000), req.headers['x-dispatch-profile']);
+    return this.perform(device, action, get ? { since: Number(url.searchParams.get('since') ?? 0), seen: url.searchParams.get('seen') } : await readBody(req, 8_000_000), req.headers['x-dispatch-profile']);
   }
 
   // What the services of this device's other profiles ask of its door.

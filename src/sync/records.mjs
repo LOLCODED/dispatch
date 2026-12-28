@@ -14,6 +14,7 @@ export function accepts(existing, incoming) {
   return incoming.at > existing.at || (incoming.at === existing.at && incoming.device > existing.device);
 }
 
+export const recordMark = ({ kind, id, at }) => `${kind}:${id}:${at}`;
 const read = row => row && { ...row, body: JSON.parse(row.body), unsent: Boolean(row.unsent) };
 
 export function savedRecords(db) {
@@ -51,6 +52,14 @@ export class RecordStore {
     return true;
   }
   markSent(records) { for (const { seq } of records) this.sent.run(seq); }
+  // Written while this computer's clock was wrong. No other device would take a time that has not come yet.
+  correctFuture(now, allowed) { if (this.db.prepare('UPDATE sync_records SET at=? WHERE unsent=1 AND at>?').run(now, now + allowed).changes) this.revision++; }
+  resend(device) { this.db.prepare('UPDATE sync_records SET unsent=1 WHERE device=?').run(device); }
+  // Whether another device read these records before they were replaced by an older copy: they end too early, or hold something else in that place.
+  rewound(seq, seen) {
+    const { top } = this.db.prepare('SELECT COALESCE(MAX(seq), 0) AS top FROM sync_records').get(), there = this.db.prepare('SELECT * FROM sync_records WHERE seq=?').get(seq);
+    return top < seq || Boolean(seen && there) && recordMark(there) !== seen;
+  }
   eraseDevice(device) {
     const { changes } = this.db.prepare('DELETE FROM sync_records WHERE device=?').run(device);
     this.revision++;

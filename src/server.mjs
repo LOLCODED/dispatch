@@ -37,7 +37,8 @@ import { activityOf, LocalServices } from './devices/local-services.mjs';
 import { contentsOf, removalReport } from './devices/removal.mjs';
 import { firstServerProfile, firstStart } from './devices/opening.mjs';
 import { aboutPath } from './devices/app-profiles.mjs';
-import { ThisDevice, writePrivate } from './devices/this-device.mjs';
+import { ThisDevice } from './devices/this-device.mjs';
+import { writePrivate } from './shared-file.mjs';
 import { processStarted, sameProcess } from './process-identity.mjs';
 import { snapshotAppAssets, root } from './app-assets.mjs';
 import { primaryId } from './devices/catalog.mjs';
@@ -216,6 +217,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   if (desktop) live.deviceTool = new DeviceTool({ live, devices });
   if (desktop) live.handoffs = new Handoffs({ live, terminals, sync, servers: devices.servers, device: thisDevice });
   const door = devices?.door;
+  if (door) door.heard = from => devices.servers.heard(from);
   if (door) door.chats = new AllChats({ kept: () => door.kept(), folder: id => devices.profiles.folder(id), own: () => live.chatReader, device: thisDevice });
   if (desktop) { live.ownerCommands.connect(terminals); live.parked.ready = true; live.jobs.connect(); }
   if (desktop) live.widgets.connect({ activity: () => director.recent(), checks: () => director.latest(), terminals: () => terminals.list(), devices: () => devicesOverview(devices) });

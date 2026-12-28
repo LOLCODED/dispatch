@@ -31,10 +31,10 @@ export class ProfileKeeper {
     return body.runsOn !== keeperId && this.records.get(kind, id)?.body.runsOn !== keeperId;
   }
 
-  changes({ since }) {
+  changes({ since, seen }) {
     if (!Number.isSafeInteger(since) || since < 0) throw new InputError('Unsupported sync position.');
     const records = this.records.since(since, pageSize);
-    return { records: records.map(({ unsent, ...record }) => record), next: records.at(-1)?.seq ?? since, more: records.length === pageSize };
+    return { records: records.map(({ unsent, ...record }) => record), next: records.at(-1)?.seq ?? since, rewound: this.records.rewound(since, seen), more: records.length === pageSize };
   }
 
   // The first one to ask for a scheduled time gets it, wherever the workflow is moving from or to.

@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFil
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { writePrivate } from '../src/devices/this-device.mjs';
+import { writePrivate } from '../src/shared-file.mjs';
 import { runningEndpoint } from '../src/devices/local-services.mjs';
 import { downloadRelease } from '../src/updates/download.mjs';
 import { Installation } from '../src/updates/installation.mjs';

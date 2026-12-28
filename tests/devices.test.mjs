@@ -387,7 +387,7 @@ test('a moment without an answer is not a device that is off', slow, async t => 
   const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), { servers } = laptop.http.devices;
   await laptop.join(['run']);
   await laptop.until(async () => (await laptop.devices()).servers[0].online, 'online');
-  servers.stop(); await servers.running;
+  servers.stop(); await servers.rounds.get(origin)?.running;
   const [saved] = servers.list(), refused = error => Object.assign(new Error('no'), { status: 502, ...error });
   assert.equal(servers.mayBeBack({ online: true, seen: Date.now() }, refused()), true);
   assert.equal(servers.mayBeBack({ online: true, seen: Date.now() }, refused({ status: 401 })), false);
@@ -395,11 +395,11 @@ test('a moment without an answer is not a device that is off', slow, async t => 
   assert.equal(servers.mayBeBack({ online: false, seen: Date.now() }, refused()), false);
   laptop.network.offline = true;
   servers.known.get(saved.origin).seen = Date.now() + 60_000;
-  await servers.round();
+  await servers.visit(saved.origin);
   assert.equal(servers.overview()[0].online, true);
-  assert.ok(servers.delay <= servers.everyMs);
+  assert.ok(servers.pace(saved.origin, 0) <= servers.everyMs);
   servers.known.get(saved.origin).seen = 1;
-  await servers.round();
+  await servers.visit(saved.origin);
   assert.equal(servers.overview()[0].online, false);
   servers.known.clear();
   assert.equal(servers.overview()[0].online, true);

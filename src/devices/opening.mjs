@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { InputError } from '../engine.mjs';
 import { appProfiles } from './app-profiles.mjs';
 import { addProfile, freeName, primaryId, profileDirectory, readCatalog, renameProfile, saveCatalog } from './catalog.mjs';
-import { writePrivate } from './this-device.mjs';
+import { writePrivate } from '../shared-file.mjs';
 
 const untouched = ({ sync, engine }) => !sync.active && !engine.runs.length && !engine.store.state.setupCompletedAt && !engine.store.state.projects?.length;
 

@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { writePrivate } from '../devices/this-device.mjs';
+import { writePrivate } from '../shared-file.mjs';
 
 const keptVersions = 2, keptBackups = 3;
 const readJson = path => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch (error) { if (error.code === 'ENOENT') return null; throw error; } };

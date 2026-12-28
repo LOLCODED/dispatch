@@ -2,7 +2,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { appProfiles } from '../devices/app-profiles.mjs';
 import { DeviceDetails } from '../devices/details.mjs';
-import { writePrivate } from '../devices/this-device.mjs';
+import { writePrivate } from '../shared-file.mjs';
 import { rootOf } from '../conversations.mjs';
 import { boardEntries } from '../board-state.mjs';
 import { chatHome } from '../chat-projects.mjs';
@@ -12,11 +12,11 @@ import { keeperId } from './keeper.mjs';
 import { ProfileIdentity } from './identity.mjs';
 import { ProfileRecords } from './profile.mjs';
 import { LibraryRecords } from '../library/records.mjs';
-import { RecordStore, validRecord } from './records.mjs';
+import { RecordStore, recordMark, validRecord } from './records.mjs';
 import { SyncRemote } from './remote.mjs';
 import { buildThreads, transcript } from './threads.mjs';
 
-const intervalMs = 5000, slowestMs = 60_000, batch = 50;
+const intervalMs = 5000, slowestMs = 60_000, batch = 50, slowestRounds = 50, aheadMs = 300_000;
 const elsewhere = 'elsewhere:';
 const thisComputer = { id: 'here', name: 'This computer' };
 const projectReference = ({ id, name, ticket, title }) => ({ id, name, ticket: ticket ?? null, title: title ?? null });
@@ -89,7 +89,7 @@ export class SyncService {
     } catch (error) {
       if (this.config?.origin !== config?.origin) return;
       this.problem = { message: error.message, revoked: Boolean(error.revoked) };
-      this.delay = Math.min(this.delay * 2, slowestMs);
+      this.delay = Math.min(this.delay * 2, slowestMs, this.everyMs * slowestRounds);
     }
   }
 
@@ -153,8 +153,11 @@ export class SyncService {
   async push() {
     const remote = this.remote();
     const next = () => this.records.unsent(batch);
+    this.records.correctFuture(Date.now(), aheadMs);
     for (let waiting = next(); waiting.length; waiting = next()) {
-      await remote.push(waiting.map(({ kind, id, at, body, device, deviceName }) => ({ kind, id, at, body, ...(device !== this.device.id && { by: deviceName }) })));
+      const fits = waiting.filter(validRecord);
+      if (fits.length < waiting.length) console.error('Kept only here, because it is too large to share:', waiting.filter(record => !fits.includes(record)).map(({ kind, id }) => `${kind} ${id}`).join(', '));
+      if (fits.length) await remote.push(fits.map(({ kind, id, at, body, device, deviceName }) => ({ kind, id, at, body, ...(device !== this.device.id && { by: deviceName }) })));
       this.records.markSent(waiting);
     }
   }
@@ -162,18 +165,22 @@ export class SyncService {
   async pull() {
     const remote = this.remote();
     for (let more = true; more;) {
-      const page = await remote.changes(this.config.since ?? 0);
+      const page = await remote.changes(this.config.since ?? 0, this.config.seen);
       if (!Array.isArray(page.records) || !page.records.every(validRecord) || !Number.isSafeInteger(page.next)) throw new InputError('Unsupported sync records. Update dispatch on both sides.', 502);
+      if (page.rewound === true) { this.records.resend(this.device.id); this.remember({ since: 0, seen: null }); return this.schedule(0); }
       for (const record of page.records) this.records.put(record);
       more = page.more === true && page.next > (this.config.since ?? 0);
-      if (page.next !== this.config.since) this.remember({ since: page.next });
+      if (page.next !== this.config.since) this.remember({ since: page.next, seen: page.records.length ? recordMark(page.records.at(-1)) : this.config.seen });
     }
   }
+
+  // The device that keeps this profile was connected again at another address.
+  followMoved(origin, was) { if (this.config && was.includes(this.config.origin)) { this.remember({ origin }); this.schedule(0); } }
 
   remote() {
     const { origin, profile } = this.config, server = this.servers.find(origin);
     if (!server) throw Object.assign(new InputError(`This computer is no longer connected to ${new URL(origin).host}.`, 409), { revoked: true });
-    return new SyncRemote({ origin, token: server.token, profile }, this.send);
+    return new SyncRemote({ origin: server.origin, token: server.token, profile }, this.send);
   }
 
   // Opens a profile another device keeps, or hands this one over to it. Either way everything here travels there.

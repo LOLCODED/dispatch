@@ -1,24 +1,35 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { InputError } from '../engine.mjs';
 import { redact } from '../redact.mjs';
+import { withLock, writePrivate } from '../shared-file.mjs';
 import { syncVersion } from '../sync/keeper.mjs';
 import { SyncRemote } from '../sync/remote.mjs';
 import { appProfiles, serversPath } from './app-profiles.mjs';
+import { Rounds } from './rounds.mjs';
 
-const intervalMs = 5000, activeMs = 1500, slowestMs = 20_000, missesAllowed = 4;
+const intervalMs = 5000, activeMs = 1500, slowestMs = 20_000, missesAllowed = 4, asksAtOnce = 200, againMs = 300, clockMs = 2000, asleepMs = 10_000, slowestRounds = 50;
 const read = row => row && { ...row, uncertain: Boolean(row.uncertain), body: JSON.parse(row.body), progress: row.progress ? JSON.parse(row.progress) : null };
+// What a device answers decides what is shown and stopped here, so one that makes no sense is never taken in.
+function understood(answer) {
+  const { version, me, server, profiles } = answer ?? {}, same = version === syncVersion;
+  if (Number.isSafeInteger(version) && (!same || Array.isArray(me?.access) && typeof server?.name === 'string' && Array.isArray(profiles))) return answer;
+  throw Object.assign(new InputError('That device gave an unexpected reply.', 502), { unclear: true });
+}
 const over = phase => ['done', 'failed'].includes(phase);
 
 // The devices this computer is connected to, and the chats it sent there. A chat for a device it cannot reach waits here.
 export class Servers {
   known = new Map();
+  // How often in a row a device answered without a chat it was sent.
+  unknownThere = new Map();
   others = [];
   // What needs someone or is unread on the device that keeps this profile, by turn.
   marks = {};
   constructor({ engine, sync, send, everyMs = intervalMs, path = serversPath(engine.dataDir) }) {
-    Object.assign(this, { engine, sync, send, everyMs, path, delay: everyMs });
+    Object.assign(this, { engine, sync, send, everyMs, path });
+    this.rounds = new Rounds({ keys: () => this.list().map(({ origin }) => origin), visit: origin => this.visit(origin), pace: (origin, before) => this.pace(origin, before) });
     const { db } = engine.store;
     db.exec(`CREATE TABLE IF NOT EXISTS sent_chats (id TEXT PRIMARY KEY, origin TEXT NOT NULL, state TEXT NOT NULL, uncertain INTEGER NOT NULL DEFAULT 0, thread TEXT, body TEXT NOT NULL,
       progress TEXT, createdAt INTEGER NOT NULL)`);
@@ -32,18 +43,15 @@ export class Servers {
   }
 
   list() { return existsSync(this.path) ? JSON.parse(readFileSync(this.path, 'utf8')) : []; }
-  find(origin) { return this.list().find(server => server.origin === origin) ?? null; }
-  save(servers) {
-    mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
-    const temporary = `${this.path}.${process.pid}.tmp`;
-    writeFileSync(temporary, JSON.stringify(servers, null, 2), { mode: 0o600 });
-    renameSync(temporary, this.path);
-  }
+  // A device that got another address is still found by the one it had.
+  find(origin) { const servers = this.list(); return servers.find(server => server.origin === origin) ?? servers.find(({ was }) => was?.includes(origin)) ?? null; }
+  edit(change) { withLock(this.path, () => writePrivate(this.path, change(this.list()))); }
   async add({ origin, token, id, name }) {
     const before = this.find(origin);
-    this.save([...this.list().filter(item => item.origin !== origin), { origin, token, id, name, server: before?.server ?? null, last: before?.last }]);
+    this.edit(list => [...list.filter(item => item.origin !== origin), { origin, token, id, name, server: before?.server ?? null, last: before?.last }]);
     this.known.delete(origin);
     await this.meet(this.find(origin));
+    await this.recognise(origin).catch(error => console.error('A device at a new address:', error.message));
     this.schedule(0);
   }
 
@@ -54,7 +62,7 @@ export class Servers {
     if (this.rows().some(row => row.origin === origin)) throw new InputError('Stop or move the chats on this device first.', 409);
     if (this.sync.config?.origin === origin && this.sync.records.pending && !this.known.get(origin)?.revoked) throw new InputError('Changes in this profile have not reached that device yet. Wait until it answers, then try again.', 409);
     const left = await this.remote(server).call('leave', {}).then(() => true, error => Boolean(error.revoked));
-    this.save(this.list().filter(item => item.origin !== origin));
+    this.edit(list => list.filter(item => item.origin !== origin));
     this.known.delete(origin);
     this.made?.forget(origin);
     return { left };
@@ -67,39 +75,66 @@ export class Servers {
   row(id) { return read(this.one.get(id)); }
   put(row) { this.write.run(row.origin, row.state, row.uncertain ? 1 : 0, JSON.stringify(row.body), row.progress && JSON.stringify(row.progress), row.id); }
 
-  start() { this.schedule(0); }
-  stop() { this.stopped = true; clearTimeout(this.timer); }
-  schedule(after = this.delay) {
-    clearTimeout(this.timer);
-    if (this.stopped || !this.list().length) return;
-    this.timer = setTimeout(() => this.tick().finally(() => this.schedule()), after);
-    this.timer.unref();
-  }
-  tick() { return this.running ??= this.round().finally(() => { this.running = null; }); }
+  start() { this.started = true; this.schedule(0); this.clock = setInterval(() => this.watchSleep(), clockMs).unref(); }
+  stop() { this.rounds.stop(); clearInterval(this.clock); }
+  schedule(after) { this.rounds.schedule(after); }
 
-  async round() {
-    const servers = this.list();
-    this.others = this.others.filter(item => servers.some(server => server.origin === item.origin));
-    await Promise.all(servers.map(server => this.meet(server)));
-    const busy = this.rows().length > 0 || this.others.length > 0 || Boolean(this.sync.config && this.runs.own.views().length), states = servers.map(server => this.known.get(server.origin)), reached = states.some(state => state?.online), unsure = states.some(state => state?.online && state.problem);
-    this.delay = unsure || busy && reached ? Math.min(activeMs, this.everyMs) : reached ? this.everyMs : Math.min(this.delay * 2, slowestMs);
+  async visit(origin) {
+    const server = this.find(origin);
+    this.others = this.others.filter(item => this.find(item.origin));
+    if (server) { this.followMoved(server); await this.meet(server); }
+  }
+  pace(origin, before) {
+    const { online = false, problem = null } = this.known.get(origin) ?? {}, busy = this.rows().some(row => row.origin === origin) || this.others.some(item => item.origin === origin) || Boolean(this.sync.sharesWith(origin) && this.runs.own.views().length);
+    if (online) return problem || busy ? Math.min(activeMs, this.everyMs) : this.everyMs;
+    return Math.min(Math.max(before, this.everyMs) * 2, slowestMs, this.everyMs * slowestRounds);
+  }
+  // Time that passed without this clock running means that this computer slept. Everything it knew about the others is old.
+  watchSleep(now = Date.now()) {
+    const slept = now - (this.lastTick ?? now) > asleepMs;
+    this.lastTick = now;
+    if (slept) { this.schedule(0); this.sync.schedule(0); }
+  }
+  // A device that asks something here is on, whatever was known about it.
+  heard(device) {
+    const server = device && this.list().find(({ last }) => last?.device === device);
+    if (server && !this.known.get(server.origin)?.online) this.rounds.plan(server.origin, 0);
+  }
+
+  // A device connected again at another address is the same device. What it was sent, and the profile it keeps, stay with it.
+  async recognise(origin) {
+    const server = this.find(origin), { device } = server.last ?? {}, before = device && this.list().find(item => item.origin !== origin && item.last?.device === device);
+    if (!before) return;
+    const { id } = await this.remote(server).call('inherit', { token: before.token });
+    this.edit(list => list.filter(item => item.origin !== before.origin).map(item => item.origin === origin ? { ...item, id, was: [...before.was ?? [], before.origin] } : item));
+    this.known.delete(before.origin);
+    this.followMoved(this.find(origin));
+    await this.meet(this.find(origin));
+  }
+  // Each profile has rows of its own, so each brings them along once it sees the new address.
+  followMoved({ origin, was = [] }) {
+    for (const row of this.recentRows.all(0).map(read)) if (was.includes(row.origin)) this.put({ ...row, origin });
+    this.sync.followMoved?.(origin, was);
   }
 
   async meet(server) {
     const { origin } = server, before = this.known.get(origin), made = this.made?.ids(origin);
     try {
-      const answer = await this.remote(server).call('hello', { made });
+      const answer = understood(await this.remote(server).call('hello', { made, device: this.sync.thisDevice.id }));
+      if (this.find(origin)?.token !== server.token) return;
       await this.deliverUpdate(server, answer);
-      if (answer.version !== syncVersion) { this.known.set(origin, { ...before, update: answer.update, me: answer.me, online: false, behind: true, seen: Date.now(), problem: 'It runs a different version of dispatch. Update both.' }); return; }
+      if (answer.version !== syncVersion) { this.known.set(origin, { ...before, update: answer.update, me: answer.me ?? before?.me, online: false, behind: true, seen: Date.now(), problem: 'It runs a different version of dispatch. Update both.' }); return; }
       this.known.set(origin, { ...answer, behind: false, online: true, seen: Date.now(), problem: null });
       this.rememberServer(origin, answer);
+      if (this.sync.problem && this.sync.sharesWith(origin)) this.sync.schedule(0);
       this.made?.learn(origin, made, answer.made);
       if (!answer.me.access.includes('run')) return this.letGo(origin, 'no longer runs chats for this computer');
       for (const row of this.rows().filter(item => item.origin === origin && item.state === 'waiting')) await this.deliver(server, row);
       await this.follow(server);
     } catch (error) {
-      if (!error.status) throw error;
-      this.known.set(origin, { ...before, online: this.mayBeBack(before, error), problem: error.message, revoked: Boolean(error.revoked) });
+      if (!error.status) { console.error(`${this.nameOf(origin)}:`, error); Object.assign(error, { status: 502, message: 'That device gave an unexpected reply.' }); }
+      if (this.find(origin)?.token !== server.token) return;
+      this.known.set(origin, { ...this.known.get(origin) ?? before, online: this.mayBeBack(before, error), problem: error.message, revoked: Boolean(error.revoked) });
       if (error.revoked) this.letGo(origin, 'removed this computer');
     }
   }
@@ -114,7 +149,7 @@ export class Servers {
 
   callUpdate(origin, input) { return this.remote(this.find(origin)).call('update', input); }
   // An update asked for while that device was off. It is sent as soon as it answers again.
-  wantUpdate(origin, update) { this.save(this.list().map(item => { if (item.origin !== origin) return item; const { update: _, ...rest } = item; return update ? { ...rest, update } : rest; })); }
+  wantUpdate(origin, update) { this.edit(list => list.map(item => { if (item.origin !== origin) return item; const { update: _, ...rest } = item; return update ? { ...rest, update } : rest; })); }
   async deliverUpdate({ origin, update }, answer) {
     if (!update || !answer.update) return;
     this.wantUpdate(origin, null);
@@ -127,9 +162,9 @@ export class Servers {
   isOnline(origin) { return this.known.get(origin)?.online ?? Boolean(this.find(origin)?.last); }
 
   // What was last known, so a server that is off is still named and offered after a restart here.
-  rememberServer(origin, { me, update, server: { name, runs, account, providers, connections, staysOn }, profiles }) {
-    const last = { access: me.access, runs, account, providers, connections, staysOn, profiles, ...(update?.managed && { version: { managed: true, build: update.build, name: update.name } }) }, saved = this.find(origin);
-    if (saved && (saved.server !== name || JSON.stringify(saved.last) !== JSON.stringify(last))) this.save(this.list().map(item => item.origin === origin ? { ...item, server: name, last } : item));
+  rememberServer(origin, { me, update, server: { name, device, runs, account, providers, connections, staysOn }, profiles }) {
+    const last = { device, access: me.access, runs, account, providers, connections, staysOn, profiles, ...(update?.managed && { version: { managed: true, build: update.build, name: update.name } }) }, saved = this.find(origin);
+    if (saved && (saved.server !== name || JSON.stringify(saved.last) !== JSON.stringify(last))) this.edit(list => list.map(item => item.origin === origin ? { ...item, server: name, last } : item));
   }
 
   // The same id every time, so a chat whose reply was lost on the way is found again on the server, never started twice.
@@ -149,9 +184,10 @@ export class Servers {
 
   // A computer that opened a profile kept there also says what it is working on itself.
   async follow(server) {
-    const { origin } = server, shares = this.sync.sharesWith(origin), working = shares ? [...this.runs.own.views(), ...this.sentViews(origin)] : [], mine = this.rows().filter(row => row.origin === origin && row.state !== 'waiting');
+    const { origin } = server, shares = this.sync.sharesWith(origin), working = shares ? [...this.runs.own.views(), ...this.sentViews(origin)] : [], mine = this.rows().filter(row => row.origin === origin && row.state !== 'waiting').slice(0, asksAtOnce);
     if (!mine.length && !shares) return this.seeOthers(origin, []);
     const { chats, marks = {} } = await this.remote(server).call('runs', { profile: this.sync.identity.ensure().id, ids: mine.map(row => row.id), ...(shares && { working }) }), found = new Map(chats.map(view => [view.id, view]));
+    this.lost(origin, mine.filter(row => !found.has(row.id)));
     for (const row of mine) {
       if (row.state === 'stopping' && !await this.stopOn(row)) continue;
       if (found.has(row.id)) this.update(this.row(row.id), found.get(row.id));
@@ -161,6 +197,12 @@ export class Servers {
     const views = chats.filter(view => !ids.has(view.id) && !over(view.phase)), before = this.others.filter(item => item.origin === origin);
     this.seeOthers(origin, views);
     if (before.some(item => !views.some(view => view.id === item.id))) this.sync.schedule(0);
+  }
+  // Its data may be gone or come from an older copy. Once may be chance, so it is asked a few times before the chat ends here.
+  lost(origin, missing) {
+    this.unknownThere = new Map([...[...this.unknownThere].filter(([, item]) => item.origin !== origin), ...missing.map(({ id }) => [id, { origin, times: (this.unknownThere.get(id)?.times ?? 0) + 1 }])]);
+    for (const row of missing) if (row.state === 'sent' && this.unknownThere.get(row.id).times >= missesAllowed)
+      this.put({ ...row, state: 'failed', progress: { ...row.progress, phase: 'failed', blocked: { message: `${this.nameOf(origin)} no longer has this chat. Send it again if you still need it.` } } });
   }
   // Replaced in one step, so a chat another computer sent never blinks out of view while it is being read again.
   seeOthers(origin, views) { this.others = [...this.others.filter(item => item.origin !== origin), ...views.map(view => ({ ...view, origin }))]; }
@@ -248,9 +290,18 @@ export class Servers {
   }
 
   async command(row, input) {
-    const view = await this.remote(this.usable(row.origin)).call('command', { id: row.id, profile: this.sync.identity.ensure().id, ...input });
+    const view = await this.commandOnce(this.usable(row.origin), { ...input, id: row.id, profile: this.sync.identity.ensure().id, key: randomUUID() });
     if (this.row(row.id)) this.update(this.row(row.id), view);
     return view;
+  }
+  // The key lets that device recognise a command whose answer got lost, so it can be sent again without happening twice.
+  async commandOnce(server, command) {
+    const remote = this.remote(server);
+    try { return await remote.call('command', command); } catch (error) {
+      if (!error.unsent && !(error.unclear && this.known.get(server.origin)?.server?.once)) throw error;
+      await sleep(againMs);
+      return remote.call('command', command);
+    }
   }
   // Any chat of this profile on a server can be answered or stopped, including one another computer sent.
   act(id, input) {
@@ -286,10 +337,12 @@ export class Servers {
   }
 
   overview() {
-    const here = appProfiles(this.engine.dataDir);
-    return this.list().map(({ origin, last, update: wanted }) => {
+    const here = appProfiles(this.engine.dataDir), list = this.list();
+    // Another profile of this computer may have connected one.
+    if (this.started && list.some(({ origin }) => !this.rounds.get(origin))) this.schedule();
+    return list.map(({ origin, was = [], last, update: wanted }) => {
       const { online = this.isOnline(origin), seen = null, problem = null, revoked = false, me, server = {}, asks = [], calls = [], update = last?.version ?? null, behind = false, profiles = last?.profiles ?? [] } = this.known.get(origin) ?? {};
-      const opened = new Set(here.filter(profile => profile.keptOn === origin).map(profile => profile.remote));
+      const opened = new Set(here.filter(profile => profile.keptOn === origin || was.includes(profile.keptOn)).map(profile => profile.remote));
       return { origin, online, seen: online ? null : seen, problem, revoked, access: [], runs: 'off', ...last, ...(me && { access: me.access }), asks, calls: online ? calls : [], update, behind, updateLater: Boolean(wanted), ...server, name: this.nameOf(origin), profiles: profiles.map(profile => ({ ...profile, open: opened.has(profile.id) })) };
     });
   }

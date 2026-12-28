@@ -88,10 +88,12 @@ test('and one another computer of the profile sent on is seen by its keeper', sl
   assert.deepEqual([seen.device, seen.from, seen.watch], ['Shed', 'PC', true]); server.release(); await answered(Mac, id);
 });
 
-test('a computer whose only profile is kept elsewhere is not offered for chats', slow, async t => {
-  const { PC, connect, open, Mac } = await computers(t, ['PC', 'Mac']);
-  await connect('PC', 'Mac'); await connect('Mac', 'PC'); assert.equal((await Mac.devices()).servers[0].runs, 'full');
-  await open('PC', 'Mac'); await Mac.until(async () => (await Mac.devices()).servers[0].runs === 'off', 'it is no longer offered');
+test('a computer whose only profile is kept elsewhere still runs what another one sends', slow, async t => {
+  const { PC, Mac, Mini, connect, open } = await computers(t, ['PC', 'Mac', 'Mini']);
+  await connect('PC', 'Mac'); await connect('Mini', 'Mac'); await connect('PC', 'Mini'); await open('PC', 'Mac'); await open('Mini', 'Mac');
+  const { id } = await send(PC, 'Mini', 'a job for the mini'); await answered(PC, id); assert.equal(Mini.engine.runs[0].id === id || Mini.engine.runs[0].remote.id === id, true);
+  for (const device of [Mac, Mini]) await answered(device, id);
+  assert.equal((await PC.shared()).threads.length, 1); assert.equal((await Mini.shared()).threads.length, 1);
 });
 
 test('twenty chats sent at once all arrive once', slow, async t => {

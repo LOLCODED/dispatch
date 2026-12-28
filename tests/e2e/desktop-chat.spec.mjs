@@ -953,6 +953,7 @@ test('CLI keeps completed work out of the switcher and restores a split of its c
   await expect(page.getByRole('main').getByText(/Completed review/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Open beside · Shell a' }).click();
   await expect(page.locator('.session-pane[data-focused=true] .desk-screen')).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Open beside · Shell a' })).toHaveCount(0);
   await page.getByRole('separator', { name: 'Pane size' }).press('ArrowRight');
   await expect.poll(() => state.preferences.values['desktop.sessions']?.all?.groups[0]?.tree.ratio).toBe(55);
   state.sessions = [];

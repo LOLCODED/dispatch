@@ -29,6 +29,7 @@ const read = row => row && { ...row, access: row.access.split(',').filter(Boolea
 
 export class Grants {
   constructor(db) {
+    this.db = db;
     db.exec(`CREATE TABLE IF NOT EXISTS sync_devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, digest TEXT UNIQUE NOT NULL, access TEXT NOT NULL, seen INTEGER);
       CREATE TABLE IF NOT EXISTS opened_profiles (device TEXT NOT NULL, profile TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (device, profile))`);
     this.openedOn = db.prepare('SELECT d.id, d.name, d.access, o.at FROM opened_profiles o JOIN sync_devices d ON d.id=o.device WHERE o.profile=? ORDER BY d.name');
@@ -55,6 +56,12 @@ export class Grants {
     const device = this.get(id);
     if (device) this.update.run(name ?? device.name, (access ?? device.access).join(), id);
     return Boolean(device);
+  }
+  // The older one keeps its id, on which everything it sent here depends, and takes over the token and access of the newer.
+  replace(older, newer) {
+    const { digest: token, access } = this.db.prepare('SELECT digest, access FROM sync_devices WHERE id=?').get(newer);
+    this.revoke(newer);
+    this.db.prepare('UPDATE sync_devices SET digest=?, access=? WHERE id=?').run(token, access, older);
   }
   revoke(id) {
     this.dropOpened.run(id);

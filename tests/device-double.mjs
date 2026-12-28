@@ -63,7 +63,7 @@ export async function serverProcess(t, { repository = true, runs = 'home' } = {}
   const dir = mkdtempSync(join(tmpdir(), 'dispatch-server-')), state = { dir, port: null };
   if (repository) { state.repo = await temporaryRepository(); await git(state.repo.repo, ['remote', 'add', 'origin', remote]); }
   state.start = async () => {
-    state.child = fork(fileURLToPath(import.meta.url), [dir, state.repo?.repo ?? ''], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, DISPATCH_SERVER_DOUBLE: '1' } });
+    state.child = fork(process.env.DISPATCH_OTHER_VERSION ?? fileURLToPath(import.meta.url), [dir, state.repo?.repo ?? ''], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, DISPATCH_SERVER_DOUBLE: '1' } });
     [{ port: state.port }] = await once(state.child, 'message');
   };
   state.kill = async () => { const gone = once(state.child, 'exit'); state.child.kill('SIGKILL'); await gone; state.port = null; };
@@ -99,21 +99,27 @@ export async function computer(t, server, name, options = {}) {
 // Computers that are open to each other at their own addresses, beside the server. One in "asleep" answers nobody.
 export const addressOf = name => `https://${name.toLowerCase()}.example.test`;
 export async function computers(t, names) {
-  const server = await serverProcess(t), found = {}, asleep = new Set();
-  const send = async (address, options) => {
-    const url = new URL(address), name = names.find(item => addressOf(item) === url.origin), devices = found[name]?.http.devices;
-    if (!name) return sendTo(server)(address, options);
+  const server = await serverProcess(t), found = {}, asleep = new Set(), trouble = {}, moved = {}, at = name => moved[name] ?? addressOf(name);
+  // "trouble" stands between the computers: it gets each call to a device, by name, and may lose, spoil or delay it.
+  const send = (address, options) => {
+    const name = names.find(item => at(item) === new URL(address).origin) ?? 'Shed', next = (more = options) => direct(address, more);
+    return trouble[name] ? trouble[name](new URL(address).pathname.replace('/api/sync/', ''), next, options) : next();
+  };
+  const direct = async (address, options) => {
+    const url = new URL(address), name = names.find(item => at(item) === url.origin), devices = found[name]?.http.devices;
+    if (url.origin === origin) return sendTo(server)(address, options);
     if (asleep.has(name) || !devices?.door.access) throw Object.assign(new Error('closed'), { cause: { code: 'ECONNREFUSED' } });
     return sendTo({ port: devices.device.port }, { host: url.host })(address, options);
   };
   for (const name of names) {
     const item = found[name] = await computer(t, server, name, { send });
+    item.moveTo = address => { moved[name] = address; };
     item.http.devices.device.update({ port: await freePort(firstPort += 60), name, runs: 'full' });
     assert.equal((await item.call('/api/devices/share', { on: true, address: addressOf(name) })).status, 200);
   }
   const connect = async (from, to, access = [home, 'read', 'run', 'manage']) => { const { body: { code } } = await found[to].call('/api/devices/manage', { action: 'pair', access }); assert.equal((await found[from].call('/api/devices/join', { origin: addressOf(to), name: from, code })).status, 200); };
   const open = async (from, to) => { const { origin: at, profiles: [{ id }] } = (await found[from].devices()).servers.find(item => item.origin === addressOf(to)); found[from].http.devices.sync.begin({ origin: at, profile: id }); await found[from].until(async () => (await found[from].shared()).synced, 'level'); };
-  return { server, asleep, connect, open, ...found };
+  return { server, asleep, trouble, connect, open, ...found };
 }
 
 // Something this device can start, in a folder of its own, with a code host for its private repository.
