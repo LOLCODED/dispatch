@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { readManifest } from '../../src/updates/releases.mjs';
 import { emptyFolder, officialNode, packApp, packElectron, platform, root, run, signRelease } from './package.mjs';
 
-// Builds and signs one release from a finished desktop build. Only what changes the app counts as news.
+// Builds and signs one release from a finished desktop build; add-mac.mjs adds the Mac app later. Only what changes the app counts as news.
 const channel = process.argv[2], output = join(root, '.dispatch-release'), privateKey = process.env.RELEASE_KEY, newsKept = 60;
 if (!['stable', 'preview'].includes(channel)) throw new Error('Say which release to build: stable or preview.');
 if (!privateKey) throw new Error('RELEASE_KEY is missing. Run npm run release:key first.');

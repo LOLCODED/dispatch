@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Copy, Settings2 } from 'lucide-react';
+import { Settings2 } from 'lucide-react';
 import { DeviceAccess } from './DeviceAccess';
-import { IconButton } from '@/components/IconButton';
+import { DeviceCommand } from './DeviceCommand';
 import { Select } from '@/components/Select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,7 +16,7 @@ const save = async (key, value) => { await api('/api/settings', { key, value });
 export function Reach({ self, form }) {
   if (!self.command) return <label>Private address<Input name="address" type="url" required form={form} placeholder="https://your-private-host" autoComplete="off" spellCheck={false}/></label>;
   return <><p>Tailscale is running here, so only devices on your own Tailscale network will find this computer. Run this once in a terminal:</p>
-    <div className="device-command"><pre className="install-command">{self.command}</pre><IconButton label="Copy the command" icon={Copy} onClick={() => navigator.clipboard.writeText(self.command)}/></div>
+    <DeviceCommand command={self.command}/>
     <p className="muted">Its address will be {hostOf(self.suggested)}.</p></>;
 }
 

@@ -7,16 +7,17 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { root } from '../src/app-assets.mjs';
 import { connectService, LocalServices, quitServices, runningEndpoint } from '../src/devices/local-services.mjs';
-import { processAlive, sameProcess } from '../src/process-identity.mjs';
+import { processAlive, programOf, sameProcess } from '../src/process-identity.mjs';
 import { restartForUpdate } from '../src/updates/device-updates.mjs';
 import { Installation } from '../src/updates/installation.mjs';
+import { openApp, placeApp, resourcesIn } from '../src/updates/mac-app.mjs';
 import { switchVersion } from '../src/updates/switch.mjs';
 
 const usage = `node bin/launch.mjs host --origin https://your-private-host [--port 4318] [--data-dir <path>]
     Runs a server from its installed version, and starts it again on a new version after an update.
 node bin/launch.mjs app-switch --data-dir <path>
     Used by the app itself to move to a version it downloaded.`;
-const stepMs = 200, answerMs = 90_000, windowMs = 60_000, leaveMs = 8000;
+const mac = process.platform === 'darwin', stepMs = 200, answerMs = 90_000, windowMs = 60_000, leaveMs = 8000;
 
 async function until(read, limitMs, problem) {
   for (const end = Date.now() + limitMs; Date.now() < end; await delay(stepMs)) { const value = await read(); if (value) return value; }
@@ -64,7 +65,9 @@ class HostLauncher {
   }
 }
 
-const appProcess = dataDir => { try { const app = JSON.parse(readFileSync(join(dataDir, 'app.json'), 'utf8')); return sameProcess(app.pid, app.started) ? app : null; } catch { return null; } };
+// macOS does not say when a process started, so its program tells whether the id was handed out again.
+const isApp = ({ pid, started }) => sameProcess(pid, started) && (!mac || programOf(pid).endsWith('/Dispatch.app/Contents/MacOS/Dispatch'));
+const appProcess = dataDir => { try { const app = JSON.parse(readFileSync(join(dataDir, 'app.json'), 'utf8')); return isApp(app) ? app : null; } catch { return null; } };
 async function closeApp(dataDir) {
   const app = appProcess(dataDir);
   if (!app) return false;
@@ -76,14 +79,16 @@ async function closeApp(dataDir) {
 async function switchApp(installation, dataDir) {
   const services = () => new LocalServices({ dataDir }).running(), stop = async () => { await closeApp(dataDir); await quitServices(services(), () => true); };
   const open = await closeApp(dataDir);
-  const show = build => spawn(installation.electron(build), [join(installation.version(build), 'desktop/linux')], { cwd: homedir(), detached: true, stdio: 'ignore' }).unref();
+  const show = build => mac ? openApp() : spawn(installation.electron(build), [join(installation.version(build), 'desktop/linux')], { cwd: homedir(), detached: true, stdio: 'ignore' }).unref();
   if (await quitServices(services(), () => true) === 'unconfirmed') {
     installation.pending = null;
     installation.status = { phase: 'failed', at: Date.now(), error: 'dispatch did not stop, so nothing was changed.' };
     return open ? show(installation.current) : null;
   }
   const start = async build => {
-    const folder = installation.version(build), endpoint = await connectService({ directory: dataDir, resources: join(folder, 'dist/linux'), node: installation.node(build), root: folder });
+    const folder = installation.version(build);
+    if (mac) placeApp(folder);
+    const endpoint = await connectService({ directory: dataDir, resources: mac ? resourcesIn(folder) : join(folder, 'dist/linux'), node: installation.node(build), root: folder });
     if (await buildOf(endpoint) !== build) throw new Error('It did not answer.');
     if (!open) return;
     show(build);

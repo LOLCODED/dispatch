@@ -3,6 +3,7 @@ import { appProfiles, contentsText, switcherProfiles } from './app-profiles.mjs'
 import { doorPort } from './this-device.mjs';
 import { freePort, nearbyDevices, onPublicInternet, ownAddress, serveCommand, silentComputers, tailscaleStatus } from './network.mjs';
 import { nameProfile, openProfile } from './opening.mjs';
+import { answerCall } from './opening-up.mjs';
 import { connectionSwitches } from '../connectors/setup.mjs';
 import { contentsOf, removalReport } from './removal.mjs';
 import { updateHere } from '../updates/device-updates.mjs';
@@ -56,7 +57,7 @@ async function chatAction(devices, id, { action, origin, ...input }) {
 // Looked up only while someone sets up or connects a device, never in the background.
 export async function lookAround(devices) {
   const { device, network, send } = devices, status = await tailscaleStatus(devices.execute);
-  if (!device.reachable) { const port = await freePort(doorPort); if (port !== device.port) device.update({ port }); }
+  if (!device.reachable) { const port = await freePort(devices.firstPort ?? doorPort); if (port !== device.port) device.update({ port }); }
   const answering = await nearbyDevices(status, { send });
   network.suggested = ownAddress(status);
   network.command = serveCommand(device.port);
@@ -65,8 +66,11 @@ export async function lookAround(devices) {
   return network;
 }
 
+export async function refusePublic(address, execute) {
+  if (await onPublicInternet(String(address ?? ''), execute).catch(() => false)) throw new InputError('This address is open to the public internet through Tailscale Funnel. Turn Funnel off for it first.');
+}
 export async function share({ link, execute }, { on, address }) {
-  if (on === true && await onPublicInternet(String(address ?? ''), execute).catch(() => false)) throw new InputError('This address is open to the public internet through Tailscale Funnel. Turn Funnel off for it first.');
+  if (on === true) await refusePublic(address, execute);
   return link.call('share', { on: on === true, address });
 }
 
@@ -88,7 +92,7 @@ function update({ updates, everywhere }, { action, origins, origin, self, now })
 const actions = {
   update,
   manage, diff: ({ servers }, input) => servers.diff(input), repository: ({ copies }, input) => copies.add(input), connection: setConnection, share, nearby: lookAround, profile: keepOn, open: openProfile, name: nameProfile, made: ({ servers }, input) => servers.made.act(input),
-  join: ({ joining }, input) => joining.join(input), joining: ({ joining }) => joining.cancel(), forget: ({ servers }, { origin }) => servers.forget(origin), screen: screenAddress,
+  join: ({ joining }, input) => joining.join(input), joining: ({ joining }) => joining.cancel(), forget: ({ servers }, { origin }) => servers.forget(origin), screen: screenAddress, call: answerCall,
 };
 
 // Everything about devices, seen from this computer, the same on each of them.

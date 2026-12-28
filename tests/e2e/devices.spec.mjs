@@ -107,6 +107,29 @@ for (const [size, viewport] of [['wide', { width: 1280, height: 860 }], ['phone'
   expect((await sent).postDataJSON()).toEqual({ action: 'approve', id: 'ask-pc', access: ['read'] });
 });
 
+for (const [size, viewport] of [['wide', { width: 1280, height: 860 }], ['phone', { width: 390, height: 820 }]]) test(`A closed device opens from a card, with the command only where Tailscale needs it (${size})`, { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  await page.setViewportSize(viewport);
+  const call = { id: 'call-1', name: 'Work laptop', wants: ['read'], expires: Date.now() + 300_000 }, { state: shown } = await openConnect(page, request, { servers: [{ ...server, calls: [call] }] }), sent = [];
+  const replies = [{ open: false, command: 'sudo tailscale serve --bg http://127.0.0.1:4318', problem: 'x' }, { open: false, command: 'x', link: 'https://login.tailscale.com/f/serve?node=abc' }, { state: 'open' }];
+  await page.route('/api/devices/call', route => { sent.push(route.request().postDataJSON()); return route.fulfill({ json: replies.shift() }); });
+  await visit(page, '/');
+  const card = page.locator('.join-requests');
+  await expect(card).toContainText('Work laptop asks to connect to Home PC.'); await expect(card).toContainText('Shed passed this on.');
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`call-${size}.png`) });
+  await card.getByRole('button', { name: 'Open Home PC' }).click();
+  await expect(card.locator('pre')).toHaveText('sudo tailscale serve --bg http://127.0.0.1:4318');
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`call-command-${size}.png`) });
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(card.getByRole('link', { name: 'this Tailscale page' })).toHaveAttribute('href', /^https:\/\/login\.tailscale\.com\//);
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(card).toHaveCount(0);
+  expect(sent).toEqual(Array(3).fill({ origin: shedOrigin, id: 'call-1', action: 'open' }));
+  shown.devices.servers = [{ ...server, calls: [{ ...call, id: 'call-2' }] }]; replies.push({ state: 'declined' });
+  await page.evaluate(() => window.dispatchEvent(new Event('dispatch-refresh')));
+  await card.getByRole('button', { name: 'Decline' }).click();
+  await expect(card).toHaveCount(0); expect(sent.at(-1).action).toBe('decline');
+});
+
 test('Connecting can be set up in a chat, and nothing is sent before the owner sends it', { tag: '@ui' }, async ({ page, request }, testInfo) => {
   const { calls } = await openConnect(page, request);
   await visit(page, '/setup/devices');

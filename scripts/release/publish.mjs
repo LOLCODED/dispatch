@@ -19,5 +19,6 @@ gh('release', 'upload', tag, '--clobber', ...files.map(name => join(folder, name
 gh('release', 'upload', tag, '--clobber', join(folder, 'release.json'));
 if (manifest.channel === 'stable') gh('release', 'edit', tag, '--latest');
 const buildIn = name => Number(/^dispatch-(\d+)-/.exec(name)?.[1] ?? 0);
-for (const name of assets().filter(buildIn).sort((a, b) => buildIn(b) - buildIn(a)).slice(appsKept)) gh('release', 'delete-asset', tag, name, '--yes');
+const packages = assets().filter(buildIn), kept = [...new Set(packages.map(buildIn))].sort((a, b) => b - a).slice(0, appsKept);
+for (const name of packages.filter(name => !kept.includes(buildIn(name)))) gh('release', 'delete-asset', tag, name, '--yes');
 console.log(`${manifest.channel} ${manifest.version}, build ${manifest.build}, is out.`);

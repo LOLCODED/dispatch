@@ -25,7 +25,11 @@ On the device you are using, choose **Settings → Devices → Connect a device*
 
 Both devices then show the same number. Approve it on the other one, or decline if the numbers differ. If nobody is at the other device, use a one-time code from it instead: enter the code while you wait, or paste its whole link as the address. A server nothing is connected to yet asks for the code right away. Requests expire after a few minutes, work once and are limited in number. Until you approve, a device learns only the other one's name and whether it stays on.
 
-**Or ask in a chat.** Say “connect my MacBook”, or just ask about a chat on it, or press **Connect in a chat** under **Settings → Devices**. The agent looks for your devices on your Tailscale network, asks you once here, and sends the request. dispatch itself shows the number, never the agent, and you approve on the other device as always. If that device is not open yet, type “let my other devices reach this one” in dispatch there: the agent asks you once and hands you the Tailscale command.
+**Or ask in a chat.** Say “connect my MacBook”, or just ask about a chat on it, or press **Connect in a chat** under **Settings → Devices**. The agent looks for your devices on your Tailscale network, asks you once here, and sends the request. dispatch itself shows the number, never the agent, and you approve on the other device as always. If that device is not open yet but both are connected to the same device, such as a server, that one passes the request on: a card shows on the other device, one click opens it, and its numbered request follows. This works from a device that manages the shared one, while the shared one and the device you ask are on and up to date. Otherwise type “let my other devices reach this one” in dispatch there.
+
+dispatch turns this on in Tailscale itself. Where that needs your password, as on most Linux computers, you get the command instead. What Tailscale already serves at that address for something else is left alone.
+
+If Tailscale’s own access rules keep the two devices apart, the agent says so and shows the rule that is missing. You add it yourself in the Tailscale admin console.
 
 What the agent cannot do with this: approve a request, use an address someone typed or a page mentioned, ask to manage a device, or open an address that Tailscale Funnel has made public. Two devices of the same name are left to you. It is not offered in unattended turns or in chats sent from another device. An agent with full access to a computer can still do there what you can, dispatch’s own files included, so give full access only where you accept that.
 
@@ -148,6 +152,8 @@ A server that was installed with the installer updates itself:
 ```sh
 curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh -s -- --server
 ```
+
+The app on a [Mac](DESKTOP.md#install-on-a-mac) or [Linux](DESKTOP.md#linux) updates the same way.
 
 It prints the command that starts it. Give that command to systemd, your container or whatever keeps it running. The launcher it starts stays in place, runs the server as its child, and starts it again on the new version after an update.
 

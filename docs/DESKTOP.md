@@ -1,6 +1,18 @@
 # The desktop app
 
-The desktop app runs on macOS and Linux. Both use a Node 24 service, a Rust PTY helper and the same interface. macOS shows it in the system WebView, Linux in Electron. Elsewhere, use the browser interface or [set up a server](HOSTING.md). Keep the built app in this checkout. It uses the checkout’s service and the Node installation from build time.
+The desktop app runs on macOS and Linux. Both use a Node 24 service, a Rust PTY helper and the same interface. macOS shows it in the system WebView, Linux in Electron. Elsewhere, use the browser interface or [set up a server](HOSTING.md). An installed app updates itself. An app built from a checkout stays in it, and uses its service and the Node installation from build time.
+
+## Install on a Mac
+
+You need macOS 13 or later and Git. Quit a dispatch that is already open with Command-Q, then run:
+
+```sh
+curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh
+```
+
+It puts **Dispatch** into the Applications folder of your account, and its versions into `~/.local/share/dispatch-app`. From then on it [updates itself](HOSTING.md#update-a-server). It uses the same data as an app built from a checkout, so remove that one from the Dock.
+
+The app has no Apple certificate. dispatch checks each download with its own key instead. macOS may ask again for the microphone and speech recognition after an update.
 
 ## Start locally
 

@@ -8,6 +8,7 @@ import { syncVersion } from '../sync/keeper.mjs';
 import { updateHere } from '../updates/device-updates.mjs';
 import { appProfiles } from './app-profiles.mjs';
 import { addProfile, dropProfile, freeName, primaryId, saveCatalog } from './catalog.mjs';
+import { Calls } from './calls.mjs';
 import { deviceName, digest, Grants, permissions } from './grants.mjs';
 import { whoami } from './network.mjs';
 
@@ -30,6 +31,7 @@ export class Door {
     mkdirSync(device.root, { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(join(device.root, 'device.db'));
     this.grants = new Grants(this.db);
+    this.calls = new Calls({ known: id => this.grants.get(id) });
   }
 
   open(address) {
@@ -102,7 +104,7 @@ export class Door {
     return {
       version: syncVersion, me: { id: device.id, name: device.name, access: device.access.filter(item => permissions.includes(item)) },
       server: { pages: true, name: this.device.name, staysOn: this.device.staysOn, account: this.device.account, runs: this.device.runs, ...(has('run') && main && await this.service(main).perform(device, 'describe', {})), ...(has('manage') && home && { jobs: await this.service(home).perform({ ...device, access: ['manage'] }, 'jobs', {}) }) },
-      profiles: this.kept().filter(({ id }) => has(id)).map(({ id, name, detail }) => ({ id, name, detail })),
+      profiles: this.kept().filter(({ id }) => has(id)).map(({ id, name, detail }) => ({ id, name, detail })), calls: this.calls.forDevice(device.id),
       ...(has('manage') && { update: this.updates?.status() ?? null, asks: this.access.requests.list(), ...(made?.length && home && { made: await this.service(home).perform({ ...device, access: ['manage'] }, 'made', { ids: made }) }) }),
     };
   }
@@ -118,6 +120,11 @@ export class Door {
     if (this.kept().some(profile => profile.id === id)) return id;
     const moved = appProfiles(this.device.root).find(profile => profile.id === id);
     throw new InputError(moved ? `${moved.name} is now kept on ${hostOrigin(moved.keptOn).host}. Connect to that device to open it.` : `This profile is no longer kept on ${this.device.name}.`, 409);
+  }
+  // Which other devices are connected is only for those that manage this one, and so is asking them something through it.
+  neighbours(device) {
+    this.need(device, 'manage');
+    return this.grants.list().filter(({ id }) => id !== device.id).map(item => ({ id: item.id, name: item.name, online: this.online(item) }));
   }
   need(device, permission) { if (!device.access.includes(permission)) throw new InputError(refused, 403); }
 
@@ -188,6 +195,8 @@ export class Door {
     if (action === 'connection') { this.need(device, 'manage'); const { id, as } = this.runner(device, profile); return this.service(id).perform({ ...as, access: [...as.access, 'manage'] }, action, data); }
     const actions = {
       hello: () => this.hello(device, profile, data), meet: () => this.meet(device, profile), rename: () => this.rename(device, data), leave: () => ({ left: this.revoke(device.id) }),
+      neighbours: () => this.neighbours(device), answer: () => this.calls.answer(device, data), called: () => this.calls.read(device, data),
+      call: () => { this.need(device, 'manage'); return this.calls.place(device, data); },
       take: () => this.take(device, data), release: () => this.release(device, profile),
       update: () => { this.need(device, 'manage'); return updateHere(this.updates, data); },
       devices: () => { this.need(device, 'manage'); return data.action === 'screen' ? this.access.screenFor(device, data.show, this.homeOf(device, profile)) : this.access.control(data); },
@@ -252,7 +261,7 @@ export class Door {
       this.open(origin);
       await this.listen(this.device.port).catch(error => { throw new InputError(`Port ${this.device.port} is in use (${error.code}). Close what uses it, then try again.`, 409); });
       const found = await whoami(origin, { send: this.send, timeoutMs: checkMs });
-      if (found?.id !== this.device.id) throw new InputError(found ? `${hostOrigin(origin).host} belongs to ${found.name}, not to this computer.` : `Nothing answers at ${hostOrigin(origin).host} yet. Run the command first, then try again.`, 409);
+      if (found?.id !== this.device.id) throw new InputError(found ? `${hostOrigin(origin).host} belongs to ${found.name}, not to this computer.` : `Nothing answers at ${hostOrigin(origin).host} yet. Run the command first, then try again. The first time can take a minute.`, 409);
     } catch (error) { this.unlisten?.(); this.close(); await this.start(); throw error; }
     this.device.update({ reach: 'on', address: origin });
     return { on: true };

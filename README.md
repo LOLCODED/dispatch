@@ -30,7 +30,7 @@ npm run desktop                   # build and open the app
 npm run desktop:launcher          # Linux: add it to your app launcher
 ```
 
-The app runs from this folder, so keep it. A short setup asks which agents to use and where your work should run. There are no ready-made downloads yet.
+The app runs from this folder, so keep it. A short setup asks which agents to use and where your work should run. For a preview that updates itself, without this folder, see [Mac](docs/DESKTOP.md#install-on-a-mac) or [Linux](docs/DESKTOP.md#linux).
 
 Prefer a browser tab, or a server that stays on? See [In the browser](#in-the-browser) and [Your own server](docs/HOSTING.md).
 

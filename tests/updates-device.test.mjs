@@ -9,7 +9,8 @@ import { downloadRelease } from '../src/updates/download.mjs';
 import { DeviceUpdates } from '../src/updates/device-updates.mjs';
 import { UpdatesEverywhere } from '../src/updates/everywhere.mjs';
 import { Installation } from '../src/updates/installation.mjs';
-import { latestRelease, newsSince, platformKey } from '../src/updates/releases.mjs';
+import { bundleIn, placeApp, placedApp } from '../src/updates/mac-app.mjs';
+import { assetsFor, latestRelease, newsSince, platformKey } from '../src/updates/releases.mjs';
 import { switchVersion } from '../src/updates/switch.mjs';
 import { InputError } from '../src/engine.mjs';
 import { computer, origin, serverProcess } from './device-double.mjs';
@@ -57,6 +58,18 @@ test('only a release signed by dispatch is read, and only on its own channel', a
 
 test('what is new leaves out what this device already has', () => {
   assert.deepEqual(newsSince({ news: [{ build: 5, title: 'Five' }, { build: 3, title: 'Three' }] }, 3), ['Five']);
+});
+
+test('a Mac needs no Electron, and its app stays in one place without replacing another app', t => {
+  const asset = { file: 'x', sha256: 'a'.repeat(64), size: 1 }, manifest = { platforms: { 'darwin-arm64': { app: asset, node: asset }, 'linux-x64': { app: asset, node: asset } } };
+  assert.deepEqual(Object.keys(assetsFor(manifest, { kind: 'app', platform: 'darwin-arm64' })), ['app', 'node']);
+  assert.throws(() => assetsFor(manifest, { kind: 'app', platform: 'linux-x64' }), /could not be read/);
+  const root = folder(t), version = (name, id = 'com.lolcoded.dispatch.v2') => { const at = join(bundleIn(join(root, name)), 'Contents'); mkdirSync(at, { recursive: true }); writeFileSync(join(at, 'Info.plist'), `<key>CFBundleIdentifier</key>\n<string>${id}</string>`); writeFileSync(join(at, name), ''); return join(root, name); };
+  process.env.DISPATCH_APPLICATIONS = join(root, 'Applications'); t.after(() => { delete process.env.DISPATCH_APPLICATIONS; });
+  for (const name of ['one', 'two']) { placeApp(version(name)); assert.deepEqual(readdirSync(join(placedApp(), 'Contents')), ['Info.plist', name]); }
+  assert.deepEqual(readdirSync(join(root, 'Applications')), ['Dispatch.app']);
+  writeFileSync(join(placedApp(), 'Contents/Info.plist'), '<key>CFBundleIdentifier</key><string>com.example.other</string>');
+  assert.throws(() => placeApp(version('three')), /another app/); assert.equal(existsSync(join(placedApp(), 'Contents/two')), true);
 });
 
 test('a damaged download is thrown away and leaves the version in use alone', async t => {
@@ -135,6 +148,11 @@ test('an update waits for running chats, unless it is told not to', async t => {
   const { work } = updates; go(); await work;
   assert.deepEqual(left, ['quit']);
   assert.deepEqual(installation.pending, { from: 1, to: 2 });
+});
+
+test('a version without a download for this kind of computer is not offered yet', async t => {
+  const { root, installation } = await installed(t), { updates } = device(installation, release(root, 2, { platforms: { other: {} } }));
+  await updates.check(); assert.equal(updates.status().newer, null);
 });
 
 test('pressing twice downloads once, and stopping chats is only meant for the update it was asked for', async t => {

@@ -663,7 +663,7 @@ function connectDevices({ engine, live, sync, thisDevice, terminals, headless, r
   const door = thisDevice.root === engine.dataDir ? new Door({ device: thisDevice, profiles, keeper, send, headless, updates }) : null;
   const copies = new LocalCopies({ live, sync, clone: options.clone }), library = new Library({ live, sync, copies, servers });
   Object.assign(sync, { servers, keeper, library });
-  return { engine, live, sync, copies, library, device: thisDevice, profiles, terminals, servers, joining, keeper, door, headless, send, updates, everywhere: new UpdatesEverywhere({ updates, servers }), execute: options.execute, network: { nearby: [], suggested: null }, link: new DoorLink({ device: thisDevice, profiles, door }) };
+  return { engine, live, sync, copies, library, device: thisDevice, profiles, terminals, servers, joining, keeper, door, headless, send, updates, everywhere: new UpdatesEverywhere({ updates, servers }), execute: options.execute, firstPort: options.firstPort, network: { nearby: [], suggested: null }, link: new DoorLink({ device: thisDevice, profiles, door }) };
 }
 
 // A server's profiles all run from the start, so their workflows keep their times. On a computer, the app starts them.

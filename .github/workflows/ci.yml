@@ -73,6 +73,29 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: xvfb-run --auto-servernum npm run release:smoke
 
+  # Builds the Mac app, then installs, updates and goes back with it. GitHub has few Macs, so this one may wait a while, and nothing else waits for it.
+  mac-app:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run release:mac
+      - run: npm run release:smoke
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac-package
+          path: .dispatch-mac/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
   # What installed copies set to Preview update to.
   preview:
     needs: [validate, browser, linux-app, updates]
@@ -99,3 +122,28 @@ jobs:
         run: echo "::notice::RELEASE_KEY is not set, so no preview was published. Run npm run release:key."
       - if: env.RELEASE_KEY != ''
         run: npm ci && npm run desktop:build && npm run release:terminal && npm run release:build -- preview && node scripts/release/publish.mjs
+
+  # Adds the Mac app to the preview of the same build. Macs are offered that preview from then on.
+  mac-preview:
+    needs: [preview, mac-app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: preview
+    env:
+      RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/download-artifact@v8
+        with:
+          name: mac-package
+          path: .dispatch-mac
+      - if: env.RELEASE_KEY != ''
+        run: npm ci && node scripts/release/add-mac.mjs

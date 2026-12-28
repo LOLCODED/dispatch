@@ -27,7 +27,7 @@ const host = new URL(origin).host, operator = 'Bearer test', desktop = { authori
 export function sendTo(server, state = {}) {
   return (address, { method = 'GET', headers = {}, body, signal } = {}) => new Promise((resolve, reject) => {
     if (state.offline || !server.port) return reject(Object.assign(new Error('offline'), { cause: { code: 'ECONNREFUSED' } }));
-    const url = new URL(address), req = request({ host: '127.0.0.1', port: server.port, path: url.pathname + url.search, method, headers: { ...headers, host } }, async res => {
+    const url = new URL(address), req = request({ host: '127.0.0.1', port: server.port, path: url.pathname + url.search, method, headers: { ...headers, host: state.host ?? host } }, async res => {
       if (url.pathname.startsWith('/api/sync/there/') && !state.loseReply?.(url.pathname)) return resolve(new Response(Readable.toWeb(res), { status: res.statusCode, headers: Object.entries(res.headers).flatMap(([name, value]) => [value].flat().map(item => [name, item])) }));
       let text = ''; for await (const chunk of res) text += chunk;
       if (state.loseReply?.(url.pathname)) return reject(new Error('connection lost'));
@@ -78,10 +78,12 @@ export async function serverProcess(t, { repository = true, runs = 'home' } = {}
   return state;
 }
 
+// Test files run side by side, so each process looks for free ports in a place of its own.
+let firstPort = 10_000 + process.pid % 300 * 100;
 export async function computer(t, server, name, options = {}) {
   const network = {}, setup = await liveFixture(t, { desktop: true, services: { connectors: [codeHost] }, project: { name: 'player' }, behavior: async ({ prompt, signal }) => { while (/\bhold and think\b/.test(prompt) && !network.release && !signal.aborted) await sleep(20); return { sessionId: `${name}-session`, outcome: 'completed', summary: `${name} answered` }; } });
   await git(setup.project.repositoryPath, ['remote', 'add', 'origin', remote]);
-  const { server: http, port, close } = await listen(setup.engine, { sync: { send: sendTo(server, network), everyMs: 40, ...options } });
+  const { server: http, port, close } = await listen(setup.engine, { sync: { send: sendTo(server, network), everyMs: 40, firstPort: firstPort += 60, ...options } });
   t.after(close);
   const call = caller(() => port, desktop), devices = async () => (await call('/api/workspace')).body.devices, shared = async () => (await call('/api/workspace')).body.shared;
   const until = async (check, what) => { for (let i = 0; i < 750; i++) { const value = await check(); if (value) return value; await sleep(40); } assert.fail(`${name}: ${what}\n${JSON.stringify({ devices: await devices(), shared: await shared() }, null, 1).slice(0, 4000)}`); };

@@ -6,7 +6,7 @@ import { processAlive } from '../process-identity.mjs';
 import { root } from '../app-assets.mjs';
 import { downloadRelease } from './download.mjs';
 import { Installation } from './installation.mjs';
-import { channels, latestRelease, newsSince, releaseName } from './releases.mjs';
+import { channels, latestRelease, newsSince, platformKey, releaseName } from './releases.mjs';
 
 // The exit code that asks the launcher to start again on the version that was just downloaded.
 export const restartForUpdate = 75;
@@ -46,7 +46,8 @@ export class DeviceUpdates {
   }
   set progress(value) { this.installation.status = { pid: process.pid, at: Date.now(), ...value }; }
 
-  get newer() { return this.latest?.channel === this.channel && this.latest.build > this.release.build ? this.latest : null; }
+  // A Mac's download follows a little later than the others, and is offered only once it is there.
+  get newer() { return this.latest?.channel === this.channel && this.latest.platforms?.[platformKey()] && this.latest.build > this.release.build ? this.latest : null; }
   status() {
     if (!this.installation) return { managed: false };
     const { build } = this.release, { phase, percent, chats, terminals, error, from, to, step, at } = this.progress, newer = this.newer;

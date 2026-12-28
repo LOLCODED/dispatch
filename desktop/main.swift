@@ -11,9 +11,34 @@ struct Endpoint: Decodable {
     let pid: Int32
 }
 
+func place(_ variable: String, _ usual: String) -> URL {
+    if let path = ProcessInfo.processInfo.environment[variable], !path.isEmpty { return URL(fileURLWithPath: path) }
+    return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(usual)
+}
+
+// A checkout holds its own app. An installed app stands alone and uses the version its installation points at.
+struct AppCopy {
+    let root: URL
+    let node: String?
+    let build: Int?
+    var resources: URL { root.appendingPathComponent("dist/Dispatch.app/Contents/Resources") }
+
+    static func running() -> AppCopy {
+        let files = FileManager.default, beside = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+        let current = place("DISPATCH_APP_INSTALL", ".local/share/dispatch-app").appendingPathComponent("current")
+        let root = (files.fileExists(atPath: beside.appendingPathComponent("src/server.mjs").path) ? beside : current).resolvingSymlinksInPath()
+        let own = root.appendingPathComponent("node").resolvingSymlinksInPath()
+        guard files.fileExists(atPath: root.appendingPathComponent("release.json").path) else {
+            return AppCopy(root: root, node: Bundle.main.infoDictionary?["DispatchNodePath"] as? String, build: nil)
+        }
+        return AppCopy(root: root, node: own.path, build: Int(root.lastPathComponent))
+    }
+}
+
 final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
     let resources = Bundle.main.resourceURL!
-    let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/LOLCODED/Dispatch")
+    let directory = place("DISPATCH_DESKTOP_DATA", "Library/Application Support/LOLCODED/Dispatch")
+    let copy = AppCopy.running()
     var savedCatalog = ProfileCatalog()
     // Read each time, because opening or moving a profile changes the list from its service.
     var catalog: ProfileCatalog {
@@ -72,18 +97,17 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
             return
         }
         if attempts == 0 {
-            guard let node = Bundle.main.infoDictionary?["DispatchNodePath"] as? String,
-                  FileManager.default.isExecutableFile(atPath: node) else {
-                fail("Rebuild Dispatch with an available Node executable.", profile)
+            guard let node = copy.node, FileManager.default.isExecutableFile(atPath: node) else {
+                fail(copy.build == nil ? "Rebuild Dispatch with an available Node executable." : "Its files are incomplete. Install Dispatch again.", profile)
                 return
             }
             let service = Process()
             service.executableURL = URL(fileURLWithPath: "/bin/zsh")
-            service.currentDirectoryURL = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+            service.currentDirectoryURL = copy.root
             service.arguments = ["-lc", "exec \"$1\" src/server.mjs", "dispatch", node]
             var env = ProcessInfo.processInfo.environment
             env["DISPATCH_DATA_DIR"] = directory.path
-            env["DISPATCH_DESKTOP"] = resources.path
+            env["DISPATCH_DESKTOP"] = copy.resources.path
             env["PORT"] = "0"
             let home = FileManager.default.homeDirectoryForCurrentUser.path
             env["PATH"] = "\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
@@ -204,7 +228,16 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
         return check ? try JSONDecoder().decode(Activity.self, from: data) : Activity(running: 0, working: false)
     }
     @objc func newWindow(_ sender: Any?) { connect(catalog.selected) }
+    // After an update, the launcher looks here to see that the new version opened its window.
+    func sayOpen() {
+        struct Open: Encodable { let pid: Int32; let build: Int? }
+        let file = directory.appendingPathComponent("app.json")
+        guard let data = try? JSONEncoder().encode(Open(pid: getpid(), build: copy.build)) else { return }
+        try? data.write(to: file, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
     func openWindow(_ profile: Profile, replacing window: NSWindow?) {
+        defer { sayOpen() }
         if let window {
             guard windows[window] != nil else { return }
             if let web = hiddenViews[window]?.removeValue(forKey: profile.id) {

@@ -267,9 +267,9 @@ export class Servers {
   overview() {
     const here = appProfiles(this.engine.dataDir);
     return this.list().map(({ origin, last, update: wanted }) => {
-      const { online = this.isOnline(origin), seen = null, problem = null, revoked = false, me, server = {}, asks = [], update = last?.version ?? null, behind = false, profiles = last?.profiles ?? [] } = this.known.get(origin) ?? {};
+      const { online = this.isOnline(origin), seen = null, problem = null, revoked = false, me, server = {}, asks = [], calls = [], update = last?.version ?? null, behind = false, profiles = last?.profiles ?? [] } = this.known.get(origin) ?? {};
       const opened = new Set(here.filter(profile => profile.keptOn === origin).map(profile => profile.remote));
-      return { origin, online, seen: online ? null : seen, problem, revoked, access: [], runs: 'off', ...last, ...(me && { access: me.access }), asks, update, behind, updateLater: Boolean(wanted), ...server, name: this.nameOf(origin), profiles: profiles.map(profile => ({ ...profile, open: opened.has(profile.id) })) };
+      return { origin, online, seen: online ? null : seen, problem, revoked, access: [], runs: 'off', ...last, ...(me && { access: me.access }), asks, calls: online ? calls : [], update, behind, updateLater: Boolean(wanted), ...server, name: this.nameOf(origin), profiles: profiles.map(profile => ({ ...profile, open: opened.has(profile.id) })) };
     });
   }
 }

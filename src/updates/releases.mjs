@@ -28,7 +28,7 @@ export function readManifest(bytes, signature, key = releaseKey) {
 export function assetsFor(manifest, { kind, platform = platformKey() }) {
   const found = manifest.platforms?.[platform];
   if (!found) throw new InputError('There is no download for this kind of computer yet.', 409);
-  try { return Object.fromEntries(['app', 'node', ...(kind === 'app' ? ['electron'] : [])].map(name => [name, readAsset(found[name])])); } catch { throw new InputError('The new version could not be read.', 502); }
+  try { return Object.fromEntries(['app', 'node', ...(kind === 'app' && !platform.startsWith('darwin-') ? ['electron'] : [])].map(name => [name, readAsset(found[name])])); } catch { throw new InputError('The new version could not be read.', 502); }
 }
 
 async function read(url, send) {

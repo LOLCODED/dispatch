@@ -4,9 +4,16 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { writePrivate } from '../src/devices/this-device.mjs';
+import { runningEndpoint } from '../src/devices/local-services.mjs';
 import { downloadRelease } from '../src/updates/download.mjs';
 import { Installation } from '../src/updates/installation.mjs';
+import { placeApp } from '../src/updates/mac-app.mjs';
 import { channels, latestRelease } from '../src/updates/releases.mjs';
+
+const mac = process.platform === 'darwin';
+// The Mac app looks for its versions here, and has nobody to tell it about another place.
+const folderFor = kind => (kind === 'app' && process.env.DISPATCH_APP_INSTALL) || join(homedir(), '.local/share', kind === 'host' ? 'dispatch-server' : 'dispatch-app');
+const macData = () => process.env.DISPATCH_DESKTOP_DATA ?? join(homedir(), 'Library/Application Support/LOLCODED/Dispatch');
 
 // Quoting per the Desktop Entry specification.
 const quoted = value => `"${value.replace(/(["\`$\\])/g, '\\\\$1').replaceAll('%', '%%')}"`;
@@ -25,7 +32,8 @@ function addLauncher(installation) {
 async function main() {
   const { values } = parseArgs({ options: { server: { type: 'boolean' }, dir: { type: 'string' }, channel: { type: 'string', default: 'preview' }, 'no-launcher': { type: 'boolean' } } });
   if (!channels.includes(values.channel)) throw new Error('Choose --channel stable or --channel preview.');
-  const kind = values.server ? 'host' : 'app', installation = new Installation(resolve(values.dir ?? join(homedir(), '.local/share', kind === 'host' ? 'dispatch-server' : 'dispatch-app')));
+  const kind = values.server ? 'host' : 'app', installation = new Installation(resolve(values.dir ?? folderFor(kind)));
+  if (mac && kind === 'app' && values.dir) throw new Error('On a Mac the app has a fixed folder. Leave out --dir.');
   if (existsSync(installation.path('install.json')) && installation.kind !== kind) throw new Error(`${installation.base} holds another kind of dispatch. Choose another folder with --dir.`);
   const release = await latestRelease(values.channel);
   if (!release) throw new Error(`There is no ${values.channel} version yet.`);
@@ -34,9 +42,10 @@ async function main() {
   writePrivate(installation.path('install.json'), { kind });
   // A later run only repairs: moving to a newer version is the running dispatch's own work, which backs up first.
   if (!existsSync(installation.path('current'))) installation.use(release.build);
-  if (kind === 'app' && !values['no-launcher']) addLauncher(installation);
+  const place = kind === 'app' && !values['no-launcher'] ? mac ? placeApp(installation.path('current')) : addLauncher(installation) : null;
   const { version, build } = JSON.parse(readFileSync(installation.path('current', 'release.json'), 'utf8'));
   console.log(`dispatch ${version} (${values.channel} ${build}) is installed in ${installation.base}.`);
+  if (place) return console.log(`Open it from ${place}.${runningEndpoint(macData()) ? ' Another dispatch is still running: quit it with Command-Q first.' : ''}`);
   console.log(kind === 'app' ? 'Open dispatch from your app launcher.' : `Start it with:\n  ${installation.path('current', 'node')} ${installation.path('current', 'bin/launch.mjs')} host --origin https://your-private-host`);
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });
