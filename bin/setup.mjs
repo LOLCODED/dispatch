@@ -29,6 +29,9 @@ function addLauncher(installation) {
   renameSync(next, entry);
 }
 
+const sandboxSetting = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns';
+const sandboxBlocked = () => existsSync(sandboxSetting) && readFileSync(sandboxSetting, 'utf8').trim() === '1';
+
 async function main() {
   const { values } = parseArgs({ options: { server: { type: 'boolean' }, dir: { type: 'string' }, channel: { type: 'string', default: 'preview' }, 'no-launcher': { type: 'boolean' } } });
   if (!channels.includes(values.channel)) throw new Error('Choose --channel stable or --channel preview.');
@@ -47,5 +50,6 @@ async function main() {
   console.log(`dispatch ${version} (${values.channel} ${build}) is installed in ${installation.base}.`);
   if (place) return console.log(`Open it from ${place}.${runningEndpoint(macData()) ? ' Another dispatch is still running: quit it with Command-Q first.' : ''}`);
   console.log(kind === 'app' ? 'Open dispatch from your app launcher.' : `Start it with:\n  ${installation.path('current', 'node')} ${installation.path('current', 'bin/launch.mjs')} host --origin https://your-private-host`);
+  if (kind === 'app' && !mac && sandboxBlocked()) console.log('This system blocks the sandbox the app needs, so it may not open yet. Allow it once:\n  https://github.com/LOLCODED/dispatch/blob/v2/docs/DESKTOP.md#ubuntu');
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

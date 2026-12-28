@@ -20,7 +20,18 @@ It is not another agent. It runs the CLIs you picked, with the logins they alrea
 
 ## Quick start
 
-You need macOS or Linux, Node.js 24+, Git, Cargo (and Swift on macOS), and at least one agent CLI you are signed in to.
+On a Mac with Apple silicon, or on 64-bit Linux (Intel or AMD), paste this into a terminal:
+
+```sh
+curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh
+```
+
+Then open dispatch from your Applications folder or app launcher. A short setup asks which agents to use and where your work should run. You need Git and at least one agent CLI; the installer brings the rest, checks each download, and never asks for your password. This is the preview, and it updates itself. On Ubuntu 23.10 or later, the app [needs one more step](docs/DESKTOP.md#ubuntu).
+
+<details>
+<summary>Build it from source instead</summary>
+
+You need Node.js 24+, Git and Cargo, and Swift on macOS. The app runs from this folder, so keep it.
 
 ```sh
 git clone https://github.com/LOLCODED/dispatch.git
@@ -30,7 +41,7 @@ npm run desktop                   # build and open the app
 npm run desktop:launcher          # Linux: add it to your app launcher
 ```
 
-The app runs from this folder, so keep it. A short setup asks which agents to use and where your work should run. For a preview that updates itself, without this folder, see [Mac](docs/DESKTOP.md#install-on-a-mac) or [Linux](docs/DESKTOP.md#linux).
+</details>
 
 Prefer a browser tab, or a server that stays on? See [In the browser](#in-the-browser) and [Your own server](docs/HOSTING.md).
 

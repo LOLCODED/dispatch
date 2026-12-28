@@ -46,7 +46,22 @@ To run it from a checkout instead, install dependencies, then run `npm run deskt
 - Right-click for Cut, Copy, Paste and Select all, spelling suggestions, and copying a link or an image. In a terminal it offers Copy and Paste.
 - Data is in `~/.local/share/dispatch-desktop`, separate from an installed release. If the service does not start, read `service.log` there.
 - Dictation is macOS only. Without a system tray, start dispatch again to reopen a closed window.
-- Electron keeps its sandbox on. Distributions that block unprivileged user namespaces, such as recent Ubuntu, need an AppArmor profile that allows them for the Electron binary.
+- Electron keeps its sandbox on. Distributions that block unprivileged user namespaces need an AppArmor profile that allows them for the Electron binary, as below.
+
+### Ubuntu
+
+Ubuntu 23.10 and later block the sandbox the app uses, so it may not open. The installer says so when it finds this. Allow it for dispatch alone, once; updates keep working:
+
+```sh
+sudo tee /etc/apparmor.d/dispatch-desktop >/dev/null <<'EOF'
+abi <abi/4.0>,
+include <tunables/global>
+profile dispatch-desktop @{HOME}/.local/share/dispatch-app/runtime/electron-*/electron flags=(unconfined) {
+  userns,
+}
+EOF
+sudo apparmor_parser -r /etc/apparmor.d/dispatch-desktop
+```
 
 ## Profiles
 
