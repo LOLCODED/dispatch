@@ -17,7 +17,8 @@ import { shortcutLabel, usePreferences } from '@/lib/preferences';
 import { usePreference } from '@/lib/server-preferences';
 import { useMediaQuery, useTiles } from '@/lib/tiles';
 import { useAction } from '@/lib/use-action';
-import { frameOf, leaveEvent } from '@/lib/there.mjs';
+import { useTerminals } from '@/lib/terminals';
+import { frameOf, leaveEvent, terminalIn } from '@/lib/there.mjs';
 import { api, Link, navigate } from '@/lib/workspace';
 
 function Composer({ id, latest, remotes }) {
@@ -105,9 +106,15 @@ function Opened({ chat, sent }) {
 
 // Exactly the page that device shows for this chat, because it is the same one.
 function ThereChat({ origin, run, title, server, ids }) {
-  const [src] = useState(() => frameOf(origin, `/chat/${run}`));
+  const [src] = useState(() => frameOf(origin, `/chat/${run}`)), terminals = useRef([]);
+  terminals.current = useTerminals();
   useEffect(() => {
-    const leave = event => navigate(event.detail);
+    const leave = event => {
+      const terminal = terminalIn(event.detail);
+      if (terminal && !terminals.current.some(({ id }) => id === terminal)) return;
+      event.preventDefault();
+      navigate(event.detail);
+    };
     window.addEventListener(leaveEvent, leave);
     return () => window.removeEventListener(leaveEvent, leave);
   }, []);

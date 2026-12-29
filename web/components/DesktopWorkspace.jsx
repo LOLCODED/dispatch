@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { FolderPlus, Layers, Pencil } from 'lucide-react';
 import { Select } from '@/components/Select';
 import { usePreference, setPreference } from '@/lib/server-preferences';
+import { useTerminals } from '@/lib/terminals';
 import { useWorkspace } from '@/lib/workspace';
 
 export function useDesktopWorkspace() {
-  const { state } = useWorkspace();
+  const { state } = useWorkspace(), terminals = useTerminals();
   const groups = usePreference('desktop.workspaces');
   const id = usePreference('desktop.scope');
   const scope = groups.find(group => group.id === id);
@@ -18,7 +19,7 @@ export function useDesktopWorkspace() {
   };
   return { groups, scope, choose, projects, state: { ...state, runs, projects: projects.filter(p => !scope?.projectIds.length || scope.projectIds.includes(p.id)),
     tasks: (state.tasks ?? []).filter(includes),
-    sessions: (state.sessions ?? []).filter(includes) } };
+    sessions: terminals.filter(includes) } };
 }
 
 export function WorkspacePicker({ workspace }) {

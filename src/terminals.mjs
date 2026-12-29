@@ -68,7 +68,7 @@ export class Terminals {
       return { ...item.info, activity: terminalActivity(item) };
     });
   }
-  async start({ projectId, runId, profile, access, history, workspaceId, login = false, prompt, model }, { away = false } = {}) {
+  async start({ projectId, runId, profile, access, history, workspaceId, login = false, prompt, model }, { away = false, name } = {}) {
     if (login && (login !== true || access !== 'standard' || history || projectId || runId)) throw new InputError('Sign in from home with CLI defaults.');
     const command = await this.profiles.resolve(profile, { login, away, access, history: history === true });
     const sessionId = profile === 'claude' && !login && !history ? randomUUID() : undefined;
@@ -85,7 +85,7 @@ export class Terminals {
     const cwd = run ? run.workspace : projectId ? project?.repositoryPath : homedir();
     if (!cwd) throw new InputError('Choose an existing project.');
     return this.#launch(cwd, command, { profile, access, sessionId, workspaceId: scope?.id,
-      projectId: run?.projectId ?? project?.id, runId, name: login ? 'Sign in' : run?.title || project?.name || 'Home' }, login);
+      projectId: run?.projectId ?? project?.id, runId, name: login ? 'Sign in' : name || run?.title || project?.name || 'Home' }, login);
   }
   // Continues a session of Claude Code or Codex in the folder it belongs to. One that is already open here is not started twice.
   async resume(id, workspaceId) {

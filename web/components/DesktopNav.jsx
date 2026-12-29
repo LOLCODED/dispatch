@@ -12,6 +12,7 @@ import { StarterDialog } from './starters/StarterDialog';
 import { UpdateNotice } from './updates/UpdateNotice';
 import { ProjectDialog } from './chats/ProjectDialog';
 import { newChat, useChats } from '@/lib/chat-list';
+import { useTerminals } from '@/lib/terminals';
 import { useFlowCounts } from '@/lib/use-flows';
 import { boardView } from '@/lib/board.mjs';
 import { byText, filterSort, textMatches } from '@/lib/list-view.mjs';
@@ -45,7 +46,7 @@ function messageRows(matches, rows, listed) {
 }
 const sorts = [{ value: 'default', label: 'Suggested' }, { value: 'name', label: 'Name', compare: byText(row => row.label) }];
 
-function Palette({ state, plugins, close }) {
+function Palette({ state, terminals, plugins, close }) {
   const controls = useListControls(sorts);
   const [index, select] = useState(0);
   const rows = [
@@ -53,7 +54,7 @@ function Palette({ state, plugins, close }) {
       .map(([href, label]) => ({ href, label, kind: 'Go to', keywords: pageWords[href] ?? [] })),
     ...(state.starters ?? []).map(({ id, label, connector }) => ({ href: `/?new=${id}`, label, kind: connector })),
     ...plugins.map(view => ({ href: extensionPath(view), label: view.title, kind: 'Plugin' })),
-    ...(state.sessions ?? []).map(s => ({ href: '/sessions?open=' + s.id, label: s.name, kind: s.profile + ' · ' + s.activity })),
+    ...terminals.map(s => ({ href: '/sessions?open=' + s.id, label: s.name, kind: [s.profile, s.activity, s.device?.name].filter(Boolean).join(' · ') })),
     ...Object.values(boardView(state)).flat().map(({ title, key, latest, request, state }) => ({
       href: latest ? '/chat/' + latest.id : '/?task=' + key + '#tasks', label: title, kind: latest?.project?.name || state,
       keywords: [request, latest?.excerpt, latest?.delivery?.pr?.url, latest?.provider],
@@ -100,7 +101,7 @@ function WorkflowBadge({ needs, now, alerts }) {
 }
 
 export function DesktopNav({ path }) {
-  const { state, connected } = useWorkspace();
+  const { state, connected } = useWorkspace(), terminals = useTerminals();
   const [collapsed, collapse] = useState(() => preference('desk.collapsed') === 'yes');
   const [search, show] = useState(false);
   const plugins = state.extensions?.filter(view => view.kind === 'workspace') ?? [];
@@ -120,7 +121,7 @@ export function DesktopNav({ path }) {
     return result && updated(result) > seen && w.notify !== 'never' &&
       (w.notify === 'always' || result.attention || needsAttention(runs.get(result.run)));
   }).length;
-  const sessions = state.sessions?.filter(s => s.status === 'running').length ?? 0, flows = useFlowCounts();
+  const sessions = terminals.filter(s => s.status === 'running').length, flows = useFlowCounts();
   useEffect(() => {
     const key = event => {
       if (appShortcut(event, 't') && location.pathname !== '/sessions' &&
@@ -154,7 +155,7 @@ export function DesktopNav({ path }) {
         onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); newChat(); }}><Plus size={18}/><span>New chat</span></Link>
       <Dialog.Root open={search} onOpenChange={show}>
         <Dialog.Trigger aria-label="Search" title={`Search (${searchShortcutLabel()})`}><Search size={18}/><span>Search</span><kbd>{searchShortcutLabel()}</kbd></Dialog.Trigger>
-        {search && <Palette state={state} plugins={plugins} close={() => show(false)}/>}
+        {search && <Palette state={state} terminals={terminals} plugins={plugins} close={() => show(false)}/>}
       </Dialog.Root>
       {pages.map(item)}
       <Link className="chats-link" href="/chats" title="Chats" aria-label="Chats" aria-current={path === '/chats' ? 'page' : undefined}><MessageSquare size={18}/><span>Chats</span></Link>

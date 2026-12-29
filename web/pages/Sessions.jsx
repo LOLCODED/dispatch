@@ -17,6 +17,7 @@ import { GoneTerminals } from '@/components/GoneTerminals';
 import { withoutTerminals } from '@/lib/terminal-gone.mjs';
 import { describe, outdated, useGone, useRecoverable, useResume, useStartedTerminals } from '@/lib/terminal-restore';
 import { TerminalTiles } from '@/components/TerminalTiles';
+import { terminalPath, useTerminals } from '@/lib/terminals';
 import { StartScreen } from '@/components/ui/start-screen';
 import { closePopout, dropTab, tabsAddress, useEndedTerminals, useTabWindows } from '@/lib/popouts';
 import { TabsElsewhere, TabWindowButton, SessionPanes, SessionTab, middleClickCloses, SessionPane, panelNames, panelIcons, evidence, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
@@ -164,7 +165,7 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
     history.replaceState(null, '', tabsAddress([...new Set([current, ...held])], key));
   }, [current, held.join()]);
   const matches = filterSort(items, { query: controls.query, compare: controls.compare,
-    matches: (s, q) => textMatches([s.name, s.profile, s.activity, s.project,
+    matches: (s, q) => textMatches([s.name, s.profile, s.activity, s.project, s.device?.name,
       groups.find(g => g.name && leaves(g.tree).includes(s.id))?.name], q) });
   const page = usePage(matches, 10, controls.query + controls.sort);
   function save(patch) {
@@ -173,7 +174,7 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
       const ids = new Set(next.groups.flatMap(g => leaves(g.tree)));
       next.views = Object.fromEntries(Object.entries(next.views ?? {}).filter(([id, panel]) => ids.has(id) && Object.hasOwn(panelNames, panel)));
       if (next.names) next.names = Object.fromEntries(Object.entries(next.names).filter(([id]) => ids.has(id)));
-      next.terminals = (patch.terminals ?? [...state.sessions, ...missing]).filter(t => ids.has(t.id))
+      next.terminals = (patch.terminals ?? [...state.sessions, ...missing]).filter(t => ids.has(t.id) && !t.at)
         .map(describe);
       setPreference('desktop.sessions', { ...saved, [key]: { ...next, current: keepCurrent(next.groups, tabs ? saved[key]?.current : next.current) } }).then(ok => {
         if (!ok) fail('Could not save the layout to the desktop service.');
@@ -261,7 +262,7 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
     fail('');
     const { disconnected } = byId.get(id);
     if (disconnected) return save({ terminals: [...state.sessions, ...missing].map(t => t.id === id ? { ...t, name } : t) });
-    try { await api('/api/terminals/' + id, { name }); refresh(); }
+    try { await api(terminalPath(byId.get(id)), { name }); refresh(); }
     catch (error) { fail(error.message); }
   }
   async function close(ids) {
@@ -271,7 +272,7 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
     await preferencesSaved();
     for (const id of ids) {
       try {
-        if (nativeIds.has(id)) await api('/api/terminals/' + id, { close: true });
+        if (nativeIds.has(id)) await api(terminalPath(byId.get(id)), { close: true });
         removed.add(id);
       } catch (error) { fail(error.message); break; }
     }
@@ -396,7 +397,7 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
             title={current ? 'Drag to a pane or edge' : undefined}>
             {current && <GripVertical size={15}/>}<span>{s.profile} · {s.name}</span>
           </button>
-          <small>{s.project} {s.activity}</small>
+          <small>{s.device?.name ?? s.project} {s.activity}</small>
           {current && !panes.includes(s.id) && <button aria-label={'Open beside · ' + s.name} title="Open beside"
             onClick={() => open(s.id, { target: current, edge: narrow ? 'bottom' : 'right' })}><Columns2 size={16}/></button>}
         </div>)}
@@ -443,7 +444,7 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
 }
 
 export function Sessions({ embedded = false }) {
-  const workspace = useDesktopWorkspace(), { state } = useWorkspace();
+  const workspace = useDesktopWorkspace(), { state } = useWorkspace(), terminals = useTerminals();
   const [query, change] = useState(location.search);
   useEffect(() => {
     const read = () => change(location.search);
@@ -455,8 +456,8 @@ export function Sessions({ embedded = false }) {
   const open = params.get('open'), target = detached || open, panel = params.get('panel');
   // Resolve old task deep links before mounting the terminal manager, which
   // would otherwise save its layout or change the selected workspace.
-  const native = target && (state.sessions?.find(s => s.id === target) ??
-    state.sessions?.find(s => s.runId === target && s.status === 'running'));
+  const native = target && (terminals.find(s => s.id === target) ??
+    terminals.find(s => s.runId === target && s.status === 'running'));
   const runId = target && (native?.runId ?? state.runs.find(r => r.id === target)?.id);
   const redirect = runId && (!native || panel === 'chat' || detached && Object.hasOwn(evidence, panel))
     ? '/chat/' + runId + (detached ? '?panel=' + (Object.hasOwn(evidence, panel) ? panel : 'chat') : '') : null;
@@ -464,6 +465,6 @@ export function Sessions({ embedded = false }) {
   const outside = !redirect && open && workspace.scope && native && !workspace.state.sessions.some(item => item.id === native.id);
   useEffect(() => { if (outside) workspace.choose(''); }, [outside]);
   if (redirect) return null;
-  const source = detached || tabs || outside ? { ...workspace, scope: tabs && place !== 'all' ? { id: place } : null, state: { ...state, projects: workspace.projects, sessions: state.sessions ?? [] } } : workspace;
+  const source = detached || tabs || outside ? { ...workspace, scope: tabs && place !== 'all' ? { id: place } : null, state: { ...state, projects: workspace.projects, sessions: terminals } } : workspace;
   return <SessionDesk key={query + (source.scope?.id || 'all')} workspace={source} embedded={embedded} detached={detached} tabs={tabs}/>;
 }

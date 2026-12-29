@@ -5,7 +5,7 @@ import { latestRun, rootOf } from './conversations.mjs';
 import { InputError } from './engine.mjs';
 import { redact } from './redact.mjs';
 
-const limits = { title: 100, prompt: 12_000, reason: 240, kept: 100, answer: 600 }, cloneCheckMs = 1500, cloneWaitMs = 180_000;
+const limits = { title: 100, prompt: 12_000, reason: 240, kept: 100, answer: 600 }, cloneCheckMs = 1500, cloneWaitMs = 180_000, terminalNameLength = 80;
 const places = ['device', 'chat', 'cli', 'elsewhere'], cliProviders = ['claude', 'codex'];
 const words = (value, length) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, length) : '';
 
@@ -108,9 +108,9 @@ export class Handoffs {
     const run = await this.live.create({ input, projectId: projectId ?? 'auto', execution: execution ?? 'auto' }, { director: true, conversational: true, ownerAccess: true });
     return { run: run.id, device: this.device.name };
   }
-  async #toCli({ projectId }, { execution, input }) {
+  async #toCli({ projectId, title }, { execution, input }) {
     if (!cliProviders.includes(execution?.provider)) throw new InputError('A CLI tab can start with Claude Code or Codex. Choose one of them.');
-    const tab = await this.terminals.start({ profile: execution.provider, access: 'standard', projectId: projectId ?? undefined, prompt: input, model: execution.model ?? undefined });
+    const tab = await this.terminals.start({ profile: execution.provider, access: 'standard', projectId: projectId ?? undefined, prompt: input, model: execution.model ?? undefined }, { name: title.slice(0, terminalNameLength).trim() });
     return { tab: tab.id, device: this.device.name };
   }
   // The device only says that it lacks the repository once the chat has arrived there.

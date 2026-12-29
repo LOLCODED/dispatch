@@ -5,6 +5,7 @@ import { installedTools } from './tools.mjs';
 import { providerCatalog } from '../providers.mjs';
 
 const checkEveryMs = 300_000, settlingMs = 20_000;
+const terminalFields = ({ id, name, profile, access, status, activity, createdAt }) => ({ id, name, profile, access, status, activity, createdAt });
 const modelFields = ({ provider, model, displayName, isDefault, defaultReasoningEffort, supportedReasoningEfforts }) => ({ provider, model, displayName, isDefault, defaultReasoningEffort, supportedReasoningEfforts });
 
 // What someone choosing where to run a chat sees of a device: enough to choose it, and nothing that signs in anywhere.
@@ -15,6 +16,7 @@ export class DeviceDetails {
   checkedAt = 0;
   constructor(live, remotes) { this.live = live; this.remotes = remotes; this.lost = new LostSetup(live.engine.store); }
   jobs() { return this.live.jobs.recent(); }
+  openTerminals() { return (this.terminals?.list() ?? []).filter(({ status, command, chatShell }) => status === 'running' && !command && !chatShell).map(terminalFields); }
   needs() { return { broken: this.live.needs?.broken() ?? [], missing: this.live.needs?.missing() ?? [], asking: this.live.needs?.asking() ?? [] }; }
 
   async refreshProviders({ now = false } = {}) {

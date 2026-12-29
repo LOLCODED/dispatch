@@ -13,7 +13,7 @@ async function setup(t, { rows = {} } = {}) {
   const fixture = await liveFixture(t), { live, engine, project } = fixture, submitted = [], acts = [], tabs = [], records = [];
   const servers = { overview: () => [shed], nameOf: () => 'Shed', submit: async input => { submitted.push(input); }, row: id => rows.next?.(id), chats: () => submitted.map(({ id }) => ({ id, online: true, state: 'sent', progress: rows.view ?? null })), act: async (id, input) => { acts.push([id, input.kind]); } };
   const sync = { details: { read: async () => ({ platform: 'linux', tools: ['Docker'], providers: [], models: [], repositories: [] }) }, threads: () => ({ records }) };
-  live.handoffs = new Handoffs({ live, servers, sync, device: { name: 'PC' }, wait: async () => {}, terminals: { start: async input => { tabs.push(input); return { id: 'tab-1' }; }, list: () => [{ id: 'tab-1', status: 'running' }] } });
+  live.handoffs = new Handoffs({ live, servers, sync, device: { name: 'PC' }, wait: async () => {}, terminals: { start: async (input, { name }) => { tabs.push({ ...input, name }); return { id: 'tab-1' }; }, list: () => [{ id: 'tab-1', status: 'running' }] } });
   const run = await settle(engine, await live.create({ projectId: project.id, input: 'Fix the app', kind: 'change' }));
   const offer = more => live.handoffs.call(run, { action: 'offer', title: 'Build the iOS app', prompt: 'Build it and report.', where: 'device', device: 'shed', reason: 'It has Xcode.', ...more });
   return { ...fixture, run, handoffs: live.handoffs, offer, submitted, acts, tabs, records, last: () => live.handoffs.list().at(-1) };
@@ -63,7 +63,7 @@ test('it can also go to a new chat or a CLI tab here', async t => {
   await offer({ where: 'cli', device: undefined }); const { id } = last();
   await assert.rejects(handoffs.act(id, { action: 'send', where: 'cli', prompt: 'x', execution: { provider: 'cursor' } }), /Claude Code or Codex/);
   await handoffs.act(id, { action: 'send', where: 'cli', prompt: 'Do it there.', execution: { provider: 'codex', model: 'gpt' } });
-  assert.deepEqual([tabs[0].profile, tabs[0].prompt, tabs[0].model, last().progress.status], ['codex', 'Do it there.', 'gpt', 'open']);
+  assert.deepEqual([tabs[0].profile, tabs[0].prompt, tabs[0].model, tabs[0].name, last().progress.status], ['codex', 'Do it there.', 'gpt', 'Build the iOS app', 'open']);
 });
 
 test('what is missing there comes with a way past it', () => {

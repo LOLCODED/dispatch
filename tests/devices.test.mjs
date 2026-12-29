@@ -176,6 +176,15 @@ test('the page of a chat on a server is passed on only to a device that may mana
   assert.equal((await fetch(`http://127.0.0.1:${laptop.http.address().port}/there/${host}/api/workspace`)).status, 401);
 });
 
+test('the terminals open on a server are listed only for a device that may manage it', slow, async t => {
+  const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), guest = await computer(t, server, 'Guest');
+  await laptop.join([home, 'run', 'manage']); await guest.join([home, 'run']);
+  const { id } = await server.tell({ terminal: 'echo hello', name: 'Fix the build' }), listed = async device => (await device.devices()).servers[0]?.terminals;
+  const [terminal] = await laptop.until(async () => (await listed(laptop))?.length && listed(laptop), 'the terminal is listed');
+  assert.deepEqual([terminal.id, terminal.name, terminal.profile, terminal.status], [id, 'Fix the build', 'shell', 'running']);
+  await guest.until(async () => (await guest.devices()).servers[0]?.online, 'the guest is connected'); assert.equal(await listed(guest), undefined);
+});
+
 test('an agent here finds and reads a chat that is working on another device', slow, async t => {
   const server = await serverProcess(t), laptop = await computer(t, server, 'Laptop'), guest = await computer(t, server, 'Guest');
   await laptop.join([home, 'run', 'manage']); await guest.join([home, 'run']);

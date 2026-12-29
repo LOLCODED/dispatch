@@ -132,15 +132,27 @@ async function addStarter(live, dir, behave) {
   live.starters.setFolder('kit', work);
 }
 
+// Stands in for the terminal helper: it shows its last argument and everything typed into it.
+const terminalHelper = `#!/usr/bin/env node
+let text = process.argv.at(-1);
+const frame = () => console.log(JSON.stringify({ spans: [[0, 0, text, null, null]], cursor: [0, text.length], rows: 28, cols: 100, scroll: 0 }));
+frame();
+require('node:readline').createInterface({ input: process.stdin }).on('line', line => { text += JSON.parse(line).input ?? ''; frame(); });
+`;
+
 async function serve(dir, repo) {
   mkdirSync(join(dir, 'data'), { recursive: true });
+  writeFileSync(join(dir, 'dispatch-terminal'), terminalHelper, { mode: 0o700 });
   const engine = new Engine({ dataDir: join(dir, 'data'), desktop: true }), live = new LiveService(engine, { adapter: workerDouble(answering('server', dir)), connectors: [codeHost, boardDouble()] });
   if (repo && !live.projects.length) await live.saveProject({ repositoryPath: repo, baseBranch: 'main', confirmed: true, validation: [unitCheck], name: 'player' });
-  const { port, server } = await listen(engine, { origin }), behave = { kit: {}, host: {} };
+  const { port, server } = await listen(engine, { origin, resources: dir }), behave = { kit: {}, host: {} };
   process.on('message', async message => {
     if (message.list) return process.send({ runs: engine.runs.map(({ id, status, access, afk, input, sessionId }) => ({ id, status, access, afk, input, sessionId })) });
     if (message.ask) { const run = await live.create({ input: message.ask, kind: 'answer', projectId: message.project ? live.projects[0].id : 'auto' }, { director: true, conversational: true }); return process.send({ id: run.id }); }
     if (message.show) { const run = engine.get(message.show); const { id } = await live.shown.keep(run, { html: message.html, caption: 'Pick one' }); return process.send({ id }); }
+    if (message.terminal) return process.send({ id: server.devices.terminals.connection({ command: message.terminal, name: message.name }).id });
+    if (message.handedOver) { const at = new Date().toISOString(); live.handoffs.items.push({ id: message.tab, chat: message.handedOver, runId: message.handedOver, at, sentAt: at, title: message.title, prompt: 'Fix it', where: 'cli', execution: { provider: 'claude' }, state: 'sent', sent: { tab: message.tab } }); engine.store.save(); return process.send({ handed: true }); }
+    if (message.terminals) return process.send({ names: server.devices.terminals.list().map(({ name }) => name) });
     if (message.starter) { if (!live.registry.get('kit')) await addStarter(live, dir, behave); for (const part of ['kit', 'host']) Object.assign(behave[part], message.starter[part]); return process.send({ projects: live.projects.map(({ id, name, repositoryPath }) => ({ id, name, path: repositoryPath })) }); }
     if (message.rest) { await rest(live, live.projects.find(({ name }) => name === message.rest)); return process.send({ rested: true }); }
     if (message.panels) { live.setConnector(live.projects[0].id, { sample: { enabled: true } }); return process.send({ on: true }); }

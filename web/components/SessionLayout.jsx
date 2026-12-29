@@ -6,6 +6,7 @@ import { useMediaQuery } from '@/lib/tiles';
 import { glide, hold, makeRoom, useGlide } from '@/lib/drag';
 import { closePopout } from '@/lib/popouts';
 import { profileIcon, profileName } from '@/lib/terminal-profiles';
+import { DeviceIcon } from '@/components/devices/DeviceIcon';
 import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
@@ -55,6 +56,7 @@ function RenameField({ label, name, rename, done }) {
     }}/>;
 }
 
+const placeOf = sessions => [...new Set(sessions.flatMap(({ device }) => device ? [`On ${device.name}`] : []))].join(', ');
 const Mark = ({ profile }) => { const Icon = profileIcon(profile); return <Icon size={14} aria-hidden="true"/>; };
 
 // The middle button closes a tab the way its close button does, so a running session still asks first.
@@ -68,7 +70,8 @@ export function SessionTab({ sessions, name, active, drag, select, rename, close
   const tab = useRef(null);
   const activity = ['Waiting', 'Input likely', 'Running'].find(a => sessions.some(s => s.activity === a)) ?? sessions[0].activity;
   const inside = sessions.map(session => profileName(session.profile)).join(', ');
-  const hint = [name, inside, activity,
+  const away = sessions.find(({ device }) => device)?.device, place = placeOf(sessions);
+  const hint = [name, inside, place, activity,
     'Double-click or press F2 to rename', drag && 'Drag to split or move'].filter(Boolean).join(' · ');
   return <div className="session-tab" {...middleClickCloses} data-session-tab={sessions[0].id} data-active={active}>
     <button ref={tab} {...drag} aria-pressed={active} title={hint} aria-keyshortcuts="F2"
@@ -76,7 +79,7 @@ export function SessionTab({ sessions, name, active, drag, select, rename, close
       onDoubleClick={() => edit(true)}
       onKeyDown={event => { if (event.key === 'F2') { event.preventDefault(); edit(true); } }}>
       <i data-activity={activity}/><span className="session-label">{name}</span>
-      <span className="tab-marks">{sessions.slice(0, 5).map(session => <Mark key={session.id} profile={session.profile}/>)}</span><span className="sr-only">{inside}</span>
+      <span className="tab-marks">{sessions.slice(0, 5).map(session => <Mark key={session.id} profile={session.profile}/>)}{away && <DeviceIcon device={away}/>}</span><span className="sr-only">{[inside, place].filter(Boolean).join(', ')}</span>
     </button>
     {editing && <RenameField label="Tab name" name={name} rename={rename} done={() => { edit(false); tab.current?.focus(); }}/>}
     <CloseSessions tab sessions={sessions} name={name} close={close}/>
@@ -294,8 +297,8 @@ export function SessionPane({ session, shell, children, retry, focused, focus, v
     onPointerEnter={hover ? enter : undefined} onPointerDown={focus} onFocus={focus}>
     <header className="desk-tools session-toolbar">
       <span className="pane-grip tile-title" {...(expand && drag)}
-        title={[title, shell, session.activity, expand && 'Drag to move or double-click to expand'].filter(Boolean).join(' · ')}
-        onDoubleClick={expand}>{expand && <GripVertical size={14}/>}<i data-activity={session.activity}/><Mark profile={session.profile}/><span>{shell ? session.name : `${profileName(session.profile)} · ${session.name}`}</span></span>
+        title={[title, shell, placeOf([session]), session.activity, expand && 'Drag to move or double-click to expand'].filter(Boolean).join(' · ')}
+        onDoubleClick={expand}>{expand && <GripVertical size={14}/>}<i data-activity={session.activity}/><Mark profile={session.profile}/><span>{shell ? session.name : [profileName(session.profile), session.name, session.device?.name].filter(Boolean).join(' · ')}</span></span>
       {renaming && <RenameField label="Terminal name" name={session.name} rename={rename} done={renamed}/>}
       {!shell && !session.disconnected && run && Object.entries(panelNames).map(([key, label]) => {
         const Icon = panelIcons[key];

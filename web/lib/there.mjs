@@ -7,11 +7,16 @@ export const pathNow = () => location.pathname.replace(place, '');
 export const frameOf = (origin, path) => `/there/${new URL(origin).host}${path}`;
 
 export const leaveEvent = 'dispatch-leave-frame';
+const terminalLink = /^\/sessions\?open=([a-f0-9-]+)$/;
+export const terminalIn = path => path.match(terminalLink)?.[1];
 const embedded = () => framed && window.parent !== window;
+// True when the app around the frame says that it took the link.
+const askParent = path => !window.parent.dispatchEvent(new CustomEvent(leaveEvent, { detail: path, cancelable: true }));
 // The rest of the app stays with this computer, so a link to it opens around the frame.
 export function leavesFrame(path) {
-  if (!framed || staysInFrame.test(path)) return false;
-  if (embedded()) window.parent.dispatchEvent(new CustomEvent(leaveEvent, { detail: path })); else location.assign(path);
+  if (!framed) return false;
+  if (staysInFrame.test(path)) return embedded() && terminalLink.test(path) && askParent(path);
+  if (embedded()) askParent(path); else location.assign(path);
   return true;
 }
 

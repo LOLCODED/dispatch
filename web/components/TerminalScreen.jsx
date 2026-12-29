@@ -5,6 +5,7 @@ import { isMac } from '@/lib/shell.mjs';
 import { fromBase64, selectedText } from '@/lib/terminal-copy.mjs';
 import { scrollTo, terminalInput } from '@/lib/terminal-keys.mjs';
 import { cellAt, lineHeight, useTerminalMouse } from '@/lib/use-terminal-mouse';
+import { terminalPath } from '@/lib/terminals';
 import { api } from '@/lib/workspace';
 
 const plainShells = new Set(['shell', 'command']);
@@ -68,7 +69,7 @@ export function Screen({ session, onFrame, onExit, easyPaste = false }) {
   const el = useRef(),
     queue = useRef(Promise.resolve());
   const stream = useContext(Stream);
-  const path = (session.at ?? '') + '/api/terminals/' + session.id;
+  const path = terminalPath(session);
   const copied = useCopied(el, setProblem);
   useEffect(() => { if (frame) onFrame?.(frame); }, [frame]);
   function send(data) {

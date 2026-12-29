@@ -215,6 +215,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
   engine.hosted = Boolean(thisDevice?.staysOn);
   const terminals = desktop && new Terminals(engine, desktop.resources);
   const sync = desktop && new SyncService({ engine, live, thisDevice, summaries: () => engine.runs.filter(run => run.mode === 'live').map(run => runSummary(run, live)), ...desktop.sync });
+  if (desktop) sync.details.terminals = terminals;
   const devices = desktop && connectDevices({ engine, live, sync, thisDevice, terminals, headless, resources: desktop.resources, options: { ...desktop.sync, updates: desktop.updates, quit: () => desktop.quit?.() } });
   if (desktop) live.chatReader = new ChatReader({ live, terminals, sync, servers: devices.servers, device: thisDevice });
   if (desktop) live.steering = new Steering({ live, reader: live.chatReader, servers: devices.servers });

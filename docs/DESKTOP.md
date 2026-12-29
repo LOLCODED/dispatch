@@ -212,6 +212,8 @@ Use **Folder** to search repositories and stopped tasks’ available Git worktre
 
 **Pick up where you left off**, under those choices, lists your earlier Claude Code and Codex sessions on this device, also the ones you started outside dispatch. Click one to continue it in a new tab, in the folder it belongs to. The clock button at the far right of the tabs opens all of them with a preview, so you can read a session before you continue it. A session whose folder is gone can still be read there.
 
+Terminals open on a connected device that you may manage are tabs here too, with that device’s icon. Type in them, split them and close them like any other; they keep running there when this window closes. A new tab always starts on this device. If a chat on another device hands work to a CLI tab, **Open** on its card goes to that tab.
+
 These sessions are not chats: they stay in the CLIs, and Home and Search do not show them. dispatch reads the files the CLIs keep in your home folder, only when you open these pages, and saves no copy. It leaves out its own runs and scripted ones. Claude Code and Codex do not document these files, so a new version of either can empty the list. **CLI history** keeps working in that case. In a workspace, the list shows only the sessions of its projects.
 
 A tab holds one or more terminals and has a name of its own, so ending its first terminal leaves the tab and the rest. Click **+** in a panel header to add a CLI beside it in the same tab, or to continue an earlier session there. Drag **+** to any panel edge to pick the position before choosing a CLI. Cancelling leaves the layout intact. Repeat to split a panel again. Narrow windows stack panels automatically.

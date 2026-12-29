@@ -182,3 +182,33 @@ for (const [size, viewport] of [['wide', { width: 1280, height: 800 }], ['phone'
       await expect(row.and(page.locator('[data-group=saved]'))).toHaveCount(0);
     } finally { await end(); }
   });
+
+for (const [size, viewport, colorScheme] of [['wide', { width: 1280, height: 800 }, 'dark'], ['phone', { width: 390, height: 844 }, 'light']])
+  test(`A terminal open on a server is a tab on the CLI page here (${size})`, { tag: '@ui' }, async ({ context }, testInfo) => {
+    const { server, laptop, here, end } = await twoDevices();
+    try {
+      const page = await context.newPage(), tab = page.locator('.session-tab'), names = async () => (await server.tell({ terminals: true })).names;
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme }); await page.goto(`${here}/sessions`);
+      await expect(page.getByText('Open a terminal')).toBeVisible();
+      const { id } = await server.tell({ terminal: 'Working on it. ', name: 'Fix publishing for the new window' });
+      await expect(tab).toHaveCount(1); await expect(tab).toContainText('Fix publishing for the new window'); await expect(tab).toContainText('On Shed');
+      const screen = page.getByRole('application'); await expect(screen).toContainText('Working on it.');
+      await screen.click(); await page.keyboard.type('go on'); await expect(screen).toContainText('Working on it. go on');
+      await expect(page.locator('.reveal')).toHaveCount(0);
+      await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`terminal-there-${size}.png`) });
+      await page.reload(); await expect(tab).toHaveCount(1); await expect(page.getByText('did not come back')).toHaveCount(0);
+
+      const chat = await server.tell({ ask: 'say something', project: true });
+      await server.tell({ handedOver: chat.id, title: 'Fix publishing', tab: id });
+      await laptop.until(async () => (await laptop.shared()).threads.some(item => item.id === chat.id), 'its turn arrives');
+      await page.goto(`${here}/shared/${chat.id}`);
+      const card = page.frameLocator('.there-chat iframe').getByRole('region', { name: 'Handed over: Fix publishing' });
+      await card.getByRole('link', { name: 'Open' }).click();
+      await expect(page).toHaveURL(`${here}/sessions`); await expect(page.locator('.there-chat')).toHaveCount(0);
+      await expect(tab).toHaveCount(1); await expect(screen).toContainText('Working on it. go on');
+
+      await tab.locator('.session-dismiss').click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'End session' }).click();
+      await expect(tab).toHaveCount(0); await expect.poll(names).toEqual([]);
+    } finally { await end(); }
+  });

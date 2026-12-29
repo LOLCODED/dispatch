@@ -112,7 +112,7 @@ export class Door {
     const has = item => device.access.includes(item), main = this.main(), home = this.homeOf(device, profile);
     return {
       version: syncVersion, me: { id: device.id, name: device.name, access: device.access.filter(item => permissions.includes(item)) },
-      server: { pages: true, once: true, device: this.device.id, name: this.device.name, staysOn: this.device.staysOn, account: this.device.account, runs: this.device.runs, ...(has('run') && main && await this.service(main).perform(device, 'describe', {})), ...(has('manage') && { needs: await this.needs(device, home) }), ...(has('manage') && home && { jobs: await this.service(home).perform({ ...device, access: ['manage'] }, 'jobs', {}) }) },
+      server: { pages: true, once: true, device: this.device.id, name: this.device.name, staysOn: this.device.staysOn, account: this.device.account, runs: this.device.runs, ...(has('run') && main && await this.service(main).perform(device, 'describe', {})), ...(has('manage') && { needs: await this.needs(device, home) }), ...(has('manage') && home && { jobs: await this.service(home).perform({ ...device, access: ['manage'] }, 'jobs', {}), terminals: await this.service(home).perform({ ...device, access: ['manage'] }, 'terminals', {}) }) },
       profiles: this.kept().filter(({ id }) => has(id)).map(({ id, name, detail }) => ({ id, name, detail })), calls: this.calls.forDevice(device.id),
       ...(has('manage') && { update: this.updates?.status() ?? null, asks: this.access.requests.list(), ...(made?.length && home && { made: await this.service(home).perform({ ...device, access: ['manage'] }, 'made', { ids: made }) }) }),
     };
