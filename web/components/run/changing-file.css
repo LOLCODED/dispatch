@@ -1,7 +1,7 @@
 .opened-file:has(.changing-status) { container:opened / inline-size; }
 .changing-status { display:inline-flex; flex:none; align-items:center; gap:7px; margin-right:auto; color:var(--muted-foreground); font-size:var(--text-small); }
 .changing-status i { width:8px; height:8px; border-radius:50%; background:var(--success); }
-.changing-status i[data-working] { background:var(--active); animation:changing-pulse 1.4s ease-in-out infinite; }
+.changing-status i[data-working] { background:var(--active); animation:changing-pulse 1.4s steps(42) infinite; }
 .opened-bar:has(.changing-status)>strong { flex:0 1 auto; }
 .changing-desk { display:grid; flex:1; grid-template-columns:minmax(0,1fr) minmax(200px,260px); gap:24px; min-height:0; padding:20px 24px 0; }
 .changing-sheets { display:flex; flex-direction:column; gap:10px; min-height:0; }

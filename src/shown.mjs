@@ -28,12 +28,13 @@ export const showItemSchema = { type: 'object', properties: {
   markdown: { type: 'string', description: 'A document given directly. The caption names it.' },
   lines: { type: 'string', pattern: '^\\d+(-\\d+)?$', description: 'For source, e.g. 10-40.' },
   caption: { type: 'string', maxLength: limits.caption },
-  live: { type: 'boolean', description: 'With path: a spreadsheet (.xlsx, .csv), Word document (.docx) or text file you are about to change. Show it before your first change; the operator then watches your changes arrive, talks about a cell or line, and can undo.' },
 }, additionalProperties: false };
 
+const followedItemSchema = { ...showItemSchema, properties: { ...showItemSchema.properties, live: { type: 'boolean', description: 'With path: a .xlsx, .csv, .docx or text file you are about to change. They watch it change and can undo.' } } };
+
 export const showTool = {
-  name: 'dispatch_show', kind: 'show', description: 'Show the operator something in the chat instead of describing it or naming a file: a picture, GIF, video, sound, lines of code, a document (.md), or a page you made in HTML (comparison, diagram, prototype, playable demo). They cannot open file paths. Call with guide: true before your first page, and with preview: true to see a page yourself before they do. Before you change a spreadsheet, document or text file they care about, show it with live: true. With save and the title of a page already in this chat, you get it as one HTML file to publish or send.',
-  inputSchema: { type: 'object', properties: { items: { type: 'array', minItems: 1, maxItems: limits.items, items: showItemSchema }, guide: { type: 'boolean' }, preview: { type: 'boolean' }, save: { type: 'string', maxLength: limits.caption } }, additionalProperties: false },
+  name: 'dispatch_show', kind: 'show', description: 'Show the operator something in the chat instead of describing it or naming a file: a picture, GIF, video, sound, lines of code, a document (.md), or a page you made in HTML (comparison, diagram, prototype, playable demo). They cannot open file paths. Call with guide: true before your first page, and with preview: true to see a page yourself before they do. Show a spreadsheet or document with live: true before you change it. With save and the title of a page already in this chat, you get it as one HTML file to publish or send.',
+  inputSchema: { type: 'object', properties: { items: { type: 'array', minItems: 1, maxItems: limits.items, items: followedItemSchema }, guide: { type: 'boolean' }, preview: { type: 'boolean' }, save: { type: 'string', maxLength: limits.caption } }, additionalProperties: false },
 };
 
 const localReference = /(\b(?:src|href|poster)\s*=\s*)(["'])([^"'#?:]+)(?:[?#][^"']*)?\2|(\burl\(\s*)(["']?)([^"')#?:]+)(?:[?#][^"')]*)?\5\s*\)/gi;
