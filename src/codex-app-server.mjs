@@ -1,3 +1,4 @@
+import { panelUri } from './tool-panels.mjs';
 import { codexPolicy, codexRequest, codexSandboxPolicy, reviewRefusal } from './codex-approvals.mjs';
 import { codexServer } from './agent-environment.mjs';
 import { spawn } from 'node:child_process';
@@ -69,7 +70,7 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
   return new Promise(resolve => {
     if (signal?.aborted) return resolve({ outcome: 'cancelled', sessionId });
     let buffer = '', nextId = 0, threadId = sessionId, turnId, summary = '', usage = null, usageBaseline, terminalResult = null, closing = false, failure = '', timer, killer, progressAt = 0, activeRequests = 0;
-    const pending = new Map(), items = new Map(), decoder = new StringDecoder('utf8');
+    const pending = new Map(), items = new Map(), panels = new Map(), decoder = new StringDecoder('utf8');
     const reportAgent = subagents && onTool ? agentReporter(onTool) : null;
     const policy = codexPolicy({ approvals, fullAccess, inspecting: protectedRoots.includes(workspace), asksForTools: Boolean(onToolApproval), toolApprovalPolicy }), { sandbox, approvalPolicy, approvalsReviewer } = policy;
     const args = ['app-server', '--listen', 'stdio://', '-c', 'approval_policy="never"', '-c', `sandbox_mode="${sandbox}"`, '-c', 'sandbox_workspace_write.network_access=false', '-c', `features.multi_agent=${subagents}`, ...extraArgs];
@@ -100,6 +101,11 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
       onProgress?.('');
       resolve({ outcome: failure || !terminalResult ? 'failed' : terminalResult.outcome, sessionId: threadId, summary: failure || (!terminalResult ? `Codex ended without a completed turn (exit ${code ?? 'unknown'}).` : summary), usage, ...(!failure && terminalResult?.failureKind && { failureKind: terminalResult.failureKind }) });
     });
+    const openPanel = item => {
+      const uri = onTool && panelUri({ ui: { resourceUri: item.mcpAppUi?.resourceUri ?? item.mcpAppResourceUri } });
+      if (uri && !panels.has(item.id)) panels.set(item.id, rpc('mcpServer/resource/read', { threadId, server: item.server, uri, originCallId: item.id }).then(read => read?.contents?.[0] ?? null, () => null));
+      return uri ? panels.get(item.id) : null;
+    };
     const belongs = params => !params?.threadId || params.threadId === threadId;
     const notification = event => {
       const p = event.params ?? {};
@@ -133,6 +139,7 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
         if (items.size > 200) items.delete(items.keys().next().value);
         if (item.type === 'mcpToolCall' && browserTool(`${item.server}/${item.tool}`)) onBrowser?.({ phase: 'started', label: `${item.server}/${item.tool}`, pointer: browserPointer(item.tool, item.arguments) });
         if (item.type === 'mcpToolCall') onTool?.({ id: item.id, name: String(item.tool ?? 'tool'), server: item.server, phase: 'started', input: item.arguments ?? {} });
+        if (item.type === 'mcpToolCall') openPanel(item);
         if (item.type === 'commandExecution') { onTool?.({ id: item.id, name: 'command', phase: 'started', input: { command: item.command } }); onEvent?.('tool', String(item.command ?? 'Running command').slice(0, 1000)); }
       }
       if (event.method === 'item/agentMessage/delta') {
@@ -147,7 +154,8 @@ export function runAppServer({ command = 'codex', spawnProcess = spawn, subagent
         if (item.type === 'commandExecution') { onTool?.({ id: item.id, name: 'command', phase: 'completed', output: String(item.aggregatedOutput ?? ''), isError: item.exitCode !== 0 }); onEvent?.('tool', `${String(item.command ?? 'Command').slice(0, 1000)} · exit ${item.exitCode ?? 'unknown'}\n${String(item.aggregatedOutput ?? '').slice(-4000)}`); }
         if (item.type === 'mcpToolCall') {
           const content = Array.isArray(item.result?.content) ? item.result.content : [];
-          onTool?.({ id: item.id, name: String(item.tool ?? 'tool'), server: item.server, phase: 'completed', output: item.error ? JSON.stringify(item.error) : content.filter(part => part.type === 'text').map(part => String(part.text)).join('\n'), isError: Boolean(item.error) || item.status === 'failed' });
+          const page = item.error ? null : openPanel(item); panels.delete(item.id);
+          onTool?.({ id: item.id, name: String(item.tool ?? 'tool'), server: item.server, phase: 'completed', ...(page && { panel: { page, input: item.arguments ?? {}, result: item.result ?? { content: [] } } }), output: item.error ? JSON.stringify(item.error) : content.filter(part => part.type === 'text').map(part => String(part.text)).join('\n'), isError: Boolean(item.error) || item.status === 'failed' });
           if (browserTool(`${item.server}/${item.tool}`)) onBrowser?.({ phase: 'completed', label: `${item.server}/${item.tool}`, images: content.filter(item => item.type === 'image').slice(0, 4) });
           const details = item.error ?? content.filter(item => item.type === 'text').map(item => String(item.text).slice(-2000));
           onEvent?.('tool', `${item.server ?? 'MCP'}/${item.tool ?? 'tool'} · ${item.status}\n${JSON.stringify(details).slice(-4000)}`);

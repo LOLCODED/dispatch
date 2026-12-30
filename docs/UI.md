@@ -94,6 +94,7 @@ Whatever waits for data shows a placeholder in the place and size of what comes.
 - Show state as a picture with a word or a mark, not as a sentence. The thing that shows a state is also what changes it.
 - What is normal gets no mark. Mark only what differs, and put the fix beside what needs the owner.
 - A file the agent changes (`ChangingFile`) opens over the chat like any other file. Old values are struck through next to new ones, only what just arrived lights up, and pressing a cell or line asks about it (`AskAbout`, shared with pointing in a running app). `OpenedCover` is the frame of every opened file.
+- A panel that came with a tool (`ToolPanel`) is drawn like a page an agent made, with the tool's name and where it is from above it. It gets dispatch's colours through the standard's own names; do not restyle it.
 - `FileCard` is a card for a file that is too big for the chat. It opens over the conversation with Back to chat at the top left. Do not add a tile for a file.
 - `ChoiceTile` in `components/ui/choice-tile.jsx` is a choice shown as an icon with a word.
 - A list that can grow to hundreds shows what needs the owner and the latest few. A search finds the rest.

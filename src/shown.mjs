@@ -9,6 +9,7 @@ import { LiveFiles } from './live-files.mjs';
 import { redact } from './redact.mjs';
 import { checkPage, PageRefused } from './page-check.mjs';
 import { savePage } from './page-export.mjs';
+import { ToolPanels } from './tool-panels.mjs';
 import { pageGuide } from './shown-page.mjs';
 
 const media = {
@@ -70,7 +71,7 @@ const mentioned = /(?:^|[\s`'"(:])((?:~|\.{0,2})\/?[\w.@~+-][\w./@~+-]*\.(?:png|
 const filesIn = text => [...new Set([...String(text).matchAll(mentioned)].map(match => match[1]))].slice(0, 4);
 
 // Keeps a copy of what the agent wants the operator to see. The file's content never goes back to the agent, so this widens nothing it may read.
-const facts = ({ id, name, extension, mimeType, size, source, caption, first, capturedAt, guide, live }) => ({ id, name, extension, mimeType, size, source, capturedAt, ...(caption && { caption }), ...(first && { first }), ...(guide && { guide }), ...(live && { live: true }) });
+const facts = ({ id, name, extension, mimeType, size, source, caption, first, capturedAt, guide, live, panel }) => ({ id, name, extension, mimeType, size, source, capturedAt, ...(caption && { caption }), ...(first && { first }), ...(guide && { guide }), ...(live && { live: true }), ...(panel && { panel }) });
 // What another device needs to draw the things a run showed. The files themselves stay here until someone looks.
 export const shownFiles = (run, also = []) => (run.artifacts ?? []).filter(artifact => artifact.source === 'shown' || also.includes(artifact.id)).slice(-40).map(facts);
 
@@ -83,7 +84,7 @@ function itemsIn({ show, options = [], question }) {
 }
 
 export class Shown {
-  constructor(live, { check = checkPage } = {}) { this.live = live; this.files = new LiveFiles(live); this.check = check; this.refusals = new WeakMap(); this.seen = new WeakMap(); }
+  constructor(live, { check = checkPage } = {}) { this.live = live; this.files = new LiveFiles(live); this.panels = new ToolPanels(this); this.check = check; this.refusals = new WeakMap(); this.seen = new WeakMap(); }
 
   // The agent looks at each version of a page before the operator does, and one with something hidden or broken goes back to it.
   // All pages of a call are judged together, before any is shown, and twice in a row at most, so a chat never gets stuck.

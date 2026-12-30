@@ -23,3 +23,6 @@
 .answer-picture { grid-column:1/-1; display:grid; place-items:center; margin:-11px -10px 0; overflow:hidden; background:var(--secondary); }
 .answer-picture img, .answer-picture video { display:block; width:100%; max-height:42dvh; object-fit:contain; }
 .shown:not([data-full]) { border-radius:var(--radius-control); }
+.shown figcaption strong { color:var(--foreground); }
+.tool-panel { background:var(--card); }
+.panel-silent { padding:12px; color:var(--muted-foreground); font-size:var(--text-small); }

@@ -7,6 +7,7 @@ import { ChangingCard, FileCard, GuideCard } from '@/components/run/FileCard';
 import { attachFile } from '@/components/work/Attachments';
 import { frameTokens } from '@/lib/frame-appearance';
 import { opensOver, shownKind } from '@/lib/shown.mjs';
+import { ToolPanel } from '@/components/run/ToolPanel';
 import { useTheme } from '@/lib/theme';
 import './shown.css';
 
@@ -30,8 +31,9 @@ function PageFrame({ src, title, full, onAnswer, onLeave }) {
   return <iframe ref={frame} className="shown-page" title={title} sandbox="allow-scripts allow-pointer-lock" allow="autoplay; fullscreen; gamepad" src={src} height={full ? undefined : height}/>;
 }
 
-function Body({ kind, src, artifact, runId, full, onAnswer, onLeave, onOpen, siblings }) {
+function Body({ kind, src, artifact, runId, full, onFull, onAnswer, onLeave, onOpen, siblings }) {
   const label = artifact.caption || artifact.name;
+  if (artifact.panel) return <ToolPanel src={`${src}?page`} title={label} full={full} onFull={onFull} onAnswer={onAnswer}/>;
   if (kind === 'page') return <PageFrame src={`${src}?page`} title={label} full={full} onAnswer={onAnswer} onLeave={onLeave}/>;
   if (kind === 'video') return <video src={`${src}?inline`} controls playsInline loop preload="metadata" aria-label={label}/>;
   if (kind === 'audio') return <audio src={`${src}?inline`} controls preload="metadata" aria-label={label}/>;
@@ -61,10 +63,10 @@ export function Shown({ runId, artifact, siblings = [artifact], onAnswer, onOpen
   const answer = onAnswer && ((text, data) => { onAnswer(text, data); setFull(false); });
   return <figure ref={figure} className="shown" data-kind={kind} data-full={full || undefined}>
     {(caption || page || kind === 'code') && <figcaption>
-      {kind === 'code' && <><FileCode2 size={14} aria-hidden="true"/><code>{artifact.name}</code></>}<span>{caption}</span>
+      {kind === 'code' && <><FileCode2 size={14} aria-hidden="true"/><code>{artifact.name}</code></>}<span>{artifact.panel ? <><strong>{artifact.name}</strong> from {artifact.panel.from}</> : caption}</span>
       {page && <Button type="button" variant="ghost" size="icon-sm" aria-label={label} title={label} aria-pressed={full} onClick={() => setFull(!full)}><Icon aria-hidden="true"/></Button>}
     </figcaption>}
-    <Body kind={kind} src={artifactUrl(runId, artifact)} artifact={artifact} runId={runId} full={full} onAnswer={answer} onLeave={() => setFull(false)} onOpen={onOpen} siblings={siblings}/>
+    <Body kind={kind} src={artifactUrl(runId, artifact)} artifact={artifact} runId={runId} full={full} onFull={setFull} onAnswer={answer} onLeave={() => setFull(false)} onOpen={onOpen} siblings={siblings}/>
   </figure>;
 }
 

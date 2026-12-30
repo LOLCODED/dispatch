@@ -1,7 +1,7 @@
 import { InputError } from '../engine.mjs';
 import { artifactHeaders } from '../server-routes.mjs';
 import { sendGuide } from '../guide-files.mjs';
-import { shownPage, shownPageHeaders } from '../shown-page.mjs';
+import { framedPage } from '../framed-page.mjs';
 
 const address = /^\/api\/runs\/([a-f0-9-]+)\/artifacts\/([a-f0-9-]+)$/;
 
@@ -19,7 +19,7 @@ export async function remoteFileRoute({ servers, engine }, req, res, url, path) 
   }
   if (url.searchParams.has('page') && first.source === 'shown' && first.extension === '.html') {
     const parts = []; for await (const part of rest()) parts.push(part);
-    res.writeHead(200, shownPageHeaders); res.end(shownPage(Buffer.concat(parts).toString())); return true;
+    const { headers, body } = framedPage(first, Buffer.concat(parts).toString()); res.writeHead(200, headers); res.end(body); return true;
   }
   const headers = artifactHeaders(first, url.searchParams.has('inline'));
   if (range) { res.writeHead(206, { ...headers, 'Accept-Ranges': 'bytes', 'Content-Length': bytes.length, 'Content-Range': `bytes ${start}-${start + bytes.length - 1}/${first.size}` }); res.end(bytes); return true; }

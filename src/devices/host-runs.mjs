@@ -237,11 +237,11 @@ export class HostRuns {
   file(device, { run: id, profile, artifact, from = 0 }) {
     const run = this.behind(device, id, profile), found = this.live.browserEvidence.artifact({ ...run, artifacts: run.artifacts ?? [] }, String(artifact));
     if (!found || !Number.isSafeInteger(from) || from < 0) throw new InputError(`${this.thisDevice.name} no longer has this file.`, 409);
-    const { path, name, extension, mimeType, source } = found, handle = openSync(path, 'r');
+    const { path, name, extension, mimeType, source, panel } = found, handle = openSync(path, 'r');
     try {
       const { size } = fstatSync(handle), bytes = Buffer.alloc(Math.max(0, Math.min(filePart, size - from)));
       readSync(handle, bytes, 0, bytes.length, from);
-      return { name, extension, mimeType, source, size, data: bytes.toString('base64') };
+      return { name, extension, mimeType, source, size, ...(panel && { panel }), data: bytes.toString('base64') };
     } finally { closeSync(handle); }
   }
 

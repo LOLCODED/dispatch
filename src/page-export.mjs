@@ -8,7 +8,7 @@ import { conversationOf, currentGuides } from './guides.mjs';
 import { standalonePage } from './shown-page.mjs';
 
 const titleOf = artifact => artifact.guide?.title ?? (artifact.caption || artifact.name);
-const isPage = artifact => artifact.source === 'shown' && artifact.extension === '.html' && !artifact.guide;
+const isPage = artifact => artifact.source === 'shown' && artifact.extension === '.html' && !artifact.guide && !artifact.panel;
 
 export function pagesOf(turns) {
   const pages = turns.flatMap(turn => (turn.artifacts ?? []).filter(isPage).reverse());

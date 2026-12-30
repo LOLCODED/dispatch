@@ -186,6 +186,20 @@ test('native browser tool images reach the viewport callback without entering te
   assert.equal(result.outcome, 'completed'); assert.equal(observed[0].phase, 'started'); assert.deepEqual(observed[0].pointer, { x: 5, y: 9, action: 'click' }); assert.deepEqual(observed[2].images, [image]); assert.doesNotMatch(JSON.stringify(events), /secret-image-bytes/); assert.match(JSON.stringify(events), /Screenshot captured/);
 });
 
+test('a tool with a panel is read from its own server while the turn runs', async () => {
+  const events = [], asked = [], uri = 'ui://trace/view.html', call = { id: 'mcp-1', type: 'mcpToolCall', server: 'trace', tool: 'slow', arguments: { route: '/' } };
+  const result = await runAppServer({ workspace: '/tmp', prompt: 'why slow', onTool: event => events.push(event), spawnProcess: transport((request, emit) => {
+    if (request.method === 'mcpServer/resource/read') { asked.push(request.params); emit({ id: request.id, result: { contents: [{ uri, text: '<p>trace</p>' }] } }); return complete(emit); }
+    basic(request, emit, () => {
+      emit({ method: 'item/started', params: { threadId: 'session-1', item: { ...call, mcpAppResourceUri: uri } } });
+      emit({ method: 'item/completed', params: { threadId: 'session-1', item: { ...call, mcpAppUi: { resourceUri: uri, preferredModelDisplayMode: 'inline' }, status: 'completed', result: { content: [], structuredContent: { ms: 1 } } } } });
+    });
+  }) });
+  const { panel } = events.find(event => event.phase === 'completed');
+  assert.equal(result.outcome, 'completed'); assert.deepEqual(asked, [{ threadId: 'session-1', server: 'trace', uri, originCallId: 'mcp-1' }]);
+  assert.deepEqual([(await panel.page).text, panel.input, panel.result.structuredContent], ['<p>trace</p>', { route: '/' }, { ms: 1 }]);
+});
+
 const tokens = (input, cached, output) => ({ inputTokens: input, cachedInputTokens: cached, outputTokens: output });
 function usageTurn(updates) {
   return runAppServer({ workspace: '/tmp', sessionId: 'session-1', prompt: 'task', spawnProcess: transport((request, emit) => basic(request, emit, () => {

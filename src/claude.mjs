@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { runProcess } from './process.mjs';
 import { agentEnvironment, cliProblem, localEnvironment } from './local-tools.mjs';
 import { claudeEnvironment } from './agent-environment.mjs';
+import { ClaudePanels } from './claude-panels.mjs';
 import { openToolBridge } from './tool-bridge.mjs';
 import { blockedOutcome, browserPointer, browserTool, runJsonLines } from './cli-stream.mjs';
 import { claudeLimits, claudeUsageText } from './provider-limits.mjs';
@@ -89,19 +90,26 @@ function taskReporter(onTool, commands) {
   };
 }
 
-export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrowser, onLimits, onTool, onEnvironment }) {
-  const state = { session: null, result: null, mismatch: false, summary: '', progress: '', tools: new Map(), commands: new Map(), models: new Map(), progressAt: 0 };
+export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrowser, onLimits, onTool, onEnvironment, panelOf = () => null }) {
+  const state = { session: null, result: null, mismatch: false, summary: '', progress: '', tools: new Map(), panels: new Map(), commands: new Map(), models: new Map(), progressAt: 0 };
   const toolUse = (block, parentId) => {
     state.tools.set(block.id, block.name);
+    const page = panelOf(block.name); if (page) state.panels.set(block.id, { page, input: block.input ?? {} });
     if (block.name === 'Bash') state.commands.set(block.id, block.input?.description || block.input?.command);
     if (browserTool(block.name)) onBrowser?.({ phase: 'started', label: block.name, pointer: browserPointer(block.name, block.input) });
     onTool?.({ id: block.id, name: block.name, phase: 'started', input: block.input ?? {}, ...(parentId && { parentId }) });
     onEvent?.('tool', `${parentId ? subagentMark : ''}${block.name} ${JSON.stringify(block.input ?? {}).slice(0, 1000)}`);
   };
-  const toolResult = (block, parentId) => {
-    const name = state.tools.get(block.tool_use_id) ?? 'tool', images = resultImages(block.content), browser = browserTool(name);
+  const panelFor = (block, answer) => {
+    const asked = state.panels.get(block.tool_use_id); state.panels.delete(block.tool_use_id);
+    if (!asked || block.is_error) return null;
+    const { structuredContent, _meta } = answer && typeof answer === 'object' ? answer : {};
+    return { ...asked, result: { content: typeof block.content === 'string' ? [{ type: 'text', text: block.content }] : block.content ?? [], ...(structuredContent && { structuredContent }), ...(_meta && { _meta }) } };
+  };
+  const toolResult = (block, parentId, answer) => {
+    const name = state.tools.get(block.tool_use_id) ?? 'tool', images = resultImages(block.content), browser = browserTool(name), panel = panelFor(block, answer);
     if (browser) onBrowser?.({ phase: 'completed', label: name, images });
-    onTool?.({ id: block.tool_use_id, name, phase: 'completed', output: text(block.content), isError: block.is_error === true, images: browser ? [] : images, ...(parentId && { parentId }) });
+    onTool?.({ id: block.tool_use_id, name, phase: 'completed', output: text(block.content), isError: block.is_error === true, images: browser ? [] : images, ...(parentId && { parentId }), ...(panel && { panel }) });
     onEvent?.('tool', `${parentId ? subagentMark : ''}${name} · ${block.is_error ? 'failed' : 'completed'}\n${text(block.content).slice(-4000)}`);
   };
   const reportTask = taskReporter(onTool, state.commands);
@@ -130,7 +138,7 @@ export function claudeStream({ sessionId, onEvent, onProgress, onSession, onBrow
       if (block.type === 'text' && block.text.trim() && parentId) onTool?.({ phase: 'said', parentId, text: block.text });
       if (block.type === 'tool_use') toolUse(block, parentId);
     }
-    if (event.type === 'user') for (const block of Array.isArray(event.message?.content) ? event.message.content : []) if (block.type === 'tool_result') toolResult(block, parentId);
+    if (event.type === 'user') for (const block of Array.isArray(event.message?.content) ? event.message.content : []) if (block.type === 'tool_result') toolResult(block, parentId, event.message.content.length === 1 ? event.tool_use_result : null);
     if (event.type === 'result') {
       state.result = event;
       const denied = Array.isArray(event.permission_denials) ? event.permission_denials : [];
@@ -161,7 +169,7 @@ export function claudeOutcome({ result, state, sessionId }) {
 export const claudeMcpConfig = mcp => ({ mcpServers: { dispatch: { type: 'stdio', alwaysLoad: true, ...mcp } } });
 
 export class ClaudeAdapter {
-  constructor({ execute = runProcess, command = 'claude', bridge = openToolBridge } = {}) { this.execute = execute; this.command = command; this.bridge = bridge; }
+  constructor({ execute = runProcess, command = 'claude', bridge = openToolBridge, panels = new ClaudePanels({ command }) } = {}) { this.panels = panels; this.execute = execute; this.command = command; this.bridge = bridge; }
   get contract() { return { questions: 'tool', tools: 'mcp', browserTools: 'mcp', sessions: true, modelSwitch: true, streaming: true, readOnlyTurns: true, readOnlyTools: true, writableRoots: true, permissionPrompts: 'tool', approvals: approvalModes }; }
   get commandOptions() { return { inheritEnv: false, env: localEnvironment(), timeoutMs: 10000 }; }
   async probe() {
@@ -191,8 +199,9 @@ export class ClaudeAdapter {
     const bridge = handlers ? await this.bridge(handlers) : null;
     try {
       const mcpConfig = bridge && await bridge.writeConfig('claude-mcp.json', claudeMcpConfig(bridge.mcp));
-      const stream = claudeStream({ sessionId: id, onEvent, onProgress, onSession, onBrowser, onLimits, onTool, onEnvironment });
-      const result = await runJsonLines(this.execute, this.command, claudeArgs({ desktop, sessionId: id, resume: Boolean(sessionId), execution, readOnly, mcpConfig, mcpTools: bridge?.names ?? [], writableRoots, readableRoots, protectedRoots, fullAccess, approvals, network, reads, subagents, ownTools, streamInput: images.length > 0 }), { cwd: workspace, signal, timeoutMs, input: claudeInput(prompt, images), inheritEnv: false, env: agentEnvironment(unboxed, { ...(ownTools && artifactTools), ...(subagents && { CLAUDE_CODE_FORWARD_SUBAGENT_TEXT: '1' }), MCP_TOOL_TIMEOUT: String(timeoutMs ?? unboundedToolTimeoutMs), ...providerEnv }), onSpawn, onEvent: stream.consume });
+      const env = agentEnvironment(unboxed, { ...(ownTools && artifactTools), ...(subagents && { CLAUDE_CODE_FORWARD_SUBAGENT_TEXT: '1' }), MCP_TOOL_TIMEOUT: String(timeoutMs ?? unboundedToolTimeoutMs), ...providerEnv }), panelOf = desktop && !readOnly && onTool ? name => this.panels.page(name, { cwd: workspace, env }) : undefined;
+      const stream = claudeStream({ sessionId: id, onEvent, onProgress, onSession, onBrowser, onLimits, onTool, onEnvironment, panelOf });
+      const result = await runJsonLines(this.execute, this.command, claudeArgs({ desktop, sessionId: id, resume: Boolean(sessionId), execution, readOnly, mcpConfig, mcpTools: bridge?.names ?? [], writableRoots, readableRoots, protectedRoots, fullAccess, approvals, network, reads, subagents, ownTools, streamInput: images.length > 0 }), { cwd: workspace, signal, timeoutMs, input: claudeInput(prompt, images), inheritEnv: false, env, onSpawn, onEvent: stream.consume });
       onProgress?.('');
       return claudeOutcome({ result, state: stream.state, sessionId: id });
     } finally { await bridge?.close(); }

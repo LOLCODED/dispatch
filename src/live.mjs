@@ -990,6 +990,7 @@ export class LiveService {
   recordTool(run, event) {
     if (!event || event.server === 'dispatch' || /^mcp__dispatch__/.test(event.name ?? '')) return;
     if (event.phase === 'said') { this.steps.append(run, { kind: 'agent.message', parentId: String(event.parentId).slice(0, 256), text: event.text }); return; }
+    if (event.panel && this.engine.desktop) this.shown.panels.keep(run, event).catch(() => this.log(run, 'tool', 'The panel of a tool could not be kept.'));
     if (event.phase === 'background') { observeBackground(run, event, redact); this.engine.store.saveSoon(); return; }
     observeSubagent(run, event, redact);
     if (event.phase === 'status') { this.engine.store.saveSoon(); return; }
