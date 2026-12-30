@@ -75,7 +75,7 @@ Use the exact HTTPS address of your proxy, without a subpath. It forwards to `ht
 The first browser that opens the server is asked five things:
 
 1. **Names**: the first profile, the server, and whose accounts are signed in on it, such as "personal". You see these wherever you choose where a chat runs.
-2. **Agents**: what is installed and signed in. Installing shows the agent's own installer command and runs it only after you agree. You sign in yourself, in a terminal on the page.
+2. **Agents**: what is installed and signed in. Installing shows the agent's own installer command and runs it only after you agree. You sign in yourself, in a terminal on the page. **Settings → Devices** and **Settings → Integrations** show whose account each agent uses, where its CLI says so, and sign it out. A connected device shows its accounts only to devices that may manage it.
 3. **Look**: the chat layout, theme and motion.
 4. **May your computers run chats here?** The answer is no until you change it, and it sets the most access any of them gets.
 5. **What to connect**: choose this server in dispatch on a computer, or open its address on a phone. The request appears on this step with a number; approve it if the other device shows the same one. A code or QR code is there if you prefer.

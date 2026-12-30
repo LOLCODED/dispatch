@@ -8,6 +8,7 @@ import { connectorIcon } from '@/components/ConnectorIcon';
 import { IconButton } from '@/components/IconButton';
 import { FolderBrowser } from '@/components/FolderBrowser';
 import { SwitchRow } from '@/components/Switch';
+import { ProviderSignIn } from '@/components/ProviderSignIn';
 import { useDevices } from '@/lib/devices';
 import { providers } from '@/lib/providers.mjs';
 import { api, useWorkspace } from '@/lib/workspace';
@@ -50,9 +51,17 @@ export function useConnections(perform) {
   return { connections, catalog, setCatalog, check, reload: load, toggle, saveEndpoints, chooseLocalAgent, toggleConnector, setConnectorAction };
 }
 
-export function ProviderList({ connections, busy, onToggle }) {
-  const { state } = useWorkspace();
-  return <ul className="row-list connection-list">{agentProviders.map(provider => <ConnectionRow key={provider.id} icon={providerIcon(provider.id)} name={provider.name} setup={provider.setup} enabled={state.providerSettings?.[provider.id] === true} connection={connections?.[provider.id]} busy={busy} onToggle={enabled => onToggle(provider.id, enabled)}/>)}</ul>;
+function useAccounts(connections) {
+  const { state } = useWorkspace(), [accounts, setAccounts] = useState([]);
+  const load = async () => setAccounts(await api('/api/providers/setup'));
+  useEffect(() => { if (state.desktop) load().catch(() => {}); }, [state.desktop, connections]);
+  return { accounts, load };
+}
+
+export function ProviderList({ connections, busy, onToggle, onChange }) {
+  const { state } = useWorkspace(), { accounts, load } = useAccounts(connections);
+  return <ul className="row-list connection-list">{agentProviders.map(provider => <ConnectionRow key={provider.id} icon={providerIcon(provider.id)} name={provider.name} setup={provider.setup} enabled={state.providerSettings?.[provider.id] === true} connection={connections?.[provider.id]} busy={busy} onToggle={enabled => onToggle(provider.id, enabled)} account={accounts.find(({ id }) => id === provider.id)?.account}>
+    <ProviderSignIn agent={accounts.find(({ id }) => id === provider.id)} onChange={async () => { await load(); await onChange?.(); }}/></ConnectionRow>)}</ul>;
 }
 
 function ConnectorActions({ connector, busy, onAction }) {

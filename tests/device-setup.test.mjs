@@ -108,7 +108,7 @@ test('installers are fixed, visible and never run as root', async () => {
   assert.equal(installerFor('claude', 'win32').command, null);
   assert.throws(() => installerFor('constructor'), /Choose a provider/);
   assert.equal(withUserPrograms('/usr/bin:/home/a/.local/bin', '/home/a'), '/usr/bin:/home/a/.local/bin:/home/a/.opencode/bin');
-  const states = await providerStates({ profiles: { list: async () => ({ claude: { state: 'ready' } }) } });
+  const states = await providerStates({ profiles: { account: async () => null, list: async () => ({ claude: { state: 'ready' } }) } });
   assert.deepEqual(states.map(({ id, state }) => [id, state]).find(([id]) => id === 'claude'), ['claude', 'ready']);
   assert.ok(states.filter(({ id }) => id !== 'claude').every(({ state }) => state === 'missing'));
   assert.match(providerTable(states), /claude +Claude.*signed in/);

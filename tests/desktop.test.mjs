@@ -12,6 +12,8 @@ import { createServer } from '../src/server.mjs';
 import { Director, policies, slot } from '../src/director.mjs';
 import { commandFor, Terminals } from '../src/terminals.mjs';
 import { TerminalProfiles } from '../src/terminal-profiles.mjs';
+import { accountOf } from '../src/provider-account.mjs';
+import { providerStates, signOutProvider } from '../src/provider-setup.mjs';
 import { leaves, placePanel, prune, replacePanel, restoreLayout, single } from '../src/session-layout.mjs';
 import { validSessionLayout } from '../src/preferences.mjs';
 import { verifyEvent } from '../src/review-events.mjs';
@@ -605,6 +607,31 @@ function terminalFixture(t, names, enabled = []) {
   });
   return { path, profiles, calls };
 }
+
+test('a signed-in account is read from its own CLI, once, and only where it is asked for', async t => {
+  const reports = { claude: '{"loggedIn":true,"email":"me@example.test"}', 'cursor-agent': '{"isAuthenticated":true,"userEmail":"not an address"}' }, calls = [];
+  const { path } = terminalFixture(t, ['codex', 'claude', 'cursor-agent', 'pi']);
+  const execute = async (command, args) => { calls.push(args.join(' ')); return { exitCode: 0, output: args[0] === '--help' ? 'Cursor Agent\n  status|whoami [options]' : reports[command.split('/').at(-1)] ?? '' }; };
+  const profiles = new TerminalProfiles({ isEnabled: () => true }, { path, execute, account: (id, run) => accountOf(id, run, async () => 'dev@example.test') });
+  const list = await profiles.list(); assert.deepEqual(list.claude, { state: 'ready' }); const before = calls.length;
+  assert.equal(await profiles.account('claude'), 'me@example.test'); assert.equal(await profiles.account('claude'), 'me@example.test');
+  assert.equal(calls.length, before + 1);
+  assert.equal(await profiles.account('codex'), 'dev@example.test');
+  assert.equal(await profiles.account('cursor'), null); assert.equal(await profiles.account('pi'), null);
+  assert.equal((await providerStates({ profiles })).find(({ id }) => id === 'claude').account, 'me@example.test');
+});
+
+test('signing out runs the CLI’s own command, checks that it worked and waits for chats that use it', async t => {
+  let signedIn = true, sticks = false; const calls = [], { path } = terminalFixture(t, ['claude']);
+  const execute = async (command, args) => { calls.push(args.join(' ')); if (args[1] === 'logout' && !sticks) signedIn = false; return { exitCode: 0, output: JSON.stringify({ loggedIn: signedIn }) }; };
+  const terminals = { profiles: new TerminalProfiles({ isEnabled: () => true }, { path, execute }) }, run = { id: 'r', execution: { provider: 'claude' } }, engine = { runs: [run], active: new Map([['r', {}]]) };
+  await assert.rejects(signOutProvider(terminals, engine, 'claude'), /A chat is working with Claude Code/); assert.ok(!calls.includes('auth logout'));
+  engine.active.clear(); await signOutProvider(terminals, engine, 'claude');
+  assert.ok(calls.includes('auth logout')); assert.equal((await terminals.profiles.list()).claude.state, 'login');
+  await assert.rejects(signOutProvider(terminals, engine, 'claude'), /not signed in/);
+  signedIn = true; sticks = true; await assert.rejects(signOutProvider(terminals, engine, 'claude'), /signed in another way/);
+  for (const id of ['pi', 'shell', '__proto__', undefined]) await assert.rejects(signOutProvider(terminals, engine, id), /Choose a provider/);
+});
 
 test('session checks require opt-in, share probes and only expose status', async t => {
   const { path, profiles, calls } = terminalFixture(t, ['codex', 'agent', 'claude', 'pi'], ['codex']);

@@ -5,6 +5,7 @@ import { InputError } from './engine.mjs';
 import { sessionPattern } from './cli-sessions.mjs';
 import { localEnvironment } from './local-tools.mjs';
 import { runProcess } from './process.mjs';
+import { accountOf, statusReport } from './provider-account.mjs';
 
 function hostShell() {
   if (process.env.SHELL) return process.env.SHELL;
@@ -20,6 +21,7 @@ const commands = {
   opencode: ['opencode'], pi: ['pi'], shell: [hostShell()],
 };
 const loginArgs = { codex: ['login'], claude: ['auth', 'login'], cursor: ['login'] };
+const logoutArgs = { codex: ['logout'], claude: ['auth', 'logout'], cursor: ['logout'] };
 
 // Codex signs in through a browser on the same machine. For someone who is not at it, it gives a code to enter anywhere instead.
 const remoteLoginArgs = { codex: ['--device-auth'] };
@@ -59,11 +61,10 @@ function locate(names, path) {
   }
 }
 
-// A CLI may print a notice before its JSON.
-const statusReport = output => JSON.parse(output.slice(output.indexOf('{'), output.lastIndexOf('}') + 1));
+const inHome = (execute, command, timeoutMs = 4000) => args => execute(command, args, { cwd: homedir(), inheritEnv: false, env: localEnvironment(), timeoutMs, maxOutput: 32000 });
 
 async function check(profile, command, execute) {
-  const run = args => execute(command, args, { cwd: homedir(), inheritEnv: false, env: localEnvironment(), timeoutMs: 4000, maxOutput: 32000 });
+  const run = inHome(execute, command);
   if (profile === 'grok' || profile === 'cursor') {
     // Never send a status subcommand to a TUI that might interpret it as a prompt.
     const help = await run(['--help']);
@@ -94,7 +95,8 @@ async function check(profile, command, execute) {
 // a provider for tracked work or sends provider output to the web view.
 export class TerminalProfiles {
   cache = new Map();
-  constructor(providers, { path = process.env.PATH ?? '', execute = runProcess, hosted = false } = {}) {
+  constructor(providers, { path = process.env.PATH ?? '', execute = runProcess, hosted = false, account = accountOf } = {}) {
+    this.readAccount = account;
     this.hosted = hosted;
     this.providers = providers;
     this.path = path;
@@ -144,6 +146,22 @@ export class TerminalProfiles {
     if (login && state === 'login' && Object.hasOwn(loginArgs, profile)) return [command, ...loginArgs[profile], ...(this.hosted || away ? remoteLoginArgs[profile] ?? [] : [])];
     if (login || !['ready', 'native'].includes(state)) throw new InputError('Check this provider in CLI before starting.', 409);
     return [command, ...options];
+  }
+  // Whose account a ready CLI uses. Asked for only where the owner looks at sign-ins, and kept as long as the check it belongs to.
+  async account(profile) {
+    const { command, state } = await this.inspect(profile), entry = this.cache.get(profile);
+    if (state !== 'ready' || !Object.hasOwn(logoutArgs, profile)) return null;
+    entry.result.account ??= this.readAccount(profile, inHome(this.execute, command, 10_000));
+    return entry.result.account;
+  }
+  async signOut(profile) {
+    if (typeof profile !== 'string' || !Object.hasOwn(logoutArgs, profile)) throw new InputError('Choose a provider that signs in through its own command.');
+    const { command, state } = await this.inspect(profile, { refresh: true });
+    if (state !== 'ready') throw new InputError('This provider is not signed in.', 409);
+    const result = await inHome(this.execute, command, 30_000)(logoutArgs[profile]);
+    this.invalidate(profile);
+    if ((await this.inspect(profile, { refresh: true })).state === 'login') return;
+    throw new InputError(result.exitCode === 0 ? 'It is still signed in another way, such as an API key on this device.' : 'Its own sign-out command failed. Try it in a terminal.', 502);
   }
   invalidate(profile) {
     const entry = this.cache.get(profile);

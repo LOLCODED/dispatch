@@ -93,6 +93,10 @@ export async function openDevices(page, request, { devices = clientDevices(), sh
   await reply('/api/devices/connection', ({ origin, id, on }) => Object.assign(state.devices.servers.find(server => server.origin === origin).connections.find(item => item.id === id), { on, state: !on ? 'off' : id === 'github' ? 'missing' : 'ready' }));
   await reply('/api/devices/screen', ({ origin, show }) => ({ url: `${origin}/pair${show ? `?show=${show}` : ''}#code=example` }));
   await reply('/api/providers/setup', () => offered);
+  const there = structuredClone(agents); Object.assign(there[0], { state: 'ready', account: 'studio@example.test' });
+  await reply('/there/*/api/providers/setup', () => there);
+  await reply('/there/*/api/providers/signout', ({ id }) => { Object.assign(there.find(agent => agent.id === id), { state: 'login', account: null }); });
+  await reply('/api/providers/signout', ({ id }) => { Object.assign(offered.find(agent => agent.id === id), { state: 'login', account: null }); });
   await reply('/api/providers', ({ id }) => { offered.find(agent => agent.id === id).state = 'login'; });
   const startTerminal = (id, name) => { const session = { id, name, profile: 'shell', status: 'running', activity: 'Running', createdAt: new Date().toISOString() }; state.sessions = [...state.sessions, session]; return session; };
   await reply('/api/providers/install', ({ id }) => startTerminal('install-' + id, 'Install'));

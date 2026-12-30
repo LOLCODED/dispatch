@@ -17,6 +17,7 @@ import { Notice, Problem } from '@/components/ui/notice';
 import { connectionText, deviceMeaning, hostOf, lastSeen, openScreen, refresh, useDevices } from '@/lib/devices';
 import { draftChat } from '@/lib/starters';
 import { forgetDevice } from '@/lib/shell.mjs';
+import { placeOf } from '@/lib/needs.mjs';
 import { useAction } from '@/lib/use-action';
 import { api } from '@/lib/workspace';
 import '@/components/devices/devices.css';
@@ -47,6 +48,7 @@ function ConnectedDevice({ device }) {
       {device.connections?.some(({ on }) => on) && <><dt>Connections</dt><dd>{device.connections.filter(({ on }) => on).map(connection => connection.state === 'ready' ? connection.name : `${connection.name} (${connectionText(device, connection).toLowerCase()})`).join(', ')}</dd></>}
       <dt>Profiles on it</dt><dd>{device.profiles.map(profile => `${profile.name}${profile.open ? ' (open here)' : ''}`).join(', ') || 'None shared with you'}</dd>
     </dl>
+    {device.online && device.access.includes('manage') && <AgentSetup place={device.name} at={placeOf(device.origin)}/>}
     <Problem>{error}</Problem>
     {removing && <RemoveDevice device={device} onClose={() => remove(false)}/>}
   </section>;

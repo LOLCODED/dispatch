@@ -17,9 +17,9 @@ import { modelKey, providerName } from '@/lib/providers.mjs';
 
 const refreshWorkspace =() => window.dispatchEvent(new Event('dispatch-refresh'));
 
-function Providers({ connections, busy, onCheck, onToggle }) {
+function Providers({ connections, busy, onCheck, onReload, onToggle }) {
   return <section className="panel" id="providers"><div className="section-heading"><h2>Providers</h2><IconButton label="Check connections" icon={RefreshCw} disabled={busy} onClick={onCheck}/></div>
-    <ProviderList connections={connections} busy={busy} onToggle={onToggle}/>
+    <ProviderList connections={connections} busy={busy} onToggle={onToggle} onChange={onReload}/>
     <p className="muted">Turning a provider on lets dispatch check its CLI and list its models; nothing runs until you dispatch. Connection checks do not start a model task. Credentials stay with each CLI.</p>
   </section>;
 }

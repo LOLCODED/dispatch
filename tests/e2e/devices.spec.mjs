@@ -335,7 +335,7 @@ test('Setup on a server covers its look, and connects a device by number before 
 test('An agent is installed, turned on and signed in from one window', { tag: '@ui' }, async ({ page, request }, info) => {
   const { calls, endTerminal } = await openDevices(page, request);
   await visit(page, '/setup/devices');
-  const row = page.getByRole('listitem').filter({ hasText: 'OpenCode' }), modal = page.getByRole('dialog');
+  const row = page.getByRole('region', { name: 'Agents on Work laptop' }).getByRole('listitem').filter({ hasText: 'OpenCode' }), modal = page.getByRole('dialog');
   await row.getByRole('button', { name: 'Install' }).click();
   await modal.getByRole('button', { name: 'Install' }).click();
   await expect(modal.getByRole('application')).toContainText('Downloading version');
@@ -363,7 +363,7 @@ test('A failed install keeps its output, turns nothing on and can be tried again
   const { calls, endTerminal } = await openDevices(page, request);
   await visit(page, '/setup/devices');
   const modal = page.getByRole('dialog');
-  await page.getByRole('listitem').filter({ hasText: 'OpenCode' }).getByRole('button', { name: 'Install' }).click();
+  await page.getByRole('region', { name: 'Agents on Work laptop' }).getByRole('listitem').filter({ hasText: 'OpenCode' }).getByRole('button', { name: 'Install' }).click();
   await modal.getByRole('button', { name: 'Install' }).click();
   await expect(modal.getByRole('application')).toBeVisible();
   endTerminal('install-opencode', 1);
@@ -690,4 +690,37 @@ test('A laptop that keeps a profile is not promised to be always on', { tag: '@u
   await page.getByRole('button', { name: 'New workflow' }).click();
   await page.getByRole('combobox', { name: 'Runs on' }).click();
   await expect(page.getByRole('option', { name: 'Shed · only while it is on' })).toBeVisible(); await expect(page.getByRole('option', { name: /always on/ })).toHaveCount(0);
+});
+
+for (const [size, viewport, colorScheme] of [['wide', { width: 1280, height: 900 }, 'dark'], ['phone', { width: 390, height: 844 }, 'light']]) test(`Each device says whose account an agent uses, and signs it out after a warning (${size})`, { tag: '@setup' }, async ({ page, request }, info) => {
+  await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme });
+  const { calls } = await openDevices(page, request);
+  await visit(page, '/setup/devices');
+  const there = page.getByRole('region', { name: 'Agents on Shed' }), claude = there.getByRole('listitem').filter({ hasText: 'Claude' });
+  await expect(claude).toContainText('Signed in as studio@example.test');
+  await expect(page.locator('.reveal')).toHaveCount(0);
+  await claude.scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath(`accounts-${size}.png`), fullPage: true });
+  await claude.getByRole('button', { name: 'Sign out' }).click();
+  const ask = page.getByRole('dialog', { name: 'Sign out of Claude?' }); await expect(ask).toContainText('studio@example.test is signed out on Shed');
+  expect(calls.filter(([path]) => path.endsWith('/signout'))).toEqual([]);
+  await page.screenshot({ path: info.outputPath(`sign-out-${size}.png`) });
+  await ask.getByRole('button', { name: 'Sign out' }).click(); await expect(ask).toHaveCount(0);
+  await expect(claude.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(calls.filter(([path]) => path.endsWith('/signout')).map(([path, input]) => [path.startsWith('/there/'), input])).toEqual([[true, { id: 'claude' }]]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('The providers page shows the account of each provider and signs it out', { tag: '@setup' }, async ({ page, request }, info) => {
+  const { state } = await openDevices(page, request); state.providerSettings = { claude: true, codex: true };
+  let signedIn = true;
+  await page.route('/api/providers/setup', route => route.fulfill({ json: [{ id: 'claude', name: 'Claude Code', state: signedIn ? 'ready' : 'login', account: signedIn ? 'me@example.test' : null }, { id: 'codex', name: 'Codex', state: 'login', account: null }] }));
+  await page.route('/api/providers/signout', route => { signedIn = false; return route.fulfill({ json: {} }); });
+  await page.route('/api/connections', route => route.fulfill({ json: { connectors: {}, claude: { available: true, authenticated: signedIn, version: '2.0', detail: 'Using your local Claude Code login' }, codex: { available: true, authenticated: false, version: '1.0', detail: 'Run codex login in your terminal, then refresh.' } } }));
+  await visit(page, '/setup/integrations');
+  const panel = page.locator('#providers'); await expect(panel).toContainText('Signed in as me@example.test');
+  await expect(panel.getByRole('button', { name: 'Sign in to Codex' })).toBeVisible();
+  await expect(page.locator('.reveal')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('providers.png') });
+  await panel.getByRole('button', { name: 'Sign out of Claude Code' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click();
+  await expect(panel.getByRole('button', { name: 'Sign in to Claude Code' })).toBeVisible(); await expect(panel).not.toContainText('me@example.test');
 });

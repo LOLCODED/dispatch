@@ -13,6 +13,7 @@ import { api, useWorkspace } from '@/lib/workspace';
 export const stepsAt = at => ({
   agent: { source: `${at}/api/providers/setup`, steps: {
     install: agent => api(`${at}/api/providers/install`, { id: agent.id }),
+    signOut: agent => api(`${at}/api/providers/signout`, { id: agent.id }),
     login: agent => api(`${at}/api/terminals`, { profile: agent.id, access: 'standard', login: true }),
     turnOn: agent => api(`${at}/api/providers`, { id: agent.id, enabled: true }),
   } },

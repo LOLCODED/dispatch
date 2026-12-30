@@ -25,7 +25,7 @@ import { Board } from './board.mjs';
 import { Storage } from './storage.mjs';
 import { ConnectorStorage } from './connectors/storage.mjs';
 import { connectionStates, setupStep } from './connectors/setup.mjs';
-import { providerStates, withUserPrograms } from './provider-setup.mjs';
+import { providerStates, signOutProvider, withUserPrograms } from './provider-setup.mjs';
 import { hostSetup } from './devices/host-setup.mjs';
 import { AllChats } from './devices/all-chats.mjs';
 import { Steering } from './steering.mjs';
@@ -392,6 +392,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         if (earlier && req.method === 'GET') return json(res, 200, await terminals.earlier.read(earlier[1]));
         if (earlier && req.method === 'POST') return json(res, 201, await terminals.resume(earlier[1], (await jsonBody(req, 1024)).workspaceId));
         if (req.method==='GET' && path==='/api/providers/setup') { const states = await providerStates(terminals); sync.details.recheck('agent'); return json(res, 200, states); }
+        if (req.method === 'POST' && path === '/api/providers/signout') { await signOutProvider(terminals, engine, (await jsonBody(req, 1024)).id); sync.details.recheck('agent'); return json(res, 200, {}); }
         if (req.method==='POST' && path==='/api/providers/install') return json(res,201,terminals.install((await jsonBody(req)).id));
         if (path === '/api/connectors/setup') { const reply = await connectionSetupRoute(live, terminals, req); sync.details.recheck('connection'); return json(res, ...reply); }
         if (req.method==='POST' && path==='/api/terminals') return json(res,201,await terminals.start(await jsonBody(req), { away }));
