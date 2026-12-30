@@ -1,7 +1,7 @@
 name: dispatch checks
+# A push starts nothing: `npm run ci` checks it before it leaves the computer. `npm run release:preview` starts this and makes a preview.
 on:
-  push:
-    branches: [main, v2]
+  workflow_dispatch:
   pull_request:
 permissions:
   contents: read
@@ -120,7 +120,7 @@ jobs:
   # What installed copies set to Preview update to.
   preview:
     needs: [validate, browser, linux-app, updates]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/v2'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

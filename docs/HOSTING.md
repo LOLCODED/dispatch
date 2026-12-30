@@ -163,7 +163,7 @@ It prints the command that starts it. Give that command to systemd, your contain
 
 - **From another device:** when a new version is out, the sidebar of a computer that may **Manage this device** offers it for both. It updates the other devices side by side and itself last. A device that is off is told once it is back on, while this computer is on. Nothing but the request goes from one device to the other: each downloads and checks the new version itself.
 - **What happens:** it downloads, waits for running chats, stops, copies the databases and settings, and starts the new version. Open terminals close. If the new version does not answer, the old version and that copy come back by themselves. The last three copies are in `backups` in the install folder, `~/.local/share/dispatch-server` unless you chose another with `--dir`.
-- **Which versions:** **Stable** gives finished releases, **Preview** every change that passed its checks. Devices you update from here follow this choice.
+- **Which versions:** **Stable** gives finished releases, **Preview** the newest build made to try out, after it passed its checks. Devices you update from here follow this choice.
 - **Trust:** every release is signed. A device refuses one that is not signed with the key built into it.
 - **Different versions** cannot share chats until both are updated, but asking for the update still works.
 

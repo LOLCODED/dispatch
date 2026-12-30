@@ -9,7 +9,7 @@ const assets = () => JSON.parse(gh('release', 'view', tag, '--json', 'assets')).
 
 function ensureRelease() {
   try { return assets(); } catch { /* This is the first one. */ }
-  const about = manifest.channel === 'preview' ? ['--prerelease', '--title', 'Preview', '--notes', 'The newest dispatch, rebuilt after every change that passes its checks. dispatch updates itself from here when it is set to Preview.'] : ['--latest=false', '--title', `dispatch ${manifest.version}`, '--notes', manifest.news.slice(0, 20).map(({ title }) => `- ${title}`).join('\n'), '--verify-tag'];
+  const about = manifest.channel === 'preview' ? ['--prerelease', '--title', 'Preview', '--notes', 'The newest dispatch, built when there is something worth trying. dispatch updates itself from here when it is set to Preview.'] : ['--latest=false', '--title', `dispatch ${manifest.version}`, '--notes', manifest.news.slice(0, 20).map(({ title }) => `- ${title}`).join('\n'), '--verify-tag'];
   gh('release', 'create', tag, ...(manifest.channel === 'preview' ? ['--target', manifest.commit] : []), ...about);
   return [];
 }

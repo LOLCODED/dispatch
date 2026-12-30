@@ -1,5 +1,5 @@
 #!/bin/sh
-# Pushes to main and v2 start CI, so the pushed files must have passed `npm run ci` first.
+# GitHub checks main and v2 only when a preview is made, so the pushed files must have passed `npm run ci` here first.
 stamps="$(git rev-parse --path-format=absolute --git-common-dir)/dispatch-ci"
 while read -r _ sha ref _; do
   case "$ref" in refs/heads/main | refs/heads/v2) ;; *) continue ;; esac
