@@ -73,20 +73,20 @@ for (const [size, viewport] of [['wide', { width: 1280, height: 1000 }], ['phone
     await page.setViewportSize(viewport);
     const { state, calls } = await open(page, request, devices(at(410, { newer }), at(410)));
     await visit(page, '/setup/devices');
-    await expect(page.getByRole('region', { name: 'Shed' })).toContainText('Preview 410 to 412');
+    await expect(page.getByRole('region', { name: 'Shed', exact: true })).toContainText('Preview 410 to 412');
     await expect(page.getByRole('region', { name: 'New version' }).getByRole('button', { name: 'Update both' })).toBeVisible();
     expect(await fits(page)).toBe(true);
     await page.screenshot({ animations: 'disabled', path: info.outputPath(`devices-${size}.png`), fullPage: true });
     await page.getByRole('button', { name: 'Stable' }).click();
     await expect.poll(() => calls).toContainEqual(['/api/settings', { key: 'devices.channel', value: 'stable' }]);
     state.devices.servers[0] = { ...state.devices.servers[0], online: false, updateLater: true };
-    await expect(page.getByRole('region', { name: 'Shed' })).toContainText('When it’s back on');
+    await expect(page.getByRole('region', { name: 'Shed', exact: true })).toContainText('When it’s back on');
   });
 
 test('A copy that is updated with Git shows nothing about updates', { tag: '@ui' }, async ({ page, request }) => {
   await open(page, request, devices({ managed: false }, null));
   await expect(notice(page)).toHaveCount(0);
   await visit(page, '/setup/devices');
-  await expect(page.getByRole('region', { name: 'Shed' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Shed', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Versions' })).toHaveCount(0);
 });
