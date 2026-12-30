@@ -32,8 +32,10 @@ test('A spreadsheet changes in front of you, a cell can be talked about, and all
     await expect(file.getByRole('button', { name: 'Undo all' })).toBeEnabled();
     await alsoNarrowAndLight(page, info, 'sheet');
     await file.getByRole('button', { name: 'Undo all' }).click(); await expect(file).toContainText('Changes undone'); expect(same(path, 'budget-before')).toBe(true);
+    const card = page.getByRole('button', { name: /budget\.xlsx/ });
+    await page.keyboard.press('Escape'); await expect(file).toHaveCount(0); await expect(card).toContainText('Changes undone'); await card.click();
     await file.getByRole('button', { name: 'Put back' }).click(); await expect(changed).toHaveCount(4); expect(same(path, 'budget-after')).toBe(true);
-    await page.keyboard.press('Escape'); await expect(file).toHaveCount(0); await expect(page.getByRole('button', { name: /budget\.xlsx/ })).toContainText('5 changes');
+    await page.keyboard.press('Escape'); await expect(file).toHaveCount(0); await expect(card).toContainText('5 changes');
   });
 });
 
