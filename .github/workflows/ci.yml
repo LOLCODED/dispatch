@@ -1,7 +1,13 @@
 name: dispatch checks
-# A push starts nothing: `npm run ci` checks it before it leaves the computer. `npm run release:preview` starts this and makes a preview.
+# A push starts nothing: `npm run ci` checks it before it leaves the computer. `npm run release:preview` and `npm run release:stable` start this and make a release.
 on:
   workflow_dispatch:
+    inputs:
+      channel:
+        description: What to publish once every check passed
+        type: choice
+        options: [preview, stable]
+        default: preview
   pull_request:
 permissions:
   contents: read
@@ -117,8 +123,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # What installed copies set to Preview update to.
-  preview:
+  # What installed copies update to. A stable release also gets its version tag here, so there is none until the checks passed.
+  release:
     needs: [validate, browser, linux-app, updates]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -129,6 +135,7 @@ jobs:
     concurrency:
       group: preview
     env:
+      CHANNEL: ${{ inputs.channel }}
       RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -141,14 +148,14 @@ jobs:
           cache: npm
       - name: Say so when there is no key yet
         if: env.RELEASE_KEY == ''
-        run: echo "::notice::RELEASE_KEY is not set, so no preview was published. Run npm run release:key."
+        run: echo "::notice::RELEASE_KEY is not set, so nothing was published. Run npm run release:key."
       - if: env.RELEASE_KEY != ''
-        run: npm ci && npm run desktop:build && npm run release:terminal && npm run release:build -- preview && node scripts/release/publish.mjs
+        run: npm ci && npm run desktop:build && npm run release:terminal && npm run release:build -- "$CHANNEL" && node scripts/release/publish.mjs
 
   # Keeps a new shell, and adds the Mac app to this preview. Macs are offered it from then on.
   mac-preview:
-    needs: [preview, mac-shell]
-    if: ${{ !cancelled() && needs.preview.result == 'success' && needs.mac-shell.result != 'skipped' }}
+    needs: [release, mac-shell]
+    if: ${{ !cancelled() && inputs.channel == 'preview' && needs.release.result == 'success' && needs.mac-shell.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

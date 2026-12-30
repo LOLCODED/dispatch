@@ -7,7 +7,7 @@ The desktop app runs on macOS and Linux. Both use a Node 24 service, a Rust PTY 
 You need a Mac with Apple silicon, macOS 13 or later and Git. Quit a dispatch that is already open with Command-Q, then run:
 
 ```sh
-curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh
+curl -fsSL https://github.com/LOLCODED/dispatch/releases/latest/download/install.sh | sh
 ```
 
 It opens dispatch when it is done. It puts **Dispatch** into the Applications folder of your account, and its versions into `~/.local/share/dispatch-app`. From then on it [updates itself](HOSTING.md#update-a-server). It uses the same data as an app built from a checkout, so remove that one from the Dock.
@@ -33,7 +33,7 @@ Enable the providers you use in Settings. You can start conversations, save work
 To install the app, run this. It needs `curl`, `tar` and `git`, and downloads about 185 MB the first time and about 6 MB for each update:
 
 ```sh
-curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh
+curl -fsSL https://github.com/LOLCODED/dispatch/releases/latest/download/install.sh | sh
 ```
 
 It goes into `~/.local/share/dispatch-app`, opens when it is done, appears in your app launcher and [updates itself](HOSTING.md#update-a-server). It uses the same data as an app built from a checkout, so quit that one first.
@@ -82,7 +82,7 @@ sudo apparmor_parser -r /etc/apparmor.d/dispatch-desktop
 The same on a Mac and on Linux:
 
 ```sh
-curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh -s -- --uninstall
+curl -fsSL https://github.com/LOLCODED/dispatch/releases/latest/download/install.sh | sh -s -- --uninstall
 ```
 
 It asks first, stops dispatch with its terminals and agents, and removes the app, its versions and its place among your apps. Then it asks about your chats and data. They stay unless you say yes, which moves them to the trash. That folder also holds dispatch's own worktrees, with any work in them that is not pushed. Your repositories, agent CLIs and their sign-ins are not touched. With `-s -- --uninstall --yes` it does not ask, and keeps your data. If your other devices could reach this computer through Tailscale, `tailscale serve reset` ends that.

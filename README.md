@@ -23,10 +23,10 @@ It is not another agent. It runs the CLIs you picked, with the logins they alrea
 On a Mac with Apple silicon, or on 64-bit Linux (Intel or AMD), paste this into a terminal:
 
 ```sh
-curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh
+curl -fsSL https://github.com/LOLCODED/dispatch/releases/latest/download/install.sh | sh
 ```
 
-dispatch opens when it is done. A short setup asks which agents to use and where your work should run. You need Git and at least one agent CLI; the installer brings the rest and checks each download. This is the preview, and it updates itself. It needs your password only on Ubuntu 23.10 or later, for [one rule it shows you first](docs/DESKTOP.md#ubuntu). To remove it, see [Remove the app](docs/DESKTOP.md#remove-the-app).
+dispatch opens when it is done. A short setup asks which agents to use and where your work should run. You need Git and at least one agent CLI; the installer brings the rest and checks each download. It updates itself. It needs your password only on Ubuntu 23.10 or later, for [one rule it shows you first](docs/DESKTOP.md#ubuntu). To remove it, see [Remove the app](docs/DESKTOP.md#remove-the-app).
 
 <details>
 <summary>Build it from source instead</summary>

@@ -7,13 +7,20 @@ const folder = join(root, '.dispatch-release'), manifest = JSON.parse(Buffer.fro
 const tag = manifest.channel === 'preview' ? 'preview' : `v${manifest.version}`, gh = (...args) => run('gh', args);
 const assets = () => JSON.parse(gh('release', 'view', tag, '--json', 'assets')).assets.map(({ name }) => name);
 
+// A version that is out never changes. People may have it already.
+function refuseChangedVersion() {
+  const tagged = run('git', ['ls-remote', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`]).trim().split('\n').at(-1).split('\t')[0];
+  if (tagged && tagged !== manifest.commit) throw new Error(`${tag} is out already. Raise the version in package.json first.`);
+}
+
 function ensureRelease() {
   try { return assets(); } catch { /* This is the first one. */ }
-  const about = manifest.channel === 'preview' ? ['--prerelease', '--title', 'Preview', '--notes', 'The newest dispatch, built when there is something worth trying. dispatch updates itself from here when it is set to Preview.'] : ['--latest=false', '--title', `dispatch ${manifest.version}`, '--notes', manifest.news.slice(0, 20).map(({ title }) => `- ${title}`).join('\n'), '--verify-tag'];
-  gh('release', 'create', tag, ...(manifest.channel === 'preview' ? ['--target', manifest.commit] : []), ...about);
+  const about = manifest.channel === 'preview' ? ['--prerelease', '--title', 'Preview', '--notes', 'The newest dispatch, built when there is something worth trying. dispatch updates itself from here when it is set to Preview.'] : ['--latest=false', '--title', `dispatch ${manifest.version}`, '--notes', manifest.news.slice(0, 20).map(({ title }) => `- ${title}`).join('\n')];
+  gh('release', 'create', tag, '--target', manifest.commit, ...about);
   return [];
 }
 
+if (manifest.channel === 'stable') refuseChangedVersion();
 const there = ensureRelease(), files = readdirSync(folder).filter(name => name !== 'release.json' && !(name.startsWith('electron-') && there.includes(name)));
 gh('release', 'upload', tag, '--clobber', ...files.map(name => join(folder, name)));
 gh('release', 'upload', tag, '--clobber', join(folder, 'release.json'));

@@ -154,7 +154,7 @@ The profile list at the bottom of the sidebar shows the profiles kept here and, 
 A server that was installed with the installer updates itself:
 
 ```sh
-curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh -s -- --server
+curl -fsSL https://github.com/LOLCODED/dispatch/releases/latest/download/install.sh | sh -s -- --server
 ```
 
 The app on a [Mac](DESKTOP.md#install-on-a-mac) or [Linux](DESKTOP.md#linux) updates the same way.

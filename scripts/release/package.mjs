@@ -23,6 +23,13 @@ export function describe(folder, file) {
   return { file, sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length };
 }
 
+// The installer gets the versions of the release it comes with.
+export function installerFor(channel) {
+  const script = readFileSync(join(root, 'deploy/install.sh'), 'utf8'), own = script.replace(/^channel=\w+$/m, `channel=${channel}`);
+  if (!own.includes(`\nchannel=${channel}\n`)) throw new Error('deploy/install.sh does not say which channel it installs.');
+  return own;
+}
+
 // The app without Electron and Node, which change rarely and are downloaded apart.
 export function packApp(output, build, { name = platform, change = () => {} } = {}) {
   const stage = join(output, 'stage'), folder = join(stage, 'dispatch'), file = `dispatch-${build}-${name}.tar.gz`;

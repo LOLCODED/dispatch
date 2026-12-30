@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Installation } from '../src/updates/installation.mjs';
+import { installerFor } from '../scripts/release/package.mjs';
 import { addLauncher, libraryNames, missingLibraries, openLinuxApp, removeLauncher, sandboxBlocked, sandboxRule } from '../src/updates/linux-app.mjs';
 import { moveToTrash, uninstall } from '../src/updates/uninstall.mjs';
 
@@ -83,4 +84,11 @@ test('the install script removes only what is there and can remove itself', t =>
   assert.match(remove().stderr, /not installed/);
   symlinkSync(process.execPath, join(dir, 'app/versions/7/node'));
   assert.match(remove().stderr, /cannot remove itself yet/);
+});
+
+test('the installer of a stable release installs stable versions', () => {
+  for (const [channel, path] of [['stable', 'latest/download'], ['preview', 'download/preview']]) {
+    const lines = installerFor(channel).split('\n'), start = lines.indexOf(`channel=${channel}`), { stdout } = spawnSync('sh', ['-c', `${lines.slice(start, start + 3).join('\n')}\necho "$feed"`], { encoding: 'utf8' });
+    assert.equal(stdout, `https://github.com/LOLCODED/dispatch/releases/${path}\n`);
+  }
 });

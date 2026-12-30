@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs dispatch, which then updates itself. For the app on this computer:
-#   curl -fsSL https://github.com/LOLCODED/dispatch/releases/download/preview/install.sh | sh
+#   curl -fsSL https://github.com/LOLCODED/dispatch/releases/latest/download/install.sh | sh
 # For a server, add: -s -- --server
 # To remove the app, add: -s -- --uninstall
 set -eu
@@ -26,7 +26,9 @@ if command -v sha256sum >/dev/null; then matches() { sha256sum -c - >/dev/null; 
 for tool in curl tar git; do command -v "$tool" >/dev/null || { echo "Install $tool first." >&2; exit 1; }; done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-feed=https://github.com/LOLCODED/dispatch/releases/download/preview
+channel=preview
+case $channel in stable) path=latest/download ;; *) path=download/$channel ;; esac
+feed=https://github.com/LOLCODED/dispatch/releases/$path
 node=$(command -v node || true)
 if [ -z "$node" ] || ! "$node" -e 'process.exit(process.versions.node.split(".")[0] >= 24 ? 0 : 1)'; then
   echo "Getting Node.js…"
@@ -36,11 +38,11 @@ if [ -z "$node" ] || ! "$node" -e 'process.exit(process.versions.node.split(".")
   node=$work/node/bin/node
 fi
 file=$(curl -fsSL "$feed/release.json" | "$node" -e 'let t="";process.stdin.on("data",c=>t+=c).on("end",()=>{const a=JSON.parse(Buffer.from(JSON.parse(t).manifest,"base64")).platforms[process.argv[1]]?.app;if(a)console.log(a.sha256+"  "+a.file)})' "$platform")
-[ -n "$file" ] || { echo "The newest preview has no download for this kind of computer yet. Try again in half an hour." >&2; exit 1; }
+[ -n "$file" ] || { echo "The newest version has no download for this kind of computer yet. Try again in half an hour." >&2; exit 1; }
 echo "Getting dispatch…"
 curl -fsSL -o "$work/${file#*  }" "$feed/${file#*  }"
 (cd "$work" && echo "$file" | matches && mkdir app && tar -xzf "${file#*  }" -C app --strip-components=1)
-"$node" "$work/app/bin/setup.mjs" "$@"
+"$node" "$work/app/bin/setup.mjs" --channel "$channel" "$@"
 }
 
 # Called on the last line, so a download that breaks off halfway runs nothing.
