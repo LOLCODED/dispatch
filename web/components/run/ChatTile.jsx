@@ -25,6 +25,7 @@ import { endChaser } from '@/lib/end-chaser';
 import { ApprovalCard } from '@/components/run/ApprovalCard';
 import { CommandCard } from '@/components/run/CommandCard';
 import { SetupCard } from '@/components/run/SetupCard';
+import { WindowCard } from '@/components/run/WindowCard';
 import { SteerCard } from '@/components/run/SteerCard';
 import { ParkCard, ParkedBar } from '@/components/run/ParkCard';
 import { HandoffCard } from '@/components/run/HandoffCard';
@@ -111,6 +112,7 @@ export function PendingDecision({ run, request, question, onContinue, onUpdate, 
   const answered = next => { onUpdate(next); if (next.id !== run.id) onContinue ? onContinue(next.id) : navigate(`/runs/${next.id}`); };
   if (request?.command) return <CommandCard key={request.id} run={run} request={request} agent={agent}/>;
   if (request?.setup) return <SetupCard key={request.id} run={run} request={request}/>;
+  if (request?.window) return <WindowCard key={request.id} run={run} request={request}/>;
   if (request?.steer) return <SteerCard key={request.id} run={run} request={request}/>;
   if (request?.approval) return <ApprovalCard key={request.id} run={run} request={request} onUpdate={onUpdate}/>;
   if (request) return <Decision key={request.id} runId={run.id} request={request} agent={agent} provider={providerOf(run)} onAnswered={onUpdate} screenshot={run.artifacts?.find(artifact => artifact.id === request.screenshotId) ?? null} artifacts={run.artifacts ?? []} appUrl={request.source === 'risk' ? null : runningAppUrl(run)} onOpenArtifact={onOpenArtifact} answerRef={answerRef}/>;
@@ -130,7 +132,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   const handoffs = (state.handoffs ?? []).filter(item => item.runId === run.id), offer = done && handoffs.find(item => item.state === 'offered');
   const plan = usePlanFor(run.id), parked = done && plan?.state === 'waiting', chatRuns = [run.id, ...history.map(item => item.id)], waitsFor = useParkedJobs(parked ? plan : null, chatRuns);
   const summary = Boolean(state.desktop && !plan && !handoffs.length && !paused && !decisionElsewhere && entry?.latest.id === run.id &&
-    (request && !request.command && !request.steer && !request.setup && !request.approval || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
+    (request && !request.command && !request.steer && !request.window && !request.setup && !request.approval || question || done && (entry.latest.reviewOutcome || entry.state === 'decision' && !entry.latest.pushProblem || entry.latest.linkedBlockers?.length)));
   const direct = state.desktop && run.kind === 'answer' && !summary;
   const scroll = useFollowScroll(summary, run.id, Boolean(run.streamingMessage)), [opening, setOpened] = useState(null), opened = currentVersion(opening, [run, ...history], useGuideChanges());
   const openFile = file => { setOpened(file); onRead?.(); };

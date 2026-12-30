@@ -1,5 +1,7 @@
+import { once } from 'node:events';
+import { AppViews } from '../src/app-view.mjs';
 import assert from 'node:assert/strict';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -156,4 +158,41 @@ test('a job names what it finished, with a picture only it may point to, and may
   await assert.rejects(jobs.call(run, { action: 'page', id, page: ' ' }), /Give the page/);
   jobs.items.find(item => item.id === id).chat = 'another'; await assert.rejects(jobs.call(run, { action: 'page', id, page: '<b>x</b>' }), /another chat/);
   jobs.runner.forget(id); assert.throws(() => jobs.page(id), /no page/);
+});
+
+const whole = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40), Buffer.from([0xff, 0xd9])]);
+
+test('a program that writes its picture is a screen: watched live, looked at by the agent, and handed what the operator does', async t => {
+  const { live, engine, run, jobs, start } = await setup(t), source = join(engine.dataDir, 'whole.jpg'); writeFileSync(source, whole);
+  const { id } = await start('Pixel emulator', `head -c 20 "${source}" > "$DISPATCH_SCREEN"; sleep 0.5; cp "${source}" "$DISPATCH_SCREEN"; tail -n +1 -f "$DISPATCH_TAPS"`, { screen: 'use' }), views = new AppViews(live, { linger: 0 });
+  t.after(() => views.close());
+  assert.match((await jobs.call(run, { action: 'read', id })).note, /no picture yet/);
+  const { offered } = await views.watch(id), [frame] = await once(offered.stream, 'data');
+  assert.ok(frame.subarray(4).equals(whole));
+  const { content: [picture] } = await jobs.call(run, { action: 'read', id }); assert.deepEqual([picture.mimeType, picture.data], ['image/jpeg', whole.toString('base64')]);
+  await views.control(id, { events: [{ type: 'down', x: 5, y: 9 }] });
+  for (let tries = 0; !jobs.log(id).includes('"x":5') && tries < 100; tries++) await delay(20);
+  assert.match(jobs.log(id), /\{"type":"down","x":5,"y":9,"button":"left"\}/);
+  await assert.rejects(views.parts(id), /has no parts/); assert.equal(jobs.list()[0].screen, 'use'); offered.stream.destroy();
+});
+
+test('a screen that is only looked at gets nothing the operator does', async t => {
+  const { live, engine, jobs, start } = await setup(t), source = join(engine.dataDir, 'whole.jpg'); writeFileSync(source, whole);
+  const { id } = await start('Camera', `cp "${source}" "$DISPATCH_SCREEN"; sleep 60`, { screen: 'look' }), views = new AppViews(live, { linger: 0 }); t.after(() => views.close());
+  const { offered } = await views.watch(id); await once(offered.stream, 'data'); await views.control(id, { events: [{ type: 'text', text: 'secret' }] });
+  assert.equal(readFileSync(jobs.runner.screen(id).taps, 'utf8'), ''); offered.stream.destroy();
+});
+
+test('a window is shown only after the operator chose it, ends when it goes quiet, and stays in its chat', async t => {
+  const { live, run, jobs } = await setup(t); run.status = 'implementing'; const asked = jobs.call(run, { action: 'window', name: 'Blender' }, { signal: new AbortController().signal });
+  await delay(10); const request = run.interactions.at(-1); assert.match(request.questions[0].question, /May this chat see Blender/);
+  assert.throws(() => jobs.windows.start(run.id, { requestId: 'other' }), /no longer asked/);
+  const { id } = jobs.windows.start(run.id, { requestId: request.id }), told = await asked; assert.deepEqual([told.shown, told.id, request.window.state], [true, id, 'shown']);
+  await assert.rejects(jobs.windows.frame(id, Buffer.from('<script>').toString('base64')), /not a picture/);
+  await jobs.windows.frame(id, whole.toString('base64')); assert.equal((await jobs.call(run, { action: 'read', id })).content[0].type, 'image');
+  await assert.rejects(jobs.call({ ...run, id: 'f'.repeat(36), previousRunId: null, shared: null }, { action: 'read', id }), /another chat/);
+  jobs.windows.seen.set(id, Date.now() - 100_000); await jobs.tick(); assert.equal(jobs.items.find(job => job.id === id).state, 'stopped');
+  await assert.rejects(jobs.windows.frame(id, whole.toString('base64')), /no longer shown/); await assert.rejects(jobs.act(id, 'retry'), /Choose the window again/);
+  const again = jobs.call(run, { action: 'window', name: 'Blender' }, { signal: new AbortController().signal }); await delay(10); live.interactions.answer(run.id, { requestId: run.interactions.at(-1).id, answers: { window: 'Not now' } });
+  assert.equal((await again).shown, false); run.status = 'ready';
 });

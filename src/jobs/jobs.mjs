@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { extname, isAbsolute, join, resolve } from 'node:path';
 import { conversationKey } from '../board-state.mjs';
@@ -12,7 +12,9 @@ import { jobPage } from './page.mjs';
 import { lastLine, latestItems, minutesLeft, progressIn, readable } from './progress.mjs';
 import { isGone, lookElsewhere, lookMs } from './elsewhere.mjs';
 import { JobRunner } from './runner.mjs';
+import { newestPicture } from './picture.mjs';
 import { isOpen, limits } from './tool.mjs';
+import { SharedWindows } from './windows.mjs';
 
 const everyMs = 1500, dayMs = 86_400_000, tailBytes = 8000;
 const wrong = new Set(['failed', 'lost', 'skipped']);
@@ -41,7 +43,7 @@ function pageOf(html) {
 
 // Commands that go on by themselves. They are kept in the workspace state, so closing dispatch loses sight of none.
 export class Jobs {
-  constructor(live, { runner = new JobRunner(join(live.engine.dataDir, 'jobs')) } = {}) { this.live = live; this.runner = runner; this.ready = false; this.looks = new Map(); }
+  constructor(live, { runner = new JobRunner(join(live.engine.dataDir, 'jobs')) } = {}) { this.live = live; this.runner = runner; this.ready = false; this.looks = new Map(); this.windows = new SharedWindows(this); }
 
   get items() { return this.live.engine.store.state.jobs ??= []; }
   connect() { this.ready = true; this.#watch(); }
@@ -52,16 +54,41 @@ export class Jobs {
     if (!this.ready) throw new InputError('Background jobs need the dispatch app.');
     if (args.action === 'start') return this.#ask(run, args, signal);
     if (args.action === 'watch') return this.#follow(run, args);
+    if (args.action === 'window') return this.windows.ask(run, { name: words(args.name, limits.name) || 'a window', signal });
     if (args.action === 'list') return { jobs: this.items.filter(job => isOpen(job) || job.chat === this.#chatOf(run)).slice(-50).map(job => this.#told(job)) };
     const job = this.#find(args.id);
     if (args.action === 'page') { if (job.chat !== this.#chatOf(run)) throw new InputError('That job belongs to another chat.'); this.#setPage(job, pageOf(args.page)); this.#save(); return { ...this.#told(job), note: 'The operator sees this page now.' }; }
     if (args.action === 'stop') { if (job.chat !== this.#chatOf(run)) throw new InputError('That job belongs to another chat. Only the operator can stop it.'); await this.#stop(job); return this.#told(job); }
-    return { ...this.#told(job), log: this.log(job.id, limits.log) };
+    const told = { ...this.#told(job), log: this.log(job.id, limits.log) };
+    return job.screen && job.state === 'running' ? this.#seen(run, job, told) : told;
   }
+
+  async #seen(run, job, told) {
+    if (job.chat !== this.#chatOf(run)) throw new InputError('That screen belongs to another chat.');
+    const picture = await newestPicture(this.runner.screen(job.id).picture);
+    if (!picture) return { ...told, note: 'There is no picture yet.' };
+    return { content: [{ type: 'image', data: picture.bytes.toString('base64'), mimeType: picture.type }, { type: 'text', text: JSON.stringify(told) }] };
+  }
+
+  showWindow(run, name) {
+    if (!this.ready) throw new InputError('Showing a window needs the dispatch app.');
+    if (this.running.length >= limits.open) throw new InputError(`${limits.open} jobs are already open. Wait for some to end.`, 409);
+    const at = new Date().toISOString(), job = { id: randomUUID(), chat: this.#chatOf(run), runId: run.id, name: words(name, limits.name) || 'A window', command: '', screen: 'window', at, state: 'running', startedAt: at };
+    this.runner.makeFolder(job.id);
+    this.live.engine.store.state.jobs = [...this.items, job];
+    this.#prune(); this.#save(); this.#watch();
+    return job;
+  }
+  windowPicture(id) {
+    const job = this.#find(id);
+    if (job.screen !== 'window' || job.state !== 'running') throw new InputError('This window is no longer shown.', 409);
+    return this.runner.screen(id).picture;
+  }
+  async keepPicture(path, bytes) { await writeFile(`${path}.part`, bytes, { mode: 0o600 }); await rename(`${path}.part`, path); }
 
   // A job runs outside any sandbox, so a chat that asks first asks for this too.
   async #ask(run, args, signal) {
-    const name = words(args.name, limits.name), group = words(args.group, limits.group), url = addressOf(args.url), page = args.page === undefined ? null : pageOf(args.page), command = typeof args.command === 'string' ? args.command.trim() : '';
+    const name = words(args.name, limits.name), group = words(args.group, limits.group), url = addressOf(args.url), page = args.page === undefined ? null : pageOf(args.page), screen = ['look', 'use'].includes(args.screen) ? args.screen : null, command = typeof args.command === 'string' ? args.command.trim() : '';
     if (!name) throw new InputError('Name the job in a few plain words.');
     if (!command || command.length > limits.command) throw new InputError('Give one command of up to 8,000 characters.');
     if (this.running.length >= limits.open) throw new InputError(`${limits.open} jobs are already open. Wait for some to end.`, 409);
@@ -70,7 +97,7 @@ export class Jobs {
       const answer = await this.live.sensitiveWrites.call(run, { tool_name: 'Bash', input: { command, description: `${name}. It keeps running in the background.` } }, { signal });
       if (answer.behavior !== 'allow') throw new InputError(answer.message);
     }
-    const job = { id: randomUUID(), chat: this.#chatOf(run), runId: run.id, name, command, cwd, ...(url && { url }), ...(group && { group }), ...(after && { after }), at: new Date().toISOString(), state: 'waiting' };
+    const job = { id: randomUUID(), chat: this.#chatOf(run), runId: run.id, name, command, cwd, ...(url && { url }), ...(screen && { screen }), ...(group && { group }), ...(after && { after }), at: new Date().toISOString(), state: 'waiting' };
     if (page) this.#setPage(job, page);
     this.live.engine.store.state.jobs = [...this.items, job];
     this.#prune();
@@ -137,11 +164,12 @@ export class Jobs {
     if (!isOpen(job)) throw new InputError('This job is already over.', 409);
     const before = job.state;
     this.#end(job, 'stopped');
-    if (before === 'running' && !job.watch) await this.runner.stop(job);
+    if (before === 'running' && !job.watch && job.screen !== 'window') await this.runner.stop(job);
     this.#watch();
   }
   // What waited for it waits again.
   async #retry(job) {
+    if (job.screen === 'window') throw new InputError('Choose the window again to show it.', 409);
     if (!wrong.has(job.state) && job.state !== 'stopped') throw new InputError('This job did not fail.', 409);
     const again = [job];
     for (const one of again) again.push(...this.items.filter(item => item.after === one.id && item.state === 'skipped'));
@@ -177,6 +205,7 @@ export class Jobs {
   }
   #check(job) {
     if (job.watch) return this.#lookAt(job);
+    if (job.screen === 'window') { if (this.windows.isQuiet(job.id)) this.#end(job, 'stopped'); return; }
     const seen = this.runner.look(job), text = this.runner.tail(job.id, tailBytes), progress = progressIn(text), items = latestItems(text, limits.stripItems);
     if (items.length && JSON.stringify(items) !== JSON.stringify(job.items)) { job.items = items; this.#save(); }
     if (JSON.stringify(progress) !== JSON.stringify(job.progress ?? null)) { job.progress = progress; this.#save(); }
@@ -205,12 +234,12 @@ export class Jobs {
   }
   app(id) {
     const job = this.#find(id);
-    if (!job.url) throw new InputError('This job does not serve an app.', 404);
+    if (!job.url && !job.screen) throw new InputError('This job does not serve an app.', 404);
     if (job.state !== 'running') throw new InputError('This app is not running.', 409);
     return job;
   }
-  #view({ id, chat, runId, name, watch, url, page, items, group, after, at, state, startedAt, finishedAt, progress, problem, seen }) {
-    return { id, chat, runId, name, ...(watch && { watches: watch.device, away: watch.away }), ...(url && { url }), ...(page && { page }), ...(items && { items }), group, after, at, state, startedAt, finishedAt, progress: progress ?? undefined, problem, seen, minutesLeft: state === 'running' ? minutesLeft({ progress, startedAt }) ?? undefined : undefined };
+  #view({ id, chat, runId, name, watch, url, screen, page, items, group, after, at, state, startedAt, finishedAt, progress, problem, seen }) {
+    return { id, chat, runId, name, ...(watch && { watches: watch.device, away: watch.away }), ...(url && { url }), ...(screen && { screen }), ...(page && { page }), ...(items && { items }), group, after, at, state, startedAt, finishedAt, progress: progress ?? undefined, problem, seen, minutesLeft: state === 'running' ? minutesLeft({ progress, startedAt }) ?? undefined : undefined };
   }
   #told(job) { const { chat, runId, seen, at, page, items, ...rest } = this.#view(job); return { ...rest, exitCode: job.exitCode }; }
   #find(id) {
@@ -220,7 +249,7 @@ export class Jobs {
   }
   #prune() {
     const over = this.items.filter(job => !isOpen(job) && !this.items.some(other => other.after === job.id && isOpen(other))), extra = over.slice(0, Math.max(0, this.items.length - limits.kept));
-    for (const job of extra) this.runner.forget(job.id);
+    for (const job of extra) { this.runner.forget(job.id); this.windows.forget(job.id); }
     if (extra.length) this.live.engine.store.state.jobs = this.items.filter(job => !extra.includes(job));
   }
   #chatOf(run) { return conversationKey(rootOf(run, new Map(this.live.engine.runs.map(item => [item.id, item])))); }

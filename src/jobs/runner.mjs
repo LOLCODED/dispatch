@@ -8,6 +8,7 @@ import { fullEnvironment } from '../shell-environment.mjs';
 const killAfterMs = 3000, startMs = 10_000;
 // The exit code is renamed into place, so a half-written one is never read.
 const wrapper = `printf '%s' "$$" > "$1/pid"
+export DISPATCH_SCREEN="$1/screen.jpg" DISPATCH_TAPS="$1/taps.jsonl"
 /bin/sh "$1/command" > "$1/log" 2>&1 < /dev/null
 printf '%s' "$?" > "$1/exit.part" && mv "$1/exit.part" "$1/exit"
 `;
@@ -37,10 +38,17 @@ export class JobRunner {
   savePage(id, html) { mkdirSync(this.root, { recursive: true, mode: 0o700 }); writeFileSync(this.pagePath(id), html, { mode: 0o600 }); }
   page(id) { return existsSync(this.pagePath(id)) ? readFileSync(this.pagePath(id), 'utf8') : null; }
 
-  async start({ id, command, cwd }) {
+  screen(id) { return { picture: join(this.folder(id), 'screen.jpg'), taps: join(this.folder(id), 'taps.jsonl') }; }
+  makeFolder(id) {
     const folder = this.folder(id);
     rmSync(folder, { recursive: true, force: true });
     mkdirSync(folder, { recursive: true, mode: 0o700 });
+    writeFileSync(this.screen(id).taps, '', { mode: 0o600 });
+    return folder;
+  }
+
+  async start({ id, command, cwd }) {
+    const folder = this.makeFolder(id);
     writeFileSync(join(folder, 'command'), command, { mode: 0o600 });
     writeFileSync(join(folder, 'run'), wrapper, { mode: 0o600 });
     if (this.units && await startUnit({ id, folder, cwd, execute: this.execute })) return { unit: true };

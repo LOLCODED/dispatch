@@ -5,7 +5,7 @@ import { redact } from './redact.mjs';
 const limits = { text: 4000, label: 300, options: 12, questions: 5 }, blocked = 'answer';
 const cut = (text, length = limits.label) => redact(String(text ?? '')).slice(0, length);
 // Cards that act, pictures and plans need the chat around them, so those are only pointed to.
-const needsItsChat = ({ command, steer, setup, approval, review, source, questions }) => Boolean(command || steer || setup || approval || review || source) || !questions?.length || questions.length > limits.questions
+const needsItsChat = ({ command, steer, window, setup, approval, review, source, questions }) => Boolean(command || steer || window || setup || approval || review || source) || !questions?.length || questions.length > limits.questions
   || questions.some(({ shows, details, options }) => shows?.length || details || options?.length > limits.options || options?.some(({ showId }) => showId));
 // The labels go back as the answer, so one with something hidden in it cannot be offered elsewhere.
 const isPlain = questions => questions.every(({ options = [] }) => options.every(({ label }) => cut(label) === label));
@@ -18,7 +18,7 @@ export function askOf(run) {
   const request = run.interactions?.find(({ status }) => status === 'pending');
   if (!request && !endedAsking(run)) return null;
   const questions = request ? request.questions ?? [] : [{ id: blocked, ...blockedQuestionOf(run.question, run.plan) }], open = request ? needsItsChat(request) : run.plan || needsItsChat({ questions });
-  const reason = (request?.command ?? request?.steer ?? request?.setup)?.reason;
+  const reason = (request?.command ?? request?.steer ?? request?.window ?? request?.setup)?.reason;
   return { id: request?.id ?? 'ended', at: request?.createdAt ?? run.finishedAt, text: cut((reason ?? questions[0]?.question ?? '').replace(/\s+/g, ' ').trim()), ...(!open && isPlain(questions) && { questions: questions.map(shown) }) };
 }
 

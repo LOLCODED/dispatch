@@ -14,10 +14,10 @@ export function useLiveJobs(state, runIds) {
 
 function sayTo({ run, reference, onUpdate, waiting }) {
   // True once the agent has it. Otherwise the words wait in the message box.
-  return async text => {
+  return async (text, images) => {
     const mode = composerMode(run);
     if (waiting || !['followup', 'interrupt'].includes(mode)) return void reference(text);
-    const next = await api(`/api/runs/${run.id}/${mode}`, { input: text });
+    const next = await api(`/api/runs/${run.id}/${mode}`, { input: text, ...(images && { images }) });
     onUpdate(next);
     navigate(`/runs/${next.id}`);
     return true;
@@ -33,5 +33,5 @@ export function useLiveViews({ running, layout, compact, ...chat }) {
   const close = () => compact ? layout.focus('chat') : layout.close('live');
   const shownJob = layout.isViewing('job') ? (pages.find(job => job.id === opened) ?? pages[0])?.id : null;
   const show = useMemo(() => ({ open, close, opened: shownJob }), [layout, compact, shownJob]);
-  return { show, say, views: { app: appView({ apps, shown: app, onShow: onApp, onSay: say }), job: jobPagesView({ jobs: pages, shown: opened, onShow: onOpened, onSay: say, onChat: text => { chat.reference(text); } }) } };
+  return { show, say, views: { app: appView({ runId: chat.run.id, apps, shown: app, onShow: onApp, onSay: say }), job: jobPagesView({ jobs: pages, shown: opened, onShow: onOpened, onSay: say, onChat: text => { chat.reference(text); } }) } };
 }

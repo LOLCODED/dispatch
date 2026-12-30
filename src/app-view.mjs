@@ -1,3 +1,4 @@
+import { PictureSession } from './jobs/picture.mjs';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { browserEvents, frameStream } from './browser-live.mjs';
@@ -26,6 +27,7 @@ export class AppViews {
   }
 
   async #start(job) {
+    if (job.screen) return new PictureSession({ ...this.live.jobs.runner.screen(job.id), ...(job.screen !== 'use' && { taps: null }) });
     this.#forgetOld();
     const session = await this.live.browserSession().open({ profileDir: join(this.root, job.id) });
     try {
@@ -55,13 +57,13 @@ export class AppViews {
     this.live.jobs.app(id);
     const session = await this.open.get(id)?.opening;
     if (!session || session.closed) throw new InputError('The app is not open here.', 404);
-    if (size !== undefined) await session.send('size', sizeOf(size));
+    if (size !== undefined && session.send) await session.send('size', sizeOf(size));
     if (events !== undefined) await session.input(browserEvents(events));
     return { ok: true };
   }
 
   async parts(id) {
-    this.live.jobs.app(id);
+    if (this.live.jobs.app(id).screen) throw new InputError('This is a picture. It has no parts.', 409);
     const { url, elements, viewport } = await (await this.#session(id)).send('parts');
     return { url, size: viewport, elements: boundElements(elements) ?? [] };
   }

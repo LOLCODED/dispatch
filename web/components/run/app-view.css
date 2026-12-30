@@ -13,3 +13,11 @@
 .app-parts { position:absolute; inset:0; }
 .app-parts .page-element { min-width:0; height:auto; cursor:crosshair; }
 @media (max-width:899px) { .app-view { min-height:70svh; } }
+.window-record { display:flex; align-items:center; gap:10px; margin-block:10px; font-size:var(--text-body); }
+.window-record svg { flex:none; width:16px; height:16px; }
+.screen-stage { place-items:center; container-type:size; }
+.screen-stage>[role=alert], .screen-stage>.app-waiting { grid-area:1/1; }
+.screen-stage .live-video { grid-area:1/1; }
+.screen-stage .live-video canvas { width:auto; height:auto; max-width:calc(100cqw - 24px); max-height:calc(100cqh - 24px); border-radius:var(--radius-control); touch-action:none; }
+.screen-spots { position:absolute; inset:0; cursor:crosshair; }
+.screen-spots i { position:absolute; width:22px; height:22px; border:3px solid var(--primary); border-radius:50%; translate:-50% -50%; }

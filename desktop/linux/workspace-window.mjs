@@ -1,4 +1,4 @@
-import { BaseWindow, clipboard, Menu, nativeTheme, session, shell, WebContentsView } from 'electron';
+import { BaseWindow, clipboard, desktopCapturer, Menu, nativeTheme, session, shell, WebContentsView } from 'electron';
 import { join } from 'node:path';
 import { appProfiles, switcherProfiles } from '../../src/devices/app-profiles.mjs';
 import { contextMenuItems } from './context-menu.mjs';
@@ -7,8 +7,17 @@ import { askService } from './profile-removal.mjs';
 import { primaryId, profileDirectory, selectedProfile } from './profiles.mjs';
 import { runningEndpoint } from './service.mjs';
 
-const here = import.meta.dirname, aborted = -3, allowedPermissions = ['clipboard-sanitized-write', 'fullscreen'];
+const here = import.meta.dirname, aborted = -3, allowedPermissions = ['clipboard-sanitized-write', 'fullscreen', 'display-capture'];
 const prepared = new Set();
+
+// On Wayland the system shows its own picker and hands over one choice. Elsewhere a menu lists the windows.
+async function chooseWindow(_request, reply) {
+  const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 0, height: 0 } }).catch(() => []);
+  const give = source => { try { reply(source ? { video: source } : {}); } catch { /* A refused request throws in the main process, the page is told. */ } };
+  if (sources.length < 2) { give(sources[0]); return; }
+  let chosen = null;
+  Menu.buildFromTemplate(sources.map(source => ({ label: source.name.slice(0, 80) || 'A window', click: () => { chosen = source; } }))).popup({ callback: () => setTimeout(() => give(chosen), 0) });
+}
 
 export function profileSession(profile) {
   const partition = session.fromPartition(profile.id === primaryId ? 'persist:primary' : `persist:${profile.id}`);
@@ -16,6 +25,7 @@ export function profileSession(profile) {
   prepared.add(partition);
   partition.setPermissionRequestHandler((_contents, permission, reply) => reply(allowedPermissions.includes(permission)));
   partition.setPermissionCheckHandler((_contents, permission) => allowedPermissions.includes(permission));
+  partition.setDisplayMediaRequestHandler(chooseWindow);
   return partition;
 }
 

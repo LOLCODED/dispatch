@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppWindow, ArrowUpRight, Globe, MousePointer2, RotateCw, Smartphone, Undo2 } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { JobFoot } from '@/components/run/Jobs';
 import { LiveScreen } from '@/components/run/LiveScreen';
 import { Button } from '@/components/ui/button';
+import { AddWindow, ScreenView } from '@/components/run/ScreenView';
 import { AskAbout } from '@/components/run/AskAbout';
 import { Problem } from '@/components/ui/notice';
 import { Popover, PopoverAnchor } from '@/components/ui/popover';
 import { SkeletonLines } from '@/components/ui/skeleton';
 import { describeElement, partName, percentBox, pointedMessage } from '@/lib/page-edit.mjs';
-import { useAction } from '@/lib/use-action';
+import { useEscape } from '@/lib/use-escape';
 import { api } from '@/lib/workspace';
 import './app-view.css';
 
@@ -39,17 +40,6 @@ function useParts(base, reading) {
     return () => { stop.abort(); clearTimeout(timer); };
   }, [base, reading]);
   return parts;
-}
-
-// Escape ends pointing wherever the focus is. Without this it would pause the agent.
-function useEscape(active, onEscape) {
-  const escape = useEffectEvent(onEscape);
-  useEffect(() => {
-    if (!active) return;
-    const key = event => { if (event.key !== 'Escape') return; event.preventDefault(); event.stopImmediatePropagation(); escape(); };
-    window.addEventListener('keydown', key, true);
-    return () => window.removeEventListener('keydown', key, true);
-  }, [active]);
 }
 
 function Parts({ parts, picked, onPick, onSay, onDone }) {
@@ -94,12 +84,12 @@ function App({ job, onSay }) {
   </section>;
 }
 
-export function AppView({ apps, shown, onShow, onSay }) {
+export function AppView({ runId, apps, shown, onShow, onSay }) {
   const job = apps.find(item => item.id === shown) ?? apps[0];
   if (!job) return null;
   return <div className="live-many">
-    {apps.length > 1 && <div className="live-names" role="group" aria-label="Running apps">{apps.map(item => <Button key={item.id} size="sm" variant={item === job ? 'secondary' : 'ghost'} aria-pressed={item === job} onClick={() => onShow(item.id)}>{item.name}</Button>)}</div>}
-    <App key={job.id} job={job} onSay={onSay}/>
+    {(apps.length > 1 || job.screen) && <div className="live-names" role="group" aria-label="Running apps">{apps.map(item => <Button key={item.id} size="sm" variant={item === job ? 'secondary' : 'ghost'} aria-pressed={item === job} onClick={() => onShow(item.id)}>{item.name}</Button>)}<AddWindow runId={runId}/></div>}
+    {job.screen ? <ScreenView key={job.id} job={job} onSay={onSay}/> : <App key={job.id} job={job} onSay={onSay}/>}
   </div>;
 }
 
