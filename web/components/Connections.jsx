@@ -1,3 +1,4 @@
+import { actionEffects } from '@/lib/connector-action.mjs';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Folder, FolderPlus, Ticket, Trash2, X } from 'lucide-react';
 import { providerIcon } from '@/components/ProviderIcon';
@@ -56,7 +57,7 @@ export function ProviderList({ connections, busy, onToggle }) {
 
 function ConnectorActions({ connector, busy, onAction }) {
   return <ul className="row-list connector-actions">{connector.actions.map(action => <li key={action.id} className="nested">
-    <SwitchRow label={action.label} description={[action.description, action.access === 'write' ? 'Writes outside dispatch.' : 'Reads only.'].filter(Boolean).join(' ')} checked={action.enabled} disabled={busy} onChange={enabled => onAction(connector.id, action.id, enabled)}/>
+    <SwitchRow label={action.label} description={[...actionEffects(action), action.access === 'write' ? 'Writes outside dispatch.' : 'Reads only.'].filter(Boolean).join(' ')} checked={action.enabled} disabled={busy} onChange={enabled => onAction(connector.id, action.id, enabled)}/>
   </li>)}</ul>;
 }
 

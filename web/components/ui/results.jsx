@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, CircleCheck, CircleDashed, CircleHelp, CircleX, MessageCircle } from 'lucide-react';
+import { ChevronRight, CircleCheck, CircleDashed, CircleHelp, CircleUserRound, CircleX, MessageCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import './results.css';
@@ -41,11 +41,15 @@ export function TestedList({ proofs }) {
   </section>;
 }
 
-export function StillToCheck({ items, title = 'Still to check', children }) {
+// Work an agent can still do. Only this list can be saved for later.
+export function StillToCheck({ items, title = 'Not done yet', icon: Icon = CircleDashed, children }) {
   if (!items.length) return null;
   return <section className="results" aria-label={title}>
     <header><strong>{title}</strong></header>
-    <ul>{items.map((item, index) => <li key={index} className="result-open"><CircleDashed className="result-icon" aria-hidden="true"/><span>{item}</span></li>)}</ul>
+    <ul>{items.map((item, index) => <li key={index} className="result-open"><Icon className="result-icon" aria-hidden="true"/><span>{item}</span></li>)}</ul>
     {children && <footer>{children}</footer>}
   </section>;
 }
+
+// What only the owner can do, so it never comes with a button that hands it to an agent.
+export const YourTurn = ({ items }) => <StillToCheck title="Your turn" icon={CircleUserRound} items={items}/>;

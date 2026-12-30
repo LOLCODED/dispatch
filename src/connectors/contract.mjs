@@ -75,6 +75,13 @@ function validateStorage(connector, hooks) {
   if (remove.access !== 'write' || Object.keys(remove.tools ?? {}).length) fail(connector, 'storage.remove needs a write action of its own, without tools.');
 }
 
+const steps = ['run', 'follow', 'offer'];
+function validateResult(connector, id, { result, access }) {
+  if (result === undefined) return;
+  if (!isRecord(result) || !shortText(result.label, 40) || typeof result.run !== 'function' || steps.some(step => result[step] !== undefined && typeof result[step] !== 'function')) fail(connector, `action ${id} result needs a label of at most 40 characters and a run function; follow and offer are optional functions.`);
+  if (access !== 'write') fail(connector, `action ${id} result needs a write action.`);
+}
+
 function validateAction(connector, id, action, seen, tools) {
   if (!actionId.test(id) || !isRecord(action)) fail(connector, `action ${id} must be an object with a letter-and-digit id.`);
   if (typeof action.label !== 'string' || !action.label.trim()) fail(connector, `action ${id} needs a label.`);
@@ -85,7 +92,9 @@ function validateAction(connector, id, action, seen, tools) {
     fail(connector, 'chatApply needs a write action and a function.');
   if (Boolean(action.hooks?.['chat.match']) !== Boolean(action.hooks?.['chat.preview']))
     fail(connector, 'chat.match and chat.preview belong on the same read action.');
-  if (!action.chatApply && !Object.keys(action.hooks ?? {}).length && !Object.keys(action.tools ?? {}).length && !Object.keys(action.ui ?? {}).length) fail(connector, `action ${id} needs a hook, tool or UI operation.`);
+  if (action.brief !== undefined && !shortText(action.brief, 600)) fail(connector, `action ${id} brief must be text of at most 600 characters.`);
+  validateResult(connector, id, action);
+  if (!action.chatApply && !action.result && !Object.keys(action.hooks ?? {}).length && !Object.keys(action.tools ?? {}).length && !Object.keys(action.ui ?? {}).length) fail(connector, `action ${id} needs a hook, tool, result button or UI operation.`);
   for (const [name, tool] of Object.entries(action.tools ?? {})) validateTool(connector, name, tool, tools);
   for (const [name, hook] of Object.entries(action.hooks ?? {})) {
     if (!hookNames.has(name)) fail(connector, `unknown hook ${name}.`);
@@ -144,7 +153,7 @@ export const delivers = connector => hooksOf(connector).includes('delivery.push'
 export function describeConnector(connector, { builtIn = false } = {}) {
   return {
     id: connector.id, name: connector.name, description: connector.description ?? null, icon: connector.icon ?? null, builtIn, setup: Boolean(connector.setup), suggests: { ...connector.suggests }, starter: connector.starter?.label ?? null, delivers: delivers(connector), tickets: hooksOf(connector).includes('ticket.read'), databases: ['database.url', 'database.connect'].some(hook => hooksOf(connector).includes(hook)), databaseOptions: Object.entries(connector.databaseOptions ?? {}).map(([key, spec]) => ({ key, label: spec.label, description: spec.description ?? null, type: spec.type, default: spec.default ?? (spec.type === 'boolean' ? false : ''), pattern: spec.pattern ?? null })), queries: hooksOf(connector).includes('database.query'), provisions: hooksOf(connector).includes('database.provision'), changes: hooksOf(connector).includes('database.changes'),
-    actions: Object.entries(connector.actions).map(([id, action]) => ({ id, label: action.label, description: action.description ?? null, access: action.access, hooks: Object.keys(action.hooks ?? {}), tools: Object.keys(action.tools ?? {}).map(name => exposedToolName(connector, name)) })),
+    actions: Object.entries(connector.actions).map(([id, action]) => ({ id, label: action.label, description: action.description ?? null, access: action.access, brief: action.brief ?? null, result: action.result?.label ?? null, hooks: Object.keys(action.hooks ?? {}), tools: Object.keys(action.tools ?? {}).map(name => exposedToolName(connector, name)) })),
     settings: Object.entries(connector.settings ?? {}).map(([key, spec]) => ({ key, label: spec.label, description: spec.description ?? null, type: spec.type, default: spec.secret ? '' : spec.default ?? (spec.type === 'boolean' ? false : ''), pattern: spec.pattern ?? null, secret: spec.secret === true })),
   };
 }

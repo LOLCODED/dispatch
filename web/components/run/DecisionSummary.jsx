@@ -49,8 +49,8 @@ export function DecisionSummary({ entry, run, question, request, onAnswer, onOpe
   const stopped = terminal.has(run.status);
   const actionable = stopped && !run.supersededBy && ['decision', 'review', 'awaiting'].includes(state);
   const outcome = latest.reviewOutcome;
-  const message = readMessage(run.summary), text = message.prose, leftover = ask.text === remainingQuestion && !question && !request, asks = Boolean(ask.text) && ask.text === latest.remaining?.asks;
-  const headline = leftover ? '' : question?.question || (delivery ? ask.text : linked[0]) ||
+  const message = readMessage(run.summary), text = message.prose, leftover = ask.text === remainingQuestion && !question && !request, asks = Boolean(ask.text) && [latest.remaining?.asks, latest.yours?.asks].includes(ask.text), waits = asks || ask.yours;
+  const headline = leftover || ask.yours && !question ? '' : question?.question || (delivery ? ask.text : linked[0]) ||
     (outcome === 'incomplete' ? 'Review incomplete' : '') || (state === 'decision' && !request && ask.text);
   const failed = reviewChecks(run).filter(check => check.status === 'failed' && !check.accepted);
   const repair = delivery && ask.options?.[0];
@@ -83,8 +83,8 @@ export function DecisionSummary({ entry, run, question, request, onAnswer, onOpe
         const next = await send('/api/runs/' + run.id + '/followup', { input: 'Retry the read-only review. Identify any evidence still missing.' });
         if (next?.id) navigate('/runs/' + next.id);
       }}>Retry review</Button>}
-      {!leftover && !asks && <Button size="sm" variant="secondary" disabled={busy} onClick={() => update('', { done: true })}>Mark done</Button>}
-      {!leftover && !asks && <Button size="sm" variant="ghost" disabled={busy} onClick={() => update('/pause', {})}>Later</Button>}
+      {!leftover && !waits && <Button size="sm" variant="secondary" disabled={busy} onClick={() => update('', { done: true })}>Mark done</Button>}
+      {!leftover && !waits && <Button size="sm" variant="ghost" disabled={busy} onClick={() => update('/pause', {})}>Later</Button>}
     </div>}
     <Problem>{error}</Problem>
     <details onToggle={event => expand(event.currentTarget.open)}>

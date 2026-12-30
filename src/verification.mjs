@@ -2,7 +2,7 @@ import { basename, win32 } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { shareableText } from './walkthrough-notes.mjs';
 
-export const verificationBrief = ` Verification is part of this task. Exercise the change and a nearby regression using approved local checks and synthetic fixtures. Capture visible results in the dispatch browser when available. Use a focused test in an existing suite. After asserting the actual result, print DISPATCH_PROOF: {"scope":"change","scenario":"...","input":"...","expected":"...","observed":"..."} when supported. Use scope "regression" for the nearby case and concrete inputs and outputs for backend changes. List unavailable cases under DISPATCH_REMAINING. Preserve the check recipe and isolation.`;
+export const verificationBrief = ` Verification is part of this task. Exercise the change and a nearby regression using approved local checks and synthetic fixtures. Capture visible results in the dispatch browser when available. Use a focused test in an existing suite. After asserting the actual result, print DISPATCH_PROOF: {"scope":"change","scenario":"...","input":"...","expected":"...","observed":"..."} when supported. Use scope "regression" for the nearby case and concrete inputs and outputs for backend changes. List cases only the operator can try under DISPATCH_YOURS. Preserve the check recipe and isolation.`;
 
 const proofPrefix = 'DISPATCH_PROOF: ';
 const proofValues = ['input', 'expected', 'observed'];

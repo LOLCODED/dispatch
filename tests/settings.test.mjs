@@ -139,7 +139,7 @@ test('dispatch_settings refuses database addresses as sandbox hosts without aski
   const run = { id: 'r1', projectId: project.id, project: structuredClone(project), access: 'home', linked: [], events: [] };
   for (const hosts of [['*.postgres.database.azure.com'], ['app-db.example.postgres.database.azure.com'], ['127.0.0.1'], ['db.rds.amazonaws.com']]) {
     const result = await live.settingsTool.call(run, { action: 'set', key: 'repository.network', value: JSON.stringify({ hosts }), repository: project.name });
-    assert.equal(result.isError, true); assert.match(result.content[0].text, /database address: the sandbox only carries web requests[\s\S]*dispatch_sql[\s\S]*DISPATCH_REMAINING/);
+    assert.equal(result.isError, true); assert.match(result.content[0].text, /database address: the sandbox only carries web requests[\s\S]*dispatch_sql[\s\S]*DISPATCH_YOURS/);
   }
   assert.equal(asked, 0); assert.deepEqual(live.projects[0].network.hosts, project.network.hosts);
   await live.settingsTool.call(run, { action: 'set', key: 'repository.network', value: { hosts: ['api.example.test'] }, repository: project.name });

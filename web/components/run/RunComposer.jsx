@@ -12,6 +12,7 @@ import { CommandTextarea } from '@/components/CommandTextarea';
 import { referenceType } from '@/components/run/Artifacts';
 import { useAction } from '@/lib/use-action';
 import { api, navigate, terminal } from '@/lib/workspace';
+import { openYours } from '../../../src/remaining.mjs';
 import { acceptSuggestion, suggestedReply } from '@/lib/suggestion.mjs';
 import { ForgetCard } from '@/components/brain/ForgetCard';
 import { DeviceNote, DevicePicker } from '@/components/devices/DevicePicker';
@@ -48,6 +49,7 @@ const placeholders = {
   interrupt: 'Add to what the agent is doing, or change it…',
   starting: 'Draft your next instruction — you can interrupt once the agent session starts…',
   unavailable: 'Draft your next instruction — reference diff lines or drop screenshots here…',
+  yours: 'Say how it went, or ask for a change…',
   handoff: 'Chat reopens when the push, landing or pull request finishes.',
 };
 
@@ -144,7 +146,7 @@ export function RunComposer({ run, question, draft, setDraft, composerRef, onUpd
     {preview && <ActionPreview result={preview} lookup={lookup} dismiss={() => setPreview(null)}/>}
     <form onSubmit={submit} onPaste={attachments.pasted.paste} className={`composer run-composer ${drop.over ? 'is-drop-target' : ''}`} data-afk={state.desktop && (run.afk ?? state.afk) || undefined} {...drop.handlers}>
     <label className="sr-only" htmlFor={field}>{question ? 'Your answer' : 'Continue this ticket'}</label>
-    <CommandTextarea ref={composerRef} id={field} value={draft} commands={question ? noCommands : chatCommands(run)} onChange={change} onKeyDown={keys} placeholder={conversation ? 'Reply to dispatch…' : paused ? 'Or say what to do instead…' : suggestion ?? placeholders[mode]} aria-describedby={suggestion ? hint : undefined} maxLength={12000} rows={2} disabled={locked}/>
+    <CommandTextarea ref={composerRef} id={field} value={draft} commands={question ? noCommands : chatCommands(run)} onChange={change} onKeyDown={keys} placeholder={conversation ? 'Reply to dispatch…' : paused ? 'Or say what to do instead…' : suggestion ?? placeholders[mode === 'followup' && openYours(run) ? 'yours' : mode]} aria-describedby={suggestion ? hint : undefined} maxLength={12000} rows={2} disabled={locked}/>
     <AttachmentList attachments={attachments} busy={busy}/>
     {forget && <ForgetCard query={forget.query} matches={forget.matches} projects={state.projects} onDone={() => { setForget(null); setDraft(''); }}/>}
     {canPreview && lookup && choice?.kind === 'connection' && <div className="composer-actions">{choice.candidates.map(item =>

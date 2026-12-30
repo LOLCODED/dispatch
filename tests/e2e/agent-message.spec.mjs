@@ -33,14 +33,14 @@ test('A finished task with things left says its result once, then asks one quest
   const summary = `The refund form now asks for a reason.\n\nThe API stores it with the refund.\n\n${proofs}\n\nDISPATCH_REMAINING:\n- Try the form on a phone`;
   await opened(page, request, run({ kind: 'change', summary, remaining: { items: ['Try the form on a phone'], resolution: null }, baseSha: 'a', headSha: 'b', revision: 'c', workspace: '/work', branch: 'refund', attempt: 1 }));
   const summaryCard = page.locator('.decision-summary');
-  await expect(summaryCard.getByRole('region', { name: 'Still to check' })).toContainText('Try the form on a phone');
+  await expect(summaryCard.getByRole('region', { name: 'Not done yet' })).toContainText('Try the form on a phone');
   const row = await summaryCard.getByRole('region', { name: 'What was tested' }).getByRole('listitem').first().boundingBox();
   expect(row.height).toBeLessThan(50);
   const text = await summaryCard.innerText();
   await expect(page.getByRole('region', { name: 'Review result' })).toContainText('The refund form now asks for a reason.');
   expect(text).not.toContain('now asks for a reason');
   expect(text.indexOf('The API stores it')).toBeLessThan(text.indexOf('What was tested'));
-  expect(text.indexOf('Still to check')).toBeLessThan(text.indexOf('This is finished, with a few things left.'));
+  expect(text.indexOf('Not done yet')).toBeLessThan(text.indexOf('This is finished, with a few things left.'));
   expect(text).not.toMatch(/DISPATCH_|scenario|isn’t built/);
   await expect(summaryCard.locator('.summary-actions').getByRole('button')).toHaveText(['Do them now', 'Save for later', 'Skip them']);
   await expect(summaryCard.locator('h2')).toHaveCount(0);
@@ -52,6 +52,21 @@ test('A finished task with things left says its result once, then asks one quest
   await summaryCard.getByRole('button', { name: 'Skip them' }).click(); await expect.poll(() => settled).toEqual([{ action: 'task' }, { action: 'finish' }]);
   await summaryCard.getByRole('button', { name: 'Do them now' }).scrollIntoViewIfNeeded();
   if (process.env.QUIRK_SHOTS) { await expect(page.locator('.reveal')).toHaveCount(0); await page.screenshot({ path: `${process.env.QUIRK_SHOTS}/finished-with-things-left.png` }); }
+});
+
+for (const [size, viewport, colorScheme] of [['wide', { width: 1440, height: 900 }, 'dark'], ['phone', { width: 390, height: 820 }, 'light']]) test(`What only you can do is your turn, never work to save for an agent (${size})`, { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const yours = { items: ['Play it on a phone and say how the jump feels'] }, summary = `The jump is higher.\n\n${proofs}\n\nDISPATCH_YOURS:\n- ${yours.items[0]}`;
+  await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme });
+  await opened(page, request, run({ kind: 'change', summary, yours, baseSha: 'a', headSha: 'b', revision: 'c', workspace: '/work', branch: 'jump', attempt: 1 }));
+  const card = page.locator('.decision-summary');
+  await expect(card.getByRole('region', { name: 'Your turn' }).getByRole('listitem')).toHaveText(yours.items);
+  await expect(card.getByRole('button', { name: /Do them now|Save for later|Skip them|Mark done|Later/ })).toHaveCount(0);
+  await expect(card.getByText(/things left/)).toHaveCount(0);
+  await expect(page.locator('.run-state')).toContainText('Your turn');
+  await expect(page.locator('.run-composer textarea')).toHaveAttribute('placeholder', 'Say how it went, or ask for a change…');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.locator('.reveal')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath(`your-turn-${size}.png`), animations: 'disabled' });
 });
 
 test('An answer being written sits where it stays once it is done', { tag: '@ui' }, async ({ page, request }) => {
@@ -124,7 +139,7 @@ test('A result that ends on a question asks it, with what was made for it in sig
   await expect(page.locator('.run-state')).toContainText('Needs decision');
   await expect(card.getByText(/This is finished/)).toHaveCount(0);
   await expect(card.getByRole('button', { name: /Do them now|Save for later|Skip them|Later/ })).toHaveCount(0);
-  await expect(card.getByRole('region', { name: 'Still to check' })).toContainText('Read the store rules');
+  await expect(card.getByRole('region', { name: 'Not done yet' })).toContainText('Read the store rules');
   await card.locator('iframe.shown-page').contentFrame().getByRole('button', { name: 'Pick A' }).click();
   await expect(page.locator('.run-composer textarea')).toHaveValue('A. Glass');
   await expect(page.locator('.reveal')).toHaveCount(0);
@@ -142,7 +157,7 @@ for (const [size, viewport, colorScheme] of [['wide', { width: 1440, height: 900
   await page.reload();
   const note = page.getByRole('region', { name: 'Saved for later' });
   await expect(note.getByRole('listitem')).toHaveText(items);
-  await expect(page.getByRole('region', { name: 'Still to check' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Not done yet' })).toHaveCount(0);
   await expect(page.locator('.reveal')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`saved-${size}.png`) });

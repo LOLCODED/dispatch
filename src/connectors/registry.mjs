@@ -27,6 +27,7 @@ export class ConnectorRegistry {
   tools() {
     return this.list.flatMap(connector => Object.entries(connector.actions).flatMap(([action, spec]) => Object.entries(spec.tools ?? {}).map(([name, tool]) => ({ connector, action, access: spec.access, name: exposedToolName(connector, name), tool }))));
   }
+  actionsWith(part) { return this.list.flatMap(connector => Object.entries(connector.actions).filter(([, spec]) => spec[part]).map(([action, spec]) => ({ connector, action, [part]: spec[part] }))); }
   withHook(name) { return this.list.map(connector => this.hook(connector.id, name)).filter(Boolean); }
   describe() { return this.list.map(connector => describeConnector(connector, { builtIn: this.builtIn.has(connector.id) })); }
 }

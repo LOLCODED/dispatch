@@ -22,7 +22,7 @@ test('blocked replies that change nothing are counted, and the changes can be ch
   assert.equal(turns(), 2); assert.equal(taken.asIs, true);
   assert.deepEqual(taken.checks.map(check => [check.name, check.status]), [['unit', 'passed']]);
   assert.ok(taken.headSha && taken.headSha !== taken.baseSha);
-  assert.deepEqual(taken.remaining.items, [`Open question: ${question}`, 'Commit the export.']);
+  assert.deepEqual(taken.remaining.items, ['Commit the export.']); assert.deepEqual(taken.yours.items, [`Open question: ${question}`]);
   assert.doesNotMatch(taken.handoff.body, /DISPATCH_BLOCKED|Allow the host/);
   await assert.rejects(live.finishAsIs(taken.id), /after it stops blocked/);
 });

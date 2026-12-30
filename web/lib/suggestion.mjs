@@ -1,9 +1,10 @@
 import { currentChecks } from './checks.mjs';
+import { blockedQuestionOf } from './question.mjs';
 
 const failedAtRevision = run => currentChecks(run).some(check => check.status === 'failed');
 
 export function suggestedReply(run) {
-  if (run.status === 'blocked') return 'Go with the recommended option.';
+  if (run.status === 'blocked') return blockedQuestionOf(run.question ?? '', run.plan).options?.length ? 'Go with the recommended option.' : null;
   if (run.status === 'failed') return failedAtRevision(run) ? 'Fix the failing check.' : 'Try again.';
   if (run.status === 'ready') return run.kind === 'answer' || run.answered ? 'Make this change.' : null;
   if (['cancelled', 'interrupted', 'budget_exceeded'].includes(run.status)) return 'Continue.';

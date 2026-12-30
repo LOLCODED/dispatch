@@ -1,12 +1,13 @@
-const known = 'PROOF|REMAINING|COMMIT|BLOCKED|ANSWERED|PLAN';
+const known = 'PROOF|REMAINING|YOURS|COMMIT|BLOCKED|ANSWERED|PLAN';
 const lead = '[ \\t>*_`#]*(?:(?:[-•+]|\\d{1,2}[.)])[ \\t]+[*_`]*)?', tail = '([*_`]*[ \\t]*:[*_`]*|[*_`]*[ \\t]*$|(?=[ \\t=–—-]*\\{))';
 const knownLine = new RegExp(`^${lead}DISPATCH_(${known})${tail}`), unknownLine = new RegExp(`^[ \\t>#]*(?:\\*\\*|__)?DISPATCH_([A-Z][A-Z0-9_]*?)${tail}`);
-const withinLine = /DISPATCH_(?:(?:PROOF|REMAINING|COMMIT)[*_`]*[ \t]*:|PROOF[ \t=–—-]*\{)/g;
+const withinLine = /DISPATCH_(?:(?:PROOF|REMAINING|YOURS|COMMIT)[*_`]*[ \t]*:|PROOF[ \t=–—-]*\{)/g;
 const mentioned = /^[^`A-Za-z]*`DISPATCH_[A-Z0-9_]+:?`[ \t]+[^\s{]/;
 const fence = /^\s*(`{3,}|~{3,})/;
 const notesHeading = /^[*_#\s]*notes for next time\b/i;
 const emptyNotes = /(?:^|\n)[*_# \t]*notes for next time\b[*_: \t]*\n?\s*(?:[-*•][ \t]+)?(?:none|nothing|n\/a)?[ \t.]*$/i;
 const listItem = /^\s*(?:[-*•]|\d{1,2}[.)])\s+/;
+const forOperator = /^[*_]*(?:you|operator|owner)[*_]*\s*:[*_]*\s*/i;
 const nothingLeft = /^[\s*_`([]*(?:none|nothing|n\/?a|-)[\s*_`.)\]]*$/i;
 const limits = { items: 12, item: 500, value: 600, proof: 20_000, proofs: 50 };
 const passedWords = new Set(['pass', 'passed', 'ok', 'success']), failedWords = new Set(['fail', 'failed', 'error']);
@@ -72,7 +73,7 @@ class Reader {
     this.lines = String(text ?? '').split('\n');
     this.streaming = streaming;
     this.fenced = null;
-    this.message = { prose: '', proofs: [], remaining: [], question: null, commits: [], markers: new Set() };
+    this.message = { prose: '', proofs: [], remaining: [], yours: [], question: null, commits: [], markers: new Set() };
     this.prose = [];
   }
 
@@ -82,7 +83,9 @@ class Reader {
     const { message } = this;
     message.prose = this.prose.join('\n').replace(/\n{3,}/g, '\n\n').replace(emptyNotes, '').trim();
     message.proofs = message.proofs.slice(0, limits.proofs);
-    message.remaining = message.remaining.slice(0, limits.items);
+    // An agent that marks a line as the operator's says so itself, whichever list it used.
+    message.yours = [...message.yours, ...message.remaining.filter(item => forOperator.test(item))].map(item => item.replace(forOperator, '')).slice(0, limits.items);
+    message.remaining = message.remaining.filter(item => !forOperator.test(item)).slice(0, limits.items);
     return message;
   }
 
@@ -118,9 +121,12 @@ class Reader {
     message.markers.add(name);
     if (name === 'PROOF') this.takeProof(rest);
     if (name === 'COMMIT') message.commits.push(trailing(rest));
-    if (name === 'REMAINING') message.remaining.push(...this.part(rest, afterList).map(item => item.replace(listItem, '').trim()).filter(item => item && !nothingLeft.test(item)).map(item => item.slice(0, limits.item)));
+    if (name === 'REMAINING') message.remaining.push(...this.items(rest));
+    if (name === 'YOURS') message.yours.push(...this.items(rest));
     if (name === 'BLOCKED') message.question = this.part(rest).join('\n').trim();
   }
+
+  items(first) { return this.part(first, afterList).map(item => item.replace(listItem, '').trim()).filter(item => item && !nothingLeft.test(item)).map(item => item.slice(0, limits.item)); }
 
   // Everything up to the next control line or the notes at the end.
   part(first, ends = () => false) {
@@ -166,8 +172,8 @@ export function closingQuestion(text) {
 
 // For finding a message again: its words and those of its results, without how they were written down.
 export function searchableMessage(text) {
-  const { prose, question, remaining, proofs } = readMessage(text);
-  return [prose, question, ...remaining, ...proofs.flatMap(({ scenario, observed }) => [scenario, observed])].filter(Boolean).join('\n');
+  const { prose, question, remaining, yours, proofs } = readMessage(text);
+  return [prose, question, ...remaining, ...yours, ...proofs.flatMap(({ scenario, observed }) => [scenario, observed])].filter(Boolean).join('\n');
 }
 
 export const firstLines = (text, limit) => text.length <= limit ? text : text.slice(0, Math.max(text.lastIndexOf('\n', limit), 0)) || text.slice(0, limit);

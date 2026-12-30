@@ -3,7 +3,7 @@ const webPorts = new Set([undefined, '80', '443']);
 const maxHosts = 10;
 
 export const networkActions = { allow: 'allow-network', keep: 'keep-network' };
-export const retryWithHosts = 'The sandbox hosts the operator approved apply from this turn. Retry what the sandbox refused. If it still fails, the cause is outside the sandbox: do not change the network again; finish the change and list what the operator must do after DISPATCH_REMAINING.';
+export const retryWithHosts = 'The sandbox hosts the operator approved apply from this turn. Retry what the sandbox refused. If it still fails, the cause is outside the sandbox: do not change the network again; finish the change and list what the operator must do after DISPATCH_YOURS.';
 
 // Claude Code's sandbox refuses an unlisted host without asking anyone and reports it in the command's output. Only web
 // requests go through its proxy, so a refused database or SSH port would stay refused however the host is listed.

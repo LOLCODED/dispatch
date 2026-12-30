@@ -1,6 +1,7 @@
 import { CircleCheck, FlaskConical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HandoffActions, PushProblem } from '@/components/run/HandoffActions';
+import { ResultButtons, ResultOutcomes } from '@/components/run/ResultActions';
 import { checkCounts, reviewChecks, reviewChange } from '../../../src/run-review.mjs';
 
 function Verification({ run, onChecks }) {
@@ -27,8 +28,10 @@ export function RunReview({ run, onContinue, decision, onChecks }) {
       <Verification run={run} onChecks={onChecks}/>
     </div>
     <PushProblem run={run}/>
+    <ResultOutcomes run={run}/>
     <div className="run-review-footer">
       <HandoffActions run={run}/>
+      <ResultButtons run={run}/>
       {onContinue && <Button size="sm" variant="ghost" onClick={onContinue}>{decision ? 'Review open decision' : 'Ask for changes'}</Button>}
     </div>
   </section>;

@@ -74,6 +74,15 @@ export class ConnectorService {
     if (!permitted(this.saved(project), this.global, found.connector, found.action) || (readOnly && found.access !== 'read')) throw new ConnectorNotPermitted(found.connector, found.action);
     return withTimeout(Promise.resolve(found.tool.run(args, this.context(project, found.connector, { signal, workspace, taskDatabase }))), this.timeoutMs, `${found.connector.name} did not answer ${name} within ${this.timeoutMs / 1000} s.`);
   }
+  // What a plugin adds to a repository's work needs the same two things as its tools.
+  #offered(project, part) { return this.registry.actionsWith(part).filter(({ connector, action }) => this.active(project, connector.id) && permitted(this.saved(project), this.global, connector, action)); }
+  briefs(project) { return this.#offered(project, 'brief').map(({ connector, brief }) => ({ name: connector.name, text: brief.replace(/\s+/g, ' ').trim() })); }
+  resultActions(project) { return this.#offered(project, 'result'); }
+  async callResult(project, { connector, action, result }, step, args, { workspace, timeoutMs = this.timeoutMs } = {}) {
+    if (!permitted(this.saved(project), this.global, connector, action)) throw new ConnectorNotPermitted(connector, action);
+    const signal = AbortSignal.timeout(timeoutMs);
+    return withTimeout(Promise.resolve(result[step](...args, this.context(project, connector, { signal, workspace }))), timeoutMs, `${connector.name} did not answer within ${timeoutMs / 1000} s. It may have gone through, so check it before trying again.`);
+  }
   allowsUI(project, connector, action) {
     return this.active(project, connector.id) && permitted(this.saved(project), this.global, connector, action);
   }

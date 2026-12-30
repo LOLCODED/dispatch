@@ -124,15 +124,15 @@ function pushView(run, live) {
   return { pushable: true, pushOff: off, whenReady: readyDelivery(project, live.connectorList).delivery, pushProblem: live.landings.pushProblem(run) };
 }
 function handoffView(run, live) {
-  const handingOff = handoffOf(run, live), pushable = live.engine.desktop && !handingOff && landable(run) && !run.delivery?.pr;
-  return { handingOff, ...(pushable && pushView(run, live)), landable: !live.engine.desktop && !handingOff && landable(run), publishable: !handingOff && publishable(run, live.autoDelivery(run)) };
+  const handingOff = handoffOf(run, live), resultActions = live.resultActions.view(run), pushable = live.engine.desktop && !handingOff && landable(run) && !run.delivery?.pr;
+  return { handingOff, ...(pushable && pushView(run, live)), landable: !live.engine.desktop && !handingOff && landable(run), publishable: !handingOff && publishable(run, live.autoDelivery(run)), ...(resultActions.length && { resultActions }) };
 }
 function runSummary(run, live) {
   return {
     ...(live.engine.desktop && { director: run.director === true, readOnly: run.readOnly, sharedFrom: run.shared?.previous, workspaceId: run.scope?.id, ...ticketOf(live, run), preview: Boolean(run.stepSummary?.browser), hasChecks: Boolean(run.checks?.length || run.artifacts?.length || run.reviews?.length || run.delivery?.pr), worktree: Boolean(run.baseSha && !run.shadow && run.kind !== 'answer'), provider: run.provider, execution: run.execution, nextExecution: run.nextExecution, excerpt: reviewExcerpt(run), reviewOutcome: reviewOutcome(run), linkedBlockers: linkedBlockers(run) }),
     id: run.id, ...(run.workflowKey && { workflow: { key: run.workflowKey, news: run.workflowResult?.news ?? null } }), parked: live.parked.markFor(run), mode: run.mode, kind: run.kind ?? 'change', title: run.title, summary: workerSummary(run), request: cap(run.input, requestLength), status: run.status, projectId: run.projectId, project: { name: run.project?.name },
     ticketId: run.ticketId, taskId: run.taskId, createdAt: run.createdAt, startedAt: run.startedAt, finishedAt: run.finishedAt, previousRunId: run.previousRunId, supersededBy: run.supersededBy,
-    resumable: Boolean(run.sessionId), question: cap(run.question && plainMessage(run.question), 2000), plan: run.plan === true, remaining: run.remaining && { items: run.remaining.items.slice(0, 12), resolution: run.remaining.resolution ?? null, asks: closingQuestion(run.summary) }, networkAsk: run.networkAsk ?? null, pendingRequest: pendingRequest(run),
+    resumable: Boolean(run.sessionId), question: cap(run.question && plainMessage(run.question), 2000), plan: run.plan === true, remaining: run.remaining && { items: run.remaining.items.slice(0, 12), resolution: run.remaining.resolution ?? null, asks: closingQuestion(run.summary) }, yours: run.yours && { items: run.yours.items, asks: closingQuestion(run.summary) }, networkAsk: run.networkAsk ?? null, pendingRequest: pendingRequest(run),
     reason: cap(plainMessage(run.events?.findLast(event => event.kind === run.status)?.message), 240) || undefined, insights: runInsights(run), ...handoffView(run, live), worktreeRemovedAt: run.worktreeRemovedAt, delivery: deliveryView(run.delivery),
     repositories: repositoriesView(run), landedRunIds: run.landing?.items.map(item => item.runId), pushes: Boolean(run.landing?.push), landed: run.landed && { pushed: run.landed.pushed === true }, resolvesConflicts: Boolean(run.mergeIn),
   };
@@ -270,7 +270,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
           const { confirmed, check } = await jsonBody(req);
           if (check !== true && typeof confirmed !== 'boolean') throw new InputError('Specify whether quitting was confirmed.');
           const running = terminals.list().filter(t => t.status === 'running').length;
-          const working = Boolean(engine.active.size || live.pending.size || live.openingPullRequests.size || director.busy);
+          const working = Boolean(engine.active.size || live.pending.size || live.openingPullRequests.size || live.resultActions.working.size || director.busy);
           if (check === true) return json(res, 200, { running, working, chats: engine.active.size, jobs: live.jobs.running.map(item => item.name).slice(0, 20) });
           if (!confirmed && (running || working)) return json(res, 409, { running, working, jobs: live.jobs.running.map(item => item.name).slice(0, 20) });
           res.setHeader('Connection', 'close');
@@ -441,6 +441,8 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
       }
       const networkPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/network$/);
       if (req.method === 'POST' && networkPath) return json(res, 200, viewRun(await live.settleNetwork(networkPath[1], await jsonBody(req))));
+      const resultPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/result-action$/);
+      if (req.method === 'POST' && resultPath) return json(res, 200, viewRun(live.resultActions.act(resultPath[1], await jsonBody(req))));
       const guidePath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/guides\/([a-f0-9-]{36})\/remove$/);
       if (guidePath && req.method === 'POST') return json(res, 200, live.guides.remove(engine.get(guidePath[1]), guidePath[2]));
       const remainingPath = path.match(/^\/api\/runs\/([a-f0-9-]+)\/remaining$/);
@@ -653,6 +655,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
     }
   };
   const server = http.createServer(answer);
+  server.once('listening', () => live.resultActions.resume());
   if (desktop) {
     const tick = () => { sync.details.watchSetup(); live.parked.tick().catch(error => console.error('Parked chats:', error.message)); return director.tick().catch(error => console.error('Workflow tick:',error.message)).finally(wakeOnEvent); };
     let timer, stopUpdates;

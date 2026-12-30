@@ -1,7 +1,7 @@
 import { Folder, CirclePause, GitPullRequest } from 'lucide-react';
 import { LandingLoader, ToneIcon } from '@/components/StatusIcon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { activeStatuses, folderTree, resolvesConflicts } from '@/lib/board.mjs';
+import { activeStatuses, askOf, folderTree, resolvesConflicts } from '@/lib/board.mjs';
 
 export const stateLabels = { todo: 'Todo', active: 'Active', reviewing: 'Reviewing', queued: 'Queued', decision: 'Needs decision', paused: 'Paused', review: 'Ready for review', awaiting: 'Awaiting merge', completed: 'Completed', archived: 'Archived' };
 
@@ -9,7 +9,7 @@ const stateMarks = { todo: { tone: 'waiting' }, active: { tone: 'active' }, revi
 const landingMark = { tone: 'active', icon: LandingLoader };
 
 export const showsLanding = entry => Boolean(entry?.landing) && ['active', 'reviewing'].includes(entry.state);
-export const entryLabel = entry => resolvesConflicts(entry.latest) ? 'Resolving conflicts' : stateLabels[entry.state];
+export const entryLabel = entry => resolvesConflicts(entry.latest) ? 'Resolving conflicts' : entry.state === 'decision' && askOf(entry.latest).yours ? 'Your turn' : stateLabels[entry.state];
 
 export function StateMark({ state, landing = false }) {
   return <ToneIcon {...(landing ? landingMark : stateMarks[state])} size={13}/>;

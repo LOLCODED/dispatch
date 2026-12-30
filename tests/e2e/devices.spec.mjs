@@ -524,7 +524,7 @@ for (const scheme of ['light', 'dark'])
     await expect(list.getByRole('listitem')).toHaveCount(5);
     await expect(list).toContainText('2 passed · 1 failed · 1 reported');
     await expect(list).toContainText('A test result could not be read.');
-    await expect(page.getByRole('region', { name: 'Still to check' })).toContainText('Try the form on a phone');
+    await expect(page.getByRole('region', { name: 'Not done yet' })).toContainText('Try the form on a phone');
     await expect(main(page)).not.toContainText(/DISPATCH_|scenario|feat\(refund\)/);
     await expect(list.getByText('Open a refund from last year')).toBeHidden();
     await shoot(page, `tested-collapsed-${scheme}`);

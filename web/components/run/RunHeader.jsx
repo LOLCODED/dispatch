@@ -7,7 +7,7 @@ import { entryLabel, showsLanding, stateLabels } from '@/components/work/StateDo
 import { useTaskEntry } from '@/components/run/ChatHandoff';
 import { resolvesConflicts } from '@/lib/board.mjs';
 import { closingQuestion } from '../../../src/agent-message.mjs';
-import { openRemaining } from '../../../src/remaining.mjs';
+import { openRemaining, openYours } from '../../../src/remaining.mjs';
 import { reviewableChange } from '../../../src/run-review.mjs';
 import { Link, duration, useWorkspace } from '@/lib/workspace';
 import { statusTone } from '@/lib/status.mjs';
@@ -18,7 +18,7 @@ function RunState({ run, labels, elapsed }) {
   const paused = pausedByOwner(run, entry), landing = own && showsLanding(entry), resolving = own && resolvesConflicts(entry.latest);
   const { state } = useWorkspace();
   const replied = state.desktop && run.kind === 'answer' && run.status === 'ready' && !entry?.latest.reviewOutcome;
-  const label = run.supersededBy ? 'Continued in a newer run' : completed ? stateLabels.completed : paused ? stateLabels.paused : resolving ? entryLabel(entry) : run.handingOff ? stateLabels.reviewing : openRemaining(run) && (!reviewableChange(run) || closingQuestion(run.summary)) ? labels.blocked : replied ? 'Replied' : labels[run.status] ?? run.status;
+  const label = run.supersededBy ? 'Continued in a newer run' : completed ? stateLabels.completed : paused ? stateLabels.paused : resolving ? entryLabel(entry) : run.handingOff ? stateLabels.reviewing : openRemaining(run) && (!reviewableChange(run) || closingQuestion(run.summary)) ? labels.blocked : openYours(run) && !openRemaining(run) ? 'Your turn' : replied ? 'Replied' : labels[run.status] ?? run.status;
   const outcome = own && !completed && entry.latest.reviewOutcome;
   const review = { incomplete: 'Incomplete', findings: 'Findings', unknown: 'Unclassified', clear: 'No findings reported' }[outcome];
   const tone = review && outcome !== 'clear' ? 'attention' : completed ? 'completed' : landing || run.handingOff ? 'active' : statusTone(run);

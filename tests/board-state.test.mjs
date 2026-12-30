@@ -143,6 +143,15 @@ test('a task shows the worker summary once one exists and keeps the typed reques
   assert.deepEqual([byKey['task-t'].title, byKey['task-t'].request], ['Saved', 'Saved\nbody text']);
 });
 
+test('what only the owner can do waits for them without offering it to an agent', () => {
+  const yours = { items: ['Play it on a phone'] }, remaining = { items: ['Add the sounds'], resolution: null };
+  assert.equal(taskState({ latest: run('r', 'ready', { yours }) }), 'decision');
+  const ask = askOf(run('r', 'ready', { yours }));
+  assert.deepEqual([ask.yours, ask.text, ask.options], [true, 'Play it on a phone', []]);
+  assert.deepEqual(askOf(run('r', 'ready', { yours, remaining })).options.map(option => option.label), ['Do them now', 'Save for later', 'Skip them']);
+  assert.equal(askOf(run('r', 'ready', { yours, remaining: { ...remaining, resolution: 'task' } })).yours, true);
+});
+
 test('a finished task that ends on a question asks that, not what to do with work left over', () => {
   const remaining = { items: ['Try a phone'], resolution: null }, asked = askOf(run('r', 'ready', { resumable: true, remaining: { ...remaining, asks: 'Which look?' } }));
   assert.deepEqual([asked.kind, asked.text, asked.options], ['followup', 'Which look?', []]);

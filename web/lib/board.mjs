@@ -1,6 +1,6 @@
 import { blockedQuestionOf, answerOptions, remainingOptions, remainingQuestion } from './question.mjs';
 import { openNetworkAsk, networkQuestion } from '../../src/network-ask.mjs';
-import { openRemaining } from '../../src/remaining.mjs';
+import { openRemaining, openYours } from '../../src/remaining.mjs';
 import { retryInput } from '../../src/retry-input.mjs';
 import { isBack, pullRequestState } from '../../src/board-state.mjs';
 export * from '../../src/board-state.mjs';
@@ -37,11 +37,13 @@ export function askOf(latest) {
   if (latest.pendingRequest) return requestAsk(latest.pendingRequest);
   if (openNetworkAsk(latest)) { const asked = networkQuestion(latest.networkAsk); return { kind: 'followup', text: asked.question, options: answerOptions(asked.options).map(option => ({ label: option.text, value: option.text, action: option.action, recommended: option.recommended })) }; }
   if (latest.status === 'blocked' && latest.question) return blockedAsk(latest.question, latest.plan);
-  if (openRemaining(latest) && latest.remaining.asks) return { kind: 'followup', text: latest.remaining.asks, options: [], markDone: true };
+  const asks = openRemaining(latest) && latest.remaining.asks || openYours(latest) && latest.yours.asks;
+  if (asks) return { kind: 'followup', text: asks, options: [], markDone: true };
   if (openRemaining(latest)) return { kind: 'followup', text: remainingQuestion, options: answerOptions(remainingOptions).map(option => ({ label: option.text, value: option.value, action: option.action, recommended: option.recommended, quiet: option.quiet })) };
   const pullRequest = pullRequestState(latest);
   if (pullRequestAsks[pullRequest]) return pullRequestAsk(latest.delivery, pullRequest);
   if (latest.pushProblem) return { kind: 'open', text: latest.pushProblem.message };
+  if (openYours(latest)) return { kind: 'followup', yours: true, text: latest.yours.items[0], options: [], markDone: true };
   const options = latest.resumable ? [{ label: 'Retry', value: retryInput, recommended: true }] : [];
   return { kind: 'followup', text: latest.reason ?? '', options, markDone: true };
 }

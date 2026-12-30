@@ -1,5 +1,6 @@
 import { answerOptions, blockedQuestionOf } from '../web/lib/question.mjs';
 import { InputError } from './engine.mjs';
+import { openRemaining } from './remaining.mjs';
 
 export const afkLimit = 3;
 const away = 'The operator is away and asked not to be asked.';
@@ -22,6 +23,8 @@ export function afkAnswers(questions) {
 }
 
 export function afkContinuation(run) {
+  // One more turn for work an agent can do; what is left after that waits for the operator.
+  if (openRemaining(run) && !run.afkStreak) return { what: 'with the work left', afk: true, input: `${away} Finish the work you listed as left:\n${run.remaining.items.map(item => `- ${item}`).join('\n')}`, event: 'AFK: continuing with the work left.', log: 'Continuing automatically (AFK) with the work left.' };
   if (run.status !== 'blocked' || !run.question || (run.afkStreak ?? 0) >= afkLimit) return null;
   const choice = recommended(blockedQuestionOf(run.question, run.plan).options);
   if (!choice) return null;

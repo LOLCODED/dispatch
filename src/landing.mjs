@@ -63,6 +63,7 @@ export class Landings {
     if (new Set(tasks.map(task => task.projectId)).size !== 1) throw new InputError('Land tasks from one repository at a time.');
     const landing = tasks.map(task => this.landingOf(task)).find(Boolean);
     if (landing) throw new InputError(`A task is already being landed by "${landing.title}".`, 409);
+    for (const task of tasks) this.live.resultActions.requireIdle(task);
     return tasks.sort((a, b) => Date.parse(rootOf(a, byId).createdAt) - Date.parse(rootOf(b, byId).createdAt));
   }
 

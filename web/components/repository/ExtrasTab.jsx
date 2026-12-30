@@ -1,3 +1,4 @@
+import { actionEffects } from '@/lib/connector-action.mjs';
 import { SwitchRow } from '@/components/Switch';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -168,7 +169,7 @@ function ConnectorRows({ form, connector, update }) {
   const used = form.connectors?.[connector.id]?.enabled === true;
   return <>
     <li><SwitchRow label={`Use ${connector.name}`} description={connector.description} checked={used} onChange={enabled => update({ connectors: setUsed(form.connectors, connector, enabled) })}/></li>
-    {used && connector.actions.map(action => <li key={action.id} id={`extras/${connector.id}/${action.id}`} className="nested"><SwitchRow label={action.label} description={[action.description, action.access === 'write' ? 'Writes outside dispatch.' : null, overridden(form.connectors, connector, action) ? 'Differs from the default in Settings.' : null].filter(Boolean).join(' ')} checked={effectiveAction(form.connectors, connector, action)} onChange={value => update({ connectors: setAction(form.connectors, connector, action, value) })}/></li>)}
+    {used && connector.actions.map(action => <li key={action.id} id={`extras/${connector.id}/${action.id}`} className="nested"><SwitchRow label={action.label} description={[...actionEffects(action), action.access === 'write' ? 'Writes outside dispatch.' : null, overridden(form.connectors, connector, action) ? 'Differs from the default in Settings.' : null].filter(Boolean).join(' ')} checked={effectiveAction(form.connectors, connector, action)} onChange={value => update({ connectors: setAction(form.connectors, connector, action, value) })}/></li>)}
     {used && connector.settings.map(setting => <ConnectorSetting key={setting.key} form={form} connector={connector} setting={setting} update={update}/>)}
   </>;
 }

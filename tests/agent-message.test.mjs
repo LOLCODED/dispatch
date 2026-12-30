@@ -82,6 +82,15 @@ test('a question ends where the next control line starts, and only it decides th
   assert.equal(blockedOutcome(text), 'blocked'); assert.equal(blockedOutcome('```\nDISPATCH_BLOCKED: x\n```'), 'completed');
 });
 
+test('what only the operator can do is a list of its own, however the agent marked it', () => {
+  const message = readMessage('Built it.\n\nDISPATCH_REMAINING:\n- Add the sounds\n- You: sign in to the store\n- **Operator:** try the jump\n\nDISPATCH_YOURS:\n- Play it on a phone\n- none\n\nDISPATCH_COMMIT: feat: x');
+  assert.deepEqual(message.remaining, ['Add the sounds']);
+  assert.deepEqual(message.yours, ['Play it on a phone', 'sign in to the store', 'try the jump']);
+  assert.equal(message.prose, 'Built it.');
+  assert.deepEqual(readMessage('DISPATCH_REMAINING:\n- Your account page needs a title').remaining, ['Your account page needs a title']);
+  assert.equal(readMessage('Done. DISPATCH_YOURS: Try it').yours[0], 'Try it');
+});
+
 test('a shortened message is cut between lines, so no half record is left', () => {
   const text = `Start\n${proof()}\nEnd`;
   assert.equal(firstLines(text, 60), 'Start'); assert.equal(lastLines(text, 30), 'End'); assert.equal(lastLines('one long line', 4), ''); assert.equal(firstLines('short', 60), 'short');

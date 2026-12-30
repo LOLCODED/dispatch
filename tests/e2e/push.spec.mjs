@@ -1,49 +1,13 @@
 import { test, expect } from '@playwright/test';
-import { chmodSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { once } from 'node:events';
-import { Engine } from '../../src/engine.mjs';
-import { LiveService } from '../../src/live.mjs';
-import { createServer } from '../../src/server.mjs';
 import { git } from '../../src/local-tools.mjs';
-import { forgeDouble, pushesWithGit } from '../forge-double.mjs';
 import { changeFacts, describeChange } from '../../src/change-summary.mjs';
+import { alsoNarrowAndLight, desktopService, opened, summary } from './desktop-service.mjs';
 import { tested } from './devices-state.mjs';
-import { settle, temporaryRepository, unitCheck, workerDouble } from '../live-double.mjs';
 
 const raw = /DISPATCH_|"scenario"|"scope"/;
 const identity = ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com'];
-const summary = 'The jump now lands where the shadow shows. Both landing checks pass.';
-const behavior = ({ workspace, prompt }) => {
-  writeFileSync(join(workspace, 'value.txt'), 'changed');
-  if (prompt.includes('sound')) writeFileSync(join(workspace, 'sound.txt'), 'thud');
-  return { outcome: 'completed', sessionId: 'session-1', summary: `${summary}\nDISPATCH_COMMIT: feat: ${prompt.includes('sound') ? 'play a sound on landing' : 'land the jump on its shadow'}` };
-};
-
-// A desktop service of its own, with a real repository and a real remote it can push to.
-async function desktopService({ suggests, report, push: allowed = true } = {}) {
-  const { dir, repo } = await temporaryRepository('dispatch-push-e2e-'), origin = join(dir, 'origin.git'), forge = pushesWithGit(forgeDouble());
-  if (suggests) forge.connector.suggests = suggests;
-  await git(dir, ['clone', '--quiet', '--bare', repo, origin]); await git(repo, ['remote', 'add', 'origin', origin]);
-  const engine = new Engine({ dataDir: join(dir, 'data'), desktop: true }), live = new LiveService(engine, { adapter: workerDouble(report ? options => ({ ...behavior(options), summary: report }) : behavior), connectors: [forge.connector] });
-  const project = await live.saveProject({ name: 'moon-hopper', repositoryPath: repo, baseBranch: 'main', confirmed: true, validation: [unitCheck], connectors: { forge: { enabled: true, actions: { push: allowed }, settings: {} } } });
-  const run = await live.create({ projectId: project.id, input: 'Land the jump on its shadow' }); await settle(engine, run); expect(run.status).toBe('ready');
-  engine.store.state.setupCompletedAt = new Date().toISOString();
-  const server = createServer(engine, { desktop: { resources: dir, token: 'push' } }); server.listen(0, '127.0.0.1'); await once(server, 'listening');
-  const close = async () => { await service.context?.close(); server.closeAllConnections(); server.close(); await engine.shutdown(); rmSync(dir, { recursive: true, force: true }); };
-  const service = { engine, live, project, repo, origin, run, close, url: `http://127.0.0.1:${server.address().port}`, subjects: async () => (await git(origin, ['log', '--format=%s', 'main'])).split('\n') };
-  return service;
-}
-const alsoNarrowAndLight = async (page, info, name) => {
-  await page.emulateMedia({ colorScheme: 'light' }); await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: info.outputPath(`${name}-narrow-light.png`) });
-  await page.emulateMedia({ colorScheme: 'dark' }); await page.setViewportSize({ width: 1280, height: 860 });
-};
-const opened = async (browser, service, path) => {
-  const context = service.context = await browser.newContext({ httpCredentials: { username: 'desktop', password: 'push' }, viewport: { width: 1280, height: 860 }, colorScheme: 'dark' }), page = await context.newPage();
-  await page.goto(service.url + path); return page;
-};
 
 test('a repository set to push straight to its branch pushes on one click and the chat goes on', { tag: '@run' }, async ({ browser }, info) => {
   const service = await desktopService({ suggests: { delivery: 'push' } });
@@ -71,7 +35,7 @@ test('a repository set to push straight to its branch pushes on one click and th
 });
 
 test('a pushed chat keeps its test results as lists, and nothing it printed reaches Git, the pull request or the other device', { tag: '@run' }, async ({ browser }, info) => {
-  const printed = `${summary}\n\n${tested.map(item => `DISPATCH_PROOF: ${JSON.stringify(item)}`).join('\n')}\n\nDISPATCH_REMAINING:\n- Try the jump on a phone\n\nThat is all. DISPATCH_COMMIT: feat: land the jump on its shadow`;
+  const printed = `${summary}\n\n${tested.map(item => `DISPATCH_PROOF: ${JSON.stringify(item)}`).join('\n')}\n\nDISPATCH_REMAINING:\n- Add a landing sound\n\nThat is all. DISPATCH_COMMIT: feat: land the jump on its shadow`;
   const service = await desktopService({ suggests: { delivery: 'push' }, report: printed });
   try {
     const page = await opened(browser, service, `/chat/${service.run.id}`), main = page.getByRole('main');
@@ -80,10 +44,10 @@ test('a pushed chat keeps its test results as lists, and nothing it printed reac
     await page.getByRole('button', { name: 'Push to main', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Review result' }).getByText('Pushed to main')).toBeVisible();
     await expect(main.getByRole('region', { name: 'What was tested' })).toHaveCount(1); await expect(main.getByRole('region', { name: 'What was tested' }).getByRole('listitem')).toHaveCount(4);
-    await expect(main.getByRole('region', { name: 'Still to check' })).toContainText('Try the jump on a phone');
+    await expect(main.getByRole('region', { name: 'Not done yet' })).toContainText('Add a landing sound');
     await expect(main).not.toContainText(raw); await expect(main).not.toContainText('What should happen to them?');
     expect(await git(service.origin, ['log', '--format=%B', 'main'])).not.toMatch(raw); expect(await service.subjects()).toEqual(['feat: land the jump on its shadow', 'Initial']);
-    await page.emulateMedia({ colorScheme: 'light' }); await page.setViewportSize({ width: 1440, height: 1000 }); await main.getByRole('region', { name: 'Still to check' }).scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
+    await page.emulateMedia({ colorScheme: 'light' }); await page.setViewportSize({ width: 1440, height: 1000 }); await main.getByRole('region', { name: 'Not done yet' }).scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
     await page.screenshot({ path: process.env.QUIRK_SHOTS ? `${process.env.QUIRK_SHOTS}/pushed-with-tests.png` : info.outputPath('pushed-with-tests.png') });
   } finally { await service.close(); }
 });

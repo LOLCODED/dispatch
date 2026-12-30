@@ -63,6 +63,7 @@ The module's default export is `createConnector(dispatch)`. The `dispatch` objec
 | `starterVersion` | `1` when `starter`, `project.create` and `repository.create` are understood |
 | `repositoriesVersion` | `1` when `repository.list` is understood |
 | `showVersion` | `1` when a tool's `show` files are displayed |
+| `resultVersion` | `1` when an action's `result` and `brief` are understood |
 | `storageVersion` | `1` when `storage.list` and `storage.remove` are understood |
 | `git(cwd, args, { signal, timeoutMs })` | Runs Git with hooks off; resolves to its trimmed output, throws with `error.result` on failure |
 | `plainText(html)` | HTML to plain text |
@@ -95,7 +96,7 @@ export default function createConnector(dispatch) {
 }
 ```
 
-`actions` is required and is what you see when you open a connector in **Settings › Connectors**: one switch per action. An action has `hooks`, [agent `tools`](#agent-tools), or both. Each hook and tool belongs to exactly one action, and dispatch calls a hook only while its action is permitted. Group hooks so each switch means one thing a user might want to refuse. `status()` is asked only once the connector is turned on in Settings or used by a repository, and has 15 seconds to answer; a missing `authenticated` counts as `available`.
+`actions` is required and is what you see when you open a connector in **Settings › Connectors**: one switch per action. An action has `hooks`, [agent `tools`](#agent-tools), a [button on a finished change](#a-button-on-a-finished-change), or several of these. Each hook and tool belongs to exactly one action, and dispatch calls a hook only while its action is permitted. Group hooks so each switch means one thing a user might want to refuse. `status()` is asked only once the connector is turned on in Settings or used by a repository, and has 15 seconds to answer; a missing `authenticated` counts as `available`.
 
 Pairs that must come together: `ticket.detect` with `ticket.read`; `ticket.states` with `ticket.setState`; `delivery.openPullRequest` needs `delivery.push`. dispatch rejects a connector that breaks a rule, names an unknown hook, or puts one hook in two actions.
 
@@ -260,6 +261,40 @@ To show a result as more than text, return `dispatch.withView(value, view)`: the
 | `changes` | `since`, `tables` as returned by `database.changes`, optional `log` | Each table's inserted, updated and deleted counts, and its changed rows with changed cells shown before → after |
 
 Every view may add `label` (the row's badge, at most 16 characters; defaults to the connector's name), `title` and `error`. dispatch caps sizes (a table keeps the rows that fit in about 12,000 characters and says how many there were) and drops a view of unknown type.
+
+#### A rule for the agent
+
+An action can add `brief`: a rule of at most 600 characters that joins the agent's instructions while the repository uses the connector and the action is on. Use it to say when to use your tools, for example "Deploy a preview yourself before you ask for a check by hand." Without it, dispatch tells the agent to publish or deploy only when the ticket asks. The switch in Settings shows the rule, so its owner knows what turning it on tells the agent.
+
+#### A button on a finished change
+
+A write action can put its own button beside push and pull request on a finished, checked change: deploy a preview, publish a build, send a release to testers. Add `result` and `brief` only when `dispatch.resultVersion === 1`.
+
+```js
+actions: {
+  preview: { label: 'Deploy previews', access: 'write',
+    result: {
+      label: 'Deploy a preview',
+      offer: async (change, ctx) => Boolean(change.headSha),      // optional
+      run: async (change, ctx) => ({ state: 'running', memo: { job: 'a1' } }),
+      follow: async (change, memo, ctx) => ({ state: 'done', title: 'Preview 12 is up', link: { label: 'Open the preview', url: 'https://preview.example.test/12' } }),
+    } },
+}
+```
+
+| Function | |
+|---|---|
+| `offer(change, ctx)` | Runs once when the change is ready, for at most 10 seconds. `false` leaves the button out. An outcome shows that instead, for example when the agent already did it with your tools during this turn (`change.startedAt` says when it began); one that is still `running` is followed to its end. Anything else, or an error, keeps the button |
+| `run(change, ctx)` | Runs when the owner presses the button, never on its own. `ctx.workspace` is the change's folder |
+| `follow(change, memo, ctx)` | Needed when `run` can answer `running`. dispatch asks about every two seconds, for up to 20 minutes, and again after a restart |
+
+`change` has the same fields as in [Delivery](#delivery), plus `startedAt`. An outcome is one of:
+
+- `{ state: 'running', memo }`: `memo` is any JSON up to 4,000 characters, handed back to `follow`.
+- `{ state: 'done', title, detail?, link? }`: `link` is `{ label, url }`, with an `http(s)` address without a sign-in in it.
+- `{ state: 'failed', reason, link? }`: say what to do about it. The owner gets **Try again**, so make a second `run` safe after a failure you could not confirm.
+
+The button appears only while the repository uses the connector and the action is on. dispatch checks both again on each press, refuses when the files changed after the checks, and holds back pushes, landings and new turns until it has finished. After the next change the button is offered again.
 
 ### Examples
 

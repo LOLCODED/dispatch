@@ -18,6 +18,10 @@ test('a blocked AFK run continues with its recommended option until the streak l
   assert.equal(afkContinuation({ status: 'blocked', question, afkStreak: afkLimit }), null, 'stops looping and waits for the operator');
   assert.equal(afkContinuation({ status: 'blocked', question: 'Log in to the CLI first.' }), null, 'no options means a real blocker');
   assert.equal(afkContinuation({ status: 'ready', question }), null);
+  const left = { status: 'ready', remaining: { items: ['Add the sounds'], resolution: null } };
+  assert.match(afkContinuation(left).input, /Finish the work you listed as left:\n- Add the sounds$/);
+  assert.equal(afkContinuation({ ...left, afkStreak: 1 }), null, 'work left is picked up once');
+  assert.equal(afkContinuation({ status: 'ready', yours: { items: ['Try it'] } }), null, 'what only the operator can do waits');
 });
 
 test('AFK runs every turn with full access without changing the saved access', async t => {

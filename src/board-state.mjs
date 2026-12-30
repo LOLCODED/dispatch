@@ -1,6 +1,6 @@
 import { conversationTree, latestRun, rootOf } from './conversations.mjs';
 import { openNetworkAsk } from './network-ask.mjs';
-import { openRemaining } from './remaining.mjs';
+import { openRemaining, openYours } from './remaining.mjs';
 
 export const activeStatuses = new Set(['queued', 'preparing', 'implementing', 'validating', 'reviewing', 'repairing', 'publishing', 'landing']);
 const decisionStatuses = new Set(['blocked', 'budget_exceeded', 'failed', 'interrupted']);
@@ -35,7 +35,7 @@ export function taskState({ latest, item = {} }) {
   if (item.pause?.runId === latest.id) return 'paused';
   const pullRequest = pullRequestState(latest);
   if (item.done?.runId === latest.id || latest.worktreeRemovedAt || latest.landed || pullRequest === 'merged') return 'completed';
-  if (decisionStatuses.has(latest.status) || latest.pushProblem || openRemaining(latest) || openNetworkAsk(latest) || pullRequest && pullRequest !== 'open') return 'decision';
+  if (decisionStatuses.has(latest.status) || latest.pushProblem || openRemaining(latest) || openYours(latest) || openNetworkAsk(latest) || pullRequest && pullRequest !== 'open') return 'decision';
   return pullRequest === 'open' && latest.delivery.submittedAt ? 'awaiting' : 'review';
 }
 

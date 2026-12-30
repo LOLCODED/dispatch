@@ -49,7 +49,9 @@ The result panel appears at the top of a ready change. It shows the change summa
 DISPATCH_PROOF: {"scope":"regression","scenario":"Missing value uses the default","input":"omitted","expected":"standard","observed":"standard"}
 ```
 
-Use `scope: "change"` for newly changed behavior. The report shows expected and observed values alongside the verification outcome. Coverage follows the scenarios the repository exercised, and the agent records unavailable cases as follow-up.
+Use `scope: "change"` for newly changed behavior. The report shows expected and observed values alongside the verification outcome. Coverage follows the scenarios the repository exercised, and the agent lists cases only you can try under **Your turn**.
+
+A finished task can end with two lists. **Not done yet** is work an agent can still do: have it done now, save it as a task for later, or skip it. **Your turn** is what only you can do, such as trying it by hand, so it is never saved for an agent; reply with how it went. A plugin can add its own button to a finished change, for example to deploy a preview.
 
 If Claude Code or Codex stops an implementation turn at its usage limit, the run shows **Retry** and any compatible enabled alternatives. You can leave it waiting and return later. Choosing another provider starts its CLI in the same worktree with the original task, the latest follow-up, recent written replies and a diff summary. A retry uses the original provider's native session when it is available. The follow-up runs the repository's required checks on the resulting candidate before handoff.
 

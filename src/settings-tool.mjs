@@ -22,7 +22,7 @@ export function databaseHostRefusal(key, value, current) {
   if (key !== 'repository.network') return null;
   const added = databaseHosts(parsed(value)?.hosts).filter(host => !(current?.hosts ?? []).includes(host));
   if (!added.length) return null;
-  return { content: [{ type: 'text', text: `${added.join(', ')} ${added.length === 1 ? 'is a database address' : 'are database addresses'}: the sandbox only carries web requests, so allowing ${added.length === 1 ? 'it' : 'them'} would not let your commands connect, and the operator was not asked. Query a database the repository lists with dispatch_sql. When none is listed, finish the code without it and, after DISPATCH_REMAINING, list the queries or steps the operator must run; the operator can add the database under Extras › Databases, including one behind a tunnel they keep open.` }], isError: true };
+  return { content: [{ type: 'text', text: `${added.join(', ')} ${added.length === 1 ? 'is a database address' : 'are database addresses'}: the sandbox only carries web requests, so allowing ${added.length === 1 ? 'it' : 'them'} would not let your commands connect, and the operator was not asked. Query a database the repository lists with dispatch_sql. When none is listed, finish the code without it and, after DISPATCH_YOURS, list the queries or steps the operator must run; the operator can add the database under Extras › Databases, including one behind a tunnel they keep open.` }], isError: true };
 }
 
 // The agent reads freely; every change is the operator's call, asked in the run like any other question.
