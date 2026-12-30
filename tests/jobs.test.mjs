@@ -15,12 +15,14 @@ import { toolSet } from '../src/dispatch-tools.mjs';
 import { liveFixture, settle } from './live-double.mjs';
 
 async function setup(t, { access = 'full', allow = true } = {}) {
+  let opened;
+  t.after(async () => { for (const job of opened?.jobs.running ?? []) await opened.jobs.act(job.id, 'stop').catch(() => {}); opened?.jobs.close(); });
   const fixture = await liveFixture(t), { live, engine, project } = fixture, asked = [];
   live.jobs = new Jobs(live, { runner: new JobRunner(join(engine.dataDir, 'jobs'), { units: false }) });
   live.runAccess = () => access;
   live.sensitiveWrites.call = async (_, args) => { asked.push(args.input.command); return allow ? { behavior: 'allow' } : { behavior: 'deny', message: 'The operator said no.' }; };
+  opened = live;
   live.jobs.connect();
-  t.after(async () => { for (const job of live.jobs.running) await live.jobs.act(job.id, 'stop').catch(() => {}); live.jobs.close(); });
   const run = await settle(engine, await live.create({ projectId: project.id, input: 'Copy the drive', kind: 'change' }));
   const start = (name, command, more = {}) => live.jobs.call(run, { action: 'start', name, command, cwd: engine.dataDir, ...more });
   const until = async (id, ...states) => { for (let tries = 0; tries < 100; tries++) { await live.jobs.tick(); const job = live.jobs.items.find(item => item.id === id); if (states.includes(job.state)) return job; await delay(30); } assert.fail(`Never ${states}: ${JSON.stringify(live.jobs.list())}`); };

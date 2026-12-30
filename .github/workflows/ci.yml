@@ -120,7 +120,7 @@ jobs:
   # What installed copies set to Preview update to.
   preview:
     needs: [validate, browser, linux-app, updates]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/v2'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

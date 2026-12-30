@@ -14,7 +14,7 @@ import { openApp, placeApp } from '../src/updates/mac-app.mjs';
 import { channels, latestRelease } from '../src/updates/releases.mjs';
 import { openedApp, uninstall } from '../src/updates/uninstall.mjs';
 
-const mac = process.platform === 'darwin', guide = 'https://github.com/LOLCODED/dispatch/blob/v2/docs/DESKTOP.md';
+const mac = process.platform === 'darwin', guide = 'https://github.com/LOLCODED/dispatch/blob/main/docs/DESKTOP.md';
 // The Mac app looks for its versions here, and has nobody to tell it about another place.
 const folderFor = kind => (kind === 'app' && process.env.DISPATCH_APP_INSTALL) || join(homedir(), '.local/share', kind === 'host' ? 'dispatch-server' : 'dispatch-app');
 const appData = () => mac ? process.env.DISPATCH_DESKTOP_DATA ?? join(homedir(), 'Library/Application Support/LOLCODED/Dispatch') : dataRoot();

@@ -39,7 +39,7 @@
     "release:key": "node scripts/release/new-key.mjs",
     "release:terminal": "rustup target add x86_64-unknown-linux-musl && cargo build --locked --release --target x86_64-unknown-linux-musl --manifest-path desktop/terminal/Cargo.toml --target-dir .dispatch-build/target",
     "release:mac": "npm run build && bash desktop/build.sh --release && node scripts/release/mac.mjs",
-    "release:preview": "gh workflow run ci.yml --ref v2",
+    "release:preview": "gh workflow run ci.yml --ref main",
     "release:build": "node scripts/release/build.mjs",
     "release:smoke": "node scripts/release/smoke.mjs",
     "desktop:smoke": "node desktop/linux/smoke.mjs",
