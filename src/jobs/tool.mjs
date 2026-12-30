@@ -10,6 +10,7 @@ export const jobTool = {
     command: { type: 'string', maxLength: limits.command, description: 'Runs with /bin/sh in the working directory, with no input and never with a secret in it. Ends with a non-zero code when it fails.' },
     cwd: { type: 'string', maxLength: 1000 },
     after: { type: 'string', maxLength: 36, description: 'Id of the job it waits for. It starts only if that one worked.' },
+    url: { type: 'string', maxLength: 300, description: 'For an app or server: the address it serves on this computer, e.g. http://localhost:5173. The operator uses it live beside the chat, so do not send them the address.' },
     group: { type: 'string', maxLength: limits.group, description: 'Same words for jobs that belong together, e.g. Run the tests in 6 repositories.' },
     id: { type: 'string', maxLength: 36 },
     ref: { type: 'string', maxLength: 300, description: 'For watch: the chat.' },
@@ -17,4 +18,4 @@ export const jobTool = {
   }, required: ['action'], additionalProperties: false },
 };
 
-export const jobBrief = ' Work that takes longer than this turn, or must go on when dispatch is closed, goes in dispatch_job. A command you put in the background yourself ends with this turn.';
+export const jobBrief = ' Work that takes longer than this turn, or must go on when dispatch is closed, goes in dispatch_job. A command you put in the background yourself ends with this turn. An app you start for the operator to see is a dispatch_job with its url.';

@@ -89,7 +89,7 @@ export function useViews(layout, views, lead) {
   const viewOf = panel => leadingView({ panel, views, picked: picks[panel], reviewing: layout.reviewing, lead });
   const pick = view => { if (panelOf(view) !== view) setPicks(current => ({ ...current, [panelOf(view)]: { view, during: layout.reviewing } })); };
   const to = action => view => { pick(view); layout[action](panelOf(view)); };
-  const close = view => { if (!viewsIn(panelOf(view), views).some(item => item !== view)) layout.close(panelOf(view)); };
+  const close = view => { if (panelOf(view) === view || !viewsIn(panelOf(view), views).some(item => item !== view)) layout.close(panelOf(view)); };
   return { ...layout, focus: to('focus'), open: to('open'), show: to('show'), enterFull: to('enterFull'), close, pick, viewOf,
     viewsIn: panel => viewsIn(panel, views), fullView: layout.full && (viewOf(layout.full) ?? layout.full), isViewing: view => layout.isOpen(panelOf(view)) && viewOf(panelOf(view)) === view };
 }

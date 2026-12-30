@@ -30,6 +30,7 @@ import { guideAsk, Guides } from './guides.mjs';
 import { BrowserLive } from './browser-live.mjs';
 import { BrowserSession, seedProfile } from './browser-session.mjs';
 import { browserCall } from './browser-tool.mjs';
+import { AppViews } from './app-view.mjs';
 import { startApp } from './dev-server.mjs';
 import { DispatchToolCalls } from './tool-calls.mjs';
 import { toolNames, toolSchemaCharacters } from './dispatch-tools.mjs';
@@ -232,7 +233,7 @@ export class LiveService {
     this.brain = new Brain(engine.store, { memory: this.memory, connectorIds: () => this.registry.ids() }); this.tickets = new TicketActions(this);
     this.migrateConnectors();
     this.steps = new StepLog(engine.dataDir, { store: engine.store }); this.toolCalls = new DispatchToolCalls(this); this.helpers = new AgentHelpers(this); this.widgets = new Widgets(this);
-    this.shown = new Shown(this); this.guides = new Guides(this); this.browserLive = new BrowserLive(this); this.browsers = new Map(); this.devServers = new Map(); this.browserSession = browserSession; this.profileRoot = join(resolve(engine.dataDir), 'browser-profiles');
+    this.shown = new Shown(this); this.guides = new Guides(this); this.browserLive = new BrowserLive(this); this.appViews = new AppViews(this); this.browsers = new Map(); this.devServers = new Map(); this.browserSession = browserSession; this.profileRoot = join(resolve(engine.dataDir), 'browser-profiles');
     engine.onTransition = (run, status, message) => { if (run.mode !== 'live') return; if (terminal.has(status)) { finishSubagents(run); finishBackground(run); } this.steps.append(run, { kind: 'status', status, message }); if (status !== 'ready' || run.kind === 'answer') this.emit(`run.${status}`, run, message); };
     this.steps.recover(engine.runs);
     for (const run of engine.runs) if (run.status === 'interrupted') finishSubagents(run);
@@ -1364,7 +1365,7 @@ export class LiveService {
     try { return await opening; } catch (error) { this.browsers.delete(run.id); throw error; }
   }
   async openBrowser(run, signal) {
-    const headed = run.browser?.headed ?? run.project.browser?.headed === true, shown = headed ? 'window shown' : 'headless', profileDir = join(this.profileRoot, run.projectId);
+    const headed = run.browser?.headed ?? run.project.browser?.headed === true, shown = headed ? 'window shown' : 'headless', profileDir = join(this.profileRoot, run.projectId ?? 'chats');
     try {
       const session = await this.browserSession().open({ profileDir, headless: !headed, signal });
       this.log(run, 'browser', `dispatch browser opened (${shown}, profile per repository).`); return session;

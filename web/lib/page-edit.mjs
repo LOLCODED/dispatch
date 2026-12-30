@@ -34,6 +34,9 @@ export const sameTarget = (a, b) => a === b || Boolean(a && b && a.element === b
 export const describeElement = element => `<${element.tag}>${element.text ? ` “${element.text}”` : ''} (${element.selector})`;
 export const pagePath = url => { try { const { pathname, search } = new URL(url); return `${pathname}${search}`; } catch { return ''; } };
 
+export const pointedMessage = (words, element, url) => `${words.trim()}\n\nThis is about ${describeElement(element)} on ${pagePath(url)} in the running app.`;
+export const partName = element => element.text || element.role || element.tag;
+
 export function editLine(edit) {
   const page = pagePath(edit.url), where = page ? ` on ${page}` : '';
   if (edit.kind === 'move') return `Move ${describeElement(edit.element)} to ${edit.position} ${describeElement(edit.target)}${where}.`;

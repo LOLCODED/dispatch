@@ -121,7 +121,7 @@ export class Storage {
     return { removed: targets.length - failed.length, failed };
   }
   async clearBrowserProfiles() {
-    if (this.live.browsers.size) throw new InputError('Close the dispatch browsers in use before clearing their profiles.', 409);
+    if (this.live.browsers.size || this.live.appViews?.open.size) throw new InputError('Close the dispatch browsers in use before clearing their profiles.', 409);
     const entries = await readdir(this.live.profileRoot).catch(() => []);
     await Promise.all(entries.map(name => rm(join(this.live.profileRoot, name), { recursive: true, force: true })));
     return { cleared: entries.length };

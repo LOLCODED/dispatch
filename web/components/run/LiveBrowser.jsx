@@ -60,7 +60,7 @@ export function LiveBrowser({ run, steps, full, onFull, onOpenArtifact }) {
       {editable && !playing && <IconButton label="Edit this view" icon={SquareDashedMousePointer} onClick={() => onOpenArtifact({ runId: run.id, artifact: shot, step: shown })}/>}
       {full && <IconButton label="Exit full screen" shortcut="Escape" icon={Minimize2} aria-pressed onClick={onFull}/>}
     </figcaption>
-    <div className="live-screen" data-streaming={watching && streaming || undefined}>{playing ? <AppFrame url={appUrl}/> : <>{watching && <LiveScreen key={`${run.id}-${streaming ? 'on' : browserSteps.length}`} runId={run.id} held={held} onLive={onLive}/>}{!(watching && streaming) && <Screen run={run} step={shown} shot={shot}/>}</>}</div>
+    <div className="live-screen" data-streaming={watching && streaming || undefined}>{playing ? <AppFrame url={appUrl}/> : <>{watching && <LiveScreen key={`${run.id}-${streaming ? 'on' : browserSteps.length}`} base={`/api/runs/${run.id}/browser`} held={held} onLive={onLive}/>}{!(watching && streaming) && <Screen run={run} step={shown} shot={shot}/>}</>}</div>
     <div className="live-feed-wrap">
       <ol ref={feed.ref} className="live-feed" tabIndex={0} aria-label="Browser actions" aria-live="polite" onScroll={feed.onScroll}>
         {browserSteps.map(step => <Caption key={step.seq} run={run} step={step} said={narration.get(step.seq)} agent={agent} current={step === selected} onSelect={() => select(step)}/>)}

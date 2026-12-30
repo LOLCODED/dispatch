@@ -60,3 +60,11 @@ test('a linked repository with the browser on brings the browser tools to a task
   assert.deepEqual(browserApps(on), ['app:portal/']);
   assert.deepEqual(browserApps({ ...on, project: { browser: { enabled: true } } }), ['app:/', 'app:portal/']);
 });
+
+test('a chat without a repository gets the browser once it may use the whole computer', () => {
+  const access = { value: 'full' }, calls = new DispatchToolCalls({ browserCall: async () => ({ content: [] }), runAccess: () => access.value });
+  const chat = { projectId: null, project: { memory: false } }, offered = run => toolNames(calls.tools(run, { questions: 'native' })).includes('dispatch_browser_navigate');
+  assert.equal(offered(chat), true); assert.equal(offered({ ...chat, projectId: 'home', scratch: true }), true);
+  assert.equal(offered({ ...chat, projectId: 'shop' }), false);
+  access.value = 'ask'; assert.equal(offered(chat), false);
+});

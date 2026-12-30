@@ -11,6 +11,8 @@ import { GroupOffer } from '@/components/chats/GroupOffer';
 import { RunHeader } from '@/components/run/RunHeader';
 import { MissingRemotes } from '@/components/starters/MissingRemotes';
 import { UsageRecovery } from '@/components/run/UsageRecovery';
+import { useApps } from '@/components/run/AppView';
+import { ShowApp } from '@/components/run/Jobs';
 import { TileBar } from '@/components/run/TileBar';
 import { panelTiles } from '@/components/run/PanelViews';
 import { TileLayout } from '@/components/run/TileLayout';
@@ -29,6 +31,7 @@ import { attachImage } from '@/components/work/Attachments';
 import { appendReference } from '@/components/run/RunComposer';
 import { useChatHistory, useChatRun, useNow, useLiveDiff, useDraft } from '@/lib/run-hooks';
 import { conversationElapsed, runDurations, runElapsed } from '@/lib/run-time.mjs';
+import { chatApps } from '@/lib/jobs.mjs';
 import { orderPanels } from '@/lib/panels.mjs';
 import { useTiles, useMediaQuery, useViews } from '@/lib/tiles';
 import { usePreference } from '@/lib/server-preferences';
@@ -99,7 +102,9 @@ function RunWorkspace({ run, setRun, mode }) {
   const found = relevantViews(policy, { canDiff: Boolean(run.baseSha), hasChanges, checks: Boolean(run.checks.length || run.artifacts.length || run.reviews?.length || state.desktop && run.delivery?.pr), driving, browsed });
   const contributed = (state.extensions ?? []).filter(view => view.kind === 'run' && view.projects.some(project => project.id === run.projectId)).map(view => ({ view, tile: `extension/${view.connector}/${view.id}` }));
   const widgets = chatWidgets(state, [run.id, ...history.map(item => item.id)]), widgetVersion = widgets[0]?.updatedAt;
+  const running = state.desktop ? chatApps(state.jobs, [run.id, ...history.map(item => item.id)]) : [];
   const extra = state.desktop ? [
+    ...(running.length ? ['app'] : []),
     ...(browsed && !found.includes('browser') ? ['browser'] : []),
     ...(!run.supersededBy && run.kind !== 'landing' ? ['terminal'] : []),
     ...([run, ...history].some(item => item.subagents?.length) ? ['subchats'] : []),
@@ -129,7 +134,7 @@ function RunWorkspace({ run, setRun, mode }) {
   const barred = policy.question === 'bar' && hasPendingDecision(run, request, question);
   useBrowserFocus({ runId: run.id, driving, said: run.events.findLast(event => event.kind === 'message')?.id ?? null, decision, layout, compact, policy, busy: playing });
   useDecisionFocus({ decision, layout, compact, policy });
-  useDiffFocus({ wanted: diffWanted(policy, run.status, hasChanges), layout, compact, policy });
+  useDiffFocus({ wanted: !running.length && diffWanted(policy, run.status, hasChanges), layout, compact, policy });
   useEffect(() => { const key = event => { if (event.key === 'Escape') setDrawer(null); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, []);
   const reference = useCallback((text, image) => {
     const problem = image && attachImage(answerRef.current?.attachments ?? `run:${run.id}`, image);
@@ -138,6 +143,7 @@ function RunWorkspace({ run, setRun, mode }) {
     if (layout.full) layout.show('chat'); else if (!layout.isOpen('chat')) layout.focus('chat');
     requestAnimationFrame(() => composerRef.current?.focus());
   }, [layout, setDraft, run.id]);
+  const apps = useApps({ run, apps: running, layout, compact, reference, onUpdate: setRun, waiting: Boolean(decision) });
   const referenceLine = useCallback(line => reference(lineReference(line)), [reference]);
   const elapsed = runElapsed(run, done, now), totalElapsed = conversationElapsed(run, history, done, now), durations = history.length ? runDurations(run, history, done, now) : null;
   const cancel = async () => { try { setRun(await api(`/api/runs/${run.id}/cancel`, {})); } catch (failure) { setError(failure.message); } };
@@ -157,6 +163,7 @@ function RunWorkspace({ run, setRun, mode }) {
     browser: { title: state.desktop ? 'Preview' : 'Browser', icon: Globe, live: true, bare: true, render: () => <BrowserTile run={run} full={layout.fullView === 'browser'} onFull={() => layout.toggleFull('live')} onOpenArtifact={setPreview}/> },
     widget: { title: 'Widget', icon: LayoutGrid, render: () => <WidgetTile widgets={widgets}/> },
     subchats: subChats.view,
+    app: apps.view,
   };
   const tiles = {
     ...Object.fromEntries(contributed.map(({ view, tile }) => [tile, {
@@ -177,7 +184,7 @@ function RunWorkspace({ run, setRun, mode }) {
     {(error || pausing.error) && <p className="error run-error" role="alert">{error || pausing.error}</p>}
     {shells.error && <div className="error run-error shell-error" role="alert">{shells.error}<IconButton label="Dismiss terminal error" icon={X} onClick={shells.clear}/></div>}
     {barred && <QuestionBar run={run} request={request} question={question} onUpdate={setRun} onOpenArtifact={setPreview} answerRef={answerRef}/>}
-    <div className="run-main"><div className="run-body"><TileLayout tiles={tiles} layout={layout} compact={compact} focusMode={focusMode} stroke={strokeMode === 'on'} fullKey={fullKey}/><RunDrawer open={Boolean(drawer)} focus={drawer === 'manual'} onClose={() => setDrawer(null)} run={run} elapsed={elapsed} totalElapsed={totalElapsed} durations={durations} done={done} onUpdate={setRun} timeline={hasTimeline ? timeline : null} timelineOpen={timelineOpen} onTimelineOpen={setTimelineOpen}/></div>{!compact && <TileBar tiles={tiles} available={available} layout={layout}/>}</div>
+    <div className="run-main"><div className="run-body"><ShowApp value={apps.open}><TileLayout tiles={tiles} layout={layout} compact={compact} focusMode={focusMode} stroke={strokeMode === 'on'} fullKey={fullKey}/></ShowApp><RunDrawer open={Boolean(drawer)} focus={drawer === 'manual'} onClose={() => setDrawer(null)} run={run} elapsed={elapsed} totalElapsed={totalElapsed} durations={durations} done={done} onUpdate={setRun} timeline={hasTimeline ? timeline : null} timelineOpen={timelineOpen} onTimelineOpen={setTimelineOpen}/></div>{!compact && <TileBar tiles={tiles} available={available} layout={layout}/>}</div>
     <Lightbox preview={preview} onClose={() => setPreview(null)} onReference={reference} onNavigate={setPreview}/>
   </main>;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, CircleSlash, Clock3, FileText, RotateCcw, Square, X } from 'lucide-react';
 import { IconButton, Tooltip } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
@@ -7,10 +7,13 @@ import { Problem } from '@/components/ui/notice';
 import { SkeletonLines } from '@/components/ui/skeleton';
 import { Fold } from '@/components/run/WorkLog';
 import { useAction } from '@/lib/use-action';
-import { amountText, cardCounts, inStrip, isGoing, needsOwner, orderJobs, stateText, stripLine } from '@/lib/jobs.mjs';
+import { amountText, cardCounts, inStrip, isGoing, needsOwner, orderJobs, servesApp, stateText, stripLine } from '@/lib/jobs.mjs';
 import { api, useWorkspace } from '@/lib/workspace';
 import { duration } from '@/lib/work-steps.mjs';
 import './jobs.css';
+
+// The chat that shows apps gives a way to open one.
+export const ShowApp = createContext(null);
 
 const firstRows = 4, seenAfterMs = 10_000, refreshMs = 2000;
 const marks = { done: Check, failed: X, lost: X, waiting: Clock3, skipped: CircleSlash, stopped: CircleSlash };
@@ -21,13 +24,13 @@ export function JobMark({ job }) {
   return <Tooltip label={stateText(job)}><span className="job-mark" data-state={job.state} role="img" aria-label={stateText(job)}>{Icon ? <Icon aria-hidden="true"/> : <i className="work-live" aria-hidden="true"/>}</span></Tooltip>;
 }
 
-function useJobAction(job) {
+export function useJobAction(job) {
   const { busy, error, perform } = useAction();
   return { busy, error, act: action => perform(async () => { await api(base(job), { action }); window.dispatchEvent(new Event('dispatch-refresh')); }) };
 }
 
 // Read while it is open, so a long log is never sent to a screen that does not show it.
-function JobLog({ job }) {
+export function JobLog({ job }) {
   const [detail, setDetail] = useState(null), [problem, setProblem] = useState(''), going = isGoing(job);
   useEffect(() => {
     const controller = new AbortController();
@@ -43,10 +46,11 @@ function JobLog({ job }) {
 const tookMs = job => job.finishedAt && job.startedAt ? Date.parse(job.finishedAt) - Date.parse(job.startedAt) : null;
 
 export function JobRow({ job, children }) {
-  const [open, setOpen] = useState(false), { busy, error, act } = useJobAction(job), took = tookMs(job), again = !job.watches && (needsOwner(job) || job.state === 'stopped' && !job.withTurn);
+  const showApp = useContext(ShowApp), [open, setOpen] = useState(false), { busy, error, act } = useJobAction(job), took = tookMs(job), again = !job.watches && (needsOwner(job) || job.state === 'stopped' && !job.withTurn);
   return <li className="job" data-state={job.state}>
     <div><JobMark job={job}/><span className="job-name"><strong title={job.name}>{job.name}</strong>{children}{job.watches && <small>{job.away ? `On ${job.watches}` : 'In another chat'}</small>}{job.problem && <small data-bad={needsOwner(job) || undefined}>{job.problem}</small>}{job.withTurn && isGoing(job) && <small>Ends when the agent is done</small>}</span>
       <small className="job-amount">{amountText(job) || took !== null && duration(took)}</small>
+      {showApp && servesApp(job) && <Button type="button" size="sm" variant="outline" onClick={() => showApp(job.id)}>Show</Button>}
       {again && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => act('retry')}><RotateCcw aria-hidden="true"/>Try again</Button>}
       {!job.withTurn && !job.watches && <IconButton size="icon-sm" label={open ? 'Hide the log' : 'Show the log'} icon={FileText} aria-expanded={open} onClick={() => setOpen(!open)}/>}
       {!job.withTurn && isGoing(job) && <IconButton size="icon-sm" label={job.watches ? `Stop watching ${job.name}` : `Stop ${job.name}`} icon={Square} disabled={busy} onClick={() => act('stop')}/>}

@@ -22,6 +22,15 @@ function folderOf(run, cwd) {
   return path;
 }
 
+// Only this computer's own addresses, because the view opens them without asking.
+function addressOf(value) {
+  if (value === undefined) return null;
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (url?.hostname === '0.0.0.0') url.hostname = 'localhost';
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || !/^(?:localhost|.+\.localhost|127(?:\.\d+){3}|\[::1\])$/.test(url.hostname)) throw new InputError('Give the address the app has on this computer, like http://localhost:5173.');
+  return url.href;
+}
+
 // Commands that go on by themselves. They are kept in the workspace state, so closing dispatch loses sight of none.
 export class Jobs {
   constructor(live, { runner = new JobRunner(join(live.engine.dataDir, 'jobs')) } = {}) { this.live = live; this.runner = runner; this.ready = false; this.looks = new Map(); }
@@ -43,7 +52,7 @@ export class Jobs {
 
   // A job runs outside any sandbox, so a chat that asks first asks for this too.
   async #ask(run, args, signal) {
-    const name = words(args.name, limits.name), group = words(args.group, limits.group), command = typeof args.command === 'string' ? args.command.trim() : '';
+    const name = words(args.name, limits.name), group = words(args.group, limits.group), url = addressOf(args.url), command = typeof args.command === 'string' ? args.command.trim() : '';
     if (!name) throw new InputError('Name the job in a few plain words.');
     if (!command || command.length > limits.command) throw new InputError('Give one command of up to 8,000 characters.');
     if (this.running.length >= limits.open) throw new InputError(`${limits.open} jobs are already open. Wait for some to end.`, 409);
@@ -52,7 +61,7 @@ export class Jobs {
       const answer = await this.live.sensitiveWrites.call(run, { tool_name: 'Bash', input: { command, description: `${name}. It keeps running in the background.` } }, { signal });
       if (answer.behavior !== 'allow') throw new InputError(answer.message);
     }
-    const job = { id: randomUUID(), chat: this.#chatOf(run), runId: run.id, name, command, cwd, ...(group && { group }), ...(after && { after }), at: new Date().toISOString(), state: 'waiting' };
+    const job = { id: randomUUID(), chat: this.#chatOf(run), runId: run.id, name, command, cwd, ...(url && { url }), ...(group && { group }), ...(after && { after }), at: new Date().toISOString(), state: 'waiting' };
     this.live.engine.store.state.jobs = [...this.items, job];
     this.#prune();
     await this.tick();
@@ -168,8 +177,14 @@ export class Jobs {
     const runs = new Map(this.live.engine.runs.map(run => [run.id, run]));
     return this.list().filter(job => isOpen(job) || wrong.has(job.state) && !job.seen || now - Date.parse(job.finishedAt) < dayMs).slice(-100).map(job => ({ ...job, chatTitle: this.live.engine.store.state.board?.items?.[job.chat]?.title ?? runs.get(job.runId)?.title?.slice(0, 120) }));
   }
-  #view({ id, chat, runId, name, watch, group, after, at, state, startedAt, finishedAt, progress, problem, seen }) {
-    return { id, chat, runId, name, ...(watch && { watches: watch.device, away: watch.away }), group, after, at, state, startedAt, finishedAt, progress: progress ?? undefined, problem, seen, minutesLeft: state === 'running' ? minutesLeft({ progress, startedAt }) ?? undefined : undefined };
+  app(id) {
+    const job = this.#find(id);
+    if (!job.url) throw new InputError('This job does not serve an app.', 404);
+    if (job.state !== 'running') throw new InputError('This app is not running.', 409);
+    return job;
+  }
+  #view({ id, chat, runId, name, watch, url, group, after, at, state, startedAt, finishedAt, progress, problem, seen }) {
+    return { id, chat, runId, name, ...(watch && { watches: watch.device, away: watch.away }), ...(url && { url }), group, after, at, state, startedAt, finishedAt, progress: progress ?? undefined, problem, seen, minutesLeft: state === 'running' ? minutesLeft({ progress, startedAt }) ?? undefined : undefined };
   }
   #told(job) { const { chat, runId, seen, at, ...rest } = this.#view(job); return { ...rest, exitCode: job.exitCode }; }
   #find(id) {

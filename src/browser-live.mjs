@@ -29,6 +29,13 @@ function framed(jpeg) {
   return Buffer.concat([head, jpeg]);
 }
 
+export function frameStream(session) {
+  const stream = new PassThrough({ highWaterMark: 1_000_000 });
+  const stop = session.watch(jpeg => { if (!stream.writableNeedDrain) stream.write(framed(jpeg)); }, () => stream.end());
+  stream.once('close', stop);
+  return stream;
+}
+
 // Live pictures of a run's browser, and the operator's own hands on it. Nothing they type is recorded.
 export class BrowserLive {
   constructor(live) { this.live = live; }
@@ -40,9 +47,7 @@ export class BrowserLive {
   }
 
   async watch(id) {
-    const run = this.live.engine.get(id), session = await this.session(run), stream = new PassThrough({ highWaterMark: 1_000_000 });
-    const stop = session.watch(jpeg => { if (!stream.writableNeedDrain) stream.write(framed(jpeg)); }, () => stream.end());
-    stream.once('close', stop);
+    const run = this.live.engine.get(id), session = await this.session(run), stream = frameStream(session);
     return { offered: { stream, type: 'application/x-dispatch-frames' }, allowed: () => { if (session.closed) throw new InputError('The browser closed.', 404); } };
   }
 

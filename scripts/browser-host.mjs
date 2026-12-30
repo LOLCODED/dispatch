@@ -121,7 +121,11 @@ async function handle(request) {
   }
 }
 // The operator's hands and the camera work beside the agent's queue, because the agent may be waiting for them.
-const beside = { film: ({ on }) => film(on), input };
+const beside = {
+  film: ({ on }) => film(on), input,
+  size: async size => { await current().setViewportSize(size); return {}; },
+  parts: async () => ({ url: current().url(), viewport: current().viewportSize(), elements: await current().evaluate(pageElements, elementLimit) }),
+};
 let hand = Promise.resolve();
 const answerBeside = async ({ id, op, args }) => { try { send({ id, ok: true, result: await beside[op](args) }); } catch (error) { send({ id, ok: false, error: String(error?.message ?? error).slice(0, 2000) }); } };
 let queue = Promise.resolve();

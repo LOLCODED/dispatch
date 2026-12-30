@@ -21,8 +21,12 @@ export function leftText(minutes) {
 const stateWords = { running: 'Running', waiting: 'Waiting', done: 'Done', failed: 'Failed', lost: 'Ended without a result', skipped: 'Not started', stopped: 'Stopped' };
 export const stateText = job => stateWords[job.state] ?? 'Ended';
 
+// An app that runs has nothing to finish, so it shows in Live and not as work that goes on.
+export const servesApp = job => Boolean(job.url) && job.state === 'running';
+export const chatApps = (jobs, runIds) => (jobs ?? []).filter(job => servesApp(job) && runIds.includes(job.runId)).sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
+
 // What the strip above the message box is about: what goes on, and what ended and was not seen yet.
-export const inStrip = job => isGoing(job) || !job.seen && !['stopped', 'skipped'].includes(job.state);
+export const inStrip = job => isGoing(job) && !servesApp(job) || !isGoing(job) && !job.seen && !['stopped', 'skipped'].includes(job.state);
 
 // One line, however many there are.
 export function stripLine(jobs) {

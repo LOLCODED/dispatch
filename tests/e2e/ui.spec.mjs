@@ -78,6 +78,7 @@ test('a layout saved with the old panels keeps its places', { tag: '@ui' }, asyn
   await page.keyboard.press('Escape');
   await expect(page.getByRole('separator', { name: 'Resize tiles' })).toHaveAttribute('aria-valuenow', '40');
   await expect(tile(page, 'Chat')).toBeVisible(); await expect(page.locator('.tile.is-primary')).toHaveClass(/tile-changes/);
+  await tile(page, 'Changes').hover(); await tile(page, 'Changes').getByRole('button', { name: /^Close/ }).click(); await expect(tile(page, 'Changes')).toHaveCount(0);
 });
 
 test('dragging a tile by its title bar onto another tile swaps them', { tag: '@ui' }, async ({ page, request }) => {

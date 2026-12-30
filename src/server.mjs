@@ -374,6 +374,9 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         const job = path.match(/^\/api\/jobs\/([a-f0-9-]{36})$/);
         if (job && req.method === 'GET') return json(res, 200, live.jobs.detail(job[1]));
         if (job && req.method === 'POST') return json(res, 200, await live.jobs.act(job[1], (await jsonBody(req, 1024)).action));
+        const app = req.method === 'POST' && path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/app\/(watch|control|parts)$/);
+        if (app?.[2] === 'watch') { const { offered, allowed } = await live.appViews.watch(app[1]); await runStreams.send(res, offered, allowed); return; }
+        if (app) return json(res, 200, app[2] === 'parts' ? await live.appViews.parts(app[1]) : await live.appViews.control(app[1], await jsonBody(req)));
         const handoff = req.method === 'POST' && path.match(/^\/api\/handoffs\/([a-f0-9-]{36})$/);
         if (handoff) return json(res, 200, await live.handoffs.act(handoff[1], await jsonBody(req, 65536)));
         const parkedPlan = req.method === 'POST' && path.match(/^\/api\/parked\/([a-f0-9-]+)$/);
@@ -664,7 +667,7 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
     server.once('listening', () => { timer = setInterval(() => { tick(); describe(); }, 30000); tick(); describe(); sync.start(); devices.servers.start(); stopUpdates = devices.updates.schedule(); openDoor(devices, answer).catch(error => console.error('Front door:', error.message)); });
     const stop = () => { stopped = true; clearInterval(timer); clearTimeout(wakeTimer); };
     server.once('close', stop);
-    server.stopDesktop = () => { stop(); stopUpdates?.(); sync.stop(); devices.servers.stop(); devices.joining.stop(); door?.stop(); terminals.close(); live.jobs.close(); };
+    server.stopDesktop = () => { stop(); stopUpdates?.(); sync.stop(); devices.servers.stop(); devices.joining.stop(); door?.stop(); terminals.close(); live.jobs.close(); void live.appViews.close(); };
     server.devices = devices;
     server.stopProfiles = () => headless ? devices.profiles.close(devices.profiles.list().map(({ id }) => id).filter(id => id !== primaryId)) : null;
   }

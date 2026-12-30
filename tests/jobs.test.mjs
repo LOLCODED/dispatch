@@ -131,3 +131,11 @@ test('accepting after the work has ended starts right away', async t => {
   const { engine, ids, until, act } = await parkedOn(t, [['Copy', 'sleep 0.2']]); await until(ids[0], 'done');
   const { runId } = await act('park'); assert.equal(engine.runs[0].id, runId); await settle(engine, engine.runs[0]);
 });
+
+test('a job that serves an app keeps its address, and only one on this computer', async t => {
+  const { jobs, start } = await setup(t), { id } = await start('Shop', 'sleep 60', { url: 'http://0.0.0.0:5173' });
+  assert.equal(jobs.app(id).url, 'http://localhost:5173/'); assert.equal(jobs.list().find(job => job.id === id).url, 'http://localhost:5173/');
+  for (const url of ['https://example.com', 'file:///etc/passwd', 'http://localhost.example.com', 'http://me:secret@localhost', 'nonsense']) await assert.rejects(start('Shop', 'sleep 60', { url }), /address the app has/);
+  assert.throws(() => jobs.app((jobs.items.push({ id: 'plain', state: 'running' }), 'plain')), /does not serve/); jobs.items.pop();
+  await jobs.act(id, 'stop'); assert.throws(() => jobs.app(id), /not running/);
+});
