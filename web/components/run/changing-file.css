@@ -1,0 +1,36 @@
+.opened-file:has(.changing-status) { container:opened / inline-size; }
+.changing-status { display:inline-flex; flex:none; align-items:center; gap:7px; margin-right:auto; color:var(--muted-foreground); font-size:var(--text-small); }
+.changing-status i { width:8px; height:8px; border-radius:50%; background:var(--success); }
+.changing-status i[data-working] { background:var(--active); animation:changing-pulse 1.4s ease-in-out infinite; }
+.opened-bar:has(.changing-status)>strong { flex:0 1 auto; }
+.changing-desk { display:grid; flex:1; grid-template-columns:minmax(0,1fr) minmax(200px,260px); gap:24px; min-height:0; padding:20px 24px 0; }
+.changing-sheets { display:flex; flex-direction:column; gap:10px; min-height:0; }
+.sheet-names { display:flex; flex-wrap:wrap; gap:4px; }
+.sheet, .changing-text { min-height:0; padding-bottom:24px; overflow:auto; }
+.sheet table { border-collapse:separate; border-spacing:0; font-size:var(--text-body); font-variant-numeric:tabular-nums; }
+.sheet th { padding:6px 10px; color:var(--muted-foreground); background:var(--background); font-size:var(--text-small); font-weight:400; }
+.sheet thead th { position:sticky; top:0; z-index:1; border-bottom:1px solid var(--border); text-align:left; }
+.sheet tbody th { min-width:40px; border-right:1px solid var(--border); text-align:right; }
+.sheet td { min-width:92px; max-width:360px; padding:0; border-right:1px solid var(--border); border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+.sheet td>span, .sheet td>del { padding:8px 12px; }
+.sheet .sheet-cell { justify-content:flex-start; gap:8px; width:100%; height:auto; min-height:38px; padding:8px 12px; border-radius:0; font-weight:400; text-align:left; white-space:normal; }
+.sheet td[data-number] .sheet-cell { justify-content:flex-end; }
+.changing-desk del { color:var(--muted-foreground); }
+.sheet td[data-changed], .sheet tr[data-row=added] td, .changing-line[data-row=added] { background:color-mix(in srgb,var(--primary) 26%,var(--background)); }
+.sheet tr[data-row=removed] td, .changing-line[data-row=removed] { background:color-mix(in srgb,var(--danger) 16%,var(--background)); }
+.sheet tr[data-row=removed] td>span { text-decoration:line-through; color:var(--muted-foreground); }
+.changing-desk [data-picked] { outline:2px solid var(--primary); outline-offset:-2px; }
+.changing-desk [data-fresh] { animation:changing-arrives 1.6s ease-out; }
+.changing-line { display:grid; grid-template-columns:44px minmax(0,1fr); font-size:var(--text-body); line-height:1.6; }
+.changing-line>i { padding:3px 12px 3px 0; color:var(--muted-foreground); font-size:var(--text-small); font-style:normal; text-align:right; user-select:none; }
+.changing-line>[data-slot=button], .changing-line>del, .changing-line>span { display:block; width:100%; height:auto; min-height:28px; padding:3px 10px; border-radius:0; font-weight:400; line-height:inherit; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; }
+.changing-notes { display:grid; align-content:start; gap:10px; min-height:0; padding-bottom:24px; overflow:auto; }
+.changing-notes h2 { font-size:var(--text-heading); }
+.changing-notes>p, .changing-notes small, .changing-cut { color:var(--muted-foreground); font-size:var(--text-small); }
+.changing-cut { padding:12px; }
+.changing-note { display:grid; gap:4px; padding:12px; border:1px solid var(--border); border-radius:var(--radius-box); background:var(--card); overflow-wrap:anywhere; }
+@keyframes changing-pulse { 50% { opacity:.35; } }
+@keyframes changing-arrives { from { box-shadow:inset 0 0 0 2px var(--primary); } to { box-shadow:inset 0 0 0 2px transparent; } }
+@container opened (max-width:760px) { .changing-desk { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); gap:12px; padding:12px 12px 0; } .changing-notes { order:-1; max-height:32vh; padding-bottom:0; } }
+@container opened (max-width:640px) { .opened-bar:has(.changing-status) { flex-wrap:wrap; } }
+@media (prefers-reduced-motion:reduce) { .changing-status i[data-working], .changing-desk [data-fresh] { animation:none; } }

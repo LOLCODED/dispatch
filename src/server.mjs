@@ -371,6 +371,9 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         const shells = path.match(/^\/api\/runs\/([a-f0-9-]+)\/shells$/);
         if (shells && req.method === 'GET') return json(res, 200, terminals.shells(shells[1]));
         if (shells && req.method === 'POST') return json(res, 201, await terminals.startShell(shells[1], await jsonBody(req, 1024)));
+        const liveFile = path.match(/^\/api\/runs\/([a-f0-9-]+)\/files\/([a-f0-9-]{36})$/);
+        if (liveFile && req.method === 'GET') return json(res, 200, await live.shown.files.view(liveFile[1], liveFile[2]));
+        if (liveFile && req.method === 'POST') return json(res, 200, await live.shown.files.act(liveFile[1], liveFile[2], (await jsonBody(req, 1024)).action));
         const job = path.match(/^\/api\/jobs\/([a-f0-9-]{36})$/);
         if (job && req.method === 'GET') return json(res, 200, live.jobs.detail(job[1]));
         if (job && req.method === 'POST') return json(res, 200, await live.jobs.act(job[1], (await jsonBody(req, 1024)).action));

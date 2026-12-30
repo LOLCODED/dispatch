@@ -3,7 +3,9 @@ import { constants } from 'node:fs';
 import { copyFile, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { contextFileTypes } from './context-files.mjs';
 import { InputError } from './engine.mjs';
+import { LiveFiles } from './live-files.mjs';
 import { redact } from './redact.mjs';
 import { checkPage, PageRefused } from './page-check.mjs';
 import { savePage } from './page-export.mjs';
@@ -26,10 +28,11 @@ export const showItemSchema = { type: 'object', properties: {
   markdown: { type: 'string', description: 'A document given directly. The caption names it.' },
   lines: { type: 'string', pattern: '^\\d+(-\\d+)?$', description: 'For source, e.g. 10-40.' },
   caption: { type: 'string', maxLength: limits.caption },
+  live: { type: 'boolean', description: 'With path: a spreadsheet (.xlsx, .csv), Word document (.docx) or text file you are about to change. Show it before your first change; the operator then watches your changes arrive, talks about a cell or line, and can undo.' },
 }, additionalProperties: false };
 
 export const showTool = {
-  name: 'dispatch_show', kind: 'show', description: 'Show the operator something in the chat instead of describing it or naming a file: a picture, GIF, video, sound, lines of code, a document (.md), or a page you made in HTML (comparison, diagram, prototype, playable demo). They cannot open file paths. Call with guide: true before your first page, and with preview: true to see a page yourself before they do. With save and the title of a page already in this chat, you get it as one HTML file to publish or send.',
+  name: 'dispatch_show', kind: 'show', description: 'Show the operator something in the chat instead of describing it or naming a file: a picture, GIF, video, sound, lines of code, a document (.md), or a page you made in HTML (comparison, diagram, prototype, playable demo). They cannot open file paths. Call with guide: true before your first page, and with preview: true to see a page yourself before they do. Before you change a spreadsheet, document or text file they care about, show it with live: true. With save and the title of a page already in this chat, you get it as one HTML file to publish or send.',
   inputSchema: { type: 'object', properties: { items: { type: 'array', minItems: 1, maxItems: limits.items, items: showItemSchema }, guide: { type: 'boolean' }, preview: { type: 'boolean' }, save: { type: 'string', maxLength: limits.caption } }, additionalProperties: false },
 };
 
@@ -66,7 +69,7 @@ const mentioned = /(?:^|[\s`'"(:])((?:~|\.{0,2})\/?[\w.@~+-][\w./@~+-]*\.(?:png|
 const filesIn = text => [...new Set([...String(text).matchAll(mentioned)].map(match => match[1]))].slice(0, 4);
 
 // Keeps a copy of what the agent wants the operator to see. The file's content never goes back to the agent, so this widens nothing it may read.
-const facts = ({ id, name, extension, mimeType, size, source, caption, first, capturedAt, guide }) => ({ id, name, extension, mimeType, size, source, capturedAt, ...(caption && { caption }), ...(first && { first }), ...(guide && { guide }) });
+const facts = ({ id, name, extension, mimeType, size, source, caption, first, capturedAt, guide, live }) => ({ id, name, extension, mimeType, size, source, capturedAt, ...(caption && { caption }), ...(first && { first }), ...(guide && { guide }), ...(live && { live: true }) });
 // What another device needs to draw the things a run showed. The files themselves stay here until someone looks.
 export const shownFiles = (run, also = []) => (run.artifacts ?? []).filter(artifact => artifact.source === 'shown' || also.includes(artifact.id)).slice(-40).map(facts);
 
@@ -79,7 +82,7 @@ function itemsIn({ show, options = [], question }) {
 }
 
 export class Shown {
-  constructor(live, { check = checkPage } = {}) { this.live = live; this.check = check; this.refusals = new WeakMap(); this.seen = new WeakMap(); }
+  constructor(live, { check = checkPage } = {}) { this.live = live; this.files = new LiveFiles(live); this.check = check; this.refusals = new WeakMap(); this.seen = new WeakMap(); }
 
   // The agent looks at each version of a page before the operator does, and one with something hidden or broken goes back to it.
   // All pages of a call are judged together, before any is shown, and twice in a row at most, so a chat never gets stuck.
@@ -108,7 +111,7 @@ export class Shown {
     return [...new Set(sources.filter(source => source?.extension === '.html').map(source => source.text))];
   }
 
-  async source(run, item) { return typeof item?.html === 'string' ? this.page(item.html) : typeof item?.markdown === 'string' ? this.document(item.markdown, `${captionOf(item.caption) || 'Document'}.md`) : this.file(run, item ?? {}); }
+  async source(run, item) { return item?.live === true ? this.files.source(run, item) : typeof item?.html === 'string' ? this.page(item.html) : typeof item?.markdown === 'string' ? this.document(item.markdown, `${captionOf(item.caption) || 'Document'}.md`) : this.file(run, item ?? {}); }
 
   async preview(run, items) {
     const content = [];
@@ -134,7 +137,8 @@ export class Shown {
   async showAll(run, items) {
     const kept = [];
     for (const item of items) kept.push(await this.keep(run, item));
-    return `Shown to the operator: ${kept.map(item => item.name).join(', ')}.`;
+    const followed = kept.filter(item => item.live).map(item => item.name);
+    return `Shown to the operator: ${kept.map(item => item.name).join(', ')}.${followed.length ? ` They now watch ${followed.join(', ')} change: keep saving it at the same path, step by step.` : ''}`;
   }
 
   // An unusable picture must not cost the operator the question, so it is told to the agent only when it asked for it by name.
@@ -153,8 +157,8 @@ export class Shown {
   }
 
   async keep(run, item, { asked = false } = {}) {
-    const caption = captionOf(item.caption);
-    return this.store(run, await this.source(run, item), { ...(caption && { caption }), ...(asked && { asked }) });
+    const caption = captionOf(item.caption), source = await this.source(run, item), followed = source.live && this.files.known(run, source.live.path);
+    return followed || this.store(run, source, { ...(caption && { caption }), ...(asked && { asked }) });
   }
 
   async store(run, source, more = {}) {
@@ -164,8 +168,8 @@ export class Shown {
     const id = randomUUID(), folder = this.live.browserEvidence.directory(run), path = join(folder, id + source.extension);
     await mkdir(folder, { recursive: true });
     if (source.path) await copyFile(source.path, path, constants.COPYFILE_EXCL); else await writeFile(path, source.text, { flag: 'wx', mode: 0o600 });
-    const { name, extension, size, first } = source;
-    const artifact = { id, name, extension, mimeType: shownTypes[extension], size, attempt: run.attempt ?? 1, revision: null, source: 'shown', check: 'Shown by the agent', capturedAt: new Date().toISOString(), ...(first && { first }), ...more };
+    const { name, extension, size, first, live } = source;
+    const artifact = { id, name, extension, mimeType: shownTypes[extension] ?? contextFileTypes[extension], size, attempt: run.attempt ?? 1, revision: null, source: 'shown', check: 'Shown by the agent', capturedAt: new Date().toISOString(), ...(first && { first }), ...(live && { live }), ...more };
     run.artifacts ??= [];
     run.artifacts.push(artifact);
     this.live.engine.store.saveSoon();

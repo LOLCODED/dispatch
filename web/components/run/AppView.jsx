@@ -4,9 +4,9 @@ import { IconButton } from '@/components/IconButton';
 import { JobFoot } from '@/components/run/Jobs';
 import { LiveScreen } from '@/components/run/LiveScreen';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { AskAbout } from '@/components/run/AskAbout';
 import { Problem } from '@/components/ui/notice';
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { Popover, PopoverAnchor } from '@/components/ui/popover';
 import { SkeletonLines } from '@/components/ui/skeleton';
 import { describeElement, partName, percentBox, pointedMessage } from '@/lib/page-edit.mjs';
 import { useAction } from '@/lib/use-action';
@@ -52,27 +52,13 @@ function useEscape(active, onEscape) {
   }, [active]);
 }
 
-function AskAbout({ element, url, onSay, onDone }) {
-  const [words, setWords] = useState(''), { busy, error, perform } = useAction();
-  const say = text => text.trim() && perform(async () => { await onSay(pointedMessage(text, element, url)); onDone(); });
-  return <PopoverContent className="app-ask" aria-label={`Change ${partName(element)}`}>
-    <strong>{partName(element)}</strong>
-    <form onSubmit={event => { event.preventDefault(); say(words); }}>
-      <Input autoFocus aria-label="What should change?" placeholder="What should change?" value={words} maxLength={2000} onChange={event => setWords(event.target.value)}/>
-      <IconButton type="submit" variant="default" label="Send" icon={ArrowUpRight} disabled={busy || !words.trim()}/>
-    </form>
-    <div className="app-ideas">{ideas.map(idea => <Button key={idea} type="button" size="sm" variant="outline" disabled={busy} onClick={() => say(idea)}>{idea}</Button>)}</div>
-    <Problem>{error}</Problem>
-  </PopoverContent>;
-}
-
 function Parts({ parts, picked, onPick, onSay, onDone }) {
   return <Popover open={Boolean(picked)} onOpenChange={open => { if (!open) onPick(null); }}>
     <div className="app-parts">{parts.elements.map((element, index) => {
       const chosen = picked?.selector === element.selector, part = <Button key={index} variant="ghost" className={`page-element ${chosen ? 'is-picked' : ''}`} style={percentBox(element.box, parts.size)} data-label={partName(element)} aria-label={describeElement(element)} onClick={() => onPick(element)}/>;
       return chosen ? <PopoverAnchor key={index} asChild>{part}</PopoverAnchor> : part;
     })}</div>
-    {picked && <AskAbout element={picked} url={parts.url} onSay={onSay} onDone={onDone}/>}
+    {picked && <AskAbout name={partName(picked)} ideas={ideas} onSay={text => onSay(pointedMessage(text, picked, parts.url))} onDone={onDone}/>}
   </Popover>;
 }
 

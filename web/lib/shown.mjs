@@ -7,7 +7,7 @@ export function shownKind({ mimeType = '', extension }) {
 
 // About forty lines of code fit in a conversation; more is opened over it.
 const readableInChat = 2500;
-export const opensOver = artifact => { const kind = shownKind(artifact); return kind === 'document' || kind === 'code' && artifact.size > readableInChat; };
+export const opensOver = artifact => { if (artifact.live) return true; const kind = shownKind(artifact); return kind === 'document' || kind === 'code' && artifact.size > readableInChat; };
 
 export const isShown = artifact => artifact.source === 'shown';
 

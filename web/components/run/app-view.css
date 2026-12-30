@@ -12,8 +12,4 @@
 .app-waiting { width:100%; padding:24px; }
 .app-parts { position:absolute; inset:0; }
 .app-parts .page-element { min-width:0; height:auto; cursor:crosshair; }
-.app-ask { display:grid; gap:10px; width:min(320px,calc(100vw - 24px)); padding:12px; }
-.app-ask strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.app-ask form { display:flex; gap:8px; }
-.app-ideas { display:flex; flex-wrap:wrap; gap:6px; }
 @media (max-width:899px) { .app-view { min-height:70svh; } }

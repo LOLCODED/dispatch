@@ -170,7 +170,7 @@ function RunWorkspace({ run, setRun, mode }) {
     }])),
     ...panelTiles(layout, views, state.desktop && `/chat/${run.id}?panel=`),
     terminal: shells,
-    chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile onRead={() => setReadIn(run.id)} onSubChat={state.desktop ? subChats.open : undefined} run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
+    chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile onSay={liveJobs.say} onRead={() => setReadIn(run.id)} onSubChat={state.desktop ? subChats.open : undefined} run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
     games: { title: 'Games', icon: Gamepad2, render: () => <GamesTile paused={Boolean(decision)} onPlaying={setPlaying}/> },
   };
   if (state.desktop) tiles.chat.detach = `/chat/${run.id}?panel=chat`;

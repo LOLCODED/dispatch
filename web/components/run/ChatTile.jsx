@@ -121,7 +121,7 @@ export function PendingDecision({ run, request, question, onContinue, onUpdate, 
   </>;
 }
 
-export function ChatTile({ run, history, labels, request, question, draft, setDraft, composerRef, answerRef, onContinue, onUpdate, onOpenArtifact, onSubChat, onRead, activity = true, decisionElsewhere = false }) {
+export function ChatTile({ run, history, labels, request, question, draft, setDraft, composerRef, answerRef, onContinue, onUpdate, onOpenArtifact, onSubChat, onRead, onSay, activity = true, decisionElsewhere = false }) {
   const done = terminal.has(run.status), working = !done && run.status !== 'queued', agent = agentName(run);
   const asking = asksQuestion(run, request, question);
   const showComposer = !run.supersededBy && !request && !asking && Boolean(!done || run.sessionId || draft.trim());
@@ -141,7 +141,7 @@ export function ChatTile({ run, history, labels, request, question, draft, setDr
   useScrollShadow(scroll.ref);
   return <OpenFileContext value={openFile}><div className="chat-tile" data-direct={direct || undefined}>
     <AskingBar except={chatRuns}/>
-    {opened && <OpenedFile {...opened} waiting={Boolean(request) || asking} onBack={() => setOpened(null)}/>}
+    {opened && <OpenedFile {...opened} onSay={onSay} waiting={Boolean(request) || asking} onBack={() => setOpened(null)}/>}
     <div className="conversation-area">
       <section inert={Boolean(opened)} ref={scroll.ref} tabIndex={0} onScroll={scroll.onScroll} className="conversation" aria-label="Task conversation">
         {summary ? <DecisionSummary entry={entry} run={run} question={question} request={request} onAnswer={answerPage} onOpenArtifact={onOpenArtifact}>{transcript}</DecisionSummary> : transcript}

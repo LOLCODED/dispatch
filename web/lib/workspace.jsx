@@ -8,7 +8,7 @@ async function send(path, data, signal) {
   return response;
 }
 export async function api(path, data, signal) {
-  const response = await send(path, data, signal), value = await response.json(); if (!response.ok) throw Object.assign(new Error(value.error ?? 'Request failed'), { question: value.question }); return value;
+  const response = await send(path, data, signal), value = await response.json(); if (!response.ok) throw Object.assign(new Error(value.error ?? 'Request failed'), { question: value.question, status: response.status }); return value;
 }
 export async function apiMedia(path, data) {
   const response = await send(path, data);

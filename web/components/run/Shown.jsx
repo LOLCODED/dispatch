@@ -3,7 +3,7 @@ import { FileCode2, Maximize2, Minimize2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { artifactUrl } from '@/components/run/Artifacts';
 import { CodeLines } from '@/components/run/CodeLines';
-import { FileCard, GuideCard } from '@/components/run/FileCard';
+import { ChangingCard, FileCard, GuideCard } from '@/components/run/FileCard';
 import { attachFile } from '@/components/work/Attachments';
 import { frameTokens } from '@/lib/frame-appearance';
 import { opensOver, shownKind } from '@/lib/shown.mjs';
@@ -70,5 +70,5 @@ export function Shown({ runId, artifact, siblings = [artifact], onAnswer, onOpen
 
 export function ShownList({ runId, artifacts, onAnswer, onOpen }) {
   const pictures = artifacts.filter(artifact => shownKind(artifact) === 'image');
-  return <div className="shown-list" data-pictures={pictures.length > 1 && pictures.length === artifacts.length || undefined}>{artifacts.map(artifact => artifact.guide ? <GuideCard key={artifact.id} runId={runId} artifact={artifact}/> : opensOver(artifact) ? <FileCard key={artifact.id} runId={runId} artifact={artifact}/> : <Shown key={artifact.id} runId={runId} artifact={artifact} siblings={pictures} onAnswer={onAnswer} onOpen={onOpen}/>)}</div>;
+  return <div className="shown-list" data-pictures={pictures.length > 1 && pictures.length === artifacts.length || undefined}>{artifacts.map(artifact => artifact.guide ? <GuideCard key={artifact.id} runId={runId} artifact={artifact}/> : artifact.live ? <ChangingCard key={artifact.id} runId={runId} artifact={artifact}/> : opensOver(artifact) ? <FileCard key={artifact.id} runId={runId} artifact={artifact}/> : <Shown key={artifact.id} runId={runId} artifact={artifact} siblings={pictures} onAnswer={onAnswer} onOpen={onOpen}/>)}</div>;
 }
