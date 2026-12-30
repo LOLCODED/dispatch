@@ -30,8 +30,8 @@ for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone'
       expect(await box(pages[1])).toEqual(await box(pages[0]));
       await own.screenshot({ path: testInfo.outputPath(`there-${size}.png`) }); await away.screenshot({ path: testInfo.outputPath(`here-${size}.png`) });
 
-      await pages[1].getByRole('button', { name: 'Activity', exact: true }).click();
-      await expect(pages[1].getByRole('button', { name: 'Activity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await pages[1].getByRole('button', { name: 'Terminal', exact: true }).click();
+      await expect(pages[1].getByRole('button', { name: 'Terminal', exact: true })).toHaveAttribute('aria-pressed', 'true');
       await pages[1].getByRole('button', { name: 'Sample ticket', exact: true }).click();
       const panel = pages[1].frameLocator('iframe[title="Sample ticket"]');
       await panel.getByRole('button', { name: 'Follow' }).click();

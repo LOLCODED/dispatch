@@ -1,8 +1,6 @@
-import { Problem } from '@/components/ui/notice';
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight, Braces, Check, Copy, Diff, FileText, ListChecks, LoaderCircle, ScrollText, Sheet, FileSpreadsheet, SquareTerminal, Table2 } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
-import { useRunSteps } from '@/lib/steps';
 import { useFollowLatest } from '@/lib/follow-latest';
 import { duration } from '@/lib/workspace';
 import { backendEntries, curlCommand, gridAs, logLines } from '../../../src/backend-steps.mjs';
@@ -178,24 +176,29 @@ function Title({ entry }) {
 }
 
 const details = { http: HttpDetail, table: TableDetail, log: LogDetail, checks: ChecksDetail, text: TextDetail, changes: ChangesDetail };
-function EntryRow({ entry, open, onToggle, copier }) {
-  const Detail = details[entry.type], structured = !entry.pending && (entry.view || entry.type === 'log');
+export function CallDetail({ entry }) {
+  const Detail = details[entry.type], copier = useCopy();
+  if (entry.view?.error) return <pre className="backend-code backend-error">{entry.view.error}</pre>;
+  if (!entry.pending && (entry.view || entry.type === 'log')) return <Detail entry={entry} copier={copier}/>;
+  return <pre className="backend-code">{entry.output ?? 'Waiting for the result…'}</pre>;
+}
+
+export function BackendCall({ entry }) {
+  const [open, setOpen] = useState(false);
   return <div className={`backend-entry type-${entry.type}${open ? ' is-open' : ''}`}>
-    <button type="button" className="backend-row" aria-expanded={open} onClick={onToggle}>
+    <button type="button" className="backend-row" aria-expanded={open} onClick={() => setOpen(!open)}>
       <Title entry={entry}/><Badge entry={entry}/><small className="backend-duration">{entry.pending ? '' : duration(entry.durationMs)}</small>
     </button>
-    {open && (structured ? (entry.view?.error ? <pre className="backend-code backend-error">{entry.view.error}</pre> : <Detail entry={entry} copier={copier}/>) : <pre className="backend-code">{entry.output ?? 'Waiting for the result…'}</pre>)}
+    {open && <CallDetail entry={entry}/>}
   </div>;
 }
 
-export function BackendTile({ run }) {
-  const { steps, error } = useRunSteps(run.id, run.stepCount ?? 0), [only, setOnly] = useState(null), [opened, setOpened] = useState(() => new Set()), copier = useCopy();
+export function BackendCalls({ steps }) {
+  const [only, setOnly] = useState(null);
   const entries = useMemo(() => backendEntries(steps), [steps]), labels = useMemo(() => [...new Map(entries.map(entry => [entry.label, entry.type])).entries()], [entries]);
   const shown = only ? entries.filter(entry => entry.label === only) : entries, list = useFollowLatest(shown.length);
-  const toggle = id => setOpened(current => { const next = new Set(current); if (!next.delete(id)) next.add(id); return next; });
-  return <div className="timeline-tile backend-tile">
-    <div className="timeline-toolbar"><span className="timeline-filters">{labels.length > 1 && labels.map(([label, type]) => <IconButton key={label} label={`${label} only`} icon={typeIcons[type] ?? FileText} aria-pressed={only === label} onClick={() => setOnly(only === label ? null : label)}/>)}</span></div>
-    <Problem>{error}</Problem>
-    <div ref={list.ref} className="timeline-feed" onScroll={list.onScroll}>{shown.length ? shown.map(entry => <EntryRow key={entry.id} entry={entry} open={opened.has(entry.id)} onToggle={() => toggle(entry.id)} copier={copier}/>) : <p className="muted">HTTP calls, logs, query results, database changes and checks appear here as the agent makes them, from dispatch's tools and from connectors.</p>}</div>
-  </div>;
+  return <section className="backend-calls" aria-label="Server calls">
+    {labels.length > 1 && <div className="timeline-toolbar"><span className="timeline-filters">{labels.map(([label, type]) => <IconButton key={label} label={`${label} only`} icon={typeIcons[type] ?? FileText} aria-pressed={only === label} onClick={() => setOnly(only === label ? null : label)}/>)}</span></div>}
+    <div ref={list.ref} className="timeline-feed" onScroll={list.onScroll}>{shown.map(entry => <BackendCall key={entry.id} entry={entry}/>)}</div>
+  </section>;
 }

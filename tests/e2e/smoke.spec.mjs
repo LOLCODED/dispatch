@@ -8,7 +8,7 @@ test('the harness-owned browser smoke check starts the app, keeps a screenshot, 
   await view(page, 'Checks');
   const smoke = page.locator('.check-result').filter({ hasText: 'browser-smoke' });
   await expect(smoke).toContainText('passed'); await smoke.locator('summary').click(); await expect(smoke.locator('pre')).toContainText(/Started npm run dev on http:\/\/127\.0\.0\.1:\d+\/.*0 page errors, 0 console errors/s);
-  await view(page, 'Checks'); await expect(page.getByRole('region', { name: 'Checks', exact: true })).toContainText(/\d files? recorded/);
+  await view(page, 'Checks'); await expect(page.getByRole('tabpanel', { name: 'Checks', exact: true })).toContainText(/\d files? recorded/);
   const final = await exportRun(request, run.id), shot = final.artifacts.find(artifact => artifact.name === 'browser-smoke.png');
   expect(shot.check).toBe('browser-smoke'); expect(shot.revision).toBe(final.revision);
   const broken = await (await request.post('/api/runs', { data: { mode: 'live', projectId: project('Broken smoke repository'), input: 'Smoke test the broken app' } })).json();

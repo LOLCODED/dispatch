@@ -11,6 +11,6 @@
 .is-rail .tile-toggle[aria-pressed=true]>svg { background:var(--primary); color:var(--primary-foreground); }
 .is-rail .tile-toggle.is-live::after { top:3px; right:12px; width:7px; height:7px; }
 .is-rail .tile-toggle.is-full { box-shadow:none; }
-.is-rail .walkthrough-tab-label { display:-webkit-box; max-width:100%; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-height:1.2; text-align:center; overflow-wrap:anywhere; }
+.is-rail .tile-label { display:-webkit-box; max-width:100%; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-height:1.2; text-align:center; overflow-wrap:anywhere; }
 .run-actions .tile-toggle[aria-pressed=true] { background:var(--primary); color:var(--primary-foreground); }
 .tile-toggle.is-live[aria-pressed=true]::after { box-shadow:0 0 0 2px var(--background); }

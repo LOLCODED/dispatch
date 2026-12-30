@@ -84,7 +84,7 @@ For work on a UI, the agent can stop and show you: screenshots with captions, an
 
 ![An agent drives a todo app in the dispatch browser: each step is listed under the live page, then the checks pass and the change is ready for review](docs/assets/dispatch-live-browser.gif)
 
-You can watch the agent's browser live, and replay every step later. When a change is ready, **Walkthrough** shows what changed, which checks ran and what is still open.
+You can watch the agent's browser live, and replay every step later. When a change is ready, **Changes** shows what changed, which checks ran and what is still open.
 
 ### Your checks decide when it's done
 

@@ -2,6 +2,8 @@ import { Problem } from '@/components/ui/notice';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotionConfig } from 'motion/react';
 import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, Diff, Download, FileArchive, Files, Flag, FlaskConical, Globe, HelpCircle, MessageSquare, MessageSquarePlus, Pause, Play, Reply, ScanSearch, Send, Server, Wrench, X } from 'lucide-react';
+import { BackendCalls, CallDetail } from '@/components/run/BackendCalls';
+import { backendEntries } from '../../../src/backend-steps.mjs';
 import { IconButton } from '@/components/IconButton';
 import { AgentText } from '@/components/AgentText';
 import { plainMessage } from '../../../src/agent-message.mjs';
@@ -67,15 +69,16 @@ function StepMedia({ run, step, artifacts, traceViewer, onOpenArtifact }) {
 }
 
 function StepDetail({ run, step, traceViewer, onOpenArtifact, onReference, onDiff }) {
-  const artifacts = stepArtifacts(step, run), json = value => JSON.stringify(value, null, 2);
+  const artifacts = stepArtifacts(step, run), json = value => JSON.stringify(value, null, 2), call = step.kind === 'tool.call' && backendEntries([step, step.result].filter(Boolean))[0];
   return <article className="step-detail" aria-label="Step detail">
     <h3 className="sr-only">{stepTitle(step)}</h3>
     <StepMedia run={run} step={step} artifacts={artifacts} traceViewer={traceViewer} onOpenArtifact={onOpenArtifact}/>
     {step.kind === 'browser.step' && <dl className="step-facts">{step.url && <><dt>URL</dt><dd className="break-all">{step.url}</dd></>}{step.title && <><dt>Title</dt><dd>{step.title}</dd></>}{step.error && <><dt>Error</dt><dd className="error">{step.error}</dd></>}{step.screenshotSkipped && <><dt>Screenshot</dt><dd>skipped: {step.screenshotSkipped}</dd></>}</dl>}
     {step.kind === 'browser.step' && step.args && <Expandable label="Arguments" text={json(step.args)}/>}
     {step.kind === 'browser.step' && step.consoleErrors?.length > 0 && <Expandable label="Console errors" text={step.consoleErrors.map(entry => entry.text).join('\n')}/>}
-    {step.kind === 'tool.call' && <Expandable label="Input" text={json(step.input)}/>}
-    {step.kind === 'tool.call' && step.result && <Expandable label={step.result.isError ? 'Error' : 'Output'} text={step.result.output ?? ''}/>}
+    {call && <CallDetail entry={call}/>}
+    {step.kind === 'tool.call' && !call && <Expandable label="Input" text={json(step.input)}/>}
+    {step.kind === 'tool.call' && !call && step.result && <Expandable label={step.result.isError ? 'Error' : 'Output'} text={step.result.output ?? ''}/>}
     {step.kind === 'message' && <div className="step-block"><AgentText>{step.text ?? ''}</AgentText></div>}
     {step.kind === 'check.end' && <><p>{step.command?.join(' ')}</p><Expandable label="Output" text={step.output ?? ''}/></>}
     {step.kind === 'files' && <ul className="step-paths">{(step.paths ?? []).map(path => <li key={path}><code>{path}</code></li>)}</ul>}
@@ -102,13 +105,13 @@ function useTicketSteps(run, earlierRuns) {
   return { chain, runs, steps, current: current.steps, error: current.error || earlier.error };
 }
 
-function TimelineToolbar({ visible, position, current, playing, only, hasBrowser, hasChecks, onSelect, onPlaying, onOnly }) {
+function TimelineToolbar({ visible, position, current, playing, only, hasBrowser, hasChecks, hasCalls, onSelect, onPlaying, onOnly }) {
   const playable = playableSteps(visible).length > 0, filter = (kind, label, icon) => <IconButton label={label} icon={icon} aria-pressed={only === kind} onClick={() => onOnly(only === kind ? null : kind)}/>;
   return <div className="timeline-toolbar">
     <IconButton label="Previous step" icon={ChevronLeft} aria-keyshortcuts="ArrowLeft" disabled={position <= 1} onClick={() => onSelect(neighbour(visible, current, -1))}/>
     {playable && <IconButton label={playing ? 'Pause' : 'Play browser steps'} icon={playing ? Pause : Play} aria-keyshortcuts="Space" aria-pressed={playing} onClick={() => onPlaying(!playing)}/>}
     <IconButton label="Next step" icon={ChevronRight} aria-keyshortcuts="ArrowRight" disabled={position >= visible.length} onClick={() => onSelect(neighbour(visible, current, 1))}/>
-    <span className="timeline-filters">{hasBrowser && filter('browser', 'Browser only', Globe)}{hasChecks && filter('checks', 'Checks only', FlaskConical)}</span>
+    <span className="timeline-filters">{hasBrowser && filter('browser', 'Browser only', Globe)}{hasChecks && filter('checks', 'Checks only', FlaskConical)}{hasCalls && filter('calls', 'Server calls only', Server)}</span>
   </div>;
 }
 
@@ -116,7 +119,7 @@ export function TimelineTile({ run, earlierRuns = noRuns, labels = noLabels, liv
   const { chain, runs, steps, error } = useTicketSteps(run, earlierRuns), reduced = useReducedMotionConfig();
   const [only, setOnly] = useState(null), [playing, setPlaying] = useState(false), [selected, setSelected] = useState(() => hashStep(location.hash, run.id)), following = useRef(live && selected == null);
   const phases = useMemo(() => timelinePhases(steps, { browserOnly: only === 'browser', checksOnly: only === 'checks' }), [steps, only]);
-  const visible = useMemo(() => phaseRows(phases), [phases]);
+  const showCalls = only === 'calls', visible = useMemo(() => showCalls ? [] : phaseRows(phases), [phases, showCalls]), hasCalls = useMemo(() => backendEntries(steps).length > 0, [steps]);
   const hasBrowser = useMemo(() => steps.some(step => step.kind === 'browser.step'), [steps]), hasChecks = useMemo(() => steps.some(step => step.kind === 'check.end'), [steps]);
   const list = useFollowLatest(visible.length, { initial: following.current });
   const current = visible.find(step => step.key === selected) ?? null;
@@ -139,8 +142,8 @@ export function TimelineTile({ run, earlierRuns = noRuns, labels = noLabels, liv
   const position = current ? visible.findIndex(step => step.key === current.key) + 1 : 0;
   const detail = step => <StepDetail run={runs.get(step.runId) ?? run} step={step} traceViewer={traceViewer} onOpenArtifact={onOpenArtifact} onReference={onReference} onDiff={onDiff}/>;
   return <div className={`timeline-tile ${reduced ? 'is-reduced' : ''}`} tabIndex={0} onKeyDown={keys} aria-label="Timeline">
-    <TimelineToolbar visible={visible} position={position} current={current} playing={playing} only={only} hasBrowser={hasBrowser} hasChecks={hasChecks} onSelect={select} onPlaying={setPlaying} onOnly={setOnly}/>
+    <TimelineToolbar visible={visible} position={position} current={current} playing={playing} only={only} hasBrowser={hasBrowser} hasChecks={hasChecks} hasCalls={hasCalls} onSelect={select} onPlaying={setPlaying} onOnly={setOnly}/>
     <Problem>{error}</Problem>
-    <div ref={list.ref} className="timeline-feed" onScroll={list.onScroll}>{phases.length ? <StepFeed phases={phases} current={current} multiRun={chain.length > 1} labels={labels} onToggle={toggle} renderDetail={detail}/> : <p className="muted">Steps appear as the agent works.</p>}</div>
+    {showCalls ? <BackendCalls steps={steps}/> : <div ref={list.ref} className="timeline-feed" onScroll={list.onScroll}>{phases.length ? <StepFeed phases={phases} current={current} multiRun={chain.length > 1} labels={labels} onToggle={toggle} renderDetail={detail}/> : <p className="muted">Steps appear as the agent works.</p>}</div>}
   </div>;
 }

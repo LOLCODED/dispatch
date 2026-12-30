@@ -171,9 +171,6 @@
 .decision-summary summary:not(.results *) { font-size:13px; color:var(--muted-foreground); margin-bottom:16px; }
 .summary-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:22px; }
 .tile-terminal .tile-body { display:flex; flex-direction:column; padding:0; }
-.changed-files>button { display:flex; justify-content:space-between; width:100%; gap:8px; text-align:left; padding:10px 5px; font-size:13px; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
-.changed-files>button:hover { color:var(--success); }
-.changed-files small { white-space:nowrap; }
 .desk-sessions>:is(.desk-title,.desk-tools,.session-results,.session-strip,[role=alert]) { padding-inline:16px; }
 .desk-sessions:not(.embedded)>.desk-title { padding-top:12px; }
 
@@ -285,14 +282,14 @@
 .desk-sessions [data-activity="Running"],.desk-sessions [data-activity="Completed"] { background:var(--success); }
 .desk-sessions [data-activity="Waiting"],.desk-sessions [data-activity="Input likely"] { background:var(--attention); }
 .session-chat { min-height:0; overflow:auto; }
-.session-chat.panel-chat { padding:0; }
+.session-chat:is(.panel-chat,.panel-diff) { padding:0; }
 .session-toolbar button { flex:none; }
 .desk .session-chat .decision-summary p { color:var(--foreground); }
 .desk .session-chat .decision-summary h2 { font-size:22px; }
 @media(max-width:900px) {
   .desktop-shell .run-heading h1 { max-width:60vw; }
   .desktop-shell .run-actions { max-width:100%; }
-  .desktop-shell .walkthrough-tab-label { display:none; }
+  .desktop-shell .tile-label { display:none; }
 }
 
 .ticket-connection { display:grid; gap:10px; padding:16px 0; }

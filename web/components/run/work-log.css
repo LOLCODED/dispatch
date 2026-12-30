@@ -18,7 +18,8 @@
 .work-live::after { content:''; position:absolute; inset:0; border-radius:50%; background:var(--active); animation:work-ping 1.4s steps(84) infinite; }
 .work-command { margin-top:8px; padding:10px 14px; border:1px solid var(--border); border-radius:var(--radius-box); }
 .work-shell { display:grid; gap:10px; border:1px solid var(--border); border-radius:var(--radius-panel); animation:work-arrive .4s cubic-bezier(.22,1,.36,1); }
-.work-shell>div>div { display:flex; gap:12px; } .work-shell>div>div>:first-child { flex:1; min-width:0; overflow-wrap:anywhere; } .work-shell>button { justify-self:start; color:inherit; }
+.work-shell>.backend-entry { border-radius:var(--radius-control); overflow:hidden; background:var(--card); color:var(--foreground); }
+.work-shell>div:not(.backend-entry)>div { display:flex; gap:12px; } .work-shell>div:not(.backend-entry)>div>:first-child { flex:1; min-width:0; overflow-wrap:anywhere; } .work-shell>button { justify-self:start; color:inherit; }
 .work-shell time { color:inherit; opacity:.65; }
 @keyframes work-arrive { from { opacity:0; transform:translateY(10px); } }
 @keyframes work-ping { from { opacity:.5; transform:none; } to { opacity:0; transform:scale(2.6); } }

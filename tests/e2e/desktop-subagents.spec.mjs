@@ -51,7 +51,7 @@ for (const [size, viewport, colorScheme] of [['wide', { width: 1440, height: 900
   const bar = page.getByRole('group', { name: 'Tiles' });
   await expect(bar).toHaveCount(1);
   await expect(page.locator('.run-heading').getByRole('group', { name: 'Tiles' })).toHaveCount(size === 'wide' ? 0 : 1);
-  await expect(bar.getByRole('button', { name: 'Sub-chats' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(bar.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true');
   if (size === 'wide') {
     for (const button of await bar.getByRole('button').all()) await expect(button).toHaveText(/\w/);
     const fill = name => bar.getByRole('button', { name, exact: true }).locator('svg').evaluate(icon => getComputedStyle(icon).backgroundColor);
@@ -81,7 +81,7 @@ test('An open sub-chat keeps up while steps arrive faster than they load, and sh
   await expect(sub.getByText('Browser 30 passes.')).toHaveCount(1, { timeout: 15000 });
   await expect(sub.getByText('Browser 9 passes.')).toHaveCount(1);
   await expect(sub.getByRole('status')).toBeInViewport();
-  await expect(page.locator('.tile-switcher').getByRole('button', { name: 'Sub-chats' })).toHaveText('Sub-chats');
+  await expect(page.locator('.tile-switcher').getByRole('button', { name: 'Live' })).toHaveText('Live');
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('working.png') });
 });
 

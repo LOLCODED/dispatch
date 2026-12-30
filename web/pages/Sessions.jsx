@@ -1,7 +1,7 @@
 import { SkeletonLines } from '@/components/ui/skeleton';
 import { Problem } from '@/components/ui/notice';
 import { DiffTile } from '@/components/run/DiffTile';
-import { FilesTile } from '@/components/run/FilesTile';
+import { PanelViews, panelLooks } from '@/components/run/PanelViews';
 import { ChecksTile } from '@/components/run/ChecksTile';
 import { BrowserTile } from '@/components/run/LiveBrowser';
 import { lineReference } from '@/lib/diff.mjs';
@@ -20,9 +20,9 @@ import { TerminalTiles } from '@/components/TerminalTiles';
 import { terminalPath, useTerminals } from '@/lib/terminals';
 import { StartScreen } from '@/components/ui/start-screen';
 import { closePopout, dropTab, tabsAddress, useEndedTerminals, useTabWindows } from '@/lib/popouts';
-import { TabsElsewhere, TabWindowButton, SessionPanes, SessionTab, middleClickCloses, SessionPane, panelNames, panelIcons, evidence, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
+import { TabsElsewhere, TabWindowButton, SessionPanes, SessionTab, middleClickCloses, SessionPane, panelNames, panelIcons, evidence, evidencePanel, LayoutMenu, useSessionLayout } from '@/components/SessionLayout';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, MessageSquare, Columns2, GripVertical, History, Plus, Search, SquareTerminal, X } from 'lucide-react';
+import { ArrowUpRight, FileText, FlaskConical, MessageSquare, Columns2, GripVertical, History, Plus, Search, SquareTerminal, X } from 'lucide-react';
 import { api, Link, preference, savePreference, navigate, useWorkspace } from '@/lib/workspace';
 import { ChatTile } from '@/components/run/ChatTile';
 import { Lightbox } from '@/components/run/Artifacts';
@@ -36,9 +36,9 @@ import { appShortcut, appShortcutLabel } from '@/lib/shell.mjs';
 
 const refresh = () => window.dispatchEvent(new Event('dispatch-refresh'));
 function WorkPanel({ id, panel, onReference }) {
-  const { state } = useWorkspace();
+  const { state } = useWorkspace(), [view, setView] = useState(panel === 'checks' ? 'checks' : 'diff');
   const { run, setRun, error } = useRunStream(id), { history } = useRunHistory(id, panel === 'chat');
-  const live = useLiveDiff(id, run, panel === 'diff' || panel === 'files');
+  const live = useLiveDiff(id, run, evidencePanel(panel) === 'diff' && view === 'diff');
   const draftKey = 'dispatch-followup-' + id;
   const [draft, setDraft] = useDraft(draftKey);
   const [preview, show] = useState(null), composerRef = useRef(null), answerRef = useRef(null);
@@ -56,11 +56,13 @@ function WorkPanel({ id, panel, onReference }) {
     }
   }
   const referenceLine = line => reference(lineReference(line));
-  return <div className={'session-chat panel-' + panel}>
-    {panel === 'diff' ? <DiffTile run={run} live={live} onReference={referenceLine}/> :
-      panel === 'files' ? <FilesTile live={live} onReference={referenceLine}/> :
+  const changes = [
+    { id: 'diff', title: 'Files', icon: FileText, render: () => <DiffTile run={run} live={live} onReference={referenceLine}/> },
+    { id: 'checks', title: 'Checks', icon: FlaskConical, render: () => <ChecksTile run={run}/> },
+  ];
+  return <div className={'session-chat panel-' + evidencePanel(panel)}>
+    {evidencePanel(panel) === 'diff' ? <PanelViews title={panelLooks.changes.title} views={changes} value={view} onChange={setView}/> :
       panel === 'browser' ? <BrowserTile run={run} onOpenArtifact={show}/> :
-      panel === 'checks' ? <ChecksTile run={run}/> :
       <ChatTile run={run} history={history} labels={state.labels} request={run.interactions?.find(i => i.status === 'pending')}
       question={blockedQuestion(run)} draft={draft} setDraft={setDraft} composerRef={composerRef}
       answerRef={answerRef} onContinue={next => navigate('/chat/' + next + '?panel=chat', { replace: true })} onUpdate={setRun} onOpenArtifact={show}/>}
@@ -83,11 +85,11 @@ function readLayout(key) {
 
 
 export function DetachedPanel({ id, panel }) {
-  const [selected, select] = useState(Object.hasOwn(evidence, panel) ? panel : 'chat');
-  const Icon = panelIcons[selected] ?? MessageSquare;
+  const [selected, select] = useState(Object.hasOwn(evidence, evidencePanel(panel)) ? panel : 'chat');
+  const shown = evidencePanel(selected), Icon = panelIcons[shown] ?? MessageSquare;
   return <main className="tile">
     <header className="tile-bar">
-      <span className="tile-title"><Icon size={14} aria-hidden="true"/>{evidence[selected] ?? 'Chat'}</span>
+      <span className="tile-title"><Icon size={14} aria-hidden="true"/>{evidence[shown] ?? 'Chat'}</span>
       <a href={'/chat/' + id} aria-label="Open full conversation" title="Open full conversation"><ArrowUpRight size={16}/></a>
     </header>
     <WorkPanel key={id} id={id} panel={selected} onReference={() => {
@@ -172,7 +174,7 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
     const next = { ...layout, groups, current: current ?? null, ...patch }, saved = preferenceNow('desktop.sessions');
     if (!detached) {
       const ids = new Set(next.groups.flatMap(g => leaves(g.tree)));
-      next.views = Object.fromEntries(Object.entries(next.views ?? {}).filter(([id, panel]) => ids.has(id) && Object.hasOwn(panelNames, panel)));
+      next.views = Object.fromEntries(Object.entries(next.views ?? {}).filter(([id, panel]) => ids.has(id) && Object.hasOwn(panelNames, evidencePanel(panel))));
       if (next.names) next.names = Object.fromEntries(Object.entries(next.names).filter(([id]) => ids.has(id)));
       next.terminals = (patch.terminals ?? [...state.sessions, ...missing]).filter(t => ids.has(t.id) && !t.at)
         .map(describe);
@@ -238,7 +240,7 @@ function SessionDesk({ workspace, embedded, detached, tabs }) {
     if (params.has('new') || target) history.replaceState(null, '', '/sessions');
     if (requested && byId.has(destination)) {
       const panel = params.get('panel') || 'terminal';
-      open(destination, null, Object.hasOwn(panelNames, panel) ? { views: { ...layout.views, [destination]: panel } } : {});
+      open(destination, null, Object.hasOwn(panelNames, evidencePanel(panel)) ? { views: { ...layout.views, [destination]: panel } } : {});
       history.replaceState(null, '', '/sessions');
     } else if (requested) {
       const timer = setTimeout(() => fail('Session unavailable in this workspace.'), 5000);
@@ -459,8 +461,8 @@ export function Sessions({ embedded = false }) {
   const native = target && (terminals.find(s => s.id === target) ??
     terminals.find(s => s.runId === target && s.status === 'running'));
   const runId = target && (native?.runId ?? state.runs.find(r => r.id === target)?.id);
-  const redirect = runId && (!native || panel === 'chat' || detached && Object.hasOwn(evidence, panel))
-    ? '/chat/' + runId + (detached ? '?panel=' + (Object.hasOwn(evidence, panel) ? panel : 'chat') : '') : null;
+  const redirect = runId && (!native || panel === 'chat' || detached && Object.hasOwn(evidence, evidencePanel(panel)))
+    ? '/chat/' + runId + (detached ? '?panel=' + (Object.hasOwn(evidence, evidencePanel(panel)) ? panel : 'chat') : '') : null;
   useEffect(() => { if (redirect) navigate(redirect, { replace: true }); }, [redirect]);
   const outside = !redirect && open && workspace.scope && native && !workspace.state.sessions.some(item => item.id === native.id);
   useEffect(() => { if (outside) workspace.choose(''); }, [outside]);

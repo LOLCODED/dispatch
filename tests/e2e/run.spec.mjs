@@ -1,4 +1,4 @@
-import { answerRepository, answerRepositoryQuestion, exportRun, readyRun, selectChoice, view } from './ui-helpers.mjs';
+import { answerRepository, answerRepositoryQuestion, exportRun, openTimeline, readyRun, selectChoice, view } from './ui-helpers.mjs';
 import { test, expect } from './fixtures.mjs';
 
 test('central composer drives a real worktree, streams checks, shows diff and continues the session', { tag: '@run' }, async ({ page }, testInfo) => {
@@ -18,7 +18,7 @@ test('central composer drives a real worktree, streams checks, shows diff and co
   await expect(page.getByLabel('Conversation history')).toContainText('passed');
   await view(page, 'Checks');
   await expect(page.locator('.check-result').first()).toContainText('passed');
-  await view(page, 'Diff'); await expect(page.locator('.diff-line.before')).toContainText('original'); await expect(page.locator('.diff-line.after')).toContainText('changed');
+  await view(page, 'Files'); await expect(page.locator('.diff-line.before')).toContainText('original'); await expect(page.locator('.diff-line.after')).toContainText('changed');
   await page.getByLabel('Continue this ticket').fill('Check this once more');
   const [followupResponse] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/followup') && response.status() === 201), page.getByRole('button', { name: 'Continue', exact: true }).click()]);
   const followup = await followupResponse.json(); await expect(runPage).toHaveAttribute('data-run-id', followup.id);
@@ -44,14 +44,14 @@ test('a working turn shows live progress and can be interrupted with new instruc
   await page.goto(`/runs/${first.id}`);
   await expect(page.getByRole('status', { name: 'Codex is working' })).toBeVisible();
   await expect(page.locator('.streaming-message')).toContainText('planning the change');
-  await expect(page.getByRole('region', { name: 'Diff', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('tabpanel', { name: 'Files', exact: true })).toHaveCount(0);
   await page.getByLabel('Continue this ticket').fill('Use changed instead');
   const [response] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/interrupt') && response.status() === 201), page.getByRole('button', { name: 'Interrupt', exact: true }).click()]);
   const next = await response.json(); expect(next.sessionId).toBe('browser-session');
   await expect(page.locator('main.run-page')).toHaveAttribute('data-run-id', next.id);
   await expect(page.locator('.run-state')).toContainText('Ready for review');
-  await view(page, 'Diff');
-  await expect(page.getByRole('region', { name: 'Diff', exact: true })).toBeVisible();
+  await view(page, 'Files');
+  await expect(page.getByRole('tabpanel', { name: 'Files', exact: true })).toBeVisible();
   const previous = await exportRun(request, first.id);
   expect(previous.status).toBe('cancelled'); expect(previous.handoff).toBeNull();
 });
@@ -73,7 +73,7 @@ test('Escape pauses a working turn, Continue resumes its session, and Enter send
   const resumed = await main.getAttribute('data-run-id');
   expect((await exportRun(request, resumed)).previousRunId).toBe(first.id);
   await expect(page.locator('.run-state')).toContainText('Ready for review');
-  await expect(page.getByRole('region', { name: 'Walkthrough', exact: true })).toBeVisible();
+  await expect(page.getByRole('tabpanel', { name: 'Overview', exact: true })).toBeVisible();
   await view(page, 'Chat');
   await reply.fill('Check this once more');
   await reply.press('Shift+Enter');
@@ -88,7 +88,7 @@ test('retains screenshots and traces from browser checks', { tag: '@run' }, asyn
   const response = await request.post('/api/runs', { data: { mode: 'live', projectId: state.projects[0].id, input: 'Watch a browser check' } }); const run = await response.json();
   await page.goto('/'); await page.getByRole('button', { name: /^Tasks/ }).click(); await page.getByRole('link', { name: /Watch a browser check/ }).click();
   await expect(page.locator('.run-state')).toContainText('Ready for review', { timeout: 20000 });
-  await expect(page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Browser', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Live', exact: true })).toHaveCount(0);
   await view(page, 'Chat');
   const history = page.getByLabel('Conversation history');
   await expect(history).toContainText(/Browser evidence · .+ · attempt 1 · 2 files/);
@@ -127,7 +127,7 @@ test('run pages support direct links, back/forward and mobile without dialogs', 
   await page.goForward(); await expect(page).toHaveURL('/');
   await page.goto(`/runs/${run.id}`); await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('group', { name: 'Tiles', exact: true })).toBeVisible();
-  await expect.poll(async () => (await page.locator('.tile-walkthrough').boundingBox())?.width).toBe(390);
+  await expect.poll(async () => (await page.locator('.tile-changes').boundingBox())?.width).toBe(390);
   await view(page, 'Result');
   await expect(page.getByRole('complementary', { name: 'Result' })).toBeVisible();
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -190,7 +190,7 @@ test('focused run has no document scrolling, keeps history position and compares
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 360, height: 640 }]) {
     await page.setViewportSize(viewport);
     expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
-    await view(page, 'Diff'); await expect(page.locator('.diff-line.after')).toContainText('changed');
+    await view(page, 'Files'); await expect(page.locator('.diff-line.after')).toContainText('changed');
     await expect.poll(() => page.locator('.diff-output').evaluate(element => element.scrollWidth <= element.clientWidth)).toBeTruthy();
     await view(page, 'Chat');
   }
@@ -357,13 +357,14 @@ test('the dispatch browser drives the worktree app through recorded steps and ke
   expect(again[0].title).toBe('Browser tool fixture visit 2');
 });
 
-test('backend tool calls appear in the Backend tile and filter by kind', { tag: '@run' }, async ({ page, request }) => {
+test('server calls have a filter in the timeline and open where they happened', { tag: '@run' }, async ({ page, request }) => {
   const project = (await (await request.get('/api/projects')).json()).find(item => item.name === 'Browser tool repository');
   const run = await (await request.post('/api/runs', { data: { mode: 'live', projectId: project.id, input: 'Call the task API' } })).json();
   await expect.poll(async () => (await exportRun(request, run.id)).status, { timeout: 60000 }).toBe('ready');
   await page.goto(`/runs/${run.id}`);
-  await view(page, 'Backend');
-  const tile = page.locator('.backend-tile'), rows = tile.locator('.backend-entry');
+  const timeline = await openTimeline(page);
+  await timeline.getByRole('button', { name: 'Server calls only', exact: true }).click();
+  const tile = page.locator('.backend-calls'), rows = tile.locator('.backend-entry');
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('GET'); await expect(rows.first().locator('.backend-pill')).toHaveText('200'); await expect(rows.nth(1)).toContainText('app · logs');
   await rows.first().locator('.backend-row').click();
@@ -372,4 +373,7 @@ test('backend tool calls appear in the Backend tile and filter by kind', { tag: 
   await expect(rows.first().getByRole('button', { name: 'Copy as curl' })).toBeVisible();
   await tile.getByRole('button', { name: 'Service only', exact: true }).click();
   await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('app · logs');
+  await timeline.getByRole('button', { name: 'Server calls only', exact: true }).click();
+  await timeline.locator('.step-row').filter({ hasText: /http/i }).first().click();
+  await expect(timeline.getByLabel('Step detail').getByRole('tab', { name: 'Response' })).toBeVisible();
 });

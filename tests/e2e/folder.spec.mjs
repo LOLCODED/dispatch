@@ -20,7 +20,7 @@ test('a plain folder task works in place: the diff and checks show, and there is
   await expect(verdict.getByRole('button', { name: 'Remove worktree', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Land on a branch', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Open draft pull request', exact: true })).toHaveCount(0);
-  await view(page, 'Diff'); await expect(page.locator('.diff-line.before')).toContainText('original'); await expect(page.locator('.diff-line.after')).toContainText('changed');
+  await view(page, 'Files'); await expect(page.locator('.diff-line.before')).toContainText('original'); await expect(page.locator('.diff-line.after')).toContainText('changed');
   const second = await request.post('/api/runs', { data: { mode: 'live', projectId: project.id, input: 'A second task in the same folder' } });
   expect(second.status()).toBe(201);
   await page.goto('/admin/projects');

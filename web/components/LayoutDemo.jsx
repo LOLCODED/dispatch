@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useReducedMotionConfig } from 'motion/react';
-import { Check, FileText, FlaskConical, Gamepad2, Globe, Images, MessageSquare } from 'lucide-react';
+import { Check, FileDiff, Gamepad2, MessageSquare, MonitorPlay } from 'lucide-react';
 import { layoutModes, previewLayout, previewSteps } from '@/lib/run-layouts.mjs';
 
-const icons = { chat: MessageSquare, diff: FileText, checks: FlaskConical, browser: Globe, games: Gamepad2, walkthrough: Images };
+const icons = { chat: MessageSquare, changes: FileDiff, live: MonitorPlay, games: Gamepad2 };
 const layouts = {
-  default: { label: 'Default', summary: 'The browser takes the screen while the agent drives it. Walkthrough opens when the change is ready to review.' },
-  vibe: { label: 'Vibe', summary: 'For watching the app, not the code. The browser leads, chat skips tool activity, games fill the wait, and questions arrive in a bar that leaves your tiles alone.' },
-  technical: { label: 'Technical', summary: 'For reviewing as it happens. The diff sits beside the chat from the first change, and the browser never takes the full screen.' },
+  default: { label: 'Default', summary: 'The browser takes the screen while the agent drives it. Changes opens on its overview when the change is ready to review.' },
+  vibe: { label: 'Vibe', summary: 'For watching the app, not the code. Live leads, chat skips tool activity, games fill the wait, and questions arrive in a bar that leaves your tiles alone.' },
+  technical: { label: 'Technical', summary: 'For reviewing as it happens. Changed files sit beside the chat from the first change, and the browser never takes the full screen.' },
 };
 
 function useStep(playing) {

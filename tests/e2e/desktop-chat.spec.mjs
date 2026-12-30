@@ -885,12 +885,11 @@ test('A worktree terminal opens recorded files and checks without fetching hidde
   await expect(page.getByRole('button', { name: 'Chat', exact: true })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('sessions.png') });
   expect(loads).toEqual([]);
-  await page.getByRole('button', { name: 'Files', exact: true }).click();
-  await page.getByRole('button', { name: /pay.ts/ }).click();
-  await expect(page.getByText('Changed files', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: 'Checks', exact: true }).click();
+  await page.getByRole('button', { name: 'Changes', exact: true }).click();
+  await expect(page.getByLabel('Changes in pay.ts')).toContainText('order.key');
+  await page.getByRole('tab', { name: 'Checks', exact: true }).click();
   await expect(page.getByText('Retry test')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Pop out', exact: true })).toHaveAttribute('href', '/chat/aaa?panel=checks');
+  await expect(page.getByRole('link', { name: 'Pop out', exact: true })).toHaveAttribute('href', '/chat/aaa?panel=diff');
   expect(loads).toEqual(['diff']);
 });
 

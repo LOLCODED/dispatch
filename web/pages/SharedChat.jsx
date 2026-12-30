@@ -1,7 +1,7 @@
 import { AskingBar } from '@/components/work/AskingBar';
 import { SkeletonPage } from '@/components/ui/skeleton';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, ExternalLink, FileText, Laptop, MessageSquare, Server } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, ExternalLink, Laptop, MessageSquare, Server } from 'lucide-react';
 import { ElsewhereTurns, useSharedChat } from '@/components/chats/ElsewhereTurns';
 import { CommandTextarea } from '@/components/CommandTextarea';
 import { DeviceNote, DevicePicker } from '@/components/devices/DevicePicker';
@@ -9,6 +9,7 @@ import { LocalCopies } from '@/components/devices/LocalCopy';
 import { changesOf, RemoteDiff } from '@/components/devices/RemoteDiff';
 import { RemoteTurn } from '@/components/devices/RemoteTurn';
 import { IconButton } from '@/components/IconButton';
+import { panelLooks } from '@/components/run/PanelViews';
 import { TileLayout } from '@/components/run/TileLayout';
 import { Notice, Problem } from '@/components/ui/notice';
 import { manages, openScreen, refresh, serverOf, useDevices } from '@/lib/devices';
@@ -83,8 +84,8 @@ function OpenThere({ server, run }) {
 function Panels({ chat, sent, changes, server, layout, compact }) {
   const focusMode = usePreference('runs.tileFocus'), stroke = usePreference('runs.tileStroke') === 'on', { keybinds } = usePreferences();
   const tiles = {
-    chat: { title: 'Chat', icon: MessageSquare, render: () => <Conversation chat={chat} sent={sent} diffOf={changes?.run} onDiff={() => compact ? layout.focus('diff') : layout.open('diff')}/> },
-    diff: { title: 'Diff', icon: FileText, render: () => <RemoteDiff changes={changes} server={server}/> },
+    chat: { title: 'Chat', icon: MessageSquare, render: () => <Conversation chat={chat} sent={sent} diffOf={changes?.run} onDiff={() => compact ? layout.focus('changes') : layout.open('changes')}/> },
+    changes: { ...panelLooks.changes, render: () => <RemoteDiff changes={changes} server={server}/> },
   };
   return <div className="run-body"><TileLayout tiles={tiles} layout={layout} compact={compact} focusMode={focusMode} stroke={stroke} fullKey={shortcutLabel(keybinds.fullScreen)}/></div>;
 }
@@ -92,13 +93,13 @@ function Panels({ chat, sent, changes, server, layout, compact }) {
 function Opened({ chat, sent }) {
   const devices = useDevices(), changes = changesOf({ chat, sent, devices }), last = sent.at(-1), device = last?.device ?? chat.latest.deviceName;
   const origin = last?.origin ?? serverOf(chat.latest.device, devices), server = devices.servers.find(item => item.origin === origin), changed = changes && devices.servers.find(item => item.origin === changes.origin);
-  const compact = useMediaQuery('(max-width: 899px)'), layout = useTiles(changed ? ['chat', 'diff'] : ['chat']), showing = compact ? layout.visible[0] === 'diff' : layout.isOpen('diff');
-  const toggle = () => !compact ? layout.toggle('diff') : layout.focus(showing ? 'chat' : 'diff');
+  const compact = useMediaQuery('(max-width: 899px)'), layout = useTiles(changed ? ['chat', 'changes'] : ['chat']), showing = compact ? layout.visible[0] === 'changes' : layout.isOpen('changes');
+  const toggle = () => !compact ? layout.toggle('changes') : layout.focus(showing ? 'chat' : 'changes');
   useEffect(() => { if (!layout.isOpen('chat')) layout.open('chat'); }, []);
   return <>
     <Heading title={chat?.title ?? last.title}><Place device={device} server={Boolean(server)}/>
       {chat?.forkOf && <Link className="back-link" href={`/shared/${chat.forkOf}`}>Split from another reply</Link>}
-      <div className="run-actions">{changed && <IconButton label="Diff" icon={FileText} aria-pressed={showing} onClick={toggle}/>}
+      <div className="run-actions">{changed && <IconButton label="Changes" icon={panelLooks.changes.icon} aria-pressed={showing} onClick={toggle}/>}
         {server && manages(server) && <OpenThere server={server} run={last?.progress?.run?.id ?? chat?.latest.id ?? last.id}/>}</div></Heading>
     <Panels chat={chat} sent={sent} changes={changes} server={changed} layout={layout} compact={compact}/>
   </>;

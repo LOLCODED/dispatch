@@ -1,4 +1,5 @@
 import { Screen } from '@/components/TerminalScreen';
+import { panelLooks } from '@/components/run/PanelViews';
 import { Tooltip } from '@/components/IconButton';
 import { Link, useWorkspace } from '@/lib/workspace';
 import { useEffect, useRef, useState } from 'react';
@@ -11,7 +12,7 @@ import { IconButton } from '@/components/IconButton';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { SkeletonLines } from '@/components/ui/skeleton';
-import { GitCompare, FolderOpen, ListChecks, MessageSquare, Globe, ShieldAlert, GripVertical, Plus, SquareTerminal, Columns2, LayoutPanelLeft, Pencil, PictureInPicture2, Rows2, Undo2, X } from 'lucide-react';
+import { MessageSquare, ShieldAlert, GripVertical, Plus, SquareTerminal, Columns2, LayoutPanelLeft, Pencil, PictureInPicture2, Rows2, Undo2, X } from 'lucide-react';
 import { AlertDialog } from 'radix-ui';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import './tab-marks.css';
@@ -259,9 +260,10 @@ export function SessionPanes({ tree, narrow, change, render }) {
   </div>;
 }
 
-export const evidence = { diff: 'Diff', browser: 'Preview', files: 'Files', checks: 'Checks' };
+export const evidence = { diff: 'Changes', browser: 'Live' };
+export const evidencePanel = panel => ['files', 'checks'].includes(panel) ? 'diff' : panel;
 export const panelNames = { terminal: 'Terminal', ...evidence };
-export const panelIcons = { terminal: SquareTerminal, diff: GitCompare, browser: Globe, files: FolderOpen, checks: ListChecks };
+export const panelIcons = { terminal: SquareTerminal, diff: panelLooks.changes.icon, browser: panelLooks.live.icon };
 
 const tabCount = count => count === 1 ? '1 tab' : `${count} tabs`;
 
@@ -282,8 +284,8 @@ export function SessionPane({ session, shell, children, retry, focused, focus, v
   const { state } = useWorkspace();
   const id = !shell && session.runId;
   const run = id && state.runs.find(item => item.id === id);
-  const available = { terminal: true, diff: run?.worktree, browser: run?.preview, files: run?.worktree, checks: run?.hasChecks };
-  const selected = Object.hasOwn(available, panel) && available[panel] ? panel : 'terminal';
+  const available = { terminal: true, diff: run?.worktree || run?.hasChecks, browser: run?.preview }, wanted = evidencePanel(panel);
+  const selected = Object.hasOwn(available, wanted) && available[wanted] ? wanted : 'terminal';
   const title = session.name + ' · ' + session.profile;
   function enter(event) {
     if (event.pointerType !== 'mouse' || event.buttons || document.querySelector('[role="dialog"],[role="alertdialog"],.session-rename')) return;
@@ -322,7 +324,7 @@ export function SessionPane({ session, shell, children, retry, focused, focus, v
       <Problem>{session.problem}</Problem>
       <button onClick={retry}>Try again</button>
     </div> : <SkeletonLines className="pane-loading" label="Continuing where you left off" lines={8}/> : visible && (selected === 'terminal' ? <Screen key={session.id} session={session}/> :
-      children(selected))}
+      children(selected === wanted ? panel : selected))}
     {preview?.target === session.id && <div className="session-drops">
       <div data-area={preview.edge || 'whole'}><span>{preview.label}</span></div>
     </div>}

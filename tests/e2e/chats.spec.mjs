@@ -283,14 +283,38 @@ test('A chat shows its tool calls and browser steps as they happen', { tag: '@ui
   const log = page.getByRole('region', { name: 'Work log' });
   await expect(log.locator('.work-step')).toHaveText([/npm run dev.*ready/s, /Open localhost:5173\/invoices/, /Click Paid/]);
   const tiles = page.getByRole('group', { name: 'Tiles' });
-  await expect(tiles.getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(tiles.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true');
   await tiles.getByRole('button', { name: 'Chat' }).click();
   const line = log.getByRole('button', { name: 'Working' });
   await line.click();
   await expect(line).toHaveAttribute('aria-expanded', 'true');
   await expect(log.locator('.work-shell')).toContainText('$ npm run dev');
-  await expect(page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Activity' })).toBeVisible();
+  expect(await tiles.getByRole('button').evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual(['Chat', 'Live', 'Terminal']);
   await page.screenshot({ path: testInfo.outputPath('work-log.png') });
+});
+
+test('A server call opens in the chat where it happened, and Live keeps the browser and sub-chats together', { tag: '@ui' }, async ({ page, request }, testInfo) => {
+  const state = await seeded(page, request, everyday());
+  const view = { type: 'http', request: { method: 'GET', url: 'app:/api/cart', resolved: 'http://localhost:5173/api/cart', headers: {} }, response: { status: 200, headers: { 'content-type': 'application/json' }, body: '{"total":35}', bodyLength: 12 } };
+  const steps = [
+    { seq: 1, kind: 'tool.call', callId: '1', name: 'Bash', input: { command: 'npm test' } }, { seq: 2, kind: 'tool.result', callId: '1', output: '42 passed' },
+    { seq: 3, kind: 'tool.call', callId: '2', name: 'dispatch_http', input: { method: 'GET', url: 'app:/api/cart' } }, { seq: 4, kind: 'tool.result', callId: '2', output: '200', view, durationMs: 34 },
+    { seq: 5, kind: 'browser.step', tool: 'dispatch_browser_navigate', args: { url: 'http://localhost:5173/cart' } },
+  ].map(step => ({ ...step, id: String(step.seq), at: '2026-01-02T00:00:00.000Z', turn: { attempt: 1, role: 'worker' } }));
+  await page.route(/\/api\/runs\/[^/]+\/steps/, route => route.fulfill({ json: { steps, next: null, total: 5 } }));
+  await openChat(page, request, state, { kind: 'answer', director: true, status: 'implementing', finishedAt: null, summary: null, baseSha: null, stepCount: 5, stepSummary: { total: 5, tools: 2, browser: 1 }, checks: [], artifacts: [], events: [], subagents: [{ id: 'a', title: 'Write the tests', status: 'completed' }] });
+  const log = page.getByRole('region', { name: 'Work log' });
+  await page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Chat' }).click();
+  await log.getByRole('button', { name: 'Working' }).click();
+  await log.getByRole('button', { name: /GET.*api\/cart/ }).click();
+  await expect(log.locator('.backend-code')).toContainText('"total": 35');
+  await page.screenshot({ path: testInfo.outputPath('server-call.png'), animations: 'disabled' });
+  await page.getByRole('group', { name: 'Tiles' }).getByRole('button', { name: 'Live' }).click();
+  await expect(page.getByRole('tablist', { name: 'Live views' }).getByRole('tab')).toHaveText(['Preview', 'Sub-chats']);
+  await page.getByRole('tab', { name: 'Sub-chats' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Sub-chats' })).toContainText('Write the tests');
+  await expect(page.getByRole('tab', { name: 'Sub-chats' })).toHaveAttribute('aria-selected', 'true');
+  await page.screenshot({ path: testInfo.outputPath('live.png'), animations: 'disabled' });
 });
 
 const commandTurn = (state, extra = {}) => ({ kind: 'answer', director: true, baseSha: null, checks: [], artifacts: [], events: [], status: 'implementing', finishedAt: null, summary: null,

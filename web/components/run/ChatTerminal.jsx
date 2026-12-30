@@ -150,7 +150,7 @@ export function useChatTerminal(run, layout, compact, covered) {
         <Tooltip label={(shown ? 'Hide Terminal · Keep shells running' : 'Open Terminal here') + ' · ' + shortcut}>
           <button type="button" ref={button} aria-pressed={shown} aria-label="Terminal" aria-keyshortcuts={shortcut}
             aria-expanded={Boolean(picker)} aria-haspopup="dialog" disabled={busy} className={'tile-toggle' + (active?.status === 'running' ? ' is-live' : '')}
-            onClick={toggle}><SquareTerminal size={15}/><span className="walkthrough-tab-label">Terminal</span></button>
+            onClick={toggle}><SquareTerminal size={15}/><span className="tile-label">Terminal</span></button>
         </Tooltip>
       </span></Popover.Anchor>
       <Popover.Portal><Popover.Content className="desk shell-picker" aria-label="Open shells" side={side} align={side === 'left' ? 'start' : 'end'} sideOffset={6} collisionPadding={10}

@@ -551,11 +551,11 @@ test('A chat from another device shows its changes read from there, and opens th
   await page.setViewportSize({ width: 1440, height: 900 });
   const { state, calls } = await openDevices(page, request);
   await visit(page, `/shared/${changedTurn.id}`);
-  await main(page).getByRole('button', { name: 'Diff', exact: true }).click();
+  await main(page).getByRole('button', { name: 'Changes', exact: true }).click();
   await expect(main(page)).toContainText('Give a reason for this refund.');
   expect(calls.find(([path]) => path === '/api/devices/diff')[1]).toEqual({ origin: shedOrigin, run: changedTurn.id });
   await shoot(page, 'chat-with-diff');
-  await main(page).getByRole('button', { name: 'Diff', exact: true }).click();
+  await main(page).getByRole('button', { name: 'Changes', exact: true }).click();
   await expect(main(page)).not.toContainText('Give a reason for this refund.');
   await main(page).getByRole('button', { name: '2 files changed' }).click();
   await expect(main(page)).toContainText('Give a reason for this refund.');
@@ -563,7 +563,7 @@ test('A chat from another device shows its changes read from there, and opens th
   await expect.poll(() => calls.at(-1)).toEqual(['/api/devices/screen', { origin: shedOrigin, show: `chat-${changedTurn.id}` }]);
   state.devices.servers = [offlineShed];
   await visit(page, `/shared/${changedTurn.id}`);
-  await main(page).getByRole('button', { name: 'Diff', exact: true }).click();
+  await main(page).getByRole('button', { name: 'Changes', exact: true }).click();
   await expect(main(page)).toContainText('Shed is offline.');
   await expect(page.getByRole('button', { name: 'Shed is offline' })).toBeDisabled();
   await page.setViewportSize({ width: 390, height: 844 });

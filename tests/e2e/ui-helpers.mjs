@@ -10,15 +10,17 @@ export async function selectChoice(page, label, value) {
   await target.click();
 }
 const drawers = ['Result'];
+const places = { Files: ['Changes', 'Files'], Checks: ['Changes', 'Checks'], Overview: ['Changes', 'Overview'] };
 export async function view(page, name) {
   if (drawers.includes(name)) {
     const button = page.getByRole('button', { name, exact: true });
     if (await button.getAttribute('aria-pressed') !== 'true') await button.click();
     return;
   }
-  const toggle = page.getByRole('group', { name: 'Tiles', exact: true }).getByRole('button', { name, exact: true });
-  const compact = await page.evaluate(() => matchMedia('(max-width: 899px)').matches);
-  if (compact || await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click();
+  const [panel, tab] = places[name] ?? [name], toggle = page.getByRole('group', { name: 'Tiles', exact: true }).getByRole('button', { name: panel, exact: true });
+  if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click();
+  const views = page.getByRole('tablist', { name: `${panel} views` });
+  if (tab && await views.count()) await views.getByRole('tab', { name: tab, exact: true }).click();
 }
 
 export async function openTimeline(page) {

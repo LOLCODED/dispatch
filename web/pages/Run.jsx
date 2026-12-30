@@ -2,9 +2,8 @@ import { SkeletonPage } from '@/components/ui/skeleton';
 import { pathNow, there } from '@/lib/there.mjs';
 import { useChatTerminal } from '@/components/run/ChatTerminal';
 import { IconButton } from '@/components/IconButton';
-import { FilesTile } from '@/components/run/FilesTile';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Folder, X, FileText, FlaskConical, Gamepad2, Globe, Images, ListTree, MessageSquare, Puzzle, Server, LayoutGrid } from 'lucide-react';
+import { X, FileText, FlaskConical, Gamepad2, Globe, Images, MessageSquare, Puzzle, LayoutGrid } from 'lucide-react';
 import { connectorIcon } from '@/components/ConnectorIcon';
 import { ExtensionFrame } from '@/components/ExtensionFrame';
 import { WidgetTile, chatWidgets } from '@/components/widgets/WidgetTile';
@@ -13,6 +12,7 @@ import { RunHeader } from '@/components/run/RunHeader';
 import { MissingRemotes } from '@/components/starters/MissingRemotes';
 import { UsageRecovery } from '@/components/run/UsageRecovery';
 import { TileBar } from '@/components/run/TileBar';
+import { panelTiles } from '@/components/run/PanelViews';
 import { TileLayout } from '@/components/run/TileLayout';
 import { ChatTile, hasPendingDecision } from '@/components/run/ChatTile';
 import { QuestionBar } from '@/components/run/QuestionBar';
@@ -22,7 +22,6 @@ import { ChecksTile } from '@/components/run/ChecksTile';
 import { useSubChats } from '@/components/run/SubChats';
 import { TimelineTile } from '@/components/run/TimelineTile';
 import { BrowserTile } from '@/components/run/LiveBrowser';
-import { BackendTile } from '@/components/run/BackendTile';
 import { RunDrawer } from '@/components/run/RunDrawer';
 import { RunReview } from '@/components/run/RunReview';
 import { Lightbox } from '@/components/run/Artifacts';
@@ -30,7 +29,8 @@ import { attachImage } from '@/components/work/Attachments';
 import { appendReference } from '@/components/run/RunComposer';
 import { useChatHistory, useChatRun, useNow, useLiveDiff, useDraft } from '@/lib/run-hooks';
 import { conversationElapsed, runDurations, runElapsed } from '@/lib/run-time.mjs';
-import { useTiles, useMediaQuery } from '@/lib/tiles';
+import { orderPanels } from '@/lib/panels.mjs';
+import { useTiles, useMediaQuery, useViews } from '@/lib/tiles';
 import { usePreference } from '@/lib/server-preferences';
 import { matches, tileIndex, usesCommandModifier } from '@/lib/keybinds.mjs';
 import { shortcutLabel, usePreferences } from '@/lib/preferences';
@@ -41,7 +41,7 @@ import { blockedQuestionOf } from '@/lib/question.mjs';
 import { openNetworkAsk, networkQuestion } from '../../src/network-ask.mjs';
 import { reviewableChange } from '../../src/run-review.mjs';
 import { lineReference } from '@/lib/diff.mjs';
-import { diffWanted, layoutPolicy, relevantTiles } from '@/lib/run-layouts.mjs';
+import { diffWanted, layoutPolicy, relevantViews } from '@/lib/run-layouts.mjs';
 import { useBrowserFocus, useDecisionFocus, useDiffFocus } from '@/lib/run-layout-hooks';
 import { pausesAgent } from '@/lib/pause.mjs';
 import { usePause } from '@/lib/use-pause';
@@ -67,7 +67,7 @@ function useTileShortcuts(available, layout, compact, keybinds, shells, pause) {
     if (!tile) return;
     event.preventDefault();
     if (tile === 'terminal') return shells.focus();
-    compact && !layout.full && tile !== 'walkthrough' ? layout.focus(tile) : layout.show(tile);
+    compact && !layout.full ? layout.focus(tile) : layout.show(tile);
   });
   useEffect(() => {
     const key = event => press(event);
@@ -96,28 +96,26 @@ function RunWorkspace({ run, setRun, mode }) {
   const done = terminal.has(run.status), reviewing = reviewableChange(run), now = useNow(!done), compact = useMediaQuery('(max-width: 899px)');
   const browsed = (run.stepSummary?.browser ?? 0) > 0, driving = ['implementing', 'repairing'].includes(run.status) && browsed;
   const [hasChanges, setHasChanges] = useState(false), [playing, setPlaying] = useState(false);
-  const workspaceTiles = relevantTiles(policy, { canDiff: Boolean(run.baseSha), hasChanges, checks: Boolean(run.checks.length || run.artifacts.length || run.reviews?.length || state.desktop && run.delivery?.pr), driving, browsed, backend: (run.stepSummary?.backend ?? 0) > 0 });
+  const found = relevantViews(policy, { canDiff: Boolean(run.baseSha), hasChanges, checks: Boolean(run.checks.length || run.artifacts.length || run.reviews?.length || state.desktop && run.delivery?.pr), driving, browsed });
   const contributed = (state.extensions ?? []).filter(view => view.kind === 'run' && view.projects.some(project => project.id === run.projectId)).map(view => ({ view, tile: `extension/${view.connector}/${view.id}` }));
   const widgets = chatWidgets(state, [run.id, ...history.map(item => item.id)]), widgetVersion = widgets[0]?.updatedAt;
   const extra = state.desktop ? [
-    ...(run.baseSha ? ['files'] : []),
-    ...(browsed && !workspaceTiles.includes('browser') ? ['browser'] : []),
+    ...(browsed && !found.includes('browser') ? ['browser'] : []),
     ...(!run.supersededBy && run.kind !== 'landing' ? ['terminal'] : []),
-    ...(run.stepCount ? ['activity'] : []),
     ...([run, ...history].some(item => item.subagents?.length) ? ['subchats'] : []),
     ...(widgets.length ? ['widget'] : []),
   ] : [];
-  const available = [...workspaceTiles, ...extra, ...(reviewing ? ['walkthrough'] : []), ...contributed.map(({ tile }) => tile)];
+  const inPanels = [...found, ...extra, ...(reviewing ? ['walkthrough'] : []), ...contributed.map(({ tile }) => tile)], available = orderPanels(policy.order, inPanels);
   // A finished change opens on its walkthrough, but not over a file someone is reading.
   const [readIn, setReadIn] = useState(null);
-  const layout = useTiles(available, mode, reviewing && !state.desktop && readIn !== run.id ? run.id : null), watchDiff = policy.diff !== 'manual' && !hasChanges;
+  const layout = useViews(useTiles(available, mode, reviewing && !state.desktop && readIn !== run.id ? run.id : null), inPanels, policy.lead), watchDiff = policy.diff !== 'manual' && !hasChanges;
   useEffect(() => {
     if (state.desktop && !layout.isOpen('chat')) layout.open('chat');
   }, [run.id, state.desktop]);
   useEffect(() => { if (widgetVersion && !compact) layout.open('widget'); }, [widgetVersion]);
-  const live = useLiveDiff(run.id, run, Boolean(run.baseSha) && (watchDiff || layout.isOpen('diff') || layout.isOpen('files')));
+  const live = useLiveDiff(run.id, run, Boolean(run.baseSha) && (watchDiff || layout.isViewing('diff')));
   useEffect(() => setHasChanges(Boolean(live.diff?.diff?.trim())), [live.diff]);
-  const [timelineOpen, setTimelineOpen] = useState(() => hashStep(location.hash, run.id) !== null), hasTimeline = done && Boolean(run.stepCount);
+  const [timelineOpen, setTimelineOpen] = useState(() => hashStep(location.hash, run.id) !== null), hasTimeline = Boolean(run.stepCount);
   const [drawer, setDrawer] = useState(() => done && (hashStep(location.hash, run.id) !== null || !state.desktop && !compact && !reviewing) ? 'auto' : null), [preview, setPreview] = useState(null), [draft, setDraft] = useDraft(`dispatch-followup-${run.id}`), composerRef = useRef(null);
   const [error, setError] = useState('');
   const answerRef = useRef(null);
@@ -151,33 +149,31 @@ function RunWorkspace({ run, setRun, mode }) {
   };
   const showChecks = () => { setDrawer(null); selectTile('checks'); };
   const openTimeline = () => { setTimelineOpen(true); setDrawer('manual'); };
-  const timeline = () => <TimelineTile run={run} live={false} earlierRuns={history} labels={state.labels} traceViewer={state.traceViewer === true} onOpenArtifact={setPreview} onReference={fromDrawer(reference)} onDiff={fromDrawer(() => selectTile('diff'))}/>;
+  const timeline = () => <TimelineTile run={run} live={!done} earlierRuns={history} labels={state.labels} traceViewer={state.traceViewer === true} onOpenArtifact={setPreview} onReference={fromDrawer(reference)} onDiff={fromDrawer(() => selectTile('diff'))}/>;
+  const views = {
+    walkthrough: { title: 'Overview', icon: Images, render: () => <iframe className="walkthrough-frame" title="Walkthrough report" sandbox="allow-downloads" src={there(`/api/runs/${run.id}/walkthrough?embed=1`)}/> },
+    diff: { title: 'Files', icon: FileText, live: !done, render: () => <DiffTile run={run} live={live} onReference={referenceLine}/> },
+    checks: { title: 'Checks', icon: FlaskConical, render: () => <ChecksTile run={run} onOpenArtifact={setPreview} onTimeline={hasTimeline ? openTimeline : undefined}/> },
+    browser: { title: state.desktop ? 'Preview' : 'Browser', icon: Globe, live: true, bare: true, render: () => <BrowserTile run={run} full={layout.fullView === 'browser'} onFull={() => layout.toggleFull('live')} onOpenArtifact={setPreview}/> },
+    widget: { title: 'Widget', icon: LayoutGrid, render: () => <WidgetTile widgets={widgets}/> },
+    subchats: subChats.view,
+  };
   const tiles = {
     ...Object.fromEntries(contributed.map(({ view, tile }) => [tile, {
       title: view.title, icon: connectorIcon(view.icon, Puzzle), labelled: true, className: 'is-framed', render: () => <ExtensionFrame view={view} scope={{ runId: run.id }} onReference={run.supersededBy ? undefined : reference}/>,
     }])),
-    files: { title: 'Files', icon: Folder, render: () => <FilesTile live={live} onReference={referenceLine}/> },
+    ...panelTiles(layout, views, state.desktop && `/chat/${run.id}?panel=`),
     terminal: shells,
-    subchats: subChats.tile,
-    widget: { title: 'Widget', icon: LayoutGrid, render: () => <WidgetTile widgets={widgets}/> },
-    activity: { title: 'Activity', icon: ListTree, live: !done, render: () => <TimelineTile run={run} live={!done} earlierRuns={history} labels={state.labels} traceViewer={state.traceViewer === true} onOpenArtifact={setPreview} onReference={reference} onDiff={() => selectTile('diff')}/> },
-    walkthrough: { title: 'Walkthrough', icon: Images, bare: true, render: () => <iframe className="walkthrough-frame" title="Walkthrough report" sandbox="allow-downloads" src={there(`/api/runs/${run.id}/walkthrough?embed=1`)}/> },
     chat: { title: 'Chat', icon: MessageSquare, render: () => <ChatTile onRead={() => setReadIn(run.id)} onSubChat={state.desktop ? subChats.open : undefined} run={run} history={history} labels={state.labels} request={request} question={question} draft={draft} setDraft={setDraft} composerRef={composerRef} answerRef={answerRef} onUpdate={setRun} onOpenArtifact={setPreview} activity={policy.activity} decisionElsewhere={barred}/> },
-    diff: { title: 'Diff', icon: FileText, live: !done, render: () => <DiffTile run={run} live={live} onReference={referenceLine}/> },
-    checks: { title: 'Checks', icon: FlaskConical, render: () => <ChecksTile run={run} onOpenArtifact={setPreview} onTimeline={hasTimeline ? openTimeline : undefined}/> },
-    browser: { title: state.desktop ? 'Preview' : 'Browser', icon: Globe, live: true, bare: layout.full === 'browser', render: () => <BrowserTile run={run} full={layout.full === 'browser'} onFull={() => layout.toggleFull('browser')} onOpenArtifact={setPreview}/> },
-    backend: { title: 'Backend', icon: Server, live: !done, render: () => <BackendTile run={run}/> },
     games: { title: 'Games', icon: Gamepad2, render: () => <GamesTile paused={Boolean(decision)} onPlaying={setPlaying}/> },
   };
-  if (state.desktop) for (const tile of ['chat', 'diff', 'checks', 'files', 'browser']) {
-    tiles[tile].detach = '/chat/' + run.id + '?panel=' + tile;
-  }
+  if (state.desktop) tiles.chat.detach = `/chat/${run.id}?panel=chat`;
   return <main className={`run-page ${drawer ? 'has-drawer' : ''}`} data-run-id={run.id}>
     <RunHeader run={run} labels={state.labels} elapsed={totalElapsed} done={done} tiles={tiles} available={available} layout={layout} compact={compact} drawer={drawer} onDrawer={setDrawer} onCancel={cancel}/>
     {state.desktop && <GroupOffer key={run.id} runId={run.id}/>}
     <MissingRemotes only={[run.projectId]} placement="bar"/>
     <UsageRecovery run={run} onUpdate={setRun}/>
-    {reviewing && <RunReview run={run} onChecks={available.includes('checks') ? showChecks : null} decision={Boolean(question)} onContinue={!run.supersededBy && !run.handingOff && !run.worktreeRemovedAt && run.sessionId ? continueTask : null}/>}
+    {reviewing && <RunReview run={run} onChecks={found.includes('checks') ? showChecks : null} decision={Boolean(question)} onContinue={!run.supersededBy && !run.handingOff && !run.worktreeRemovedAt && run.sessionId ? continueTask : null}/>}
     {(error || pausing.error) && <p className="error run-error" role="alert">{error || pausing.error}</p>}
     {shells.error && <div className="error run-error shell-error" role="alert">{shells.error}<IconButton label="Dismiss terminal error" icon={X} onClick={shells.clear}/></div>}
     {barred && <QuestionBar run={run} request={request} question={question} onUpdate={setRun} onOpenArtifact={setPreview} answerRef={answerRef}/>}

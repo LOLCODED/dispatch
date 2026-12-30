@@ -84,6 +84,6 @@ export function useSubChats(run, history, layout, compact) {
   const [chosen, choose] = useState(null), runs = [...history.filter(item => item.id !== run.id).reverse(), run].filter(item => item.subagents?.length);
   return {
     open: (runId, id) => { choose({ runId, id }); if (layout.full) layout.show('subchats'); else if (compact) layout.focus('subchats'); else layout.open('subchats'); },
-    tile: { title: 'Sub-chats', icon: MessagesSquare, labelled: true, live: runs.at(-1)?.subagents.some(agent => agent.status === 'running'), render: () => <SubChatsTile runs={runs} chosen={chosen} onChoose={choose}/> },
+    view: { title: 'Sub-chats', icon: MessagesSquare, live: runs.at(-1)?.subagents.some(agent => agent.status === 'running'), render: () => <SubChatsTile runs={runs} chosen={chosen} onChoose={choose}/> },
   };
 }

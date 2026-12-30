@@ -421,7 +421,7 @@ a.board-title:hover { text-decoration:underline; text-underline-offset:4px; text
 .tile-toggle { position:relative; display:inline-flex; align-items:center; gap:6px; padding:6px 9px; border-radius:4px; font-size:12px; color:var(--muted-foreground); transition:background .12s, color .12s; }
 .tile-toggle:hover { color:var(--foreground); }
 .tile-toggle[aria-pressed=true] { color:var(--foreground); }
-@media (max-width: 520px) { .walkthrough-tab-label { display:none; } }
+@media (max-width: 520px) { .tile-label { display:none; } }
 .tile-toggle.is-live::after { content:''; position:absolute; top:4px; right:3px; width:5px; height:5px; border-radius:50%; background:var(--active); }
 .run-error { margin:8px 12px; }
 .run-body { position:relative; flex:1; min-height:0; display:flex; overflow:clip; }
@@ -453,7 +453,6 @@ a.board-title:hover { text-decoration:underline; text-underline-offset:4px; text
 .tile-actions svg { width:12px; height:12px; }
 .tile-body { flex:1; min-height:0; overflow:auto; padding:10px 14px 14px; }
 .tile-chat .tile-body { padding:0; overflow:hidden; }
-.tile-walkthrough .tile-body { padding:0; overflow:hidden; }
 .tile.is-framed .tile-body { display:flex; padding:0; overflow:hidden; }
 .tiles.is-dragging iframe { pointer-events:none; }
 .walkthrough-frame { display:block; width:100%; height:100%; border:0; }
@@ -718,7 +717,6 @@ button.answer-option:hover { background:var(--secondary); }
 .lightbox-navigation small { min-width:44px; text-align:center; font-variant-numeric:tabular-nums; }
 
 /* Live browser */
-.tile-browser .tile-body { padding:0; overflow:hidden; }
 .live-browser { --live-feed-min:144px; container-type:size; margin:0; height:100%; display:grid; grid-template-rows:auto auto minmax(var(--live-feed-min),1fr); background:var(--card); }
 .live-browser.is-playing { grid-template-rows:auto minmax(0,1fr) auto; }
 .live-chrome { height:38px; display:flex; align-items:center; gap:8px; padding:0 4px 0 10px; }
@@ -784,10 +782,9 @@ button.answer-option:hover { background:var(--secondary); }
 .layout-mini-bar { flex:none; height:12%; background:color-mix(in srgb, var(--attention) 25%, var(--background)); box-shadow:inset 2px 0 0 var(--attention); }
 .layout-mini-tiles { flex:1; min-height:0; display:grid; gap:1px; background:var(--border); }
 .layout-mini-tile { display:grid; place-items:center; min-height:0; background:var(--background); color:var(--muted-foreground); }
-.layout-mini-tile.is-browser { background:color-mix(in srgb, var(--active) 10%, var(--background)); color:var(--active); }
-.layout-mini-tile.is-diff { background:color-mix(in srgb, var(--added) 14%, var(--background)); color:var(--success); }
+.layout-mini-tile.is-live { background:color-mix(in srgb, var(--active) 10%, var(--background)); color:var(--active); }
+.layout-mini-tile.is-changes { background:color-mix(in srgb, var(--added) 14%, var(--background)); color:var(--success); }
 .layout-mini-tile.is-games { background:color-mix(in srgb, var(--primary) 18%, var(--background)); color:var(--foreground); }
-.layout-mini-tile.is-walkthrough { background:color-mix(in srgb, var(--primary) 28%, var(--background)); color:var(--foreground); }
 .layout-mini-tile.is-asking { color:var(--attention); box-shadow:inset 0 0 0 1.5px var(--attention); }
 .layout-steps { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
 .layout-steps button { width:22px; height:22px; border:1px solid var(--border); border-radius:4px; font:10px var(--mono); }

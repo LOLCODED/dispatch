@@ -249,7 +249,7 @@ When the task has its own database (see `database.provision`), `ctx.taskDatabase
 
 To put pictures, GIFs, videos, sounds or a page in the chat, a tool returns `{ …, show: [{ path, caption? }] }` when `dispatch.showVersion === 1`: up to six files, kept as copies. A relative path starts at the chat's folder. The agent gets the rest of the object, and `shown` says what the operator sees. `dispatch_show` in [ARCHITECTURE.md](ARCHITECTURE.md) has the limits.
 
-To show a result as more than text, return `dispatch.withView(value, view)`: the agent still receives `value`, and the run's **Backend** tile renders `view` next to dispatch's own HTTP, SQL, service and CI results, filterable by its label. A view is one of:
+To show a result as more than text, return `dispatch.withView(value, view)`: the agent still receives `value`, and dispatch renders `view` at that step in the chat, and with its own HTTP, SQL, service and CI results under **Server calls only** in the Timeline, filterable by its label. A view is one of:
 
 | `type` | Fields | Shown as |
 | --- | --- | --- |

@@ -108,6 +108,13 @@ Whatever waits for data shows a placeholder in the place and size of what comes.
 - `SetupFrame` in `components/setup/` is the only first-run screen: one question, its accent word, one line of help, then the choices. Add a question as a step there, never as a separate window. A computer, a computer that joins another, and a server share the steps and see only the ones that concern them.
 - `SetupMap` beside it shows what the answers add up to: a profile, the device it is kept on, and what is connected.
 
+## Panels in a chat
+
+- dispatch has four: Chat, Live, Changes and Terminal. Live is anything running or made by the agent. Changes is everything that answers whether a change is good. Games is extra, in the Vibe layout only.
+- Something new to show becomes a view in one of them, through `web/lib/panels.mjs` and `PanelViews`, never a new button. Only a plugin adds its own panel.
+- A panel appears once it has something in it. Tabs appear once it has two.
+- What belongs to one step, such as a server call, opens at that step in the chat and has a filter in the timeline.
+
 ## Pages with nothing in them yet
 
 - `StartScreen` in `components/ui/start-screen.jsx` is the empty page of CLI and Workflows: a heading, one `StartLine`, and `StartTiles`. Each `StartTile` does something in one press. The dashed one (`more`) is the longer way, and it comes last.

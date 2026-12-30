@@ -14,9 +14,8 @@
     "web/components/chats/ChatList.jsx": 3,
     "web/components/repository/ShortcutsTab.jsx": 1,
     "web/components/run/Artifacts.jsx": 3,
-    "web/components/run/BackendTile.jsx": 2,
+    "web/components/run/BackendCalls.jsx": 2,
     "web/components/run/ChatTerminal.jsx": 3,
-    "web/components/run/FilesTile.jsx": 2,
     "web/components/run/LiveBrowser.jsx": 1,
     "web/components/run/PageEditor.jsx": 2,
     "web/components/run/RunComposer.jsx": 1,
@@ -48,7 +47,6 @@
     "web/components/SessionLauncher.jsx": 1,
     "web/components/WorkflowEditor.jsx": 1,
     "web/components/run/ChecksTile.jsx": 1,
-    "web/components/run/FilesTile.jsx": 1,
     "web/components/run/TicketActions.jsx": 1,
     "web/components/run/TrackerOffer.jsx": 1,
     "web/components/run/Verdict.jsx": 1,
@@ -65,7 +63,7 @@
   },
   "fixed-text-size": {
     "web/chats.css": 12,
-    "web/desktop.css": 73,
+    "web/desktop.css": 72,
     "web/profile-panel.css": 6,
     "web/styles.css": 250
   },

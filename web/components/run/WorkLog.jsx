@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronRight, Minus, X } from 'lucide-react';
 import { artifactUrl, isImage } from '@/components/run/Artifacts';
+import { BackendCall } from '@/components/run/BackendCalls';
 import { StepIcon } from '@/components/run/TimelineTile';
 import { Button } from '@/components/ui/button';
 import { CommandLine, CommandOutput } from '@/components/ui/command-shell';
@@ -11,6 +12,7 @@ import { useFirstSight } from '@/lib/first-sight';
 import { useTyped } from '@/lib/use-typed';
 import { browserCaption, ownSteps, stepArtifacts, stepTitle } from '@/lib/timeline.mjs';
 import { duration, failures, workSteps, workSummary } from '@/lib/work-steps.mjs';
+import { backendEntries } from '../../../src/backend-steps.mjs';
 import './work-log.css';
 
 const recentRows = 6, historyRows = 40, foldAfterMs = 900;
@@ -57,11 +59,11 @@ function PlainStep({ row, kept }) {
   </div></Fold>;
 }
 
-function Shell({ rows, name }) {
+function Shell({ rows, calls, name }) {
   const [all, showAll] = useState(false), shown = all ? rows : rows.slice(-historyRows), hidden = rows.length - shown.length;
   return <div className="command-well work-shell">
     {hidden > 0 && <Button variant="ghost" size="xs" onClick={() => showAll(true)}>Show {hidden} earlier</Button>}
-    {shown.map(row => <div key={row.id} data-failed={row.failed || undefined}>
+    {shown.map(row => calls.has(row.id) ? <BackendCall key={row.id} entry={calls.get(row.id)}/> : <div key={row.id} data-failed={row.failed || undefined}>
       <div>{row.command ? <CommandLine command={row.command} prompt={name}/> : <span>{row.title}</span>}<Took row={row}/></div>
       {row.command && row.output && <CommandOutput data-failed={row.failed || undefined}>{row.output}</CommandOutput>}
     </div>)}
@@ -78,9 +80,9 @@ export function useFolded(live) {
 // Everything the agent did in one turn. Older turns only know where their work was until someone opens it.
 export function useTurnWork(run, { live, current, wanted }) {
   const [asked, ask] = useState(false), marks = run.stepSummary?.marks ?? [], load = wanted && (live || current || asked);
-  const { steps, error } = useRunSteps(run.id, load ? run.stepCount ?? 0 : 0), own = useMemo(() => ownSteps(steps, run, 0), [steps, run.id]), rows = useMemo(() => workSteps(own, live), [own, live]);
+  const { steps, error } = useRunSteps(run.id, load ? run.stepCount ?? 0 : 0), own = useMemo(() => ownSteps(steps, run, 0), [steps, run.id]), rows = useMemo(() => workSteps(own, live), [own, live]), calls = useMemo(() => new Map(backendEntries(own).map(entry => [entry.id, entry])), [own]);
   const shot = live && own.findLast(step => step.kind === 'browser.step' && step.screenshotAfter), loaded = steps.length > 0;
-  return { items: !wanted ? [] : loaded ? rows : marks, loaded, failures: useMemo(() => failures(rows), [rows]), error, shot, open: () => ask(true) };
+  return { items: !wanted ? [] : loaded ? rows : marks, loaded, calls, failures: useMemo(() => failures(rows), [rows]), error, shot, open: () => ask(true) };
 }
 
 const stepsText = count => `${count} ${count === 1 ? 'step' : 'steps'}`;
@@ -98,7 +100,7 @@ export function WorkLog({ run, work, items, live = false, onOpenArtifact }) {
       <span>{live ? 'Working' : loaded ? text : stepsText(items.reduce((sum, mark) => sum + mark.count, 0))}</span>{!live && spentMs > 0 && <time>{duration(spentMs)}</time>}<ChevronRight aria-hidden="true"/></Button>
     {!open && <div className="work-steps">{steps.map(row => <PlainStep key={row.id} row={row} kept={!folded || troubles.has(row.id)}/>)}</div>}
     {!open && live && shot && <Shot run={run} step={shot} onOpenArtifact={onOpenArtifact}/>}
-    {open && (loaded ? <Shell rows={rows} name={run.project?.name}/> : !error && <SkeletonRows label="Opening the commands" rows={3}/>)}
+    {open && (loaded ? <Shell rows={rows} calls={work.calls} name={run.project?.name}/> : !error && <SkeletonRows label="Opening the commands" rows={3}/>)}
     {open && <Problem>{error}</Problem>}
   </section>;
 }

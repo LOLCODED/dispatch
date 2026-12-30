@@ -6,6 +6,7 @@ async function bounded(page) {
 }
 const stream = (page, run) => page.route(`/api/runs/${run.id}/events`, route => route.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(run)}\n\n` }));
 const tile = (page, name) => page.getByRole('region', { name, exact: true });
+const shown = (page, name) => page.getByRole('tabpanel', { name, exact: true });
 
 test('dark and light modes persist and mobile composer has no overflow', { tag: '@ui' }, async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: 'dark' }); await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/');
@@ -48,40 +49,48 @@ test('shortcuts are rebound from the Keyboard settings, refuse conflicts and app
 test('tiles stack, promote, resize and persist their layout, and the default layout opens the diff once a task is ready', { tag: '@ui' }, async ({ page, request }) => {
   const run = await readyRun(request, 'Minimal interface check');
   await page.goto(`/runs/${run.id}`);
-  await expect(tile(page, 'Walkthrough')).toBeVisible();
+  await expect(shown(page, 'Overview')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(tile(page, 'Walkthrough')).toHaveCount(0);
-  await expect(tile(page, 'Chat')).toBeVisible(); await expect(tile(page, 'Diff')).toBeVisible();
-  await page.keyboard.press('Alt+3'); await expect(tile(page, 'Checks')).toBeVisible();
-  await page.getByRole('button', { name: 'Make Checks primary', exact: true }).click();
-  await expect(page.locator('.tile.is-primary')).toHaveClass(/tile-checks/);
+  await expect(page.locator('.tile')).toHaveCount(2);
+  await expect(tile(page, 'Chat')).toBeVisible(); await expect(shown(page, 'Overview')).toBeVisible();
+  await page.getByRole('tab', { name: 'Files', exact: true }).click(); await expect(shown(page, 'Files')).toBeVisible();
+  await page.getByRole('tab', { name: 'Checks', exact: true }).click(); await expect(shown(page, 'Checks')).toBeVisible(); await expect(shown(page, 'Files')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Make Changes primary', exact: true }).click();
+  await expect(page.locator('.tile.is-primary')).toHaveClass(/tile-changes/);
   const gutter = page.getByRole('separator', { name: 'Resize tiles' }), before = Number(await gutter.getAttribute('aria-valuenow'));
   await gutter.focus(); await page.keyboard.press('ArrowRight');
   await expect(gutter).toHaveAttribute('aria-valuenow', String(before + 4));
-  await page.getByRole('button', { name: 'Close Diff', exact: true }).click(); await expect(tile(page, 'Diff')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close Changes', exact: true }).click(); await expect(tile(page, 'Changes')).toHaveCount(0);
+  await page.keyboard.press('Alt+2'); await expect(tile(page, 'Changes')).toBeVisible();
   await page.reload();
-  await expect(tile(page, 'Walkthrough')).toBeVisible();
+  await expect(shown(page, 'Overview')).toBeVisible(); await expect(page.locator('.tile')).toHaveCount(1);
   await page.keyboard.press('Escape');
-  await expect(tile(page, 'Walkthrough')).toHaveCount(0);
-  await expect(page.locator('.tile.is-primary')).toHaveClass(/tile-checks/); await expect(tile(page, 'Diff')).toBeVisible();
-  await page.getByRole('button', { name: 'Close Diff', exact: true }).click(); await expect(tile(page, 'Diff')).toHaveCount(0);
-  await view(page, 'Diff'); await view(page, 'Chat');
+  await expect(page.locator('.tile.is-primary')).toHaveClass(/tile-changes/); await expect(tile(page, 'Chat')).toBeVisible();
   await page.getByRole('button', { name: 'Make Chat primary', exact: true }).click();
-  await page.getByRole('button', { name: 'Close Checks', exact: true }).click();
+  await page.getByRole('button', { name: 'Close Changes', exact: true }).click();
   await bounded(page);
+});
+
+test('a layout saved with the old panels keeps its places', { tag: '@ui' }, async ({ page, request }) => {
+  const run = await readyRun(request, 'Minimal interface check');
+  await page.addInitScript(() => localStorage.setItem('dispatch-tiles', JSON.stringify({ order: ['checks', 'chat', 'diff', 'browser', 'files', 'activity'], open: ['chat', 'files', 'activity'], ratio: 0.4 })));
+  await page.goto(`/runs/${run.id}`); await expect(shown(page, 'Overview')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('separator', { name: 'Resize tiles' })).toHaveAttribute('aria-valuenow', '40');
+  await expect(tile(page, 'Chat')).toBeVisible(); await expect(page.locator('.tile.is-primary')).toHaveClass(/tile-changes/);
 });
 
 test('dragging a tile by its title bar onto another tile swaps them', { tag: '@ui' }, async ({ page, request }) => {
   const run = await readyRun(request, 'Minimal interface check');
   await page.goto(`/runs/${run.id}`);
-  await expect(tile(page, 'Walkthrough')).toBeVisible();
+  await expect(shown(page, 'Overview')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(tile(page, 'Walkthrough')).toHaveCount(0);
-  await expect(tile(page, 'Chat')).toBeVisible(); await expect(tile(page, 'Diff')).toBeVisible();
+  await expect(page.locator('.tile')).toHaveCount(2);
+  await expect(tile(page, 'Chat')).toBeVisible(); await expect(tile(page, 'Changes')).toBeVisible();
   await expect(page.locator('.tile.is-primary')).toHaveClass(/tile-chat/);
-  await tile(page, 'Diff').locator('.tile-bar').dragTo(tile(page, 'Chat'));
-  await expect(page.locator('.tile.is-primary')).toHaveClass(/tile-diff/);
-  await tile(page, 'Diff').locator('.tile-bar').dragTo(tile(page, 'Chat'));
+  await tile(page, 'Changes').locator('.tile-bar').dragTo(tile(page, 'Chat'));
+  await expect(page.locator('.tile.is-primary')).toHaveClass(/tile-changes/);
+  await tile(page, 'Changes').locator('.tile-bar').dragTo(tile(page, 'Chat'));
   await expect(page.locator('.tile.is-primary')).toHaveClass(/tile-chat/);
 });
 
@@ -91,7 +100,7 @@ test('long diffs and check output scroll inside their tiles, and diff lines beco
   const output = Array.from({ length: 200 }, (_, i) => `check-output-${String(i).padStart(3, '0')}`).join('\n');
   await stream(page, { ...run, artifacts: [], checks: [{ ...run.checks[0], output }] });
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 360, height: 640 }]) {
-    await page.setViewportSize(viewport); await page.goto(`/runs/${run.id}`); await view(page, 'Diff');
+    await page.setViewportSize(viewport); await page.goto(`/runs/${run.id}`); await view(page, 'Files');
     await expect(page.getByLabel('Changes in large.txt')).toBeVisible();
     const last = page.locator('.diff-line.after').last();
     await last.scrollIntoViewIfNeeded(); await expect(last).toBeInViewport();
@@ -102,15 +111,16 @@ test('long diffs and check output scroll inside their tiles, and diff lines beco
     await expect(tail).toContainText('check-output-199');
     await bounded(page); await page.screenshot({ path: testInfo.outputPath(`tiles-${viewport.width}.png`) });
   }
-  await page.setViewportSize({ width: 1440, height: 900 }); await page.goto(`/runs/${run.id}`); await view(page, 'Diff');
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.goto(`/runs/${run.id}`); await view(page, 'Files');
   const line3 = page.getByLabel('Reference large.txt line 3 in chat', { exact: true });
-  await line3.click(); await expect(page.getByLabel('Continue this ticket')).toHaveValue('');
+  await expect(page.getByLabel('Continue this ticket')).toHaveCount(0);
+  await view(page, 'Chat'); await line3.click(); await expect(page.getByLabel('Continue this ticket')).toHaveValue('');
   await line3.focus(); await page.keyboard.press('Enter');
   await expect(page.getByLabel('Continue this ticket')).toHaveValue('large.txt:3\n> page-line-002 xxxxxxxxxxxx\n');
   await expect(page.getByLabel('Continue this ticket')).toBeFocused();
   await page.reload(); await view(page, 'Chat'); await expect(page.getByLabel('Continue this ticket')).toHaveValue(/large\.txt:3/);
   await page.getByLabel('Continue this ticket').fill('');
-  await expect(page.locator('.diff-output')).toHaveClass(/diff-split/);
+  await view(page, 'Files'); await expect(page.locator('.diff-output')).toHaveClass(/diff-split/);
   await page.getByLabel('Reference large.txt line 4 in chat', { exact: true }).locator('code').dragTo(page.getByLabel('Continue this ticket'));
   await expect(page.getByLabel('Continue this ticket')).toHaveValue('large.txt:4\n> page-line-003 xxxxxxxxxxxx\n');
   await page.getByLabel('Continue this ticket').fill('');
@@ -185,7 +195,7 @@ test('the result drawer timeline steps through browser steps with visible contro
   const created = await (await request.post('/api/runs', { data: { mode: 'live', projectId: project.id, input: 'Drive the dispatch browser' } })).json();
   await expect.poll(async () => (await exportRun(request, created.id)).status, { timeout: 60000 }).toBe('ready');
   await page.goto(`/runs/${created.id}`);
-  await expect(page.getByRole('group', { name: 'Tiles', exact: true }).getByRole('button', { name: 'Browser', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Tiles', exact: true }).getByRole('button', { name: 'Live', exact: true })).toHaveCount(0);
   const timeline = await openTimeline(page);
   await expect(timeline.getByRole('list', { name: 'Steps' })).toBeVisible();
   await timeline.getByRole('button', { name: 'Browser only' }).click();
@@ -241,7 +251,7 @@ test('a live browser run takes the run area with the latest action followed, and
   await page.keyboard.press('Escape'); await expect(page.locator('.tile')).not.toHaveCount(1); await expect(live).toBeVisible();
   await tile(page, 'Chat').hover(); await expect(tile(page, 'Chat')).toHaveClass(/is-focused/);
   await page.keyboard.press('Alt+F'); await expect(page.locator('.tile')).toHaveCount(1); await expect(tile(page, 'Chat')).toBeVisible();
-  await page.getByRole('group', { name: 'Tiles', exact: true }).getByRole('button', { name: 'Browser', exact: true }).click(); await expect(page.locator('.tile')).toHaveCount(1); await expect(live).toBeVisible();
+  await page.getByRole('group', { name: 'Tiles', exact: true }).getByRole('button', { name: 'Live', exact: true }).click(); await expect(page.locator('.tile')).toHaveCount(1); await expect(live).toBeVisible();
   await page.keyboard.press('Escape'); await expect(page.locator('.tile')).not.toHaveCount(1);
   await page.keyboard.press('Alt+1'); await expect(tile(page, 'Chat')).toHaveClass(/is-focused/);
 });

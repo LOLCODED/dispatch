@@ -22,26 +22,26 @@ export function useBrowserFocus({ runId, driving, said, decision, layout, compac
   useEffect(() => { taken.current = false; holding.current = null; }, [runId]);
   useEffect(() => {
     if (!holding.current) return;
-    if (layout.full === 'browser') { holding.current.shown = true; return; }
+    if (layout.fullView === 'browser') { holding.current.shown = true; return; }
     if (!holding.current.shown) return;
     holding.current = null;
     if (!decision) dismissBrowser(runId);
-  }, [layout.full]);
+  }, [layout.fullView]);
   useEffect(() => {
     if (driving && !taken.current) {
       taken.current = true;
       if (browserDismissed(runId)) return;
-      const actions = layoutReaction(policy, 'browse', { full: layout.full, busy });
+      const actions = layoutReaction(policy, 'browse', { full: layout.fullView, busy });
       if (actions.some(([action]) => action === 'full')) holding.current = { said };
       apply(layout, actions, compact);
     } else if (holding.current && driving && said !== holding.current.said) {
-      const actions = layoutReaction(policy, 'said', { full: layout.full });
+      const actions = layoutReaction(policy, 'said', { full: layout.fullView });
       if (actions.length) { holding.current = null; apply(layout, actions, compact); }
     }
   }, [runId, driving, said, layout, compact, policy, busy]);
   const wasDriving = useRef(driving);
   useEffect(() => {
-    if (wasDriving.current && !driving) { holding.current = null; apply(layout, layoutReaction(policy, 'browsed', { full: layout.full }), compact); }
+    if (wasDriving.current && !driving) { holding.current = null; apply(layout, layoutReaction(policy, 'browsed', { full: layout.fullView }), compact); }
     wasDriving.current = driving;
   }, [driving, layout, compact, policy]);
 }
@@ -53,7 +53,7 @@ export function useDecisionFocus({ decision, layout, compact, policy }) {
     const previous = seen.current;
     seen.current = decision;
     if (!decision || previous === decision) return;
-    apply(layout, layoutReaction(policy, 'question', { full: layout.full }), compact);
+    apply(layout, layoutReaction(policy, 'question', { full: layout.fullView }), compact);
   }, [decision, layout, compact, policy]);
 }
 

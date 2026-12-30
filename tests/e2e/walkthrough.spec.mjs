@@ -120,7 +120,7 @@ test('the finished result opens the walkthrough with one handoff and typed follo
   const chat = page.getByRole('region', { name: 'Chat', exact: true });
   await expect(chat.getByText(/How should .* continue\?/)).toHaveCount(0);
   await chat.getByRole('textbox').fill('Please verify the menu at 1024px.');
-  await view(page, 'Walkthrough');
+  await view(page, 'Overview');
   await expect(report.getByRole('heading', { name: 'Check screenshots' })).toBeVisible();
   await view(page, 'Chat');
   await expect(chat.getByRole('textbox')).toHaveValue('Please verify the menu at 1024px.');

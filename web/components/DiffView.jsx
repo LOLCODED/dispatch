@@ -72,8 +72,9 @@ const sectionRef = sections => name => element => { if (element) sections.curren
 const Counts = ({ file }) => <span className="diff-count"><span>+{file.additions}</span><span>−{file.deletions}</span></span>;
 const UnifiedToggle = ({ unified, setUnified }) => <IconButton label="Unified view" icon={unified ? Columns2 : Rows3} aria-pressed={unified} onClick={() => setUnified(!unified)}/>;
 
+const foldedAbove = 5;
 function CompactDiff({ files, unified, setUnified, onReference, actions }) {
-  const sections = useRef(new Map()), selectId = useId(), [selected, setSelected] = useState(0);
+  const sections = useRef(new Map()), selectId = useId(), [selected, setSelected] = useState(0), [folded] = useState(() => files.length > foldedAbove);
   const index = Math.min(selected, files.length - 1), file = files[index];
   const jumpToFile = event => {
     const position = Number(event.target.value);
@@ -87,7 +88,7 @@ function CompactDiff({ files, unified, setUnified, onReference, actions }) {
       <UnifiedToggle unified={unified} setUnified={setUnified}/>
       {actions}
     </div>
-    {files.map(item => <details className="diff-file" key={item.name} open ref={sectionRef(sections)(item.name)}>
+    {files.map(item => <details className="diff-file" key={item.name} open={!folded} ref={sectionRef(sections)(item.name)}>
       <summary><span className="diff-file-name" title={item.name}>{item.name}</span><Counts file={item}/></summary>
       {!item.rows.length && !!item.metadata.length && <p className="diff-metadata">{item.metadata.join('\n')}</p>}
       <Output file={item} unified={unified} onReference={onReference}/>

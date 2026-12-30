@@ -70,7 +70,7 @@ test('a question shows a picture for each answer, and a playable page fills in t
 
 test('the browser is live, and the operator takes it over while the agent waits', { tag: '@run' }, async ({ page, request }) => {
   const run = await start(page, request, 'Wait for me to sign in');
-  await view(page, 'Browser');
+  await view(page, 'Live');
   const video = page.getByRole('img', { name: 'Live picture of the browser' });
   await expect(video).toBeVisible();
   await page.getByRole('button', { name: 'Take over, for example to sign in' }).click();
