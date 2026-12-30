@@ -33,6 +33,9 @@ function startDetached({ folder, cwd }) {
 export class JobRunner {
   constructor(root, { units = true, execute = runProcess } = {}) { Object.assign(this, { root, units, execute }); }
   folder(id) { return join(this.root, id); }
+  pagePath(id) { return join(this.root, `${id}.html`); }
+  savePage(id, html) { mkdirSync(this.root, { recursive: true, mode: 0o700 }); writeFileSync(this.pagePath(id), html, { mode: 0o600 }); }
+  page(id) { return existsSync(this.pagePath(id)) ? readFileSync(this.pagePath(id), 'utf8') : null; }
 
   async start({ id, command, cwd }) {
     const folder = this.folder(id);
@@ -79,5 +82,5 @@ export class JobRunner {
       return buffer.toString('utf8');
     } finally { closeSync(handle); }
   }
-  forget(id) { rmSync(this.folder(id), { recursive: true, force: true }); }
+  forget(id) { rmSync(this.folder(id), { recursive: true, force: true }); rmSync(this.pagePath(id), { force: true }); }
 }

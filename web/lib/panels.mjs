@@ -1,4 +1,4 @@
-const inside = { changes: ['walkthrough', 'diff', 'checks'], live: ['app', 'browser', 'widget', 'subchats'] };
+const inside = { changes: ['walkthrough', 'diff', 'checks'], live: ['app', 'job', 'browser', 'widget', 'subchats'] };
 const homes = Object.fromEntries(Object.entries(inside).flatMap(([panel, views]) => views.map(view => [view, panel])));
 const retired = { files: 'changes', activity: 'chat', backend: 'chat' };
 

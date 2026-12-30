@@ -25,6 +25,9 @@ export const stateText = job => stateWords[job.state] ?? 'Ended';
 export const servesApp = job => Boolean(job.url) && job.state === 'running';
 export const chatApps = (jobs, runIds) => (jobs ?? []).filter(job => servesApp(job) && runIds.includes(job.runId)).sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
 
+// Work watched elsewhere and an agent's own commands keep no log here, so they have no page.
+export const hasPage = job => !job.watches && !job.withTurn && !job.url && !job.api && job.state !== 'skipped';
+
 // What the strip above the message box is about: what goes on, and what ended and was not seen yet.
 export const inStrip = job => isGoing(job) && !servesApp(job) || !isGoing(job) && !job.seen && !['stopped', 'skipped'].includes(job.state);
 

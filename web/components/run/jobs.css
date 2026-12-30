@@ -9,10 +9,10 @@
 .job-log { max-height:320px; margin:4px 0 12px 26px; overflow:auto; border:1px solid var(--border); border-radius:var(--radius-box); }
 .jobs-more { margin-left:16px; }
 .job-strip { min-width:0; margin-bottom:-9px; border:1px solid var(--border); border-bottom:0; border-radius:var(--radius-panel) var(--radius-panel) 0 0; background:var(--card); font-size:var(--text-body); }
-.job-strip>button { justify-content:flex-start; gap:12px; width:100%; min-height:44px; padding:0 16px; font-size:inherit; font-weight:400; }
-.job-strip>button>strong { min-width:0; overflow:hidden; font-weight:600; text-overflow:ellipsis; } .job-strip>button>small { flex:1 1 0; min-width:0; overflow:hidden; color:var(--muted-foreground); font-size:var(--text-small); text-align:left; text-overflow:ellipsis; white-space:nowrap; }
-.job-strip>button>svg:first-child { color:var(--success); } .job-strip[data-tone=bad]>button>svg:first-child, .job-strip[data-tone=bad]>button>strong { color:var(--danger); }
-.job-strip>button>svg:last-child { margin-left:auto; color:var(--muted-foreground); transition:rotate .3s cubic-bezier(.22,1,.36,1); } .job-strip>button[aria-expanded=true]>svg:last-child { rotate:180deg; }
+:is(.job-strip,.job-strip-line)>button:first-child { justify-content:flex-start; gap:12px; width:100%; min-height:44px; padding:0 16px; font-size:inherit; font-weight:400; }
+:is(.job-strip,.job-strip-line)>button:first-child>strong { min-width:0; overflow:hidden; font-weight:600; text-overflow:ellipsis; } :is(.job-strip,.job-strip-line)>button:first-child>small { flex:1 1 0; min-width:0; overflow:hidden; color:var(--muted-foreground); font-size:var(--text-small); text-align:left; text-overflow:ellipsis; white-space:nowrap; }
+:is(.job-strip,.job-strip-line)>button:first-child>svg:first-child { color:var(--success); } .job-strip[data-tone=bad]>button>svg:first-child, .job-strip[data-tone=bad]>button>strong { color:var(--danger); }
+:is(.job-strip,.job-strip-line)>button:first-child>svg:last-child { margin-left:auto; color:var(--muted-foreground); transition:rotate .3s cubic-bezier(.22,1,.36,1); } :is(.job-strip,.job-strip-line)>button:first-child[aria-expanded=true]>svg:last-child { rotate:180deg; }
 .job-strip-body { max-height:min(420px,45vh); padding:4px 16px 10px; overflow:auto; border-top:1px solid var(--border); }
 .job-strip+form.composer { border-top-left-radius:0; border-top-right-radius:0; }
 .job-card { margin-block:12px 16px; padding:12px 16px; border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--card); font-size:var(--text-body); }
@@ -21,3 +21,11 @@
 .job-segments { display:flex; gap:3px; margin-bottom:8px; } .job-segments>i { flex:1; height:5px; border-radius:var(--radius-round); background:var(--border); }
 .job-segments>i[data-tone=done] { background:var(--success); } .job-segments>i[data-tone=bad] { background:var(--danger); } .job-segments>i[data-tone=running] { background:var(--active); }
 @media(max-width:640px) { .job>div:first-child { flex-wrap:wrap; column-gap:8px; padding-block:4px; } .job-name { flex:1 1 0; } .job-amount { order:1; flex-basis:100%; padding-left:24px; } .job-amount:empty { display:none; } .job-log { margin-left:0; } }
+.job-strip-line { display:flex; align-items:center; gap:4px; padding-right:12px; } .job-strip-line>button:first-child { flex:1; min-width:0; }
+.job-strip-items { display:flex; align-items:center; gap:8px; padding:0 16px 14px; overflow:hidden; } .job-strip-items img { flex:none; width:44px; height:44px; border-radius:var(--radius-control); object-fit:cover; background:var(--secondary); }
+.job-strip-items span { display:grid; min-width:0; } .job-strip-items span>* { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .job-strip-items strong { font-weight:600; } .job-strip-items small { color:var(--muted-foreground); font-size:var(--text-small); }
+@media (max-width:640px) { .job-strip-items img:nth-of-type(n+4) { display:none; } }
+.job-foot { border-top:1px solid var(--border); font-size:var(--text-body); } .job-foot>div:first-child { display:flex; align-items:center; gap:8px; padding:4px 8px 4px 12px; }
+.job-foot>div:first-child>span:not(.job-mark) { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .job-foot .job-log { max-height:200px; margin:0; border:0; border-radius:0; }
+.live-many { display:grid; grid-template-rows:minmax(0,1fr); height:100%; min-height:0; container-type:inline-size; } .live-many:has(>.live-names) { grid-template-rows:auto minmax(0,1fr); }
+.live-names { display:flex; gap:4px; padding:6px 8px; overflow-x:auto; }

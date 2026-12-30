@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { AppWindow, ArrowUpRight, FileText, Globe, MousePointer2, RotateCw, Smartphone, Square, Undo2 } from 'lucide-react';
+import { AppWindow, ArrowUpRight, Globe, MousePointer2, RotateCw, Smartphone, Undo2 } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
-import { JobLog, useJobAction } from '@/components/run/Jobs';
+import { JobFoot } from '@/components/run/Jobs';
 import { LiveScreen } from '@/components/run/LiveScreen';
-import { composerMode } from '@/components/run/RunComposer';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Problem } from '@/components/ui/notice';
@@ -11,7 +10,7 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { SkeletonLines } from '@/components/ui/skeleton';
 import { describeElement, partName, percentBox, pointedMessage } from '@/lib/page-edit.mjs';
 import { useAction } from '@/lib/use-action';
-import { api, navigate } from '@/lib/workspace';
+import { api } from '@/lib/workspace';
 import './app-view.css';
 
 const phone = { width: 390, height: 844 }, sizeAfterMs = 150, partsEveryMs = 1000, againAfterMs = 1500;
@@ -88,17 +87,6 @@ function AppBar({ job, base, slim, onSlim, pointing, onPoint }) {
   </div>;
 }
 
-function AppFoot({ job }) {
-  const [open, setOpen] = useState(false), { busy, error, act } = useJobAction(job);
-  return <footer className="app-foot">
-    <div><i className="work-live" aria-hidden="true"/><span>{job.name}</span>
-      <IconButton size="icon-sm" label={open ? 'Hide the log' : 'Show the log'} icon={FileText} aria-expanded={open} onClick={() => setOpen(!open)}/>
-      <IconButton size="icon-sm" label={`Stop ${job.name}`} icon={Square} disabled={busy} onClick={() => act('stop')}/></div>
-    {open && <JobLog job={job}/>}
-    <Problem>{error}</Problem>
-  </footer>;
-}
-
 function App({ job, onSay }) {
   const base = `/api/jobs/${job.id}/app`, stage = useRef(null);
   const [live, setLive] = useState(false), [problem, setProblem] = useState(''), [attempt, tryAgain] = useState(0);
@@ -116,31 +104,17 @@ function App({ job, onSay }) {
         {pointing && parts && <Parts parts={parts} picked={picked} onPick={pick} onSay={onSay} onDone={stopPointing}/>}
       </LiveScreen>
     </div>
-    <AppFoot job={job}/>
+    <JobFoot job={job}/>
   </section>;
 }
 
 export function AppView({ apps, shown, onShow, onSay }) {
   const job = apps.find(item => item.id === shown) ?? apps[0];
   if (!job) return null;
-  return <div className="app-views">
-    {apps.length > 1 && <div className="app-names" role="group" aria-label="Running apps">{apps.map(item => <Button key={item.id} size="sm" variant={item === job ? 'secondary' : 'ghost'} aria-pressed={item === job} onClick={() => onShow(item.id)}>{item.name}</Button>)}</div>}
+  return <div className="live-many">
+    {apps.length > 1 && <div className="live-names" role="group" aria-label="Running apps">{apps.map(item => <Button key={item.id} size="sm" variant={item === job ? 'secondary' : 'ghost'} aria-pressed={item === job} onClick={() => onShow(item.id)}>{item.name}</Button>)}</div>}
     <App key={job.id} job={job} onSay={onSay}/>
   </div>;
 }
 
-// Apps that jobs of this chat serve. A new one opens by itself where there is room beside the chat.
-export function useApps({ run, apps, layout, compact, reference, onUpdate, waiting }) {
-  const [shown, onShow] = useState(null), newest = apps[0]?.id;
-  const beside = () => { layout.close('changes'); layout.open('app'); };
-  useEffect(() => { if (newest && !compact) beside(); }, [newest]);
-  const open = id => { onShow(id); if (compact) layout.focus('app'); else if (layout.full) layout.show('app'); else beside(); };
-  const say = async text => {
-    const mode = composerMode(run);
-    if (waiting || !['followup', 'interrupt'].includes(mode)) return reference(text);
-    const next = await api(`/api/runs/${run.id}/${mode}`, { input: text });
-    onUpdate(next);
-    navigate(`/runs/${next.id}`);
-  };
-  return { open, view: { title: 'App', icon: AppWindow, live: true, render: () => <AppView apps={apps} shown={shown} onShow={onShow} onSay={say}/> } };
-}
+export const appView = props => ({ title: 'App', icon: AppWindow, live: true, render: () => <AppView {...props}/> });

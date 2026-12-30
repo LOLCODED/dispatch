@@ -374,6 +374,9 @@ export function createServer(engine, { desktop, assetRoot = root, devFraming = f
         const job = path.match(/^\/api\/jobs\/([a-f0-9-]{36})$/);
         if (job && req.method === 'GET') return json(res, 200, live.jobs.detail(job[1]));
         if (job && req.method === 'POST') return json(res, 200, await live.jobs.act(job[1], (await jsonBody(req, 1024)).action));
+        const jobView = req.method === 'GET' && path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/(page|picture)$/);
+        if (jobView?.[2] === 'page') { const page = live.jobs.page(jobView[1]); res.writeHead(200, frameHeaders); res.end(page); return; }
+        if (jobView) { const { bytes, type } = await live.jobs.picture(jobView[1], url.searchParams.get('name') ?? ''); res.writeHead(200, { 'Content-Type': type, 'Content-Length': bytes.length, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }); res.end(bytes); return; }
         const app = req.method === 'POST' && path.match(/^\/api\/jobs\/([a-f0-9-]{36})\/app\/(watch|control|parts)$/);
         if (app?.[2] === 'watch') { const { offered, allowed } = await live.appViews.watch(app[1]); await runStreams.send(res, offered, allowed); return; }
         if (app) return json(res, 200, app[2] === 'parts' ? await live.appViews.parts(app[1]) : await live.appViews.control(app[1], await jsonBody(req)));

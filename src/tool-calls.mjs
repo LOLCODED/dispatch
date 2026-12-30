@@ -56,7 +56,7 @@ export class DispatchToolCalls {
     const tool = tools.find(item => item.name === name);
     if (!tool) return { content: textContent({ error: 'Unknown dispatch tool.' }), isError: true };
     // A permission request carries the whole file the agent wants to write.
-    if (tool.kind !== 'permission' && JSON.stringify(args ?? {}).length > (['widgets', 'show', 'guide', 'question', 'agent'].includes(tool.kind) ? limits.widget : limits.args)) return { content: textContent({ error: 'Tool arguments are too large.' }), isError: true };
+    if (tool.kind !== 'permission' && JSON.stringify(args ?? {}).length > (['widgets', 'show', 'guide', 'question', 'agent', 'job'].includes(tool.kind) ? limits.widget : limits.args)) return { content: textContent({ error: 'Tool arguments are too large.' }), isError: true };
     const callId = randomUUID(), started = Date.now();
     const record = step => { if (tool.kind !== 'permission') this.live.steps?.append(run, { callId, name, ...step }); };
     record({ kind: 'tool.call', server: 'dispatch', input: args ?? {} });

@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { extname, isAbsolute, join, resolve } from 'node:path';
 import { conversationKey } from '../board-state.mjs';
 import { rootOf } from '../conversations.mjs';
 import { InputError } from '../engine.mjs';
 import { redact } from '../redact.mjs';
-import { lastLine, minutesLeft, progressIn, readable } from './progress.mjs';
+import { pictureTypes } from './items.mjs';
+import { jobPage } from './page.mjs';
+import { lastLine, latestItems, minutesLeft, progressIn, readable } from './progress.mjs';
 import { isGone, lookElsewhere, lookMs } from './elsewhere.mjs';
 import { JobRunner } from './runner.mjs';
 import { isOpen, limits } from './tool.mjs';
@@ -31,6 +34,11 @@ function addressOf(value) {
   return url.href;
 }
 
+function pageOf(html) {
+  if (typeof html !== 'string' || !html.trim() || html.length > limits.html) throw new InputError(`Give the page as html of up to ${limits.html} characters.`);
+  return html;
+}
+
 // Commands that go on by themselves. They are kept in the workspace state, so closing dispatch loses sight of none.
 export class Jobs {
   constructor(live, { runner = new JobRunner(join(live.engine.dataDir, 'jobs')) } = {}) { this.live = live; this.runner = runner; this.ready = false; this.looks = new Map(); }
@@ -46,13 +54,14 @@ export class Jobs {
     if (args.action === 'watch') return this.#follow(run, args);
     if (args.action === 'list') return { jobs: this.items.filter(job => isOpen(job) || job.chat === this.#chatOf(run)).slice(-50).map(job => this.#told(job)) };
     const job = this.#find(args.id);
+    if (args.action === 'page') { if (job.chat !== this.#chatOf(run)) throw new InputError('That job belongs to another chat.'); this.#setPage(job, pageOf(args.page)); this.#save(); return { ...this.#told(job), note: 'The operator sees this page now.' }; }
     if (args.action === 'stop') { if (job.chat !== this.#chatOf(run)) throw new InputError('That job belongs to another chat. Only the operator can stop it.'); await this.#stop(job); return this.#told(job); }
     return { ...this.#told(job), log: this.log(job.id, limits.log) };
   }
 
   // A job runs outside any sandbox, so a chat that asks first asks for this too.
   async #ask(run, args, signal) {
-    const name = words(args.name, limits.name), group = words(args.group, limits.group), url = addressOf(args.url), command = typeof args.command === 'string' ? args.command.trim() : '';
+    const name = words(args.name, limits.name), group = words(args.group, limits.group), url = addressOf(args.url), page = args.page === undefined ? null : pageOf(args.page), command = typeof args.command === 'string' ? args.command.trim() : '';
     if (!name) throw new InputError('Name the job in a few plain words.');
     if (!command || command.length > limits.command) throw new InputError('Give one command of up to 8,000 characters.');
     if (this.running.length >= limits.open) throw new InputError(`${limits.open} jobs are already open. Wait for some to end.`, 409);
@@ -62,6 +71,7 @@ export class Jobs {
       if (answer.behavior !== 'allow') throw new InputError(answer.message);
     }
     const job = { id: randomUUID(), chat: this.#chatOf(run), runId: run.id, name, command, cwd, ...(url && { url }), ...(group && { group }), ...(after && { after }), at: new Date().toISOString(), state: 'waiting' };
+    if (page) this.#setPage(job, page);
     this.live.engine.store.state.jobs = [...this.items, job];
     this.#prune();
     await this.tick();
@@ -99,6 +109,21 @@ export class Jobs {
     this.#save();
   }
 
+  #setPage(job, html) { this.runner.savePage(job.id, html); job.page = Date.now(); }
+  page(id) {
+    const job = this.#find(id), html = this.runner.page(job.id);
+    if (!html) throw new InputError('This job has no page of its own.', 404);
+    return jobPage({ name: job.name, html });
+  }
+  // Only a picture the job named itself.
+  async picture(id, path) {
+    const job = this.#find(id), named = this.#items(job).some(item => item.picture === path), file = named && resolve(job.cwd, path);
+    const found = file && await stat(file).catch(() => null);
+    if (!found || !found.isFile() || found.size > limits.picture) throw new InputError('This picture is not there.', 404);
+    return { bytes: await readFile(file), type: pictureTypes[extname(file).slice(1).toLowerCase()] };
+  }
+  #items(job) { return latestItems(this.runner.tail(job.id, limits.shownLog * 4), limits.items); }
+
   async act(id, action) {
     const job = this.#find(id);
     if (action === 'stop') await this.#stop(job);
@@ -120,7 +145,7 @@ export class Jobs {
     if (!wrong.has(job.state) && job.state !== 'stopped') throw new InputError('This job did not fail.', 409);
     const again = [job];
     for (const one of again) again.push(...this.items.filter(item => item.after === one.id && item.state === 'skipped'));
-    for (const one of again) { for (const key of ['exitCode', 'problem', 'progress', 'finishedAt', 'startedAt', 'pid', 'pidStarted', 'seen']) delete one[key]; one.state = 'waiting'; }
+    for (const one of again) { for (const key of ['exitCode', 'problem', 'progress', 'items', 'finishedAt', 'startedAt', 'pid', 'pidStarted', 'seen']) delete one[key]; one.state = 'waiting'; }
     await this.tick();
   }
 
@@ -152,7 +177,8 @@ export class Jobs {
   }
   #check(job) {
     if (job.watch) return this.#lookAt(job);
-    const seen = this.runner.look(job), text = this.runner.tail(job.id, tailBytes), progress = progressIn(text);
+    const seen = this.runner.look(job), text = this.runner.tail(job.id, tailBytes), progress = progressIn(text), items = latestItems(text, limits.stripItems);
+    if (items.length && JSON.stringify(items) !== JSON.stringify(job.items)) { job.items = items; this.#save(); }
     if (JSON.stringify(progress) !== JSON.stringify(job.progress ?? null)) { job.progress = progress; this.#save(); }
     if (seen.state === 'running') { if (seen.pid && !job.pid) { Object.assign(job, { pid: seen.pid, pidStarted: seen.pidStarted }); this.#save(); } return; }
     if (seen.state === 'lost') return this.#end(job, 'lost', problems.lost);
@@ -164,7 +190,7 @@ export class Jobs {
   wasStopped(job) { return job.state === 'stopped' || job.state === 'skipped' && this.items.some(first => first.id === job.after && this.wasStopped(first)); }
 
   log(id, characters = limits.shownLog) { return redact(readable(this.runner.tail(this.#find(id).id, characters * 2))).slice(-characters); }
-  detail(id) { const job = this.#find(id); return { ...this.#view(job), command: redact(job.command), cwd: job.cwd, log: this.log(id) }; }
+  detail(id) { const job = this.#find(id); return { ...this.#view(job), command: redact(job.command), cwd: job.cwd, log: this.log(id), items: this.#items(job) }; }
   // Without the command or the log, which only someone who opens a job needs.
   list() { return this.items.map(job => this.#view(job)); }
   // For someone who asks how a chat is going: its open jobs and the newest that ended.
@@ -183,10 +209,10 @@ export class Jobs {
     if (job.state !== 'running') throw new InputError('This app is not running.', 409);
     return job;
   }
-  #view({ id, chat, runId, name, watch, url, group, after, at, state, startedAt, finishedAt, progress, problem, seen }) {
-    return { id, chat, runId, name, ...(watch && { watches: watch.device, away: watch.away }), ...(url && { url }), group, after, at, state, startedAt, finishedAt, progress: progress ?? undefined, problem, seen, minutesLeft: state === 'running' ? minutesLeft({ progress, startedAt }) ?? undefined : undefined };
+  #view({ id, chat, runId, name, watch, url, page, items, group, after, at, state, startedAt, finishedAt, progress, problem, seen }) {
+    return { id, chat, runId, name, ...(watch && { watches: watch.device, away: watch.away }), ...(url && { url }), ...(page && { page }), ...(items && { items }), group, after, at, state, startedAt, finishedAt, progress: progress ?? undefined, problem, seen, minutesLeft: state === 'running' ? minutesLeft({ progress, startedAt }) ?? undefined : undefined };
   }
-  #told(job) { const { chat, runId, seen, at, ...rest } = this.#view(job); return { ...rest, exitCode: job.exitCode }; }
+  #told(job) { const { chat, runId, seen, at, page, items, ...rest } = this.#view(job); return { ...rest, exitCode: job.exitCode }; }
   #find(id) {
     const job = this.items.find(item => item.id === id);
     if (!job) throw new InputError('There is no such job. Use list to see them.', 404);

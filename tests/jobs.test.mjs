@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -138,4 +138,22 @@ test('a job that serves an app keeps its address, and only one on this computer'
   for (const url of ['https://example.com', 'file:///etc/passwd', 'http://localhost.example.com', 'http://me:secret@localhost', 'nonsense']) await assert.rejects(start('Shop', 'sleep 60', { url }), /address the app has/);
   assert.throws(() => jobs.app((jobs.items.push({ id: 'plain', state: 'running' }), 'plain')), /does not serve/); jobs.items.pop();
   await jobs.act(id, 'stop'); assert.throws(() => jobs.app(id), /not running/);
+});
+
+test('a job names what it finished, with a picture only it may point to, and may bring a page of its own', async t => {
+  const { run, engine, jobs, start, until } = await setup(t);
+  writeFileSync(join(engine.dataDir, 'cover one.png'), 'picture'); writeFileSync(join(engine.dataDir, 'secret.png'), 'no');
+  const { id } = await start('Songs', 'for n in 1 2 3 4 5 6 7; do echo "@item Song $n | FLAC"; done; echo "@item Low Tide | cover one.png | 31 MB"; echo "@progress 8/9 songs"; echo done', { page: '<p id="count"></p>' });
+  const job = await until(id, 'done');
+  assert.equal(job.items.length, 5); assert.deepEqual(job.items[0], { title: 'Low Tide', note: '31 MB', picture: 'cover one.png' }); assert.deepEqual(job.items[1], { title: 'Song 7', note: 'FLAC' });
+  assert.equal(jobs.detail(id).items.length, 8); assert.equal(jobs.log(id), 'done');
+  assert.deepEqual(await jobs.picture(id, 'cover one.png').then(({ bytes, type }) => [String(bytes), type]), ['picture', 'image/png']);
+  for (const path of ['secret.png', '../secret.png', '']) await assert.rejects(jobs.picture(id, path), /not there/);
+  assert.match(jobs.page(id), /<p id="count">/);
+  const before = jobs.items.find(item => item.id === id).page; await new Promise(done => setTimeout(done, 3));
+  await jobs.call(run, { action: 'page', id, page: '<b>New</b>' });
+  assert.match(jobs.page(id), /<b>New/); assert.ok(jobs.items.find(item => item.id === id).page > before);
+  await assert.rejects(jobs.call(run, { action: 'page', id, page: ' ' }), /Give the page/);
+  jobs.items.find(item => item.id === id).chat = 'another'; await assert.rejects(jobs.call(run, { action: 'page', id, page: '<b>x</b>' }), /another chat/);
+  jobs.runner.forget(id); assert.throws(() => jobs.page(id), /no page/);
 });

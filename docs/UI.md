@@ -113,7 +113,8 @@ Whatever waits for data shows a placeholder in the place and size of what comes.
 - dispatch has four: Chat, Live, Changes and Terminal. Live is anything running or made by the agent. Changes is everything that answers whether a change is good. Games is extra, in the Vibe layout only.
 - Something new to show becomes a view in one of them, through `web/lib/panels.mjs` and `PanelViews`, never a new button. Only a plugin adds its own panel.
 - A panel appears once it has something in it. Tabs appear once it has two.
-- A running app (`AppView`) is a job with a `url`. It shows in Live, never in the job strip, and `ShowApp` gives its row in the chat a Show button.
+- A long job is one line above the message box, with the last things it finished under it. Pressing it opens the job's page in Live; it never opens by itself. A page an agent made always has dispatch's own page behind it.
+- A running app (`AppView`) is a job with a `url`. It shows in Live, never in the job strip, and `ShowJob` gives its row in the chat a Show button.
 - What belongs to one step, such as a server call, opens at that step in the chat and has a filter in the timeline.
 
 ## Pages with nothing in them yet
