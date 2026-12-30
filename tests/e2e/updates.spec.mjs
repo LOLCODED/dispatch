@@ -83,6 +83,17 @@ for (const [size, viewport] of [['wide', { width: 1280, height: 1000 }], ['phone
     await expect(page.getByRole('region', { name: 'Shed', exact: true })).toContainText('When it’s back on');
   });
 
+test('A device that is behind on its own is offered on the Devices page, not in the sidebar', { tag: '@ui' }, async ({ page, request }, info) => {
+  const { calls } = await open(page, request, devices(at(412), at(410, { newer })));
+  await visit(page, '/setup/devices');
+  const banner = page.getByRole('region', { name: 'New version' });
+  await expect(banner).toContainText('Shed can update to Preview 412');
+  await expect(page.locator('.update-notice')).toHaveCount(0);
+  await page.screenshot({ animations: 'disabled', path: info.outputPath('other-behind.png') });
+  await banner.getByRole('button', { name: 'Update', exact: true }).click();
+  await expect.poll(() => updates(calls)).toContainEqual({ action: 'start', origins: [shedOrigin], self: false });
+});
+
 test('A copy that is updated with Git shows nothing about updates', { tag: '@ui' }, async ({ page, request }) => {
   await open(page, request, devices({ managed: false }, null));
   await expect(notice(page)).toHaveCount(0);

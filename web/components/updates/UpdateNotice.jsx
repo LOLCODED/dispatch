@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, RotateCw, Sparkles, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { changeUpdate, tell, untold, useUpdates } from '@/lib/updates';
-import { updateTitle } from '@/lib/update-view.mjs';
+import { inSidebar, updateTitle } from '@/lib/update-view.mjs';
 import { UpdateDialog } from './UpdateDialog';
 import './updates.css';
 
@@ -25,7 +25,7 @@ export function UpdateNotice() {
   const close = () => { setOpen(false); if (['done', 'failed'].includes(view.phase)) changeUpdate({ action: 'dismiss' }).catch(() => {}); };
   const dialog = open && <UpdateDialog view={view} onClose={close}/>;
   if (outdated) return <Row icon={RotateCw} text="dispatch was updated" action="Reload" onClick={() => location.reload()}/>;
-  const kind = kinds[view.phase];
+  const kind = inSidebar(view) && kinds[view.phase];
   return <>{kind && <Row icon={kind[0]} text={kind[1](view)} title={view.phase === 'ready' ? updateTitle(view) : undefined} action={kind[2]} phase={view.phase} onClick={() => setOpen(true)}/>}{dialog}</>;
 }
 

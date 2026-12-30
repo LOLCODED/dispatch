@@ -47,13 +47,14 @@ export function updateView({ self = {}, servers = [], updating = [], server = nu
 }
 
 export const readyRows = view => view.rows.filter(({ state }) => ['ready', 'failed'].includes(state));
+export const inSidebar = ({ phase, own }) => phase !== 'ready' || own?.state === 'ready';
 export const updateLabel = count => count < 2 ? 'Update' : count === 2 ? 'Update both' : `Update all ${count}`;
 const list = names => new Intl.ListFormat('en').format(names);
-export function updateTitle({ phase, rows, newest }) {
+export function updateTitle({ phase, rows, newest, own }) {
   const named = (...states) => rows.filter(({ state }) => states.includes(state)), chats = rows.reduce((sum, row) => sum + (row.state === 'waiting' ? row.chats || 1 : 0), 0);
   if (phase === 'waiting') return `Waiting for ${chats === 1 ? 'one chat' : `${chats} chats`} to finish`;
   if (phase === 'updating') { const now = named('downloading', 'switching'); return `Updating ${list((now.length ? now : named('next')).map(({ name, own }) => own && name === 'This computer' ? 'this computer' : name))}`; }
   if (phase === 'failed') { const failed = named('failed'), [{ name, wentBack, update }] = failed; return failed.length > 1 ? `${list(failed.map(row => row.name))} were not updated` : wentBack ? `${name} went back to ${update.name}` : `${name} was not updated`; }
-  if (phase === 'ready') return `dispatch ${newest.name} is ready`;
+  if (phase === 'ready') return own?.state === 'ready' ? `dispatch ${newest.name} is ready` : `${list(named('ready').map(({ name }) => name))} can update to ${newest.name}`;
   return rows.length > 1 ? `Everything is on ${rows.at(-1).update.name}` : `dispatch is on ${rows[0]?.update.name ?? 'its newest version'}`;
 }
